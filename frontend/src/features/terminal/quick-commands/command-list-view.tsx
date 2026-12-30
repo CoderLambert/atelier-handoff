@@ -1,7 +1,7 @@
 /**
  * @file 快捷命令下拉面板的搜索栏、作用域筛选标签与分组列表视图。
  * @implementation 支持键盘左右/Home/End 切换作用域 Tab、悬停操作浮层（运行/插入/新标签/编辑/AI优化/打开脚本/删除）及状态反馈。
- * @updated 2026-12-26T06:42:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useRef, type KeyboardEvent } from 'react';
 import {
@@ -23,6 +23,7 @@ import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { Input } from '@components/ui/input';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export type ScopeFilter = 'all' | QuickCommandScope;
 
@@ -109,27 +110,29 @@ export function QuickCommandListView({
           aria-label={t('quickCommands.searchPlaceholder')}
           className="h-8 flex-1 text-xs"
         />
-        <Button
-          type="button"
-          size="xs"
-          variant="secondary"
-          aria-label={t('quickCommands.aiGenerateTooltip')}
-          title={t('quickCommands.aiGenerateTooltip')}
-          onClick={onAskAiGenerate}
-        >
-          <Sparkles className="size-3" aria-hidden="true" />
-          <span>{t('quickCommands.aiGenerate')}</span>
-        </Button>
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          aria-label={t('quickCommands.create')}
-          title={t('quickCommands.create')}
-          onClick={onOpenCreateDialog}
-        >
-          <Plus className="size-3.5" aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('quickCommands.aiGenerateTooltip')}>
+          <Button
+            type="button"
+            size="xs"
+            variant="secondary"
+            aria-label={t('quickCommands.aiGenerateTooltip')}
+            onClick={onAskAiGenerate}
+          >
+            <Sparkles className="size-3" aria-hidden="true" />
+            <span>{t('quickCommands.aiGenerate')}</span>
+          </Button>
+        </AppTooltip>
+        <AppTooltip content={t('quickCommands.create')}>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={t('quickCommands.create')}
+            onClick={onOpenCreateDialog}
+          >
+            <Plus className="size-3.5" aria-hidden="true" />
+          </Button>
+        </AppTooltip>
       </div>
 
       <div
@@ -232,81 +235,88 @@ export function QuickCommandListView({
                       </button>
 
                       <div className="pointer-events-none absolute inset-y-0 right-1 flex items-center gap-0.5 rounded-r-sm bg-gradient-to-l from-accent via-accent to-transparent pl-6 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 motion-reduce:transition-none">
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="ghost"
-                          title={t('quickCommands.runNow')}
-                          aria-label={t('quickCommands.runNow')}
-                          onClick={() => onTriggerItem(item, 'run')}
-                        >
-                          <Play className="size-3" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="ghost"
-                          title={t('quickCommands.insertOnly')}
-                          aria-label={t('quickCommands.insertOnly')}
-                          disabled={!hasClient}
-                          onClick={() => onTriggerItem(item, 'insert')}
-                        >
-                          <CornerDownLeft className="size-3" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="ghost"
-                          title={t('quickCommands.runInNewTab')}
-                          aria-label={t('quickCommands.runInNewTab')}
-                          disabled={!canCreateNewTab}
-                          onClick={() => onTriggerItem(item, 'new-tab')}
-                        >
-                          <SquarePlus className="size-3" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="ghost"
-                          title={t('quickCommands.edit')}
-                          aria-label={t('quickCommands.edit')}
-                          onClick={() => onEditItem(item)}
-                        >
-                          <Pencil className="size-3" aria-hidden="true" />
-                        </Button>
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="ghost"
-                          title={t('quickCommands.aiOptimize')}
-                          aria-label={t('quickCommands.aiOptimize')}
-                          onClick={() => onAskAiOptimize(item)}
-                        >
-                          <Sparkles className="size-3" aria-hidden="true" />
-                        </Button>
-                        {item.scope === 'project' && item.scriptPath && (
+                        <AppTooltip content={t('quickCommands.runNow')}>
                           <Button
                             type="button"
                             size="icon-xs"
                             variant="ghost"
-                            title={t('quickCommands.openInEditor')}
-                            aria-label={t('quickCommands.openInEditor')}
-                            onClick={() => onOpenInEditor(item)}
+                            aria-label={t('quickCommands.runNow')}
+                            onClick={() => onTriggerItem(item, 'run')}
                           >
-                            <FileCode2 className="size-3" aria-hidden="true" />
+                            <Play className="size-3" aria-hidden="true" />
                           </Button>
+                        </AppTooltip>
+                        <AppTooltip content={t('quickCommands.insertOnly')}>
+                          <Button
+                            type="button"
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={t('quickCommands.insertOnly')}
+                            disabled={!hasClient}
+                            onClick={() => onTriggerItem(item, 'insert')}
+                          >
+                            <CornerDownLeft className="size-3" aria-hidden="true" />
+                          </Button>
+                        </AppTooltip>
+                        <AppTooltip content={t('quickCommands.runInNewTab')}>
+                          <Button
+                            type="button"
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={t('quickCommands.runInNewTab')}
+                            disabled={!canCreateNewTab}
+                            onClick={() => onTriggerItem(item, 'new-tab')}
+                          >
+                            <SquarePlus className="size-3" aria-hidden="true" />
+                          </Button>
+                        </AppTooltip>
+                        <AppTooltip content={t('quickCommands.edit')}>
+                          <Button
+                            type="button"
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={t('quickCommands.edit')}
+                            onClick={() => onEditItem(item)}
+                          >
+                            <Pencil className="size-3" aria-hidden="true" />
+                          </Button>
+                        </AppTooltip>
+                        <AppTooltip content={t('quickCommands.aiOptimize')}>
+                          <Button
+                            type="button"
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={t('quickCommands.aiOptimize')}
+                            onClick={() => onAskAiOptimize(item)}
+                          >
+                            <Sparkles className="size-3" aria-hidden="true" />
+                          </Button>
+                        </AppTooltip>
+                        {item.scope === 'project' && item.scriptPath && (
+                          <AppTooltip content={t('quickCommands.openInEditor')}>
+                            <Button
+                              type="button"
+                              size="icon-xs"
+                              variant="ghost"
+                              aria-label={t('quickCommands.openInEditor')}
+                              onClick={() => onOpenInEditor(item)}
+                            >
+                              <FileCode2 className="size-3" aria-hidden="true" />
+                            </Button>
+                          </AppTooltip>
                         )}
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="ghost"
-                          title={t('quickCommands.remove')}
-                          aria-label={t('quickCommands.remove')}
-                          disabled={deleting}
-                          onClick={() => onDeleteItem(item)}
-                        >
-                          <Trash2 className="size-3" aria-hidden="true" />
-                        </Button>
+                        <AppTooltip content={t('quickCommands.remove')}>
+                          <Button
+                            type="button"
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={t('quickCommands.remove')}
+                            disabled={deleting}
+                            onClick={() => onDeleteItem(item)}
+                          >
+                            <Trash2 className="size-3" aria-hidden="true" />
+                          </Button>
+                        </AppTooltip>
                       </div>
                     </div>
                   );

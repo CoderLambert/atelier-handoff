@@ -1,12 +1,13 @@
 /**
  * @file 搜索结果分组树与红绿行内/双行替换预览渲染组件。
  * @implementation 从 WorkspaceSearchSurface 拆离结果树呈现职责，支持脏标签页徽标、单文件/单条替换按钮、键盘焦点定位及 AST 双行堆叠 diff 预览。
- * @updated 2026-12-27T20:30:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react';
 import { ArrowUpDown, CornerDownRight } from 'lucide-react';
 import { usePluginI18n } from '../i18n';
 import { basename, type SearchMatch } from '../types';
+import { HostTooltip } from '../host-ui-registry';
 
 export function renderPreviewWithReplace(
   preview: string,
@@ -121,33 +122,38 @@ export function SearchResultsTree({
         const isFileDirty = dirtyTabSet.has(filePath);
         return (
           <div key={filePath} className="ce-search-group">
-            <div className="ce-search-group-hdr" title={filePath}>
-              <span className="ce-search-group-path">{filePath}</span>
-              <span className="ce-search-group-right">
-                {isFileDirty && (
-                  <span className="ce-pill ce-pill--dirty" title={t('search.unsavedFileTitle')}>
-                    {t('search.unsaved')}
-                  </span>
-                )}
-                <span className="ce-pill ce-pill--muted">{list.length}</span>
-                {showReplace && (
-                  <button
-                    type="button"
-                    className="ce-icon-btn ce-icon-btn--sm"
-                    disabled={replacing || isFileDirty || isResultStale}
-                    title={
-                      isFileDirty
-                        ? t('search.saveBeforeReplaceTitle')
-                        : t('search.replaceInFileTitle', { name: basename(filePath) })
-                    }
-                    aria-label={t('search.replaceInFileAria', { path: filePath })}
-                    onClick={() => onReplaceFile(filePath)}
-                  >
-                    <ArrowUpDown size={12} aria-hidden="true" />
-                  </button>
-                )}
-              </span>
-            </div>
+            <HostTooltip content={filePath}>
+              <div className="ce-search-group-hdr">
+                <span className="ce-search-group-path">{filePath}</span>
+                <span className="ce-search-group-right">
+                  {isFileDirty && (
+                    <HostTooltip content={t('search.unsavedFileTitle')}>
+                      <span className="ce-pill ce-pill--dirty">{t('search.unsaved')}</span>
+                    </HostTooltip>
+                  )}
+                  <span className="ce-pill ce-pill--muted">{list.length}</span>
+                  {showReplace && (
+                    <HostTooltip
+                      content={
+                        isFileDirty
+                          ? t('search.saveBeforeReplaceTitle')
+                          : t('search.replaceInFileTitle', { name: basename(filePath) })
+                      }
+                    >
+                      <button
+                        type="button"
+                        className="ce-icon-btn ce-icon-btn--sm"
+                        disabled={replacing || isFileDirty || isResultStale}
+                        aria-label={t('search.replaceInFileAria', { path: filePath })}
+                        onClick={() => onReplaceFile(filePath)}
+                      >
+                        <ArrowUpDown size={12} aria-hidden="true" />
+                      </button>
+                    </HostTooltip>
+                  )}
+                </span>
+              </div>
+            </HostTooltip>
             {list.map((m) => {
               const matchKey = `${m.path}:${m.line}:${m.column}`;
               const flatIdx = flatMatchIndexByKey.get(matchKey) ?? -1;
@@ -178,20 +184,23 @@ export function SearchResultsTree({
                     )}
                   </button>
                   {showReplace && (
-                    <button
-                      type="button"
-                      className="ce-icon-btn ce-icon-btn--sm ce-search-match-replace-btn"
-                      disabled={replacing || isFileDirty || isResultStale}
-                      title={
+                    <HostTooltip
+                      content={
                         isFileDirty
                           ? t('search.saveBeforeReplaceTitle')
                           : t('search.replaceMatchTitle', { line: m.line })
                       }
-                      aria-label={t('search.replaceMatchAria', { path: m.path, line: m.line })}
-                      onClick={() => onReplaceMatch(m)}
                     >
-                      <CornerDownRight size={12} aria-hidden="true" />
-                    </button>
+                      <button
+                        type="button"
+                        className="ce-icon-btn ce-icon-btn--sm ce-search-match-replace-btn"
+                        disabled={replacing || isFileDirty || isResultStale}
+                        aria-label={t('search.replaceMatchAria', { path: m.path, line: m.line })}
+                        onClick={() => onReplaceMatch(m)}
+                      >
+                        <CornerDownRight size={12} aria-hidden="true" />
+                      </button>
+                    </HostTooltip>
                   )}
                 </div>
               );

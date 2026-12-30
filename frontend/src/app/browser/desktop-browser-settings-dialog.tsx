@@ -1,7 +1,7 @@
 /**
  * @file 桌面浏览器的设置弹窗（智能体访问授权、默认主页、Vimium 与帮助说明）。
  * @implementation 从 desktop-browser.tsx 拆出以控制单文件行数；通过 props 复用主组件的查询与状态，弹窗内管理草稿与提示文案。
- * @updated 2026-12-23T00:00:00+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { isDesktopBrowserExtensionsAvailable } from '@/desktop-rpc/browser-extensions';
 import { useId, useState } from 'react';
@@ -22,6 +22,7 @@ import { Settings } from 'lucide-react';
 import { resetBrowserHomeUrl, saveBrowserHomeUrl } from './home-url';
 import { desktopBrowserDefaultUrl } from '@shared/desktop/browser';
 import { BrowserVimiumSettings } from './vimium-settings';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function DesktopBrowserSettingsDialog({
   projectId,
@@ -49,16 +50,17 @@ export function DesktopBrowserSettingsDialog({
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          className="desktop-browser-icon"
-          aria-label={t('settings.title')}
-          title={t('settings.title')}
-        >
-          <Settings data-icon="inline-start" aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('settings.title')}>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            className="desktop-browser-icon"
+            aria-label={t('settings.title')}
+          >
+            <Settings data-icon="inline-start" aria-hidden="true" />
+          </Button>
+        </AppTooltip>
       </DialogTrigger>
       <DialogContent className="desktop-browser-settings">
         <DialogHeader>

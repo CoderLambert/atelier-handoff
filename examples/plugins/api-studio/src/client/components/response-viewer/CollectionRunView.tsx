@@ -1,7 +1,7 @@
 /**
  * @file 渲染 API Studio 集合批量运行（Collection Runner）流式汇总视图。
  * @implementation 支持按全部/通过/失败过滤、重跑全部或失败用例、导出 Markdown/JSON 报告以及一键将失败报告发送至 AI 对话框。
- * @updated 2026-12-26T20:05:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, { useEffect, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -24,6 +24,7 @@ import { buildCollectionFailurePrompt } from '../../../shared/redaction.js';
 import type { StudioMessageKey } from '../../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState } from '../../store.js';
 import type { HostUiKit } from '../ui-types.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 export interface CollectionRunViewProps {
   store: ApiStudioStoreState;
@@ -308,58 +309,63 @@ export function CollectionRunView({
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
             {filteredItems.map((item) => (
-              <button
+              <HostTooltip
                 key={`${item.endpointId}-${item.index}`}
-                type="button"
-                className="as-runner-row"
-                data-passed={item.passed}
-                title={t('runnerOpenEndpoint')}
-                onClick={() => {
-                  const col = store.collections.find((c) => c.id === run.collectionId);
-                  const ep = col?.endpoints.find((e) => e.id === item.endpointId);
-                  if (col && ep) actions.openEndpointTab(col.id, ep);
-                }}
+                content={t('runnerOpenEndpoint')}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                  {item.passed ? (
-                    <CheckCircle2 size={13} className="as-runner-icon-pass" aria-hidden="true" />
-                  ) : (
-                    <XCircle size={13} className="as-runner-icon-fail" aria-hidden="true" />
-                  )}
-                  <span className="as-method" data-method={item.method}>
-                    {item.method}
-                  </span>
-                  {item.rowLabel && (
-                    <Badge variant="secondary" className="as-tabular">
-                      {item.rowLabel}
-                    </Badge>
-                  )}
-                  <span className="as-tree-label" style={{ fontWeight: 500 }}>
-                    {item.endpointName}
-                  </span>
-                  <span className="as-tree-label" style={{ color: 'var(--ui-muted-foreground)' }}>
-                    {item.url}
-                  </span>
-                </div>
-                <div className="as-runner-metrics">
-                  <span>{item.status !== null ? `HTTP ${item.status}` : 'ERR'}</span>
-                  <span>{item.durationMs}ms</span>
-                  {item.assertionsTotal > 0 && (
-                    <Badge
-                      variant={
-                        item.assertionsPassed === item.assertionsTotal ? 'secondary' : 'destructive'
-                      }
-                    >
-                      {item.assertionsPassed}/{item.assertionsTotal}
-                    </Badge>
-                  )}
-                  {item.schemaValid === false && (
-                    <Badge variant="destructive">
-                      Schema ({item.schemaViolations?.length ?? 0})
-                    </Badge>
-                  )}
-                </div>
-              </button>
+                <button
+                  type="button"
+                  className="as-runner-row"
+                  data-passed={item.passed}
+                  onClick={() => {
+                    const col = store.collections.find((c) => c.id === run.collectionId);
+                    const ep = col?.endpoints.find((e) => e.id === item.endpointId);
+                    if (col && ep) actions.openEndpointTab(col.id, ep);
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    {item.passed ? (
+                      <CheckCircle2 size={13} className="as-runner-icon-pass" aria-hidden="true" />
+                    ) : (
+                      <XCircle size={13} className="as-runner-icon-fail" aria-hidden="true" />
+                    )}
+                    <span className="as-method" data-method={item.method}>
+                      {item.method}
+                    </span>
+                    {item.rowLabel && (
+                      <Badge variant="secondary" className="as-tabular">
+                        {item.rowLabel}
+                      </Badge>
+                    )}
+                    <span className="as-tree-label" style={{ fontWeight: 500 }}>
+                      {item.endpointName}
+                    </span>
+                    <span className="as-tree-label" style={{ color: 'var(--ui-muted-foreground)' }}>
+                      {item.url}
+                    </span>
+                  </div>
+                  <div className="as-runner-metrics">
+                    <span>{item.status !== null ? `HTTP ${item.status}` : 'ERR'}</span>
+                    <span>{item.durationMs}ms</span>
+                    {item.assertionsTotal > 0 && (
+                      <Badge
+                        variant={
+                          item.assertionsPassed === item.assertionsTotal
+                            ? 'secondary'
+                            : 'destructive'
+                        }
+                      >
+                        {item.assertionsPassed}/{item.assertionsTotal}
+                      </Badge>
+                    )}
+                    {item.schemaValid === false && (
+                      <Badge variant="destructive">
+                        Schema ({item.schemaViolations?.length ?? 0})
+                      </Badge>
+                    )}
+                  </div>
+                </button>
+              </HostTooltip>
             ))}
           </div>
         )}

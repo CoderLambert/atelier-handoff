@@ -1,7 +1,7 @@
 /**
  * @file 侧栏项目/集合切换器浮层组件，支持切换当前集合、快速运行/默认配置/导出/二次确认删除以及新建项目或打开 API Hub。
  * @implementation 从 Sidebar.tsx 拆分的单一职责子组件，保持原有类名、ARIA 语义与键盘/点击交互 100% 等价。
- * @updated 2026-12-27T04:36:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React from 'react';
 import {
@@ -18,6 +18,7 @@ import {
 import type { ApiCollection } from '../../../shared/types.js';
 import type { StudioMessageKey } from '../../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState } from '../../store.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 interface SidebarProjectSwitcherProps {
   store: ApiStudioStoreState;
@@ -50,27 +51,28 @@ export function SidebarProjectSwitcher({
 }: SidebarProjectSwitcherProps): React.ReactElement {
   return (
     <div className="as-project-switcher" ref={switcherWrapRef}>
-      <button
-        ref={switcherTriggerRef}
-        type="button"
-        className="as-project-trigger"
-        aria-haspopup="menu"
-        aria-expanded={switcherOpen}
-        title={activeCollection ? activeCollection.name : t('projectSwitcherTitle')}
-        onClick={onToggleOpen}
-      >
-        <Layers size={13} aria-hidden="true" className="as-project-icon" />
-        <span className="as-project-name">
-          {activeCollection ? activeCollection.name : t('projectSwitcherEmpty')}
-        </span>
-        {activeCollection && (
-          <span className="as-project-count as-tabular">
-            {store.collectionEndpointCounts?.[activeCollection.id] ??
-              activeCollection.endpoints.length}
+      <HostTooltip content={activeCollection ? activeCollection.name : t('projectSwitcherTitle')}>
+        <button
+          ref={switcherTriggerRef}
+          type="button"
+          className="as-project-trigger"
+          aria-haspopup="menu"
+          aria-expanded={switcherOpen}
+          onClick={onToggleOpen}
+        >
+          <Layers size={13} aria-hidden="true" className="as-project-icon" />
+          <span className="as-project-name">
+            {activeCollection ? activeCollection.name : t('projectSwitcherEmpty')}
           </span>
-        )}
-        <ChevronDown size={12} aria-hidden="true" className="as-project-chevron" />
-      </button>
+          {activeCollection && (
+            <span className="as-project-count as-tabular">
+              {store.collectionEndpointCounts?.[activeCollection.id] ??
+                activeCollection.endpoints.length}
+            </span>
+          )}
+          <ChevronDown size={12} aria-hidden="true" className="as-project-chevron" />
+        </button>
+      </HostTooltip>
 
       {switcherOpen && (
         <div className="as-project-popover" role="menu" aria-label={t('projectSwitcherTitle')}>
@@ -89,9 +91,11 @@ export function SidebarProjectSwitcher({
                 if (isConfirming) {
                   return (
                     <div key={col.id} className="as-project-delete-confirm">
-                      <span className="as-project-delete-label" title={col.name}>
-                        {t('deleteCollectionConfirm')}「{col.name}」?
-                      </span>
+                      <HostTooltip content={col.name}>
+                        <span className="as-project-delete-label">
+                          {t('deleteCollectionConfirm')}「{col.name}」?
+                        </span>
+                      </HostTooltip>
                       <div className="as-project-delete-btns">
                         <button
                           type="button"
@@ -129,62 +133,66 @@ export function SidebarProjectSwitcher({
                       <span className="as-project-check" aria-hidden="true">
                         {isActive && <Check size={12} />}
                       </span>
-                      <span className="as-project-item-name" title={col.name}>
-                        {col.name}
-                      </span>
+                      <HostTooltip content={col.name}>
+                        <span className="as-project-item-name">{col.name}</span>
+                      </HostTooltip>
                       <span className="as-project-item-count as-tabular">
                         {store.collectionEndpointCounts?.[col.id] ?? col.endpoints.length}
                       </span>
                     </button>
                     <div className="as-project-item-actions">
-                      <button
-                        type="button"
-                        className="as-project-act-btn"
-                        title={t('runCollection')}
-                        aria-label={`${t('runCollection')} ${col.name}`}
-                        onClick={() => {
-                          onClose();
-                          void actions.runCollectionStream(col.id, null);
-                        }}
-                      >
-                        <Play size={11} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="as-project-act-btn"
-                        title={t('scopeDefaultsBtn')}
-                        aria-label={`${t('scopeDefaultsBtn')} ${col.name}`}
-                        onClick={() => {
-                          onClose();
-                          actions.openScopeDefaultsModal({
-                            kind: 'collection',
-                            collectionId: col.id,
-                          });
-                        }}
-                      >
-                        <SlidersHorizontal size={11} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="as-project-act-btn"
-                        title={t('exportCollection')}
-                        aria-label={`${t('exportCollection')} ${col.name}`}
-                        onClick={() => {
-                          onClose();
-                          actions.openExportCollectionModal(col.id);
-                        }}
-                      >
-                        <Download size={11} aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        className="as-project-act-btn as-project-act-danger"
-                        title={t('deleteCollection')}
-                        aria-label={`${t('deleteCollection')} ${col.name}`}
-                        onClick={() => onSetPendingDeleteColId(col.id)}
-                      >
-                        <Trash2 size={11} aria-hidden="true" />
-                      </button>
+                      <HostTooltip content={t('runCollection')}>
+                        <button
+                          type="button"
+                          className="as-project-act-btn"
+                          aria-label={`${t('runCollection')} ${col.name}`}
+                          onClick={() => {
+                            onClose();
+                            void actions.runCollectionStream(col.id, null);
+                          }}
+                        >
+                          <Play size={11} aria-hidden="true" />
+                        </button>
+                      </HostTooltip>
+                      <HostTooltip content={t('scopeDefaultsBtn')}>
+                        <button
+                          type="button"
+                          className="as-project-act-btn"
+                          aria-label={`${t('scopeDefaultsBtn')} ${col.name}`}
+                          onClick={() => {
+                            onClose();
+                            actions.openScopeDefaultsModal({
+                              kind: 'collection',
+                              collectionId: col.id,
+                            });
+                          }}
+                        >
+                          <SlidersHorizontal size={11} aria-hidden="true" />
+                        </button>
+                      </HostTooltip>
+                      <HostTooltip content={t('exportCollection')}>
+                        <button
+                          type="button"
+                          className="as-project-act-btn"
+                          aria-label={`${t('exportCollection')} ${col.name}`}
+                          onClick={() => {
+                            onClose();
+                            actions.openExportCollectionModal(col.id);
+                          }}
+                        >
+                          <Download size={11} aria-hidden="true" />
+                        </button>
+                      </HostTooltip>
+                      <HostTooltip content={t('deleteCollection')}>
+                        <button
+                          type="button"
+                          className="as-project-act-btn as-project-act-danger"
+                          aria-label={`${t('deleteCollection')} ${col.name}`}
+                          onClick={() => onSetPendingDeleteColId(col.id)}
+                        >
+                          <Trash2 size={11} aria-hidden="true" />
+                        </button>
+                      </HostTooltip>
                     </div>
                   </div>
                 );

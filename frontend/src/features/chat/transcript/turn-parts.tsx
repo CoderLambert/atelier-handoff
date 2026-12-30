@@ -19,6 +19,7 @@ import { RunLiveStatus } from '../run/live-status';
 import { RunSummary } from '../run/progress';
 import { toolLabel } from '../run/stage';
 import { TaskPlan } from '../plan/task-plan';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function formatMessageTime(value: string, timeFormat: Intl.DateTimeFormat) {
   const parsed = new Date(value);
@@ -141,20 +142,18 @@ export function renderMentionText(text: string, keyPrefix: string): React.ReactN
     const name = (lastSlash >= 0 ? cleanPath.slice(lastSlash + 1) : cleanPath) + (isDir ? '/' : '');
 
     nodes.push(
-      <span
-        key={`${keyPrefix}:${match.index}`}
-        className="composer-file-mention-badge"
-        title={rawPath}
-      >
-        {isDir ? (
-          <Folder className="file-mention-icon" aria-hidden="true" />
-        ) : (
-          <File className="file-mention-icon" aria-hidden="true" />
-        )}
-        <span className="file-mention-at">@</span>
-        {dir ? <span className="file-mention-dir">{dir}</span> : null}
-        <strong className="file-mention-name">{name}</strong>
-      </span>,
+      <AppTooltip key={`${keyPrefix}:${match.index}`} content={rawPath} side="top">
+        <span className="composer-file-mention-badge">
+          {isDir ? (
+            <Folder className="file-mention-icon" aria-hidden="true" />
+          ) : (
+            <File className="file-mention-icon" aria-hidden="true" />
+          )}
+          <span className="file-mention-at">@</span>
+          {dir ? <span className="file-mention-dir">{dir}</span> : null}
+          <strong className="file-mention-name">{name}</strong>
+        </span>
+      </AppTooltip>,
     );
 
     lastIndex = match.index + fullMatch.length;
@@ -274,18 +273,19 @@ function MessageContext({ run, attachments }: { run: Run; attachments: RunSlice[
         const displayName = isDir ? `${baseName}/` : baseName;
         const Icon = isDir ? Folder : FileCode2;
         return (
-          <li
-            key={`file:${path}`}
-            className="message-context-file"
-            title={path}
-            aria-label={t('conversation.readProjectFile', { path })}
-          >
-            <Icon className="message-context-file-icon" aria-hidden="true" />
-            <code className="message-context-file-location">
-              <strong className="message-context-file-name">{displayName}</strong>
-              {dir ? <span className="message-context-file-dir">{dir}</span> : null}
-            </code>
-          </li>
+          <AppTooltip key={`file:${path}`} content={path} side="top">
+            <li
+              className="message-context-file"
+
+              aria-label={t('conversation.readProjectFile', { path })}
+            >
+              <Icon className="message-context-file-icon" aria-hidden="true" />
+              <code className="message-context-file-location">
+                <strong className="message-context-file-name">{displayName}</strong>
+                {dir ? <span className="message-context-file-dir">{dir}</span> : null}
+              </code>
+            </li>
+          </AppTooltip>
         );
       })}
       {extensionRefs.map((reference) => (
@@ -397,9 +397,9 @@ export function MessageFooter({
     (hasMessageForkAnchor(message) && (actions.onForkMessage || actions.onRewindMessage));
   return (
     <footer className="message-footer">
-      <time dateTime={at} title={formatMessageTime(at, messageTime.full)}>
-        {formatMessageTime(at, messageTime.short)}
-      </time>
+      <AppTooltip content={formatMessageTime(at, messageTime.full)} side="top">
+        <time dateTime={at}>{formatMessageTime(at, messageTime.short)}</time>
+      </AppTooltip>
       {showActions ? (
         <MessageActions
           key={legacyHasText === undefined ? undefined : `${sessionId}:${message.id}`}

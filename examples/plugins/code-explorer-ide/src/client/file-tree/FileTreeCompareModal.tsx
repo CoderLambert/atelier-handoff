@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/file-tree/FileTreeCompareModal.tsx
  * @implementation 渲染文件树双文件统一 Diff 对比弹层（集成宿主 DiffBlock 组件与方向交换）。
- * @updated 2026-12-26
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import type { ComponentType, MutableRefObject, RefObject } from 'react';
@@ -11,6 +11,7 @@ import { ArrowLeftRight, X } from 'lucide-react';
 import { usePluginI18n } from '../i18n';
 import { PLUGIN_ID } from '../types';
 import type { CompareModalState } from './types';
+import { HostTooltip } from '../host-ui-registry';
 
 export interface FileTreeCompareModalProps {
   readonly compareModal: CompareModalState;
@@ -62,15 +63,15 @@ export function FileTreeCompareModal({
           <div className="ce-compare-header">
             <div className="ce-compare-title-group">
               <ArrowLeftRight size={14} aria-hidden="true" />
-              <span className="ce-compare-path" title={compareModal.leftPath}>
-                {compareModal.leftPath}
-              </span>
+              <HostTooltip content={compareModal.leftPath}>
+                <span className="ce-compare-path">{compareModal.leftPath}</span>
+              </HostTooltip>
               <span className="ce-compare-arrow" aria-hidden="true">
                 ↔
               </span>
-              <span className="ce-compare-path" title={compareModal.rightPath}>
-                {compareModal.rightPath}
-              </span>
+              <HostTooltip content={compareModal.rightPath}>
+                <span className="ce-compare-path">{compareModal.rightPath}</span>
+              </HostTooltip>
               {!compareModal.loading && !compareModal.error && !compareModal.identical && (
                 <span className="ce-compare-stats">
                   <span className="ce-compare-stat-add">{`+${compareModal.additions}`}</span>
@@ -90,19 +91,20 @@ export function FileTreeCompareModal({
                 <ArrowLeftRight size={12} aria-hidden="true" />
                 <span>{t('explorer.compareSwap')}</span>
               </button>
-              <button
-                ref={compareCloseBtnRef}
-                type="button"
-                className="ce-icon-btn"
-                aria-label={t('explorer.compareClose')}
-                title={t('explorer.compareClose')}
-                onClick={() => {
-                  setCompareModal(null);
-                  if (lastTriggerPathRef.current) focusTreeRow(lastTriggerPathRef.current);
-                }}
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
+              <HostTooltip content={t('explorer.compareClose')}>
+                <button
+                  ref={compareCloseBtnRef}
+                  type="button"
+                  className="ce-icon-btn"
+                  aria-label={t('explorer.compareClose')}
+                  onClick={() => {
+                    setCompareModal(null);
+                    if (lastTriggerPathRef.current) focusTreeRow(lastTriggerPathRef.current);
+                  }}
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </HostTooltip>
             </div>
           </div>
           <div className="ce-compare-body">

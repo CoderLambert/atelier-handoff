@@ -20,6 +20,7 @@ import { GitFileLabel } from './files/label';
 import type { useGitCommitReview } from './hooks/use-git-commit-review';
 import { Input } from '@components/ui/input';
 import { Textarea } from '@components/ui/textarea';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function GitCommitDialog({
   review,
@@ -91,10 +92,12 @@ export function GitCommitDialog({
             <div className="git-commit-columns">
               <section aria-labelledby={fields + '-staged'} className="git-commit-inventory">
                 <header>
-                  <div className="git-commit-branch" title={draft.branch ?? undefined}>
-                    <GitBranch aria-hidden="true" />
-                    <span className="truncate">{draft.branch ?? t('worktree.detached')}</span>
-                  </div>
+                  <AppTooltip content={draft.branch ?? undefined} side="top">
+                    <div className="git-commit-branch">
+                      <GitBranch aria-hidden="true" />
+                      <span className="truncate">{draft.branch ?? t('worktree.detached')}</span>
+                    </div>
+                  </AppTooltip>
                   <div className="git-commit-inventory-count">
                     <h3 id={fields + '-staged'}>
                       {t('commit.stagedCount', { count: draft.fileCount })}
@@ -111,20 +114,25 @@ export function GitCommitDialog({
                 </header>
                 <ul className="git-commit-inventory-list">
                   {draft.files.map((file) => (
-                    <li
+                    <AppTooltip
                       key={file.path}
-                      title={file.previousPath ? file.previousPath + ' → ' + file.path : file.path}
+                      content={
+                        file.previousPath ? file.previousPath + ' → ' + file.path : file.path
+                      }
+                      side="top"
                     >
-                      <GitFileLabel path={file.path} />
-                      {file.added === null || file.removed === null ? (
-                        <Badge variant="outline">{t('commit.binaryFile')}</Badge>
-                      ) : (
-                        <span className="git-patch-stats">
-                          <span>+{count.format(file.added)}</span>
-                          <span>−{count.format(file.removed)}</span>
-                        </span>
-                      )}
-                    </li>
+                      <li>
+                        <GitFileLabel path={file.path} />
+                        {file.added === null || file.removed === null ? (
+                          <Badge variant="outline">{t('commit.binaryFile')}</Badge>
+                        ) : (
+                          <span className="git-patch-stats">
+                            <span>+{count.format(file.added)}</span>
+                            <span>−{count.format(file.removed)}</span>
+                          </span>
+                        )}
+                      </li>
+                    </AppTooltip>
                   ))}
                 </ul>
                 {draft.fileCount > draft.files.length ? (

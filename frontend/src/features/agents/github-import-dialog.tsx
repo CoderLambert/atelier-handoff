@@ -1,7 +1,7 @@
 /**
  * @file 提供智能体页面的 GitHub 已知仓库检索、链接预览与预填编辑器对话框。
  * @implementation 支持从 awesome-subagents / wshobson/agents 检索或粘贴公开链接，防并发竞态，解析后一键预填至智能体编辑器。
- * @updated 2026-12-11T07:25:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useDeferredValue, useRef, useState } from 'react';
 import { Download, ExternalLink, Link2, Loader2, Search } from 'lucide-react';
@@ -26,6 +26,7 @@ import { useUiTranslation } from '@/i18n';
 import { messageOf } from '@features/extensions';
 import { useGithubAgentSearch } from '@/use-query/agents/use-github-agent-search';
 import { usePreviewGithubAgent } from '@/use-query/agents/use-preview-github-agent';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function AgentGithubImportDialog({
   onClose,
@@ -152,20 +153,20 @@ export function AgentGithubImportDialog({
                     {t('agents.importGithubAllRepos')}
                   </button>
                   {repos.map((repo) => (
-                    <button
-                      key={repo.id}
-                      type="button"
-                      title={repo.description}
-                      onClick={() => setRepoId(repo.id)}
-                      className={cn(
-                        'rounded-full border px-2 py-0.5 text-2xs transition-colors',
-                        repoId === repo.id
-                          ? 'border-primary/40 bg-primary/10 font-medium text-primary'
-                          : 'border-border bg-background text-muted-foreground hover:text-foreground',
-                      )}
-                    >
-                      {repo.label}
-                    </button>
+                    <AppTooltip key={repo.id} content={repo.description}>
+                      <button
+                        type="button"
+                        onClick={() => setRepoId(repo.id)}
+                        className={cn(
+                          'rounded-full border px-2 py-0.5 text-2xs transition-colors',
+                          repoId === repo.id
+                            ? 'border-primary/40 bg-primary/10 font-medium text-primary'
+                            : 'border-border bg-background text-muted-foreground hover:text-foreground',
+                        )}
+                      >
+                        {repo.label}
+                      </button>
+                    </AppTooltip>
                   ))}
                 </div>
                 <div className="text-2xs text-muted-foreground">

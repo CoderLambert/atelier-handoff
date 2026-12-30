@@ -1,7 +1,7 @@
 /**
  * @file 渲染单接口「设计」（Design View）可视化契约与 JSON Schema 编辑器（P3-01）。
  * @implementation 支持编辑接口基础信息（Method/URL/名称/说明/标签/Deprecated）、请求参数定义及多状态码响应 Schema；复用 design-view/ 子组件完成字段树与响应契约编辑。
- * @updated 2026-12-29T01:40:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -24,6 +24,7 @@ import type { HostUiKit } from './ui-types.js';
 import { DesignResponsesSection } from './design-view/DesignResponsesSection.js';
 import { SchemaFieldEditor } from './design-view/SchemaFieldEditor.js';
 import { FIELD_TYPES, PARAM_LOCATIONS } from './design-view/schema-tree.js';
+import { HostTooltip } from '../host-tooltip.js';
 
 export { SchemaFieldEditor };
 
@@ -275,7 +276,7 @@ export function DesignView({
               </div>
             </div>
             {descEditing ? (
-              <textarea
+              <ui.Textarea
                 className="as-design-desc-input"
                 rows={5}
                 value={ep.description ?? ''}
@@ -285,13 +286,11 @@ export function DesignView({
                 }
               />
             ) : ep.description?.trim() ? (
-              <div
-                className="as-design-desc-preview"
-                onDoubleClick={() => setDescEditing(true)}
-                title="Double-click to edit"
-              >
-                <MarkdownText text={ep.description} />
-              </div>
+              <HostTooltip content="Double-click to edit">
+                <div className="as-design-desc-preview" onDoubleClick={() => setDescEditing(true)}>
+                  <MarkdownText text={ep.description} />
+                </div>
+              </HostTooltip>
             ) : (
               <button
                 type="button"
@@ -411,19 +410,20 @@ export function DesignView({
                       })
                     }
                   />
-                  <label className="as-design-chk-cell" title={t('designFieldReq')}>
-                    <input
-                      type="checkbox"
-                      checked={param.required}
-                      onChange={(e) =>
-                        updateDocMeta({
-                          parameters: parameters.map((p, i) =>
-                            i === idx ? { ...p, required: e.target.checked } : p,
-                          ),
-                        })
-                      }
-                    />
-                  </label>
+                  <HostTooltip content={t('designFieldReq')}>
+                    <label className="as-design-chk-cell">
+                      <ui.Checkbox
+                        checked={param.required}
+                        onCheckedChange={(checked) =>
+                          updateDocMeta({
+                            parameters: parameters.map((p, i) =>
+                              i === idx ? { ...p, required: checked } : p,
+                            ),
+                          })
+                        }
+                      />
+                    </label>
+                  </HostTooltip>
                   <input
                     type="text"
                     className="as-design-cell-input font-mono"

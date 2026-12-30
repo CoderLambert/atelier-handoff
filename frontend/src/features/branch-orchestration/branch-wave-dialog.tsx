@@ -1,7 +1,7 @@
 /**
  * @file 内置浏览器中的并行分支编排工作台弹窗外壳。
  * @implementation 组合 useBranchWaveState、useBranchWaveActions 及各阶段子视图，提供波次切换、JSON 导入、创建表单、详情概览、时间线/监控/卡片视图与全屏日志弹窗。
- * @updated 2026-12-26T02:45:00-06:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { FileJson, GitBranch, Plus } from 'lucide-react';
 import { Button } from '@components/ui/button';
@@ -27,6 +27,7 @@ import { WaveHeaderPanels } from './branch-wave/wave-header-panels';
 import { WaveMonitorGrid } from './branch-wave/wave-monitor-grid';
 import { WaveTaskListSection } from './branch-wave/wave-task-list-section';
 import { WaveTimelinePanel } from './branch-wave/wave-timeline-panel';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export type { BranchWaveFocusTarget };
 
@@ -103,29 +104,32 @@ export function BranchWaveDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          className="desktop-browser-icon desktop-browser-branch-trigger"
-          aria-label={
-            attentionCount > 0
-              ? t('branchWaves.triggerAttention', { count: attentionCount })
-              : t('branchWaves.trigger')
-          }
-          title={
+        <AppTooltip
+          content={
             attentionCount > 0
               ? t('branchWaves.triggerAttention', { count: attentionCount })
               : t('branchWaves.trigger')
           }
         >
-          <GitBranch data-icon="inline-start" aria-hidden="true" />
-          {formatAttentionBadge(attentionCount) ? (
-            <span className="desktop-browser-branch-badge" aria-hidden="true">
-              {formatAttentionBadge(attentionCount)}
-            </span>
-          ) : null}
-        </Button>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            className="desktop-browser-icon desktop-browser-branch-trigger"
+            aria-label={
+              attentionCount > 0
+                ? t('branchWaves.triggerAttention', { count: attentionCount })
+                : t('branchWaves.trigger')
+            }
+          >
+            <GitBranch data-icon="inline-start" aria-hidden="true" />
+            {formatAttentionBadge(attentionCount) ? (
+              <span className="desktop-browser-branch-badge" aria-hidden="true">
+                {formatAttentionBadge(attentionCount)}
+              </span>
+            ) : null}
+          </Button>
+        </AppTooltip>
       </DialogTrigger>
       <DialogContent className="branch-wave-workbench-dialog overflow-y-auto">
         <DialogHeader>

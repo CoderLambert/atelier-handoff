@@ -15,12 +15,7 @@
   "trustLevel": "trusted-host",
   "icon": "globe",
   "defaultEnabled": true,
-  "permissions": [
-    "storage",
-    "backend-worker",
-    "credentials",
-    "network"
-  ],
+  "permissions": ["storage", "backend-worker", "credentials", "network"],
   "networkAllowlist": [
     "https://hooks.slack.com",
     "https://discord.com",

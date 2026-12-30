@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/task-runner/src/client/components/OutputViewport.tsx
  * @implementation Task Runner 实时流式输出视口组件。
- * @updated 2026-12-26
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -28,6 +28,7 @@ import {
   type TaskRun,
   type TaskStoreActions,
 } from '../types';
+import { HostTooltip } from '../host-tooltip';
 
 interface OutputViewportProps {
   readonly run: TaskRun | null;
@@ -156,9 +157,9 @@ export function OutputViewport({
           </Badge>
 
           {run ? (
-            <span className="tr-run-title" title={run.command}>
-              {run.name}
-            </span>
+            <HostTooltip content={run.command}>
+              <span className="tr-run-title">{run.name}</span>
+            </HostTooltip>
           ) : (
             <span className="tr-muted-label">Select a task to run</span>
           )}
@@ -268,9 +269,9 @@ export function OutputViewport({
       </div>
 
       {run && (
-        <div className="tr-command-line" title={run.command}>
-          $ {run.command}
-        </div>
+        <HostTooltip content={run.command}>
+          <div className="tr-command-line">$ {run.command}</div>
+        </HostTooltip>
       )}
 
       <pre ref={logRef} className="tr-log">

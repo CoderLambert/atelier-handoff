@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/components/websocket/WsTimelinePanel.tsx
  * @implementation 渲染 WebSocket 实时双向消息时间线（方向筛选、关键词搜索、复制/导出/清空与帧列表）。
- * @updated 2026-12-27T05:25:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import React from 'react';
@@ -19,6 +19,7 @@ import {
 import type { WsFrameRecord } from '../../../shared/types.js';
 import type { StudioMessageKey } from '../../i18n.js';
 import { formatBytes, formatTimeMs, tryPrettyJson } from '../websocket-modal/ws-format.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 export type WsDirectionFilter = 'all' | 'sent' | 'received' | 'system';
 
@@ -90,50 +91,54 @@ export function WsTimelinePanel({
         </div>
 
         <div className="as-ws-timeline-actions">
-          <button
-            type="button"
-            className="as-icon-btn"
-            disabled={filteredMessages.length === 0}
-            onClick={onCopyTranscript}
-            title={t('wsCopyTranscript')}
-          >
-            {copiedAll ? (
-              <Check size={11} aria-hidden="true" />
-            ) : (
-              <Copy size={11} aria-hidden="true" />
-            )}
-            <span>{t('wsCopyTranscript')}</span>
-          </button>
-          <button
-            type="button"
-            className="as-icon-btn"
-            disabled={filteredMessages.length === 0}
-            onClick={() => onExportTranscript('markdown')}
-            title={t('wsExportMd')}
-          >
-            <Download size={11} aria-hidden="true" />
-            <span>{t('wsExportMd')}</span>
-          </button>
-          <button
-            type="button"
-            className="as-icon-btn"
-            disabled={filteredMessages.length === 0}
-            onClick={() => onExportTranscript('json')}
-            title={t('wsExportJson')}
-          >
-            <Download size={11} aria-hidden="true" />
-            <span>{t('wsExportJson')}</span>
-          </button>
-          <button
-            type="button"
-            className="as-icon-btn"
-            disabled={totalCount === 0}
-            onClick={onClearLog}
-            title={t('wsClearLog')}
-          >
-            <Trash2 size={11} aria-hidden="true" />
-            <span>{t('wsClearLog')}</span>
-          </button>
+          <HostTooltip content={t('wsCopyTranscript')}>
+            <button
+              type="button"
+              className="as-icon-btn"
+              disabled={filteredMessages.length === 0}
+              onClick={onCopyTranscript}
+            >
+              {copiedAll ? (
+                <Check size={11} aria-hidden="true" />
+              ) : (
+                <Copy size={11} aria-hidden="true" />
+              )}
+              <span>{t('wsCopyTranscript')}</span>
+            </button>
+          </HostTooltip>
+          <HostTooltip content={t('wsExportMd')}>
+            <button
+              type="button"
+              className="as-icon-btn"
+              disabled={filteredMessages.length === 0}
+              onClick={() => onExportTranscript('markdown')}
+            >
+              <Download size={11} aria-hidden="true" />
+              <span>{t('wsExportMd')}</span>
+            </button>
+          </HostTooltip>
+          <HostTooltip content={t('wsExportJson')}>
+            <button
+              type="button"
+              className="as-icon-btn"
+              disabled={filteredMessages.length === 0}
+              onClick={() => onExportTranscript('json')}
+            >
+              <Download size={11} aria-hidden="true" />
+              <span>{t('wsExportJson')}</span>
+            </button>
+          </HostTooltip>
+          <HostTooltip content={t('wsClearLog')}>
+            <button
+              type="button"
+              className="as-icon-btn"
+              disabled={totalCount === 0}
+              onClick={onClearLog}
+            >
+              <Trash2 size={11} aria-hidden="true" />
+              <span>{t('wsClearLog')}</span>
+            </button>
+          </HostTooltip>
         </div>
       </div>
 

@@ -12,8 +12,8 @@
   gap: 2px;
   padding: 2px;
   border-radius: var(--radius-sm, 6px);
-  background: var(--ui-muted, #eceef3);
-  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-muted);
+  border: 1px solid var(--ui-border);
 }
 
 [data-plugin-id='community.task-runner'] .tr-tab-btn {
@@ -24,7 +24,7 @@
   border: 1px solid transparent;
   border-radius: calc(var(--radius-sm, 6px) - 2px);
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
@@ -36,14 +36,14 @@
 }
 
 [data-plugin-id='community.task-runner'] .tr-tab-btn:hover {
-  color: var(--ui-foreground, #141518);
-  background: var(--ui-accent, #e9ebef);
+  color: var(--ui-foreground);
+  background: var(--ui-accent);
 }
 
 [data-plugin-id='community.task-runner'] .tr-tab-btn[data-active='true'] {
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  border-color: var(--ui-border, #e4e5e9);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  border-color: var(--ui-border);
   box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));
 }
 
@@ -55,7 +55,7 @@
   flex-direction: column;
   gap: 6px;
   min-height: 0;
-  border-right: 1px solid var(--ui-border, #e4e5e9);
+  border-right: 1px solid var(--ui-border);
   padding-right: 10px;
 }
 
@@ -116,7 +116,7 @@
   border-radius: var(--radius-sm, 6px);
   border: 1px solid transparent;
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-size: 10.5px;
   line-height: 1.5;
   cursor: pointer;
@@ -128,14 +128,14 @@
 }
 
 [data-plugin-id='community.task-runner'] .tr-filter-chip:hover {
-  background: var(--ui-accent, #e9ebef);
-  color: var(--ui-foreground, #141518);
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
 }
 
 [data-plugin-id='community.task-runner'] .tr-filter-chip[data-active='true'] {
-  background: var(--ui-selected, #e2e4ea);
-  color: var(--ui-foreground, #141518);
-  border-color: color-mix(in srgb, var(--ui-primary, #18181b) 28%, transparent);
+  background: var(--ui-selected);
+  color: var(--ui-foreground);
+  border-color: color-mix(in srgb, var(--ui-primary) 28%, transparent);
   font-weight: 500;
 }
 
@@ -150,7 +150,7 @@
 
 [data-plugin-id='community.task-runner'] .tr-empty-hint {
   font-size: 11.5px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   padding: 8px 4px;
 }
 
@@ -172,11 +172,11 @@
 }
 
 [data-plugin-id='community.task-runner'] .tr-task-row:hover {
-  background: var(--ui-accent, #e9ebef);
+  background: var(--ui-accent);
 }
 
 [data-plugin-id='community.task-runner'] .tr-task-row:focus-visible {
-  outline: 1.5px solid var(--ui-primary, #18181b);
+  outline: 1.5px solid var(--ui-primary);
   outline-offset: -1px;
 }
 
@@ -198,7 +198,7 @@
   border: none;
   border-radius: calc(var(--radius-sm, 6px) - 1px);
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   cursor: pointer;
   padding: 0;
   flex-shrink: 0;
@@ -208,12 +208,12 @@
 }
 
 [data-plugin-id='community.task-runner'] .tr-row-icon-btn:hover {
-  background: var(--ui-selected, #e2e4ea);
-  color: var(--ui-foreground, #141518);
+  background: var(--ui-selected);
+  color: var(--ui-foreground);
 }
 
 [data-plugin-id='community.task-runner'] .tr-play-btn {
-  color: var(--ui-primary, #18181b);
+  color: var(--ui-primary);
 }
 
 [data-plugin-id='community.task-runner'] .tr-history-row {
@@ -236,12 +236,12 @@
 }
 
 [data-plugin-id='community.task-runner'] .tr-history-row:hover {
-  background: var(--ui-accent, #e9ebef);
+  background: var(--ui-accent);
 }
 
 [data-plugin-id='community.task-runner'] .tr-history-row[data-active='true'] {
-  background: var(--ui-selected, #e2e4ea);
-  border-color: var(--ui-border, #e4e5e9);
+  background: var(--ui-selected);
+  border-color: var(--ui-border);
 }
 
 [data-plugin-id='community.task-runner'] .tr-history-row-top {
@@ -261,6 +261,6 @@
   justify-content: space-between;
   gap: 6px;
   font-size: 10.5px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
 }

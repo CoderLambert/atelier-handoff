@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 左侧 Extensions 扩展管理面板组件。
  * @implementation 消费宿主 sdk.workbench.editorExtensions 桥接，协调筛选状态、RPC 操作与弹窗，卡片与动态表单委托至 extensions/ 子模块。
- * @updated 2026-12-26T19:12:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type {
@@ -24,18 +24,15 @@ import {
 } from './extensions/model';
 import { PLUGIN_I18N_DICTIONARIES, usePluginI18n } from './i18n';
 import { copyText, PLUGIN_ID } from './types';
-
+import { HostTooltip } from './host-ui-registry';
 export { filterExtensionItems, type ExtensionFilterTab };
-
 interface ExtensionsSidebarProps extends PluginSlotRenderProps {
   readonly sdk: AtelierHostSDK;
 }
-
 export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
   const { locale, t } = usePluginI18n();
   const dict = PLUGIN_I18N_DICTIONARIES[locale];
   const extApi = sdk.workbench?.editorExtensions;
-
   const [snapshot, setSnapshot] = useState<EditorExtensionsSnapshot | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>('');
@@ -68,7 +65,6 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
   const copyHintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [installingSince, setInstallingSince] = useState<Readonly<Record<string, number>>>({});
   const [nowMs, setNowMs] = useState(() => Date.now());
-
   useEffect(() => {
     return () => {
       if (copyHintTimerRef.current) clearTimeout(copyHintTimerRef.current);
@@ -455,15 +451,16 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
             aria-label={t('extensions.searchAria')}
           />
           {query && (
-            <button
-              type="button"
-              className="ce-icon-btn ce-icon-btn--sm ce-ext-search-clear"
-              title={t('extensions.clearFilter')}
-              aria-label={t('extensions.clearFilter')}
-              onClick={() => setQuery('')}
-            >
-              ×
-            </button>
+            <HostTooltip content={t('extensions.clearFilter')}>
+              <button
+                type="button"
+                className="ce-icon-btn ce-icon-btn--sm ce-ext-search-clear"
+                aria-label={t('extensions.clearFilter')}
+                onClick={() => setQuery('')}
+              >
+                ×
+              </button>
+            </HostTooltip>
           )}
         </div>
 

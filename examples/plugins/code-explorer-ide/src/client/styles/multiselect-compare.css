@@ -97,7 +97,7 @@
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-compare-stat-add {
-  color: var(--ce-success, #16a34a);
+  color: var(--ce-success);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-compare-stat-del {

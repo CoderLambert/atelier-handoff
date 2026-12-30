@@ -27,7 +27,7 @@
      - **Dynamic Value Wand (魔棒)**: Clicking the wand icon inside any value cell opens a lightweight popover to insert `{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`, or any variable from the active environment (masked if secret).
 
 4. **Security & Redaction Invariants (Zero Regressions)**
-   - **Actual Request Tab (`P2-01`)**: Constructed inside `worker/http-executor.ts` *after* template/path resolution and Cookie attachment, then scrubbed via `redactUrl`, `redactKeyValueRows`, and `redactSecretsInString` before crossing IPC back to the client. Vault secrets must **never** appear in plaintext in `Actual Request`.
+   - **Actual Request Tab (`P2-01`)**: Constructed inside `worker/http-executor.ts` _after_ template/path resolution and Cookie attachment, then scrubbed via `redactUrl`, `redactKeyValueRows`, and `redactSecretsInString` before crossing IPC back to the client. Vault secrets must **never** appear in plaintext in `Actual Request`.
    - **Cookie Jar (`P2-02`)**: Persisted in plugin storage scoped per workspace with domain/path matching (`HttpOnly` / `Secure` / `Expires` / `Max-Age` aware). Cookie values are always treated as sensitive and redacted in history, cURL, exports, and `Actual Request`.
    - **Pre-Request Operations (`P2-03`)**: Declarative, sandbox-safe visual pipeline (`setVar`, `wait`, `runEndpoint` with max depth 1 cycle guard) — **no `eval()` / arbitrary unsandboxed `new Function()`** in the plugin worker.
    - **Official API Hub Remote Fetch (`P4-01`)**: Reuses `fetchRemoteSpecSafely` with strict SSRF, DNS rebinding, 3xx hop re-validation, and configurable size cap (raise safely to 12 MiB for large official specs like GitHub REST API while keeping 9s–15s timeout and memory guard).
@@ -40,11 +40,12 @@
 ## 2. Four-Sprint Execution Roadmap
 
 ### Sprint 1 — Workspace Shell, Capsule Address Bar, 4-Column Param Grid & Actual Request (Highest Daily UX Impact)
+
 - **Matrix IDs**: `P1-01`, `P1-02`, `P1-03`, `P1-04`, `P1-05`, `P2-01`
 - **Target Files**:
   - `shared/types.ts`: Add `type?: string` to `KeyValueRow`; add `actualRequest?: ActualRequestSnapshot` to `HttpResponseRecord`; add `validationEnabled?: boolean` & `expectedResponseStatus?: string` to `ApiEndpoint` (or tab UI state).
   - `worker/http-executor.ts`: Capture redacted `actualRequest` (final method, URL, headers, cookies, body) right before `fetchImpl`; support `validationEnabled === false` bypass and `expectedResponseStatus` lookup against `docMeta.responses`.
-  - `client/components/ParamGrid.tsx` *(new)*: Shared borderless 4-column table (`参数名 | 参数值 | 类型 | 说明`), auto-append ghost row, Path/Query/Header modes, and Dynamic Value Wand popover.
+  - `client/components/ParamGrid.tsx` _(new)_: Shared borderless 4-column table (`参数名 | 参数值 | 类型 | 说明`), auto-append ghost row, Path/Query/Header modes, and Dynamic Value Wand popover.
   - `client/components/TopBar.tsx` & `client/App.tsx`: Slim TopBar, right-aligned Env selector, per-tab sub-mode bar (`调试 | 文档预览 | Mock`), and new `BottomBar` (`文档模式 | 调试模式`, sidebar toggle, Mock status, Cookie Manager trigger).
   - `client/components/RequestEditor.tsx`: Unified capsule address bar (Method + BaseURL chip + Path + split `发送 / 保存`), `<ParamGrid>` integration, draggable splitter + vertical/horizontal layout toggle.
   - `client/components/Sidebar.tsx`: Plain-text colored short methods (`GET/POST/DEL/PUT/PAT`), folder counts, grey strikethrough for `deprecated: true`, filter funnel (method / deprecated), compact `+` create menu (HTTP / GraphQL / WS / SSE / Folder).
@@ -55,9 +56,10 @@
   - Phase 4: Build plugins (`npm run build:plugins && npm run check:plugins`), run `npm run check`, capture headless Chromium screenshots of API Studio (light & dark) side-by-side against `image_b15bad.png`, and run `independent-code-review` + `ui-ux-interaction-audit`.
 
 ### Sprint 2 — Complete Debugging Loop & Full-Screen Doc/Try-It Polish
+
 - **Matrix IDs**: `P2-02`, `P2-03`, `P2-04`, `P2-05`, `P2-06`
 - **Target Files**:
-  - `shared/types.ts` & `shared/cookie-jar.ts` *(new)*: Domain/path/expiry cookie matching, `Set-Cookie` ingestion, manual CRUD, and redaction.
+  - `shared/types.ts` & `shared/cookie-jar.ts` _(new)_: Domain/path/expiry cookie matching, `Set-Cookie` ingestion, manual CRUD, and redaction.
   - `worker/http-executor.ts` & `worker/index.ts`: Per-endpoint `settings` (`timeoutMs`, `followRedirects`, `encodePath`), Cookie Jar auto-attach + auto-save, declarative `preProcessors` (`setVar`, `wait`, `runEndpoint` with cycle guard).
   - `client/components/RequestEditor.tsx`: Add `Cookies`, `前置操作`, and `设置` sub-tabs.
   - `client/components/Modals.tsx`: Add Cookie Manager modal (linked from BottomBar & Cookies tab).
@@ -68,17 +70,19 @@
   - Phase 4 side-by-side screenshot audit against `image_b1508a.jpg` + `independent-code-review`.
 
 ### Sprint 3 — Design-First Contract Authoring, Multi-Case & Full Schema Validator
+
 - **Matrix IDs**: `P3-01`, `P3-02`, `P3-04`
 - **Target Files**:
   - `shared/types.ts`: Add `ApiEndpointCase` (`id`, `name`, `pathParams`, `params`, `headers`, `body`, `assertions`) on `ApiEndpoint.cases`.
   - `shared/schema-engine.ts`: Expand validator to support `minLength`/`maxLength`, `pattern` (ReDoS-safe bounded regex), `minimum`/`maximum`/`multipleOf`, `minItems`/`maxItems`, `nullable`, and configurable `additionalProperties` toggle.
-  - `client/components/DesignView.tsx` *(new)*: Per-endpoint `设计` view (edit path, summary, tags, deprecated, parameter definitions, and visual JSON Schema builder synced live to `docMeta`, `requestSchema`, and `responseSchema`).
+  - `client/components/DesignView.tsx` _(new)_: Per-endpoint `设计` view (edit path, summary, tags, deprecated, parameter definitions, and visual JSON Schema builder synced live to `docMeta`, `requestSchema`, and `responseSchema`).
   - `client/components/Sidebar.tsx` & `client/components/RequestEditor.tsx`: `保存为用例` action + expandable case sub-items under each endpoint + Collection Runner support for running saved cases.
 - **Sprint 3 Tests & Acceptance**:
   - Unit tests for all new JSON Schema constraints + ReDoS safety + Case CRUD & runner execution.
   - Phase 4 visual & independent code review.
 
 ### Sprint 4 — Official Full OpenAPI Hub & Large-Collection Scale
+
 - **Matrix IDs**: `P4-01`, `P4-02`
 - **Target Files**:
   - `shared/hub-templates.ts`: Add verified official full OpenAPI spec URLs (GitHub REST API, OpenAI, Stripe, Anthropic, Swagger Petstore) with dual mode: **"拉取官方完整规范"** (cached locally via `fetchRemoteSpecSafely`) + **"导入离线精简示例"** fallback.
@@ -93,6 +97,7 @@
 ## 3. Phase 4 Mandatory Exit Gate (Every Sprint)
 
 Before any `PARITY_MATRIX.md` item may flip from `Ready for QA` to `Verified`:
+
 1. `export PATH="$HOME/.local/node24/bin:$PATH"`
 2. `npm run build:plugins && npm run check:plugins`
 3. `node --test --import tsx tests/api-studio-core.test.ts` (all tests green, including new regression tests)

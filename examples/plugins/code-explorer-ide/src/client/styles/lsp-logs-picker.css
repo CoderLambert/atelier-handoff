@@ -7,10 +7,10 @@
 [data-plugin-id='community.code-explorer-ide'] .ce-lang-picker-auto {
   width: 100%;
   padding: 5px 8px;
-  border: 1px dashed var(--ui-border, #e5e7eb);
+  border: 1px dashed var(--ui-border);
   border-radius: 4px;
   background: transparent;
-  color: var(--ui-primary, #2563eb);
+  color: var(--ui-primary);
   font-size: 11px;
   text-align: left;
   cursor: pointer;
@@ -33,7 +33,7 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--ui-foreground, #111827);
+  color: var(--ui-foreground);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, monospace);
   font-size: 11px;
   cursor: pointer;
@@ -54,7 +54,7 @@
 [data-plugin-id='community.code-explorer-ide'] .ce-lang-picker-footer {
   margin-top: 4px;
   padding-top: 6px;
-  border-top: 1px solid var(--ui-border, #e5e7eb);
+  border-top: 1px solid var(--ui-border);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -63,10 +63,10 @@
 [data-plugin-id='community.code-explorer-ide'] .ce-lang-picker-assoc {
   width: 100%;
   padding: 5px 8px;
-  border: 1px solid var(--ui-border, #e5e7eb);
+  border: 1px solid var(--ui-border);
   border-radius: 4px;
   background: var(--ui-muted-bg, rgba(128, 128, 128, 0.08));
-  color: var(--ui-foreground, #111827);
+  color: var(--ui-foreground);
   font-size: 11px;
   line-height: 1.35;
   text-align: left;
@@ -74,8 +74,8 @@
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-lang-picker-assoc:hover:not(:disabled) {
-  border-color: var(--ui-primary, #2563eb);
-  color: var(--ui-primary, #2563eb);
+  border-color: var(--ui-primary);
+  color: var(--ui-primary);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-lang-picker-assoc:disabled {
@@ -105,9 +105,9 @@
 
 .ce-vim-toggle[data-active='true'] {
   opacity: 1;
-  color: var(--ce-accent, var(--primary, #2e6b3f));
-  border-color: var(--ce-accent, var(--primary, #2e6b3f));
-  background: color-mix(in srgb, var(--ce-accent, var(--primary, #2e6b3f)) 12%, transparent);
+  color: var(--ce-accent, var(--primary));
+  border-color: var(--ce-accent, var(--primary));
+  background: color-mix(in srgb, var(--ce-accent, var(--primary)) 12%, transparent);
 }
 
 .ce-vim-banner {
@@ -145,8 +145,8 @@
 
 .ce-vim-help-btn:hover {
   opacity: 1;
-  color: var(--ce-accent, var(--primary, #2e6b3f));
-  border-color: var(--ce-accent, var(--primary, #2e6b3f));
+  color: var(--ce-accent, var(--primary));
+  border-color: var(--ce-accent, var(--primary));
 }
 
 .ce-vim-sheet-backdrop {
@@ -168,8 +168,8 @@
   flex-direction: column;
   border-radius: 12px;
   border: 1px solid var(--ce-border, rgba(128, 128, 128, 0.28));
-  background: var(--ce-surface, var(--background, #ffffff));
-  color: var(--ce-text, var(--foreground, #111827));
+  background: var(--ce-surface, var(--background));
+  color: var(--ce-text, var(--foreground));
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
   overflow: hidden;
 }
@@ -199,8 +199,8 @@
   font-size: 11px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ce-accent, var(--primary, #2e6b3f)) 12%, transparent);
-  color: var(--ce-accent, var(--primary, #2e6b3f));
+  background: color-mix(in srgb, var(--ce-accent, var(--primary)) 12%, transparent);
+  color: var(--ce-accent, var(--primary));
   font-weight: 500;
 }
 
@@ -308,7 +308,7 @@
   padding: 2px 6px;
   border-radius: 5px;
   border: 1px solid var(--ce-border, rgba(128, 128, 128, 0.35));
-  background: var(--ce-surface, var(--background, #ffffff));
+  background: var(--ce-surface, var(--background));
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
   font-weight: 600;

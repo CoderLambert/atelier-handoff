@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 的底部双视图抽屉（Problems 问题面板 + References 引用面板）。
  * @implementation 遵循 Operate 紧凑密度与 WAI-ARIA tablist 规范，支持按需 Oxlint 全仓扫描与清空、严重度/来源/关键词多维筛选、按文件/按规则分组切换以及单条与分组批量「✨ 直接发给 AI 修复」。
- * @updated 2026-12-28T15:04:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import type { KeyboardEvent } from 'react';
 import { useMemo, useRef, useState } from 'react';
@@ -30,6 +30,7 @@ import {
   type ProblemSourceFilter,
 } from './problems/problems-helpers';
 import { basename, type BottomDrawerTab, type ReferencesQueryState } from './types';
+import { HostTooltip } from './host-ui-registry';
 
 export type { BottomDrawerTab, ReferencesQueryState };
 
@@ -265,12 +266,13 @@ export function ProblemsDrawer({
           )}
 
           {activeTab === 'references' && referencesState && (
-            <span
-              className="ce-problems-origin"
-              title={`${referencesState.path}:${referencesState.line}:${referencesState.column}`}
+            <HostTooltip
+              content={`${referencesState.path}:${referencesState.line}:${referencesState.column}`}
             >
-              {`${basename(referencesState.path)}:${referencesState.line}:${referencesState.column}`}
-            </span>
+              <span className="ce-problems-origin">
+                {`${basename(referencesState.path)}:${referencesState.line}:${referencesState.column}`}
+              </span>
+            </HostTooltip>
           )}
         </div>
 
@@ -310,26 +312,24 @@ export function ProblemsDrawer({
             </button>
           ) : null}
           {onOpenAstRules ? (
-            <button
-              type="button"
-              className="ce-btn ce-btn-outline"
-              onClick={onOpenAstRules}
-              title={t('problems.astRulesTitle')}
-            >
-              <Sparkles size={12} aria-hidden="true" />
-              <span>{t('problems.astRulesBtn')}</span>
-            </button>
+            <HostTooltip content={t('problems.astRulesTitle')}>
+              <button type="button" className="ce-btn ce-btn-outline" onClick={onOpenAstRules}>
+                <Sparkles size={12} aria-hidden="true" />
+                <span>{t('problems.astRulesBtn')}</span>
+              </button>
+            </HostTooltip>
           ) : null}
           {!embedded && onClose ? (
-            <button
-              type="button"
-              className="ce-icon-btn"
-              onClick={onClose}
-              title={t('problems.closePanelTitle')}
-              aria-label={t('problems.closePanel')}
-            >
-              <X size={12} aria-hidden="true" />
-            </button>
+            <HostTooltip content={t('problems.closePanelTitle')}>
+              <button
+                type="button"
+                className="ce-icon-btn"
+                onClick={onClose}
+                aria-label={t('problems.closePanel')}
+              >
+                <X size={12} aria-hidden="true" />
+              </button>
+            </HostTooltip>
           ) : null}
         </div>
       </div>
@@ -427,29 +427,34 @@ export function ProblemsDrawer({
           ) : (
             groupedDiagnostics.map((group) => (
               <div key={group.key} className="ce-problems-group">
-                <div className="ce-problems-group-header" title={group.key}>
-                  <span className="ce-problems-path">
-                    <span className="ce-problems-path-name">{group.label}</span>
-                    {group.dir && <span className="ce-problems-path-dir">{group.dir}</span>}
-                  </span>
-                  <div className="ce-problems-group-actions">
-                    {onSendDiagnosticsToAi && group.items.length > 0 ? (
-                      <button
-                        type="button"
-                        className="ce-btn ce-btn-outline ce-problems-batch-ai-btn"
-                        title={t('problems.batchAiFixTitle')}
-                        onClick={(ev) => {
-                          ev.stopPropagation();
-                          onSendDiagnosticsToAi(group.items);
-                        }}
-                      >
-                        <Sparkles size={10} aria-hidden="true" />
-                        <span>{t('problems.batchAiFixBtn', { count: group.items.length })}</span>
-                      </button>
-                    ) : null}
-                    <span className="ce-pill ce-pill--muted">{group.items.length}</span>
+                <HostTooltip content={group.key}>
+                  <div className="ce-problems-group-header">
+                    <span className="ce-problems-path">
+                      <span className="ce-problems-path-name">{group.label}</span>
+                      {group.dir && <span className="ce-problems-path-dir">{group.dir}</span>}
+                    </span>
+                    <div className="ce-problems-group-actions">
+                      {onSendDiagnosticsToAi && group.items.length > 0 ? (
+                        <HostTooltip content={t('problems.batchAiFixTitle')}>
+                          <button
+                            type="button"
+                            className="ce-btn ce-btn-outline ce-problems-batch-ai-btn"
+                            onClick={(ev) => {
+                              ev.stopPropagation();
+                              onSendDiagnosticsToAi(group.items);
+                            }}
+                          >
+                            <Sparkles size={10} aria-hidden="true" />
+                            <span>
+                              {t('problems.batchAiFixBtn', { count: group.items.length })}
+                            </span>
+                          </button>
+                        </HostTooltip>
+                      ) : null}
+                      <span className="ce-pill ce-pill--muted">{group.items.length}</span>
+                    </div>
                   </div>
-                </div>
+                </HostTooltip>
                 {group.items.map((item, idx) => {
                   const ruleCode = item.code !== undefined ? String(item.code) : '';
                   const isAstGrep = item.source === 'ast-grep';
@@ -481,9 +486,9 @@ export function ProblemsDrawer({
                         </span>
                         <span className="ce-problems-message">{item.message}</span>
                         {groupBy === 'rule' ? (
-                          <span className="ce-problems-file-tag" title={item.path}>
-                            {basename(item.path)}
-                          </span>
+                          <HostTooltip content={item.path}>
+                            <span className="ce-problems-file-tag">{basename(item.path)}</span>
+                          </HostTooltip>
                         ) : (
                           (item.source || item.code !== undefined) && (
                             <span className="ce-problems-code">
@@ -495,32 +500,34 @@ export function ProblemsDrawer({
                       </button>
                       <div className="ce-problems-row-actions">
                         {canAstInlineFix && (
-                          <button
-                            type="button"
-                            className="ce-btn ce-problems-aifix-btn"
-                            title={t('problems.aiFixTitle')}
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              onRequestAiInlineFix?.(item.path, item);
-                            }}
-                          >
-                            <Sparkles size={10} aria-hidden="true" />
-                            <span>{t('problems.aiFixBtn')}</span>
-                          </button>
+                          <HostTooltip content={t('problems.aiFixTitle')}>
+                            <button
+                              type="button"
+                              className="ce-btn ce-problems-aifix-btn"
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                onRequestAiInlineFix?.(item.path, item);
+                              }}
+                            >
+                              <Sparkles size={10} aria-hidden="true" />
+                              <span>{t('problems.aiFixBtn')}</span>
+                            </button>
+                          </HostTooltip>
                         )}
                         {onSendDiagnosticsToAi && (
-                          <button
-                            type="button"
-                            className="ce-btn ce-problems-aifix-btn"
-                            title={t('problems.sendToAiTitle')}
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              onSendDiagnosticsToAi([item]);
-                            }}
-                          >
-                            <Sparkles size={10} aria-hidden="true" />
-                            <span>{t('problems.sendToAiBtn')}</span>
-                          </button>
+                          <HostTooltip content={t('problems.sendToAiTitle')}>
+                            <button
+                              type="button"
+                              className="ce-btn ce-problems-aifix-btn"
+                              onClick={(ev) => {
+                                ev.stopPropagation();
+                                onSendDiagnosticsToAi([item]);
+                              }}
+                            >
+                              <Sparkles size={10} aria-hidden="true" />
+                              <span>{t('problems.sendToAiBtn')}</span>
+                            </button>
+                          </HostTooltip>
                         )}
                       </div>
                     </div>
@@ -542,13 +549,15 @@ export function ProblemsDrawer({
             const { dir, name } = splitDirAndName(path);
             return (
               <div key={path} className="ce-problems-group">
-                <div className="ce-problems-group-header" title={path}>
-                  <span className="ce-problems-path">
-                    <span className="ce-problems-path-name">{name}</span>
-                    {dir && <span className="ce-problems-path-dir">{dir}</span>}
-                  </span>
-                  <span className="ce-pill ce-pill--muted">{locs.length}</span>
-                </div>
+                <HostTooltip content={path}>
+                  <div className="ce-problems-group-header">
+                    <span className="ce-problems-path">
+                      <span className="ce-problems-path-name">{name}</span>
+                      {dir && <span className="ce-problems-path-dir">{dir}</span>}
+                    </span>
+                    <span className="ce-pill ce-pill--muted">{locs.length}</span>
+                  </div>
+                </HostTooltip>
                 {locs.map((loc, idx) => {
                   const snippet = extractLineSnippet(tabContentByPath, loc.path, loc.line);
                   return (

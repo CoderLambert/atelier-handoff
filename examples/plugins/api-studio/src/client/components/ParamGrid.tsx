@@ -1,7 +1,7 @@
 /**
  * @file 渲染对标 Apifox 的无边框 4 列参数表格组件（参数名 | 参数值 | 类型 | 说明）。
  * @implementation 统一复用于 Path 参数、Query 参数与 Headers 编辑器；Query/Headers 支持末尾自动追加幽灵行（无需手动点 + Add Row），Path 参数键名只读且标红星必填；所有参数值单元格内置动态值魔棒弹出面板（{{$uuid}} / {{$timestamp}} / {{$isoTimestamp}} / {{$randomInt}} 与当前环境变量，Secret 自动打码）。
- * @updated 2026-12-19T06:30:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useRef, useState } from 'react';
@@ -13,6 +13,8 @@ import {
   type ParamValueType,
 } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
+import type { HostUiKit } from './ui-types.js';
+import { HostTooltip } from '../host-tooltip.js';
 
 export type ParamGridMode = 'path' | 'query' | 'header';
 
@@ -20,6 +22,7 @@ interface ParamGridProps {
   mode: ParamGridMode;
   rows: KeyValueRow[];
   activeEnv: ApiEnvironment | null;
+  ui: HostUiKit;
   t: (key: StudioMessageKey) => string;
   onChangeRows?: (nextRows: KeyValueRow[]) => void;
   onUpdatePathParam?: (
@@ -44,6 +47,7 @@ export function ParamGrid({
   mode,
   rows,
   activeEnv,
+  ui,
   t,
   onChangeRows,
   onUpdatePathParam,
@@ -223,31 +227,33 @@ export function ParamGrid({
               <tr key={rowKey} className="as-pg-row" data-disabled={!row.enabled}>
                 <td className="as-pg-cell as-pg-col-check">
                   {isPath ? (
-                    <span className="as-pg-dot" title={t('docRequired')} aria-hidden="true" />
+                    <HostTooltip content={t('docRequired')}>
+                      <span className="as-pg-dot" aria-hidden="true" />
+                    </HostTooltip>
                   ) : (
-                    <input
-                      type="checkbox"
+                    <ui.Checkbox
                       className="as-pg-checkbox"
                       checked={row.enabled}
                       aria-label={t('tryItEnableRow')}
-                      onChange={(e) => updateRow(row.id, { enabled: e.target.checked })}
+                      onCheckedChange={(checked) => updateRow(row.id, { enabled: checked })}
                     />
                   )}
                 </td>
 
                 <td className="as-pg-cell as-pg-col-key">
                   {isPath ? (
-                    <div
-                      className="as-pg-path-key"
-                      title={row.description ? `${row.key}: ${row.description}` : row.key}
+                    <HostTooltip
+                      content={row.description ? `${row.key}: ${row.description}` : row.key}
                     >
-                      <span className="font-mono">{row.key}</span>
-                      {row.required !== false && (
-                        <span className="as-path-param-req" aria-hidden="true">
-                          *
-                        </span>
-                      )}
-                    </div>
+                      <div className="as-pg-path-key">
+                        <span className="font-mono">{row.key}</span>
+                        {row.required !== false && (
+                          <span className="as-path-param-req" aria-hidden="true">
+                            *
+                          </span>
+                        )}
+                      </div>
+                    </HostTooltip>
                   ) : (
                     <input
                       ref={(el) => {
@@ -284,19 +290,20 @@ export function ParamGrid({
                         }
                       }}
                     />
-                    <button
-                      ref={(el) => {
-                        wandTriggerRefs.current[rowKey] = el;
-                      }}
-                      type="button"
-                      className="as-pg-wand-btn"
-                      data-active={wandRowKey === rowKey}
-                      title={t('wandTooltip')}
-                      aria-label={t('wandTooltip')}
-                      onClick={() => setWandRowKey((prev) => (prev === rowKey ? null : rowKey))}
-                    >
-                      <Wand2 size={11} aria-hidden="true" />
-                    </button>
+                    <HostTooltip content={t('wandTooltip')}>
+                      <button
+                        ref={(el) => {
+                          wandTriggerRefs.current[rowKey] = el;
+                        }}
+                        type="button"
+                        className="as-pg-wand-btn"
+                        data-active={wandRowKey === rowKey}
+                        aria-label={t('wandTooltip')}
+                        onClick={() => setWandRowKey((prev) => (prev === rowKey ? null : rowKey))}
+                      >
+                        <Wand2 size={11} aria-hidden="true" />
+                      </button>
+                    </HostTooltip>
                     {renderWandPopover(rowKey, false)}
                   </div>
                 </td>
@@ -341,15 +348,16 @@ export function ParamGrid({
 
                 {!isPath && (
                   <td className="as-pg-cell as-pg-col-act">
-                    <button
-                      type="button"
-                      className="as-pg-del-btn"
-                      title={t('tryItRemoveRow')}
-                      aria-label={t('tryItRemoveRow')}
-                      onClick={() => removeRow(row.id)}
-                    >
-                      <Trash2 size={12} aria-hidden="true" />
-                    </button>
+                    <HostTooltip content={t('tryItRemoveRow')}>
+                      <button
+                        type="button"
+                        className="as-pg-del-btn"
+                        aria-label={t('tryItRemoveRow')}
+                        onClick={() => removeRow(row.id)}
+                      >
+                        <Trash2 size={12} aria-hidden="true" />
+                      </button>
+                    </HostTooltip>
                   </td>
                 )}
               </tr>
@@ -392,21 +400,22 @@ export function ParamGrid({
                       }
                     }}
                   />
-                  <button
-                    ref={(el) => {
-                      wandTriggerRefs.current.__ghost__ = el;
-                    }}
-                    type="button"
-                    className="as-pg-wand-btn"
-                    data-active={wandRowKey === '__ghost__'}
-                    title={t('wandTooltip')}
-                    aria-label={t('wandTooltip')}
-                    onClick={() =>
-                      setWandRowKey((prev) => (prev === '__ghost__' ? null : '__ghost__'))
-                    }
-                  >
-                    <Wand2 size={11} aria-hidden="true" />
-                  </button>
+                  <HostTooltip content={t('wandTooltip')}>
+                    <button
+                      ref={(el) => {
+                        wandTriggerRefs.current.__ghost__ = el;
+                      }}
+                      type="button"
+                      className="as-pg-wand-btn"
+                      data-active={wandRowKey === '__ghost__'}
+                      aria-label={t('wandTooltip')}
+                      onClick={() =>
+                        setWandRowKey((prev) => (prev === '__ghost__' ? null : '__ghost__'))
+                      }
+                    >
+                      <Wand2 size={11} aria-hidden="true" />
+                    </button>
+                  </HostTooltip>
                   {renderWandPopover('__ghost__', true)}
                 </div>
               </td>

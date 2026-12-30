@@ -1,7 +1,7 @@
 /**
  * @file 渲染右侧单接口调试编排区（对标 Apifox 一体化胶囊地址栏与无边框 4 列参数表格）。
  * @implementation 编排 RequestUrlBar、RequestBanners、InheritedRowsStrip、ParamGrid、AuthConfigPanel、RequestBodyPanel、RequestRulesPanel 与 RequestSubPanels。
- * @updated 2026-12-27T04:36:00-06:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import React, { useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -365,6 +365,7 @@ export function RequestEditor({
                   <span className="as-param-section-count">{effectivePathParams.length}</span>
                 </div>
                 <ParamGrid
+                  ui={ui}
                   mode="path"
                   rows={effectivePathParams}
                   activeEnv={activeEnv}
@@ -384,6 +385,7 @@ export function RequestEditor({
                 </div>
               )}
               <InheritedRowsStrip
+                ui={ui}
                 kind="params"
                 items={inheritedParams}
                 t={t}
@@ -391,6 +393,7 @@ export function RequestEditor({
                 onOverride={overrideInheritedRow}
               />
               <ParamGrid
+                ui={ui}
                 mode="query"
                 rows={ep.params}
                 activeEnv={activeEnv}
@@ -407,6 +410,7 @@ export function RequestEditor({
         {subTab === 'headers' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <InheritedRowsStrip
+              ui={ui}
               kind="headers"
               items={inheritedHeaders}
               t={t}
@@ -414,6 +418,7 @@ export function RequestEditor({
               onOverride={overrideInheritedRow}
             />
             <ParamGrid
+              ui={ui}
               mode="header"
               rows={ep.headers}
               activeEnv={activeEnv}
@@ -429,6 +434,7 @@ export function RequestEditor({
         {subTab === 'cookies' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <InheritedRowsStrip
+              ui={ui}
               kind="cookies"
               items={inheritedCookies}
               t={t}

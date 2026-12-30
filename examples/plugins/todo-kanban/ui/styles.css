@@ -60,12 +60,7 @@ body {
   padding: 0;
   background: var(--tk-bg);
   color: var(--tk-fg);
-  font-family:
-    'Inter',
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   font-size: var(--tk-text-sm);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;

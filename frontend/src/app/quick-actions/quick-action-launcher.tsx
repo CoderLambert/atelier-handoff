@@ -1,7 +1,7 @@
 /**
  * @file 渲染工作台顶栏的统一快捷入口浮层、分组 Tab、钉选按钮、高危二次确认弹窗与居中执行反馈。
  * @implementation 接入 ShortcutHost 托管开合，支持上下方向键、Tab 切组与 IME 安全回车执行，通过分组卡片布局与已暂停任务折叠提升高频动作直达效率。
- * @updated 2026-12-17T22:30:00+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, Search, X, Zap } from 'lucide-react';
@@ -28,6 +28,7 @@ import {
 } from './registry';
 import { QuickActionPinnedStrip, QuickActionSection } from './quick-action-sections';
 import { useQuickActions, type QuickActionHandlers } from './use-quick-actions';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const TAB_ORDER = QUICK_ACTION_TAB_ORDER;
 
@@ -215,38 +216,41 @@ export function QuickActionLauncher({
               action.target.kind === 'schedule-run' && runningTaskIds.has(action.target.taskId);
             const Icon = action.icon;
             return (
-              <Button
+              <AppTooltip
                 key={action.id}
-                type="button"
-                variant="ghost"
-                size="sm"
-                className={cn(
-                  'h-7 max-w-40 gap-1.5 rounded-md border border-border/70 bg-card/80 px-2 text-xs font-medium hover:bg-accent',
-                  isRunning && 'border-primary/50 bg-primary/10 text-primary',
-                )}
-                disabled={!check.ok || isRunning}
-                title={
+                content={
                   check.ok
                     ? action.title
                     : `${action.title} · ${check.reasonKey ? translateDynamic('workbench', check.reasonKey) : ''}`
                 }
-                onClick={() => void triggerAction(action, false)}
               >
-                {isRunning ? (
-                  <Loader2
-                    className="size-3.5 shrink-0 animate-spin text-primary"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                )}
-                <span className="truncate">{action.shortTitle ?? action.title}</span>
-                {action.badge ? (
-                  <span className="rounded bg-primary/12 px-1 py-0.5 text-2xs font-semibold leading-none text-primary">
-                    {action.badge}
-                  </span>
-                ) : null}
-              </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={cn(
+                    'h-7 max-w-40 gap-1.5 rounded-md border border-border/70 bg-card/80 px-2 text-xs font-medium hover:bg-accent',
+                    isRunning && 'border-primary/50 bg-primary/10 text-primary',
+                  )}
+                  disabled={!check.ok || isRunning}
+                  onClick={() => void triggerAction(action, false)}
+                >
+                  {isRunning ? (
+                    <Loader2
+                      className="size-3.5 shrink-0 animate-spin text-primary"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  )}
+                  <span className="truncate">{action.shortTitle ?? action.title}</span>
+                  {action.badge ? (
+                    <span className="rounded bg-primary/12 px-1 py-0.5 text-2xs font-semibold leading-none text-primary">
+                      {action.badge}
+                    </span>
+                  ) : null}
+                </Button>
+              </AppTooltip>
             );
           })}
         </div>
@@ -254,22 +258,23 @@ export function QuickActionLauncher({
 
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className={cn(
-              'h-7 gap-1.5 rounded-full border border-border/70 bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground',
-              open && 'bg-accent text-foreground',
-            )}
-            aria-label={t('quickActions.trigger')}
-            title={t('quickActions.triggerHint')}
-          >
-            <Zap className="size-3.5 shrink-0" aria-hidden="true" />
-            <kbd className="hidden font-mono text-2xs leading-none sm:inline">
-              {t(isMac ? 'quickActions.shortcutMac' : 'quickActions.shortcutOther')}
-            </kbd>
-          </Button>
+          <AppTooltip content={t('quickActions.triggerHint')}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className={cn(
+                'h-7 gap-1.5 rounded-full border border-border/70 bg-muted/60 px-2.5 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground',
+                open && 'bg-accent text-foreground',
+              )}
+              aria-label={t('quickActions.trigger')}
+            >
+              <Zap className="size-3.5 shrink-0" aria-hidden="true" />
+              <kbd className="hidden font-mono text-2xs leading-none sm:inline">
+                {t(isMac ? 'quickActions.shortcutMac' : 'quickActions.shortcutOther')}
+              </kbd>
+            </Button>
+          </AppTooltip>
         </PopoverTrigger>
         <PopoverContent
           data-shortcut-surface="quick-actions"

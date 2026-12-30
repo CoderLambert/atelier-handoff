@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/components/websocket/WsSavedSessionsBar.tsx
  * @implementation 渲染 WebSocket 调试工作台的已保存会话选择栏与内联保存面板。
- * @updated 2026-12-27T05:25:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import React from 'react';
@@ -11,6 +11,7 @@ import type { StudioMessageKey } from '../../i18n.js';
 import { StudioSelect } from '../StudioSelect.js';
 import type { HostUiKit } from '../ui-types.js';
 import type { SavedSessionOption } from '../websocket-modal/ws-format.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 interface WsSavedSessionsBarProps {
   collections: ApiCollection[];
@@ -76,16 +77,17 @@ export function WsSavedSessionsBar({
         />
 
         {selectedSavedOption && (
-          <button
-            type="button"
-            className="as-icon-btn"
-            disabled={isActiveSocket || savingSession}
-            onClick={onDeleteSelectedSession}
-            aria-label={t('wsDeleteSession')}
-            title={t('wsDeleteSession')}
-          >
-            <Trash2 size={11} aria-hidden="true" />
-          </button>
+          <HostTooltip content={t('wsDeleteSession')}>
+            <button
+              type="button"
+              className="as-icon-btn"
+              disabled={isActiveSocket || savingSession}
+              onClick={onDeleteSelectedSession}
+              aria-label={t('wsDeleteSession')}
+            >
+              <Trash2 size={11} aria-hidden="true" />
+            </button>
+          </HostTooltip>
         )}
 
         <button

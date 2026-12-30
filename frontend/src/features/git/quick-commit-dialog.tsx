@@ -17,6 +17,7 @@ import {
 import { Textarea } from '@components/ui/textarea';
 import { translateError, useUiTranslation } from '@/i18n';
 import type { useGitQuickCommit } from './hooks/use-git-quick-commit';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function GitQuickCommitDialog({
   quick,
@@ -52,16 +53,15 @@ export function GitQuickCommitDialog({
           <DialogDescription asChild>
             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 pt-1 text-sm text-foreground">
               <span>{t('commit.quickSummaryPrefix', { count: quick.activeStats.fileCount })}</span>
-              <span
-                className="inline-flex min-w-0 items-center gap-1 font-medium text-foreground"
-                title={branchName ?? undefined}
-              >
-                <GitBranch
-                  className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <span className="max-w-60 truncate">{branchLabel}</span>
-              </span>
+              <AppTooltip content={branchName ?? undefined} side="top">
+                <span className="inline-flex min-w-0 items-center gap-1 font-medium text-foreground">
+                  <GitBranch
+                    className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <span className="max-w-60 truncate">{branchLabel}</span>
+                </span>
+              </AppTooltip>
               {quick.summaryReady ? (
                 <span className="git-patch-stats ml-1 font-medium">
                   <span aria-label={diff('diff.addedLines', { count: quick.activeStats.added })}>

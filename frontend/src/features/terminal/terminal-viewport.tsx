@@ -1,7 +1,7 @@
 /**
  * @file 挂载可见终端并提供标题栏连接提醒。
  * @implementation 视口租约独立于终端连接；支持分屏多视口场景下点击/聚焦激活当前窗格。异常详情和重连入口放在弹层里，不改变视口尺寸。
- * @updated 2026-12-23T20:45:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { TriangleAlert } from 'lucide-react';
@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover'
 import { useUiTranslation } from '@/i18n';
 import type { TerminalClientSession } from './terminal-client';
 import { terminalErrorMessage } from './terminal-errors';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function TerminalConnectionStatus({ client }: { client: TerminalClientSession }) {
   const { t } = useUiTranslation('terminal');
@@ -28,15 +29,11 @@ export function TerminalConnectionStatus({ client }: { client: TerminalClientSes
         {message ?? t('inputUnconfirmed')}
       </span>
       <PopoverTrigger asChild>
-        <Button
-          ref={trigger}
-          size="icon-sm"
-          variant="ghost"
-          aria-label={t('connectionNotice')}
-          title={t('connectionNotice')}
-        >
-          <TriangleAlert aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('connectionNotice')}>
+          <Button ref={trigger} size="icon-sm" variant="ghost" aria-label={t('connectionNotice')}>
+            <TriangleAlert aria-hidden="true" />
+          </Button>
+        </AppTooltip>
       </PopoverTrigger>
       <PopoverContent
         side="bottom"

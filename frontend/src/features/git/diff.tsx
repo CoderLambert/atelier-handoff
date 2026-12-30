@@ -15,6 +15,7 @@ import {
   type GitDiffLine,
   type PatchFile,
 } from './diff-model';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const aliases: Readonly<Record<string, string>> = {
   cjs: 'javascript',
@@ -119,9 +120,9 @@ function DiffLineContent({ line, tokens }: { line: GitDiffLine; tokens?: Tokens[
         <HighlightedLine text={crlf ? line.text.slice(0, -1) : line.text} tokens={tokens} />
       </code>
       {crlf ? (
-        <span className="git-line-note" title={t('diff.crlf')}>
-          ␍
-        </span>
+        <AppTooltip content={t('diff.crlf')} side="top">
+          <span className="git-line-note">␍</span>
+        </AppTooltip>
       ) : null}
       {line.noFinalNewline ? (
         <span className="git-line-note">{t('diff.noFinalNewline')}</span>
@@ -243,10 +244,12 @@ export function PatchFileCard({
   const toggleLabel = t(isCollapsed ? 'diff.expandFile' : 'diff.collapseFile');
   const headerLabel = filename ?? (collapsible ? t('diff.rawPatchSection') : undefined);
   const name = headerLabel ? (
-    <span className="git-patch-name" title={headerLabel}>
-      <FileCode2 aria-hidden="true" />
-      <span className="truncate">{headerLabel}</span>
-    </span>
+    <AppTooltip content={headerLabel} side="top">
+      <span className="git-patch-name">
+        <FileCode2 aria-hidden="true" />
+        <span className="truncate">{headerLabel}</span>
+      </span>
+    </AppTooltip>
   ) : null;
   const Hunk = split ? SplitPatchHunk : PatchHunk;
 
@@ -255,19 +258,21 @@ export function PatchFileCard({
       {!hideHeader && (headerLabel || file.kind === 'text') ? (
         <header className="git-patch-heading">
           {collapsible && headerLabel ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="git-patch-toggle"
-              title={toggleLabel}
-              aria-expanded={!isCollapsed}
-              aria-label={t('diff.fileAction', { action: toggleLabel, path: headerLabel })}
-              onClick={onToggleCollapse}
-            >
-              <ChevronDown aria-hidden="true" data-collapsed={isCollapsed} />
-              {name}
-            </Button>
+            <AppTooltip content={toggleLabel} side="top">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="git-patch-toggle"
+
+                aria-expanded={!isCollapsed}
+                aria-label={t('diff.fileAction', { action: toggleLabel, path: headerLabel })}
+                onClick={onToggleCollapse}
+              >
+                <ChevronDown aria-hidden="true" data-collapsed={isCollapsed} />
+                {name}
+              </Button>
+            </AppTooltip>
           ) : (
             name
           )}
@@ -397,15 +402,17 @@ export function GitDiffLayoutButton({ split, onToggle }: { split: boolean; onTog
   const label = t(split ? 'diff.inline' : 'diff.split');
   const Icon = split ? List : Columns2;
   return (
-    <Button
-      type="button"
-      size="icon-xs"
-      variant={split ? 'secondary' : 'ghost'}
-      title={label}
-      aria-label={label}
-      onClick={onToggle}
-    >
-      <Icon aria-hidden="true" />
-    </Button>
+    <AppTooltip content={label} side="top">
+      <Button
+        type="button"
+        size="icon-xs"
+        variant={split ? 'secondary' : 'ghost'}
+
+        aria-label={label}
+        onClick={onToggle}
+      >
+        <Icon aria-hidden="true" />
+      </Button>
+    </AppTooltip>
   );
 }

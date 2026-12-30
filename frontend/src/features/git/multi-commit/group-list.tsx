@@ -11,6 +11,7 @@ import { MAX_MULTI_COMMIT_GROUPS } from '@shared/git/git-multi-commit';
 import type { GitMultiCommitGroup } from './types';
 import { Input } from '@components/ui/input';
 import { Textarea } from '@components/ui/textarea';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function GitMultiCommitGroupList({
   fieldsPrefix,
@@ -85,28 +86,32 @@ export function GitMultiCommitGroupList({
             ))}
           </ol>
           <div className="git-multi-commit-actions">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              disabled={locked || activeIndex === 0}
-              aria-label={t('multi.moveUp')}
-              title={t('multi.moveUp')}
-              onClick={() => onMoveActive(-1)}
-            >
-              <ArrowUp aria-hidden="true" />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              disabled={locked || activeIndex === groups.length - 1}
-              aria-label={t('multi.moveDown')}
-              title={t('multi.moveDown')}
-              onClick={() => onMoveActive(1)}
-            >
-              <ArrowDown aria-hidden="true" />
-            </Button>
+            <AppTooltip content={t('multi.moveUp')} side="top">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                disabled={locked || activeIndex === 0}
+                aria-label={t('multi.moveUp')}
+
+                onClick={() => onMoveActive(-1)}
+              >
+                <ArrowUp aria-hidden="true" />
+              </Button>
+            </AppTooltip>
+            <AppTooltip content={t('multi.moveDown')} side="top">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                disabled={locked || activeIndex === groups.length - 1}
+                aria-label={t('multi.moveDown')}
+
+                onClick={() => onMoveActive(1)}
+              >
+                <ArrowDown aria-hidden="true" />
+              </Button>
+            </AppTooltip>
             <Button
               type="button"
               variant="ghost"

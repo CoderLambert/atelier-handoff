@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主与插件共享的结构化 JSON Schema / OpenAPI 字段文档视图（SchemaViewer）原语组件。
  * @implementation 位于 frontend/src/components/code/，对齐 Apifox API Hub 文档排版：蓝色字段名芯片、类型与 <format>、右对齐橙色必需标签、枚举/默认值/示例与约束提示、递归可折叠子树与全部展开/收起，并支持一键切换至宿主 CodeViewer 原始 JSON 视图。
- * @updated 2026-12-18T23:09:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, Code2, ListTree } from 'lucide-react';
@@ -9,6 +9,7 @@ import { useUiTranslation } from '@/i18n';
 import { cn } from '../ui/utils';
 import { CodeViewer } from './code-viewer';
 import { normalizeSchemaToTree, type SchemaFieldNode } from './schema-model';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface SchemaViewerProps {
   readonly schema: unknown;
@@ -88,20 +89,21 @@ function SchemaFieldRow({ node, depth, defaultExpandDepth, expandCommand }: Sche
               <span className="inline-block w-5 shrink-0" aria-hidden="true" />
             )}
 
-            <span
-              className={cn(
-                'inline-flex max-w-full items-center rounded px-1.5 py-0.5 font-mono text-2xs font-medium leading-4 break-all',
-                node.isMapKey
-                  ? 'bg-accent text-accent-foreground'
-                  : node.isBranch
-                    ? 'bg-muted text-foreground'
-                    : 'bg-info-soft text-info',
-                node.deprecated && 'line-through opacity-65',
-              )}
-              title={displayName}
-            >
-              {displayName}
-            </span>
+            <AppTooltip content={displayName}>
+              <span
+                className={cn(
+                  'inline-flex max-w-full items-center rounded px-1.5 py-0.5 font-mono text-2xs font-medium leading-4 break-all',
+                  node.isMapKey
+                    ? 'bg-accent text-accent-foreground'
+                    : node.isBranch
+                      ? 'bg-muted text-foreground'
+                      : 'bg-info-soft text-info',
+                  node.deprecated && 'line-through opacity-65',
+                )}
+              >
+                {displayName}
+              </span>
+            </AppTooltip>
 
             <span className="font-mono text-2xs text-muted-foreground">
               {node.typeLabel}

@@ -1,7 +1,7 @@
 /**
  * @file 渲染 API Studio 后置提取规则（Extractions）与响应断言规则（Assertions）编辑面板。
  * @implementation 支持 JSONPath/Header/Status 变量提取（含加密 Secret 标记）与状态码/字段断言配置。
- * @updated 2026-12-26T19:56:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
@@ -15,6 +15,7 @@ import type { StudioMessageKey } from '../../i18n.js';
 import type { ApiStudioStoreController } from '../../store.js';
 import { StudioSelect } from '../StudioSelect.js';
 import type { HostUiKit } from '../ui-types.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 export interface RequestRulesPanelProps {
   ep: ApiEndpoint;
@@ -42,14 +43,13 @@ export function RequestRulesPanel({
         <div className="as-kv-grid">
           {ep.extractions.map((rule: ExtractionRule) => (
             <div key={rule.id} className="as-kv-row">
-              <input
-                type="checkbox"
+              <ui.Checkbox
                 checked={rule.enabled}
-                onChange={(e) =>
+                onCheckedChange={(checked) =>
                   actions.updateActiveEndpoint((cur) => ({
                     ...cur,
                     extractions: cur.extractions.map((r) =>
-                      r.id === rule.id ? { ...r, enabled: e.target.checked } : r,
+                      r.id === rule.id ? { ...r, enabled: checked } : r,
                     ),
                   }))
                 }
@@ -99,34 +99,34 @@ export function RequestRulesPanel({
                 }
               />
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11 }}>
-                <input
-                  type="checkbox"
+                <ui.Checkbox
                   checked={Boolean(rule.secret)}
-                  onChange={(e) =>
+                  onCheckedChange={(checked) =>
                     actions.updateActiveEndpoint((cur) => ({
                       ...cur,
                       extractions: cur.extractions.map((r) =>
-                        r.id === rule.id ? { ...r, secret: e.target.checked } : r,
+                        r.id === rule.id ? { ...r, secret: checked } : r,
                       ),
                     }))
                   }
                 />
                 <span>Secret</span>
               </label>
-              <button
-                type="button"
-                className="as-icon-btn"
-                aria-label={t('tryItRemoveRow')}
-                title={t('tryItRemoveRow')}
-                onClick={() =>
-                  actions.updateActiveEndpoint((cur) => ({
-                    ...cur,
-                    extractions: cur.extractions.filter((r) => r.id !== rule.id),
-                  }))
-                }
-              >
-                <Trash2 size={11} aria-hidden="true" />
-              </button>
+              <HostTooltip content={t('tryItRemoveRow')}>
+                <button
+                  type="button"
+                  className="as-icon-btn"
+                  aria-label={t('tryItRemoveRow')}
+                  onClick={() =>
+                    actions.updateActiveEndpoint((cur) => ({
+                      ...cur,
+                      extractions: cur.extractions.filter((r) => r.id !== rule.id),
+                    }))
+                  }
+                >
+                  <Trash2 size={11} aria-hidden="true" />
+                </button>
+              </HostTooltip>
             </div>
           ))}
           <div>
@@ -163,14 +163,13 @@ export function RequestRulesPanel({
         <div className="as-kv-grid">
           {ep.assertions.map((rule: AssertionRule) => (
             <div key={rule.id} className="as-kv-row">
-              <input
-                type="checkbox"
+              <ui.Checkbox
                 checked={rule.enabled}
-                onChange={(e) =>
+                onCheckedChange={(checked) =>
                   actions.updateActiveEndpoint((cur) => ({
                     ...cur,
                     assertions: cur.assertions.map((r) =>
-                      r.id === rule.id ? { ...r, enabled: e.target.checked } : r,
+                      r.id === rule.id ? { ...r, enabled: checked } : r,
                     ),
                   }))
                 }
@@ -225,20 +224,21 @@ export function RequestRulesPanel({
                   }
                 />
               )}
-              <button
-                type="button"
-                className="as-icon-btn"
-                aria-label={t('tryItRemoveRow')}
-                title={t('tryItRemoveRow')}
-                onClick={() =>
-                  actions.updateActiveEndpoint((cur) => ({
-                    ...cur,
-                    assertions: cur.assertions.filter((r) => r.id !== rule.id),
-                  }))
-                }
-              >
-                <Trash2 size={11} aria-hidden="true" />
-              </button>
+              <HostTooltip content={t('tryItRemoveRow')}>
+                <button
+                  type="button"
+                  className="as-icon-btn"
+                  aria-label={t('tryItRemoveRow')}
+                  onClick={() =>
+                    actions.updateActiveEndpoint((cur) => ({
+                      ...cur,
+                      assertions: cur.assertions.filter((r) => r.id !== rule.id),
+                    }))
+                  }
+                >
+                  <Trash2 size={11} aria-hidden="true" />
+                </button>
+              </HostTooltip>
             </div>
           ))}
           <div>

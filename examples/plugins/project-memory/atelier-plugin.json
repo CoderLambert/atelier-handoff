@@ -102,13 +102,7 @@
           "category": {
             "type": "string",
             "description": "Category of the memory entry.",
-            "enum": [
-              "rule",
-              "adr",
-              "pitfall",
-              "command",
-              "note"
-            ],
+            "enum": ["rule", "adr", "pitfall", "command", "note"],
             "required": false
           },
           "pinned": {
@@ -137,13 +131,7 @@
           "category": {
             "type": "string",
             "description": "Optional category filter.",
-            "enum": [
-              "rule",
-              "adr",
-              "pitfall",
-              "command",
-              "note"
-            ],
+            "enum": ["rule", "adr", "pitfall", "command", "note"],
             "required": false
           }
         }

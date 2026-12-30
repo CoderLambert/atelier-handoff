@@ -1,7 +1,7 @@
 /**
  * @file 提供桌面浏览器控件与网页显示区域。
  * @implementation 以两行组织标签、下载、布局与导航操作；结合项目授权和人工控制同步原生网页视图，并将槽位观测与状态推导拆出到独立模块。
- * @updated 2026-12-26T02:10:00-06:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@components/ui/button';
@@ -31,6 +31,7 @@ import {
   type DesktopBrowserState as DesktopState,
 } from '@shared/desktop/browser';
 import { Input } from '@components/ui/input';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function DesktopBrowser({
   projectId,
@@ -162,56 +163,59 @@ export function DesktopBrowser({
             const agent = tab.id === state.agentTabId;
             return (
               <div className="desktop-browser-tab" key={tab.id} data-active={active}>
-                <Button
-                  ref={active ? selectedTab : undefined}
-                  type="button"
-                  size="xs"
-                  variant={active ? 'secondary' : 'ghost'}
-                  className="desktop-browser-tab-select"
-                  aria-label={agent ? t('tabs.agentLabel', { label }) : label}
-                  aria-pressed={active}
-                  title={[label, tab.url].filter(Boolean).join('\n')}
-                  disabled={disabled}
-                  onClick={() => {
-                    if (!active) void command('select-tab', tab.id);
-                  }}
-                >
-                  {agent ? (
-                    <Bot data-icon="inline-start" aria-hidden="true" />
-                  ) : (
-                    <Globe data-icon="inline-start" aria-hidden="true" />
-                  )}
-                  <span className="desktop-browser-tab-title">{label}</span>
-                </Button>
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  className="desktop-browser-icon"
-                  aria-label={t('tabs.close', { label })}
-                  title={t('tabs.close', { label })}
-                  disabled={disabled || state.busy}
-                  onClick={() => void command('close-tab', tab.id)}
-                >
-                  <X data-icon="inline-start" aria-hidden="true" />
-                </Button>
+                <AppTooltip content={[label, tab.url].filter(Boolean).join('\n')}>
+                  <Button
+                    ref={active ? selectedTab : undefined}
+                    type="button"
+                    size="xs"
+                    variant={active ? 'secondary' : 'ghost'}
+                    className="desktop-browser-tab-select"
+                    aria-label={agent ? t('tabs.agentLabel', { label }) : label}
+                    aria-pressed={active}
+                    disabled={disabled}
+                    onClick={() => {
+                      if (!active) void command('select-tab', tab.id);
+                    }}
+                  >
+                    {agent ? (
+                      <Bot data-icon="inline-start" aria-hidden="true" />
+                    ) : (
+                      <Globe data-icon="inline-start" aria-hidden="true" />
+                    )}
+                    <span className="desktop-browser-tab-title">{label}</span>
+                  </Button>
+                </AppTooltip>
+                <AppTooltip content={t('tabs.close', { label })}>
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    className="desktop-browser-icon"
+                    aria-label={t('tabs.close', { label })}
+                    disabled={disabled || state.busy}
+                    onClick={() => void command('close-tab', tab.id)}
+                  >
+                    <X data-icon="inline-start" aria-hidden="true" />
+                  </Button>
+                </AppTooltip>
               </div>
             );
           })}
         </div>
-        <Button
-          ref={newTab}
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          className="desktop-browser-icon"
-          aria-label={t('tabs.new')}
-          title={t('tabs.new')}
-          disabled={disabled}
-          onClick={() => runBrowserAction('new-tab')}
-        >
-          <Plus data-icon="inline-start" aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('tabs.new')}>
+          <Button
+            ref={newTab}
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            className="desktop-browser-icon"
+            aria-label={t('tabs.new')}
+            disabled={disabled}
+            onClick={() => runBrowserAction('new-tab')}
+          >
+            <Plus data-icon="inline-start" aria-hidden="true" />
+          </Button>
+        </AppTooltip>
         {bridge ? (
           <>
             <CloudSessionLauncherDialog
@@ -291,18 +295,19 @@ export function DesktopBrowser({
         >
           <RotateCw data-icon="inline-start" aria-hidden="true" />
         </Button>
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          className="desktop-browser-icon"
-          aria-label={t('navigation.home')}
-          title={t('navigation.home')}
-          disabled={disabled || !activeTab}
-          onClick={() => void command('navigate', homeUrl)}
-        >
-          <Home data-icon="inline-start" aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('navigation.home')}>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            className="desktop-browser-icon"
+            aria-label={t('navigation.home')}
+            disabled={disabled || !activeTab}
+            onClick={() => void command('navigate', homeUrl)}
+          >
+            <Home data-icon="inline-start" aria-hidden="true" />
+          </Button>
+        </AppTooltip>
         <Input
           aria-label={t('navigation.address')}
           title={address || undefined}
@@ -332,55 +337,60 @@ export function DesktopBrowser({
             />
           </div>
         ) : null}
-        <Button
-          type="button"
-          size="xs"
-          variant={state?.control ? 'default' : 'outline'}
-          className="desktop-browser-control"
-          aria-label={
-            state?.control
-              ? t(differentAgentTab ? 'control.releaseTab' : 'control.release')
-              : t('control.take')
-          }
-          title={t(state?.control ? 'control.releaseHint' : 'control.takeHint')}
-          disabled={disabled || (state?.control && state.busy)}
-          onClick={() => void command(state?.control ? 'release' : 'take')}
-        >
-          {transferring
-            ? t('control.transferring')
-            : state?.control
-              ? t('control.return')
-              : t('control.take')}
-        </Button>
-      </form>
-      <div
-        className="desktop-browser-status"
-        data-tone={statusTone}
-        role={statusError ? 'alert' : 'status'}
-        title={status}
-      >
-        {statusTone === 'busy' ? (
-          <span className="desktop-browser-status-dot" aria-hidden="true" />
-        ) : null}
-        {showAgentTarget && agentTab ? (
+        <AppTooltip content={t(state?.control ? 'control.releaseHint' : 'control.takeHint')}>
           <Button
             type="button"
             size="xs"
-            variant="ghost"
-            aria-label={t('tabs.showAgent')}
-            title={t('tabs.agentTitle', {
-              label: agentTab.title || agentTab.url || t('tabs.untitled'),
-            })}
-            disabled={disabled}
-            onClick={() => void command('select-tab', agentTab.id)}
+            variant={state?.control ? 'default' : 'outline'}
+            className="desktop-browser-control"
+            aria-label={
+              state?.control
+                ? t(differentAgentTab ? 'control.releaseTab' : 'control.release')
+                : t('control.take')
+            }
+            disabled={disabled || (state?.control && state.busy)}
+            onClick={() => void command(state?.control ? 'release' : 'take')}
           >
-            <Bot data-icon="inline-start" aria-hidden="true" />
-            <span className="truncate">{status}</span>
+            {transferring
+              ? t('control.transferring')
+              : state?.control
+                ? t('control.return')
+                : t('control.take')}
           </Button>
-        ) : (
-          <span className="truncate">{status}</span>
-        )}
-      </div>
+        </AppTooltip>
+      </form>
+      <AppTooltip content={status}>
+        <div
+          className="desktop-browser-status"
+          data-tone={statusTone}
+          role={statusError ? 'alert' : 'status'}
+        >
+          {statusTone === 'busy' ? (
+            <span className="desktop-browser-status-dot" aria-hidden="true" />
+          ) : null}
+          {showAgentTarget && agentTab ? (
+            <AppTooltip
+              content={t('tabs.agentTitle', {
+                label: agentTab.title || agentTab.url || t('tabs.untitled'),
+              })}
+            >
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                aria-label={t('tabs.showAgent')}
+                disabled={disabled}
+                onClick={() => void command('select-tab', agentTab.id)}
+              >
+                <Bot data-icon="inline-start" aria-hidden="true" />
+                <span className="truncate">{status}</span>
+              </Button>
+            </AppTooltip>
+          ) : (
+            <span className="truncate">{status}</span>
+          )}
+        </div>
+      </AppTooltip>
       <DesktopBrowserLiveGrid
         projectId={projectId}
         slotRef={slot}

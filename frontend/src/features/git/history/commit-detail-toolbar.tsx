@@ -8,6 +8,7 @@ import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { GitDiffLayoutButton } from '../diff';
 import type { CommitDetailReadingMode } from './commit-detail-preferences';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface CommitDetailToolbarProps {
   fileCount: number;
@@ -55,18 +56,20 @@ export function CommitDetailToolbar({
   return (
     <div className="git-commit-file-bar">
       <div className="git-commit-detail-toolbar-left">
-        <Button
-          type="button"
-          variant={showTree ? 'secondary' : 'ghost'}
-          size="icon-xs"
-          data-hint-weight="110"
-          aria-pressed={showTree}
-          aria-label={t('diff.toggleFileTree')}
-          title={t('diff.toggleFileTree')}
-          onClick={onToggleTree}
-        >
-          <PanelLeft className="w-3.5 h-3.5" aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('diff.toggleFileTree')} side="top">
+          <Button
+            type="button"
+            variant={showTree ? 'secondary' : 'ghost'}
+            size="icon-xs"
+            data-hint-weight="110"
+            aria-pressed={showTree}
+            aria-label={t('diff.toggleFileTree')}
+
+            onClick={onToggleTree}
+          >
+            <PanelLeft className="w-3.5 h-3.5" aria-hidden="true" />
+          </Button>
+        </AppTooltip>
 
         {fileCount > 1 && (
           <div
@@ -120,66 +123,74 @@ export function CommitDetailToolbar({
           </span>
           <span>{t('diff.viewedProgress', { viewed: viewedCount, total: fileCount })}</span>
           {viewedCount > 0 && onResetViewed && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="h-5 w-5 text-muted-foreground hover:text-foreground"
-              aria-label={t('diff.resetViewed')}
-              title={t('diff.resetViewed')}
-              disabled={isResettingViewed}
-              onClick={onResetViewed}
-            >
-              <RotateCcw className="w-3 h-3" aria-hidden="true" />
-            </Button>
+            <AppTooltip content={t('diff.resetViewed')} side="top">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="h-5 w-5 text-muted-foreground hover:text-foreground"
+                aria-label={t('diff.resetViewed')}
+
+                disabled={isResettingViewed}
+                onClick={onResetViewed}
+              >
+                <RotateCcw className="w-3 h-3" aria-hidden="true" />
+              </Button>
+            </AppTooltip>
           )}
         </div>
       </div>
 
       <div className="git-file-actions ms-auto">
         {hasTextDiff && onToggleIgnoreWhitespace && (
-          <Button
-            type="button"
-            variant={ignoreWhitespace ? 'secondary' : 'ghost'}
-            size="xs"
-            className="h-6 px-1.5 font-mono text-2xs"
-            data-hint-weight="110"
-            aria-pressed={ignoreWhitespace}
-            aria-label={t('diff.ignoreWhitespace')}
-            title={t('diff.ignoreWhitespace')}
-            onClick={onToggleIgnoreWhitespace}
-          >
-            {t('diff.ignoreWhitespaceShort')}
-          </Button>
+          <AppTooltip content={t('diff.ignoreWhitespace')} side="top">
+            <Button
+              type="button"
+              variant={ignoreWhitespace ? 'secondary' : 'ghost'}
+              size="xs"
+              className="h-6 px-1.5 font-mono text-2xs"
+              data-hint-weight="110"
+              aria-pressed={ignoreWhitespace}
+              aria-label={t('diff.ignoreWhitespace')}
+
+              onClick={onToggleIgnoreWhitespace}
+            >
+              {t('diff.ignoreWhitespaceShort')}
+            </Button>
+          </AppTooltip>
         )}
         {hasTextDiff && <GitDiffLayoutButton split={split} onToggle={onToggleSplit} />}
         {readingMode === 'stream' && fileCount > 1 && (
           <>
             {hasTextDiff && <span className="git-commit-toolbar-divider" aria-hidden="true" />}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              data-hint-weight="110"
-              aria-label={t('diff.expandAll')}
-              title={t('diff.expandAll')}
-              disabled={!hasCollapsedFiles}
-              onClick={onExpandAll}
-            >
-              <ChevronsDown aria-hidden="true" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              data-hint-weight="110"
-              aria-label={t('diff.collapseAll')}
-              title={t('diff.collapseAll')}
-              disabled={!hasExpandedFiles}
-              onClick={onCollapseAll}
-            >
-              <ChevronsUp aria-hidden="true" />
-            </Button>
+            <AppTooltip content={t('diff.expandAll')} side="top">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                data-hint-weight="110"
+                aria-label={t('diff.expandAll')}
+
+                disabled={!hasCollapsedFiles}
+                onClick={onExpandAll}
+              >
+                <ChevronsDown aria-hidden="true" />
+              </Button>
+            </AppTooltip>
+            <AppTooltip content={t('diff.collapseAll')} side="top">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                data-hint-weight="110"
+                aria-label={t('diff.collapseAll')}
+
+                disabled={!hasExpandedFiles}
+                onClick={onCollapseAll}
+              >
+                <ChevronsUp aria-hidden="true" />
+              </Button>
+            </AppTooltip>
           </>
         )}
       </div>

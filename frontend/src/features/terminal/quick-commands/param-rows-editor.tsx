@@ -1,13 +1,14 @@
 /**
  * @file 快捷命令参数列表行编辑器。
  * @implementation 复用 Input、Switch、Button 原语，支持动态增删与编辑 {{param}} 参数名、标签、默认值及必填开关。
- * @updated 2026-12-26T06:41:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { Plus, Trash2 } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { Input } from '@components/ui/input';
 import { Switch } from '@components/ui/switch';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface EditableParamRow {
   readonly key: string;
@@ -83,16 +84,17 @@ export function QuickCommandParamRowsEditor({
                 />
               </label>
               <div className="col-span-1 flex justify-end">
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={t('quickCommands.paramRemove')}
-                  title={t('quickCommands.paramRemove')}
-                  onClick={() => onRemove(row.key)}
-                >
-                  <Trash2 className="size-3" aria-hidden="true" />
-                </Button>
+                <AppTooltip content={t('quickCommands.paramRemove')}>
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={t('quickCommands.paramRemove')}
+                    onClick={() => onRemove(row.key)}
+                  >
+                    <Trash2 className="size-3" aria-hidden="true" />
+                  </Button>
+                </AppTooltip>
               </div>
             </div>
           ))}

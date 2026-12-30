@@ -1,7 +1,7 @@
 /**
  * @file 自定义本地 stdio LSP 服务的创建与编辑弹窗（支持 17 种预设快速填充、表单/JSON 双模式与 5 秒真实握手测试）。
  * @implementation 采用自定义可搜索 Combobox 预设选择器（零原生 select）、CSS Grid 表单布局与安全边界提示，遵循 Operate 模式与双主题语义令牌。
- * @updated 2026-12-22T21:20:00-08:00
+ * @updated 2026-12-29T22:27:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
@@ -10,6 +10,7 @@ import {
   type CustomLspServerConfig,
   type CustomLspTestResult,
 } from '@atelier/plugin-sdk';
+import { HostTextarea } from './host-ui-registry';
 import { usePluginI18n } from './i18n';
 import { PLUGIN_ID } from './types';
 
@@ -89,7 +90,6 @@ export function CustomLspModal({
 }: CustomLspModalProps) {
   const { t } = usePluginI18n();
   const isEditing = Boolean(initialServer);
-
   const [mode, setMode] = useState<EditorMode>('form');
   const [draft, setDraft] = useState(() => buildInitialDraft(initialServer));
   const [jsonText, setJsonText] = useState(() =>
@@ -102,7 +102,6 @@ export function CustomLspModal({
   const [testing, setTesting] = useState(false);
   const [formError, setFormError] = useState('');
   const [testResult, setTestResult] = useState<CustomLspTestResult | null>(null);
-
   const presetWrapRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -585,7 +584,7 @@ export function CustomLspModal({
               </div>
             </div>
           ) : (
-            <textarea
+            <HostTextarea
               className="ce-input ce-modal-json-area"
               rows={12}
               spellCheck={false}

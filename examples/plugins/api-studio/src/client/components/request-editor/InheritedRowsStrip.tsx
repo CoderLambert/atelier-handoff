@@ -1,16 +1,18 @@
 /**
  * @file 请求编辑器的继承行展示条组件（Headers / Query Params / Cookies 共用），支持开关与一键覆盖。
  * @implementation 从 RequestEditor.tsx 拆分的单一职责复用组件，保持原有类名与无障碍标签等价。
- * @updated 2026-12-27T04:36:00-06:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import React from 'react';
 import { ShieldCheck } from 'lucide-react';
 import type { InheritedKeyValueRow } from '../../../shared/inheritance.js';
 import type { StudioMessageKey } from '../../i18n.js';
+import type { HostUiKit } from '../ui-types.js';
 
 interface InheritedRowsStripProps {
   kind: 'headers' | 'params' | 'cookies';
   items: readonly InheritedKeyValueRow[];
+  ui: HostUiKit;
   t: (key: StudioMessageKey) => string;
   onToggleDisabled: (kind: 'headers' | 'params' | 'cookies', key: string, disable: boolean) => void;
   onOverride: (kind: 'headers' | 'params' | 'cookies', item: InheritedKeyValueRow) => void;
@@ -19,6 +21,7 @@ interface InheritedRowsStripProps {
 export function InheritedRowsStrip({
   kind,
   items,
+  ui,
   t,
   onToggleDisabled,
   onOverride,
@@ -39,12 +42,11 @@ export function InheritedRowsStrip({
             className="as-inherited-row"
             data-disabled={item.disabledByEndpoint || item.overriddenByEndpoint}
           >
-            <input
-              type="checkbox"
+            <ui.Checkbox
               checked={!item.disabledByEndpoint}
               disabled={item.overriddenByEndpoint}
               aria-label={`Toggle inherited ${item.row.key}`}
-              onChange={(e) => onToggleDisabled(kind, item.row.key, !e.target.checked)}
+              onCheckedChange={(checked) => onToggleDisabled(kind, item.row.key, !checked)}
             />
             <span className="as-inherited-badge">
               {item.sourceKind === 'collection'

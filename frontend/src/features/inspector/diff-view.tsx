@@ -1,7 +1,7 @@
 /**
  * @file 展示文件预览补丁、摘要和完整快照。
  * @implementation 在当前界面语言下渲染差异统计、布局选项和无法预览时的替代内容。
- * @updated 2026-11-22T22:58:24+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useMemo, useState } from 'react';
@@ -15,6 +15,7 @@ import {
   type DiffLine,
   type PermissionDiff,
 } from './diff-model';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export { parsePermissionPatch, type PermissionDiff } from './diff-model';
 
@@ -47,18 +48,15 @@ function LineContent({ line }: { line: DiffLine }) {
       <td className={cn('min-w-56 whitespace-pre px-2 align-top', tones[line.kind])}>
         <code>
           {bom ? (
-            <span
-              className="mr-1 rounded bg-muted px-1 text-2xs text-muted-foreground"
-              title={t('diff.bom')}
-            >
-              BOM
-            </span>
+            <AppTooltip content={t('diff.bom')}>
+              <span className="mr-1 rounded bg-muted px-1 text-2xs text-muted-foreground">BOM</span>
+            </AppTooltip>
           ) : null}
           {code}
           {crlf ? (
-            <span className="ml-1 text-muted-foreground" title={t('diff.crlf')}>
-              ␍
-            </span>
+            <AppTooltip content={t('diff.crlf')}>
+              <span className="ml-1 text-muted-foreground">␍</span>
+            </AppTooltip>
           ) : null}
           {line.noFinalNewline ? (
             <span className="ml-3 rounded bg-muted px-1 text-2xs text-muted-foreground">

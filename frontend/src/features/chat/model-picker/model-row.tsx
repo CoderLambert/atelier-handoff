@@ -87,18 +87,17 @@ export function ModelRow({
             {entry.displayName || upstreamId}
           </span>
           {usageCount > 0 ? (
-            <span
-              className="shrink-0 text-2xs font-medium text-primary tabular-nums"
-              title={labels.usedCount(usageCount)}
-            >
-              ×{usageCount}
-            </span>
+            <AppTooltip content={labels.usedCount(usageCount)} side="top">
+              <span className="shrink-0 text-2xs font-medium text-primary tabular-nums">
+                ×{usageCount}
+              </span>
+            </AppTooltip>
           ) : null}
         </div>
         <div className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
-          <span className="truncate font-mono opacity-85" title={entry.id}>
-            {subtitle}
-          </span>
+          <AppTooltip content={entry.id} side="top">
+            <span className="truncate font-mono opacity-85">{subtitle}</span>
+          </AppTooltip>
           {metrics.reasoning || metrics.image || metrics.pdf || metrics.media ? (
             <span className="inline-flex shrink-0 items-center gap-1">
               {metrics.reasoning ? (
@@ -126,19 +125,23 @@ export function ModelRow({
         </div>
       </div>
 
-      <span
-        className={cn(
-          'truncate text-right text-xs tabular-nums',
-          metrics.pricingLabel ? 'font-medium text-foreground' : 'text-muted-foreground/55',
-        )}
-        title={
+      <AppTooltip
+        content={
           metrics.pricingLabel
             ? labels.pricingTooltip(metrics.pricingLabel, metrics.cacheReadLabel)
             : labels.unpriced
         }
+        side="top"
       >
-        {metrics.pricingLabel ?? '—'}
-      </span>
+        <span
+          className={cn(
+            'truncate text-right text-xs tabular-nums',
+            metrics.pricingLabel ? 'font-medium text-foreground' : 'text-muted-foreground/55',
+          )}
+        >
+          {metrics.pricingLabel ?? '—'}
+        </span>
+      </AppTooltip>
 
       <span className="truncate text-right text-2xs text-muted-foreground tabular-nums">
         {metrics.contextLabel ?? '—'}

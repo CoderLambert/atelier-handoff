@@ -8,6 +8,7 @@ import { Search, X } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { Input } from '@components/ui/input';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export const SidebarSearchBar = memo(function SidebarSearchBar({
   inputRef,
@@ -47,24 +48,26 @@ export const SidebarSearchBar = memo(function SidebarSearchBar({
           }
         }}
       />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        className="sidebar-search-action"
-        aria-label={actionLabel}
-        title={actionLabel}
-        onClick={() => {
-          if (hasValue) {
-            onChange('');
-            inputRef.current?.focus();
-            return;
-          }
-          onClose();
-        }}
-      >
-        <X aria-hidden="true" />
-      </Button>
+      <AppTooltip content={actionLabel} side="bottom">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="sidebar-search-action"
+          aria-label={actionLabel}
+
+          onClick={() => {
+            if (hasValue) {
+              onChange('');
+              inputRef.current?.focus();
+              return;
+            }
+            onClose();
+          }}
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </AppTooltip>
     </div>
   );
 });

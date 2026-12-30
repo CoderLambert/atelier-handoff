@@ -1,7 +1,7 @@
 /**
  * @file 快捷命令执行前的内联 {{param}} 参数填写表单。
  * @implementation 支持回车提交、必填标记提示与错误反馈，复用 @components/ui/* 按钮、输入框与徽章原语。
- * @updated 2026-12-26T06:42:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { ArrowLeft, Play } from 'lucide-react';
 import type {
@@ -12,6 +12,7 @@ import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { Input } from '@components/ui/input';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface FillingParamsState {
   readonly item: TerminalQuickCommandWithBody;
@@ -40,16 +41,17 @@ export function QuickCommandParamFillForm({
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center gap-1.5">
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          aria-label={t('quickCommands.fillParamsBack')}
-          title={t('quickCommands.fillParamsBack')}
-          onClick={onBack}
-        >
-          <ArrowLeft className="size-3.5" aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('quickCommands.fillParamsBack')}>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={t('quickCommands.fillParamsBack')}
+            onClick={onBack}
+          >
+            <ArrowLeft className="size-3.5" aria-hidden="true" />
+          </Button>
+        </AppTooltip>
         <span className="min-w-0 flex-1 truncate text-xs font-medium">
           {t('quickCommands.fillParamsTitle', { label: state.item.label })}
         </span>

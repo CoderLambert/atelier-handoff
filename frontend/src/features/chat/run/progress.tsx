@@ -15,6 +15,7 @@ import { isActive } from '../transcript/turns';
 import { RunToolActivity } from './tool-activity';
 import { deriveRunStage, receivingWindowMs } from './stage';
 import { TaskPlan } from '../plan/task-plan';
+import { AppTooltip } from '@components/ui/tooltip';
 
 function ModelLoadingIndicator({ label }: { label: string }) {
   return (
@@ -51,45 +52,51 @@ export function RunSummary({
     <>
       <span>{summary}</span>
       {tools.length ? (
-        <span
-          className="run-summary-tools"
-          title={t('conversation.toolsCompleted', { completed, count: tools.length })}
+        <AppTooltip
+          content={t('conversation.toolsCompleted', { completed, count: tools.length })}
+          side="top"
         >
-          {t('conversation.toolSummary', { completed, count: tools.length })}
-        </span>
+          <span className="run-summary-tools">
+            {t('conversation.toolSummary', { completed, count: tools.length })}
+          </span>
+        </AppTooltip>
       ) : null}
     </>
   );
   return (
     <div className="run-summary" data-status={run.status}>
       {history ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="run-history-toggle"
-          data-preserve-scroll
-          title={t('progress.history')}
-          aria-expanded={history.open}
-          aria-controls={history.contentId}
-          onClick={history.onToggle}
-        >
-          {content}
-          <ChevronRight data-icon="inline-end" aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('progress.history')} side="top">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="run-history-toggle"
+            data-preserve-scroll
+
+            aria-expanded={history.open}
+            aria-controls={history.contentId}
+            onClick={history.onToggle}
+          >
+            {content}
+            <ChevronRight data-icon="inline-end" aria-hidden="true" />
+          </Button>
+        </AppTooltip>
       ) : (
         <span className="run-history-status">{content}</span>
       )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        aria-label={t('conversation.viewTrace')}
-        title={t('conversation.viewTrace')}
-        onClick={onTrace}
-      >
-        <Activity aria-hidden="true" />
-      </Button>
+      <AppTooltip content={t('conversation.viewTrace')} side="top">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={t('conversation.viewTrace')}
+
+          onClick={onTrace}
+        >
+          <Activity aria-hidden="true" />
+        </Button>
+      </AppTooltip>
     </div>
   );
 }
@@ -174,21 +181,23 @@ export function RunProgress({
   const lastActivityAt =
     events.at(-1)?.at ?? lastTool?.endedAt ?? lastTool?.startedAt ?? run.startedAt ?? run.createdAt;
   const liveHeading = active ? (
-    <div
-      className="run-progress-head"
-      title={t('progress.lastActivity', { time: formatDate(lastActivityAt, locale) })}
+    <AppTooltip
+      content={t('progress.lastActivity', { time: formatDate(lastActivityAt, locale) })}
+      side="top"
     >
-      {key === 'progress.waitingModel' ? (
-        <div className="run-progress-loading-inline" role="status" aria-label={stage}>
-          <span className="model-loading-dot" />
-          <span className="model-loading-dot" />
-          <span className="model-loading-dot" />
-          <span className="sr-only">{stage}</span>
-        </div>
-      ) : (
-        <strong role="status">{stage}</strong>
-      )}
-    </div>
+      <div className="run-progress-head">
+        {key === 'progress.waitingModel' ? (
+          <div className="run-progress-loading-inline" role="status" aria-label={stage}>
+            <span className="model-loading-dot" />
+            <span className="model-loading-dot" />
+            <span className="model-loading-dot" />
+            <span className="sr-only">{stage}</span>
+          </div>
+        ) : (
+          <strong role="status">{stage}</strong>
+        )}
+      </div>
+    </AppTooltip>
   ) : null;
   return (
     <section

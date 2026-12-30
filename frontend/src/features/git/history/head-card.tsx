@@ -6,6 +6,7 @@
 import { memo } from 'react';
 import { GitBranch as BranchIcon } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface GitHeadCardProps {
   branchName: string;
@@ -37,9 +38,9 @@ export const GitHeadCard = memo(function GitHeadCard({
           </span>
         </div>
         <div className="git-head-card-details">
-          <span className="git-head-branch-name" title={branchName}>
-            {branchName}
-          </span>
+          <AppTooltip content={branchName} side="top">
+            <span className="git-head-branch-name">{branchName}</span>
+          </AppTooltip>
           {headOidShort && <span className="git-head-commit-oid">{headOidShort}</span>}
         </div>
       </button>

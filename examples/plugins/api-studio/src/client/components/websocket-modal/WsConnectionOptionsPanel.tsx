@@ -1,7 +1,7 @@
 /**
  * @file 渲染 WebSocket 调试弹窗的可折叠连接选项面板与实时遥测条。
  * @implementation 包含 Subprotocols、心跳 Ping/Payload 配置、指数退避自动重连配置与自定义握手请求头编辑器。
- * @updated 2026-12-26T20:05:00-08:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import React from 'react';
 import { Activity, ChevronDown, ChevronRight, Plus, RefreshCw, X } from 'lucide-react';
@@ -122,11 +122,12 @@ export function WsConnectionOptionsPanel({
           <div className="as-ws-policy-section">
             <div className="as-ws-policy-row">
               <label className="as-ws-checkbox-label">
-                <input
-                  type="checkbox"
+                <ui.Checkbox
                   checked={heartbeat.enabled}
                   disabled={isActiveSocket}
-                  onChange={(e) => setHeartbeat((prev) => ({ ...prev, enabled: e.target.checked }))}
+                  onCheckedChange={(checked) =>
+                    setHeartbeat((prev) => ({ ...prev, enabled: checked }))
+                  }
                 />
                 <span>{t('wsHeartbeatEnable')}</span>
               </label>
@@ -189,11 +190,12 @@ export function WsConnectionOptionsPanel({
           <div className="as-ws-policy-section">
             <div className="as-ws-policy-row">
               <label className="as-ws-checkbox-label">
-                <input
-                  type="checkbox"
+                <ui.Checkbox
                   checked={reconnect.enabled}
                   disabled={isActiveSocket}
-                  onChange={(e) => setReconnect((prev) => ({ ...prev, enabled: e.target.checked }))}
+                  onCheckedChange={(checked) =>
+                    setReconnect((prev) => ({ ...prev, enabled: checked }))
+                  }
                 />
                 <span>{t('wsReconnectEnable')}</span>
               </label>
@@ -262,14 +264,13 @@ export function WsConnectionOptionsPanel({
           <div className="as-kv-grid">
             {headers.map((row) => (
               <div key={row.id} className="as-kv-row">
-                <input
-                  type="checkbox"
+                <ui.Checkbox
                   checked={row.enabled}
                   disabled={isActiveSocket}
                   aria-label={t('tryItEnableRow')}
-                  onChange={(e) =>
+                  onCheckedChange={(checked) =>
                     setHeaders((prev) =>
-                      prev.map((r) => (r.id === row.id ? { ...r, enabled: e.target.checked } : r)),
+                      prev.map((r) => (r.id === row.id ? { ...r, enabled: checked } : r)),
                     )
                   }
                 />

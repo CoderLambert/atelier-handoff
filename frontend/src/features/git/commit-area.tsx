@@ -18,6 +18,7 @@ import {
 import { useUiTranslation } from '@/i18n';
 import { resolveDesktopGitBridge as getDesktopGitBridge } from '@/desktop-rpc/git';
 import { Textarea } from '@components/ui/textarea';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface GitCommitAreaProps {
   cwd?: string;
@@ -174,35 +175,41 @@ export function GitCommitArea({
           <span>{t('files.amend')}</span>
         </label>
 
-        <button
-          type="button"
-          disabled={disabled || loading}
-          onClick={() => setUndoModalOpen(true)}
-          className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline transition-colors flex items-center gap-1"
-          title={t('commit.undoHint')}
-        >
-          <RotateCcw className="w-3 h-3" aria-hidden="true" />
-          <span>{t('files.undoCommit')}</span>
-        </button>
+        <AppTooltip content={t('commit.undoHint')} side="top">
+          <button
+            type="button"
+            disabled={disabled || loading}
+            onClick={() => setUndoModalOpen(true)}
+            className="text-xs text-muted-foreground hover:text-foreground underline-offset-2 hover:underline transition-colors flex items-center gap-1"
+          >
+            <RotateCcw className="w-3 h-3" aria-hidden="true" />
+            <span>{t('files.undoCommit')}</span>
+          </button>
+        </AppTooltip>
       </div>
 
-      <Button
-        type="button"
-        size="sm"
-        disabled={commitDisabled}
-        title={stagedCount === 0 && !isAmend ? t('commit.quickEmpty') : undefined}
-        onClick={() => void handleCommit()}
-        className="w-full h-8 text-xs font-medium"
+      <AppTooltip
+        content={stagedCount === 0 && !isAmend ? t('commit.quickEmpty') : undefined}
+        side="top"
       >
-        <GitCommitHorizontal className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
-        <span>
-          {loading
-            ? t('commit.committing')
-            : isAmend
-              ? t('commit.amendSubmit')
-              : t('commit.submit')}
-        </span>
-      </Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={commitDisabled}
+
+          onClick={() => void handleCommit()}
+          className="w-full h-8 text-xs font-medium"
+        >
+          <GitCommitHorizontal className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+          <span>
+            {loading
+              ? t('commit.committing')
+              : isAmend
+                ? t('commit.amendSubmit')
+                : t('commit.submit')}
+          </span>
+        </Button>
+      </AppTooltip>
 
       {/* 撤回提交确认弹窗 */}
       <Dialog open={undoModalOpen} onOpenChange={(o) => !loading && setUndoModalOpen(o)}>

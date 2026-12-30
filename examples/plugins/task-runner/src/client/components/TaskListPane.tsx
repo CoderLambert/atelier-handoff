@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/task-runner/src/client/components/TaskListPane.tsx
  * @implementation Task Runner 工作区任务列表与固定任务分组面板组件。
- * @updated 2026-12-26
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import React, { useMemo, useState } from 'react';
@@ -12,6 +12,7 @@ import {
   type TaskStoreActions,
   type TaskStoreState,
 } from '../types';
+import { HostTooltip } from '../host-tooltip';
 
 interface TaskListPaneProps {
   readonly projectId: string | null;
@@ -160,51 +161,56 @@ export function TaskListPane({
           filteredTasks.map((task) => {
             const sourceTone = getSourceTone(task.source);
             return (
-              <div
+              <HostTooltip
                 key={task.id}
-                className="tr-task-row"
-                role="button"
-                tabIndex={0}
-                onClick={() => void actions.runTask({ name: task.name, command: task.command })}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    void actions.runTask({ name: task.name, command: task.command });
-                  }
-                }}
-                title={`${task.command}${task.detail ? ` — ${task.detail}` : ''}`}
+                content={`${task.command}${task.detail ? ` — ${task.detail}` : ''}`}
               >
-                <Badge variant="secondary" className={`tr-source-badge tr-src-${sourceTone}`}>
-                  {task.source}
-                </Badge>
-                <span className="tr-task-name">{task.name}</span>
-                {task.source === 'custom' && (
-                  <button
-                    type="button"
-                    className="tr-row-icon-btn"
-                    title="Remove pinned command"
-                    aria-label={`Remove pinned command ${task.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void actions.removePinnedCommand(projectId, task.command);
-                    }}
-                  >
-                    <X size={11} aria-hidden="true" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="tr-row-icon-btn tr-play-btn"
-                  title={`Run ${task.name}`}
-                  aria-label={`Run ${task.name}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void actions.runTask({ name: task.name, command: task.command });
+                <div
+                  className="tr-task-row"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => void actions.runTask({ name: task.name, command: task.command })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      void actions.runTask({ name: task.name, command: task.command });
+                    }
                   }}
                 >
-                  <Play size={11} aria-hidden="true" />
-                </button>
-              </div>
+                  <Badge variant="secondary" className={`tr-source-badge tr-src-${sourceTone}`}>
+                    {task.source}
+                  </Badge>
+                  <span className="tr-task-name">{task.name}</span>
+                  {task.source === 'custom' && (
+                    <HostTooltip content="Remove pinned command">
+                      <button
+                        type="button"
+                        className="tr-row-icon-btn"
+                        aria-label={`Remove pinned command ${task.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void actions.removePinnedCommand(projectId, task.command);
+                        }}
+                      >
+                        <X size={11} aria-hidden="true" />
+                      </button>
+                    </HostTooltip>
+                  )}
+                  <HostTooltip content={`Run ${task.name}`}>
+                    <button
+                      type="button"
+                      className="tr-row-icon-btn tr-play-btn"
+                      aria-label={`Run ${task.name}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void actions.runTask({ name: task.name, command: task.command });
+                      }}
+                    >
+                      <Play size={11} aria-hidden="true" />
+                    </button>
+                  </HostTooltip>
+                </div>
+              </HostTooltip>
             );
           })
         )}

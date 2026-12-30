@@ -1,12 +1,13 @@
 /**
  * @file examples/plugins/project-memory/src/client/studio/MemoryForm.tsx
  * @implementation Project Memory 内联新增与编辑表单组件。
- * @updated 2026-12-26
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import type { FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { FORM_CATEGORIES, type HostUiComponents, type MemoryCategory } from '../types';
+import { HostTooltip } from '../host-tooltip';
 
 export interface MemoryFormProps {
   readonly editingId: string | null;
@@ -16,7 +17,7 @@ export interface MemoryFormProps {
   readonly tagsInput: string;
   readonly pinned: boolean;
   readonly saving: boolean;
-  readonly ui: Pick<HostUiComponents, 'Button' | 'Input'>;
+  readonly ui: Pick<HostUiComponents, 'Button' | 'Input' | 'Checkbox' | 'Textarea'>;
   readonly setTitle: (value: string) => void;
   readonly setCategory: (value: MemoryCategory) => void;
   readonly setContent: (value: string) => void;
@@ -43,7 +44,7 @@ export function MemoryForm({
   onClose,
   onSubmit,
 }: MemoryFormProps) {
-  const { Button, Input } = ui;
+  const { Button, Input, Checkbox, Textarea } = ui;
   const handleSubmit = onSubmit;
   const setFormOpen = (_open: boolean) => onClose();
   const resetForm = () => {};
@@ -51,18 +52,19 @@ export function MemoryForm({
     <form className="pm-card pm-form-card" onSubmit={(e) => void handleSubmit(e)}>
       <div className="pm-form-header">
         <span className="pm-form-heading">{editingId ? 'Edit Memory' : 'New Project Memory'}</span>
-        <button
-          type="button"
-          className="pm-icon-btn"
-          onClick={() => {
-            setFormOpen(false);
-            resetForm();
-          }}
-          title="Close form"
-          aria-label="Close form"
-        >
-          <X size={13} aria-hidden="true" />
-        </button>
+        <HostTooltip content="Close form">
+          <button
+            type="button"
+            className="pm-icon-btn"
+            onClick={() => {
+              setFormOpen(false);
+              resetForm();
+            }}
+            aria-label="Close form"
+          >
+            <X size={13} aria-hidden="true" />
+          </button>
+        </HostTooltip>
       </div>
 
       <div className="pm-form-row">
@@ -91,7 +93,7 @@ export function MemoryForm({
         </div>
       </div>
 
-      <textarea
+      <Textarea
         className="pm-textarea"
         value={content}
         aria-label="Memory content"
@@ -114,7 +116,7 @@ export function MemoryForm({
             placeholder="Tags (comma-separated)"
           />
           <label className="pm-checkbox-label">
-            <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} />
+            <Checkbox checked={pinned} onCheckedChange={setPinned} />
             <span>Pin for auto-inject</span>
           </label>
         </div>

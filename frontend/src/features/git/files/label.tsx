@@ -4,6 +4,7 @@
  * @updated 2026-11-24T04:36:00+08:00
  */
 import { File, FileCode2, FileImage, FileJson2, FileText, Folder } from 'lucide-react';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const kinds = {
   code: {
@@ -25,10 +26,12 @@ export function GitFileLabel({ path }: { path: string }) {
       <span className="git-file-icon" aria-hidden="true">
         <Icon />
       </span>
-      <span className="git-file-name" title={path}>
-        <span className="git-file-basename">{name.slice(at + 1)}</span>
-        {at >= 0 ? <small className="truncate">{name.slice(0, at)}</small> : null}
-      </span>
+      <AppTooltip content={path} side="top">
+        <span className="git-file-name">
+          <span className="git-file-basename">{name.slice(at + 1)}</span>
+          {at >= 0 ? <small className="truncate">{name.slice(0, at)}</small> : null}
+        </span>
+      </AppTooltip>
     </>
   );
 }

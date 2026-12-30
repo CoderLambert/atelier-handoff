@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 编辑器底部状态栏子组件（诊断计数、引用跳转、光标位置、Vim 切换、LSP 进度与语言选择）。
  * @implementation 从 CodeViewerSurface 抽离的底部元信息栏，通过回调与宿主底部面板及编辑器扩展设置交互。
- * @updated 2026-12-26T01:42:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import type {
   AtelierHostSDK,
@@ -14,6 +14,7 @@ import { LspProgressPill, type useLspProgressState } from '../LspProgressIndicat
 import type { ClassifiedEditorFile } from '../media-preview-utils';
 import { formatBytes } from '../types';
 import type { PluginTranslator } from './EditorToolbar';
+import { HostTooltip } from '../host-ui-registry';
 
 export interface EditorMetaFooterProps {
   readonly filePath: string;
@@ -84,39 +85,33 @@ export function EditorMetaFooter({
   return (
     <div className="ce-meta-row">
       <div className="ce-meta-group">
-        <button
-          type="button"
-          className="ce-meta-trigger"
-          onClick={onFocusProblems}
-          title={t('editor.openProblemsPanel', { count: fileDiagnosticsCount })}
-        >
-          <AlertCircle
-            size={11}
-            className={totalErrors > 0 ? 'ce-problems-icon--error' : undefined}
-            aria-hidden="true"
-          />
-          <span className={totalErrors > 0 ? 'ce-diag-count--error' : undefined}>
-            {totalErrors}
-          </span>
-          <AlertTriangle
-            size={11}
-            className={totalWarnings > 0 ? 'ce-problems-icon--warning' : undefined}
-            aria-hidden="true"
-          />
-          <span className={totalWarnings > 0 ? 'ce-diag-count--warning' : undefined}>
-            {totalWarnings}
-          </span>
-        </button>
-        {referencesCount !== null && (
-          <button
-            type="button"
-            className="ce-meta-trigger"
-            onClick={onFocusReferences}
-            title={t('editor.openReferencesPanel')}
-          >
-            <Crosshair size={11} aria-hidden="true" />
-            <span>{t('editor.refsCount', { count: referencesCount })}</span>
+        <HostTooltip content={t('editor.openProblemsPanel', { count: fileDiagnosticsCount })}>
+          <button type="button" className="ce-meta-trigger" onClick={onFocusProblems}>
+            <AlertCircle
+              size={11}
+              className={totalErrors > 0 ? 'ce-problems-icon--error' : undefined}
+              aria-hidden="true"
+            />
+            <span className={totalErrors > 0 ? 'ce-diag-count--error' : undefined}>
+              {totalErrors}
+            </span>
+            <AlertTriangle
+              size={11}
+              className={totalWarnings > 0 ? 'ce-problems-icon--warning' : undefined}
+              aria-hidden="true"
+            />
+            <span className={totalWarnings > 0 ? 'ce-diag-count--warning' : undefined}>
+              {totalWarnings}
+            </span>
           </button>
+        </HostTooltip>
+        {referencesCount !== null && (
+          <HostTooltip content={t('editor.openReferencesPanel')}>
+            <button type="button" className="ce-meta-trigger" onClick={onFocusReferences}>
+              <Crosshair size={11} aria-hidden="true" />
+              <span>{t('editor.refsCount', { count: referencesCount })}</span>
+            </button>
+          </HostTooltip>
         )}
         {isMediaPreviewActive ? (
           <>
@@ -133,26 +128,28 @@ export function EditorMetaFooter({
         )}
       </div>
       <div className="ce-meta-group">
-        <button
-          type="button"
-          className="ce-meta-trigger ce-vim-toggle"
-          data-active={isVimMode}
-          aria-pressed={isVimMode}
-          title={t('editor.vimModeToggleTitle')}
-          onClick={onToggleVimMode}
-        >
-          {t(isVimMode ? 'editor.vimModeOn' : 'editor.vimModeOff')}
-        </button>
-        {showVimHelp && (
+        <HostTooltip content={t('editor.vimModeToggleTitle')}>
           <button
             type="button"
-            className="ce-meta-trigger ce-vim-help-btn"
-            title={t('editor.vimCheatsheetTriggerTitle')}
-            aria-label={t('editor.vimCheatsheetTriggerTitle')}
-            onClick={onOpenVimCheatsheet}
+            className="ce-meta-trigger ce-vim-toggle"
+            data-active={isVimMode}
+            aria-pressed={isVimMode}
+            onClick={onToggleVimMode}
           >
-            ?
+            {t(isVimMode ? 'editor.vimModeOn' : 'editor.vimModeOff')}
           </button>
+        </HostTooltip>
+        {showVimHelp && (
+          <HostTooltip content={t('editor.vimCheatsheetTriggerTitle')}>
+            <button
+              type="button"
+              className="ce-meta-trigger ce-vim-help-btn"
+              aria-label={t('editor.vimCheatsheetTriggerTitle')}
+              onClick={onOpenVimCheatsheet}
+            >
+              ?
+            </button>
+          </HostTooltip>
         )}
         <LspProgressPill items={lspProgress.items} showReady={lspProgress.showReady} t={t} />
         {filePath && (

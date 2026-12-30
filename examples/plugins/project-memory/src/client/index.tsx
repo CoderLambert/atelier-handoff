@@ -13,7 +13,9 @@ import type {
   AtelierHostButtonProps,
   AtelierHostInputProps,
   AtelierHostSDK,
+  AtelierHostCheckboxProps,
   AtelierHostSwitchProps,
+  AtelierHostTextareaProps,
   PluginSlotRenderProps,
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
@@ -30,6 +32,7 @@ import {
 import baseStylesText from './styles.css';
 import studioStylesText from './styles/studio.css';
 import cardsStylesText from './styles/cards.css';
+import { clearPluginHostTooltip, HostTooltip, setPluginHostTooltip } from './host-tooltip';
 
 const stylesText = [baseStylesText, studioStylesText, cardsStylesText].join('\n\n');
 
@@ -53,6 +56,7 @@ function injectStyles(): () => void {
 let cleanupStyles: (() => void) | null = null;
 
 export function activate(sdk: AtelierHostSDK): () => void {
+  setPluginHostTooltip(sdk);
   cleanupStyles = injectStyles();
 
   const hostUi: HostUiComponents = {
@@ -60,6 +64,8 @@ export function activate(sdk: AtelierHostSDK): () => void {
     Badge: sdk.ui.components.Badge as ComponentType<AtelierHostBadgeProps>,
     Input: sdk.ui.components.Input as ComponentType<AtelierHostInputProps>,
     Switch: sdk.ui.components.Switch as ComponentType<AtelierHostSwitchProps>,
+    Checkbox: sdk.ui.components.Checkbox as ComponentType<AtelierHostCheckboxProps>,
+    Textarea: sdk.ui.components.Textarea as ComponentType<AtelierHostTextareaProps>,
   };
 
   /* ── Shared Reactive Store (synchronized across slots, surface & worker events) ── */
@@ -233,40 +239,41 @@ export function activate(sdk: AtelierHostSDK): () => void {
     const pinnedCount = state.pinnedCount;
 
     return (
-      <div
-        className="pm-pill-group"
-        data-enabled={enabled ? 'true' : 'false'}
-        title={
+      <HostTooltip
+        content={
           enabled
             ? `${pinnedCount} pinned project memor${pinnedCount === 1 ? 'y' : 'ies'} auto-injected into prompts`
             : 'Project Memory auto-inject is paused (click toggle to enable)'
         }
       >
-        <button type="button" className="pm-pill-main" onClick={() => openStudio()}>
-          <Brain
-            size={12}
-            className={enabled ? 'pm-icon-active' : 'pm-icon-muted'}
-            aria-hidden="true"
-          />
-          <span>Memory: {pinnedCount}</span>
-        </button>
-        <button
-          type="button"
-          className="pm-pill-toggle"
-          title={enabled ? 'Disable auto-inject' : 'Enable auto-inject'}
-          aria-label={enabled ? 'Disable auto-inject' : 'Enable auto-inject'}
-          onClick={(e) => {
-            e.stopPropagation();
-            void toggleAutoInject(projectId, !enabled);
-          }}
-        >
-          <Power
-            size={11}
-            className={enabled ? 'pm-icon-active' : 'pm-icon-muted'}
-            aria-hidden="true"
-          />
-        </button>
-      </div>
+        <div className="pm-pill-group" data-enabled={enabled ? 'true' : 'false'}>
+          <button type="button" className="pm-pill-main" onClick={() => openStudio()}>
+            <Brain
+              size={12}
+              className={enabled ? 'pm-icon-active' : 'pm-icon-muted'}
+              aria-hidden="true"
+            />
+            <span>Memory: {pinnedCount}</span>
+          </button>
+          <HostTooltip content={enabled ? 'Disable auto-inject' : 'Enable auto-inject'}>
+            <button
+              type="button"
+              className="pm-pill-toggle"
+              aria-label={enabled ? 'Disable auto-inject' : 'Enable auto-inject'}
+              onClick={(e) => {
+                e.stopPropagation();
+                void toggleAutoInject(projectId, !enabled);
+              }}
+            >
+              <Power
+                size={11}
+                className={enabled ? 'pm-icon-active' : 'pm-icon-muted'}
+                aria-hidden="true"
+              />
+            </button>
+          </HostTooltip>
+        </div>
+      </HostTooltip>
     );
   }
 
@@ -283,11 +290,9 @@ export function activate(sdk: AtelierHostSDK): () => void {
       <div className="pm-sidebar-body">
         <div className="pm-sidebar-meta">
           <div className="pm-sidebar-stats">
-            <span
-              className="pm-status-dot"
-              data-active={state.autoInject ? 'true' : 'false'}
-              title={state.autoInject ? 'Auto-inject active' : 'Auto-inject paused'}
-            />
+            <HostTooltip content={state.autoInject ? 'Auto-inject active' : 'Auto-inject paused'}>
+              <span className="pm-status-dot" data-active={state.autoInject ? 'true' : 'false'} />
+            </HostTooltip>
             <span>
               {state.pinnedCount} pinned · {state.items.length} total
             </span>
@@ -330,16 +335,16 @@ export function activate(sdk: AtelierHostSDK): () => void {
         ) : (
           <div className="pm-sidebar-list">
             {pinnedItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className="pm-row"
-                title={`${item.title}\n${item.content}`}
-                onClick={() => openStudio({ editId: item.id })}
-              >
-                <CategoryBadge category={item.category} Badge={Badge} />
-                <span className="pm-row-title">{item.title}</span>
-              </button>
+              <HostTooltip key={item.id} content={`${item.title}\n${item.content}`}>
+                <button
+                  type="button"
+                  className="pm-row"
+                  onClick={() => openStudio({ editId: item.id })}
+                >
+                  <CategoryBadge category={item.category} Badge={Badge} />
+                  <span className="pm-row-title">{item.title}</span>
+                </button>
+              </HostTooltip>
             ))}
 
             {state.items.length > pinnedItems.length && (
@@ -429,6 +434,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
 }
 
 export function deactivate(): void {
+  clearPluginHostTooltip();
   cleanupStyles?.();
   cleanupStyles = null;
 }

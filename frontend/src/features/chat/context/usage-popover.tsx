@@ -19,6 +19,7 @@ import {
   type SessionUsageSummary,
 } from './session-quota';
 import { ContextUsageBreakdown } from './usage-breakdown';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const HOVER_OPEN_DELAY_MS = 150;
 const HOVER_CLOSE_DELAY_MS = 180;
@@ -155,53 +156,55 @@ export function ContextUsagePopover({
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="context-usage-trigger"
-          data-level={level}
-          data-stale={sample?.previous || undefined}
-          aria-label={t('window.title')}
-          aria-description={description}
-          title={description}
-          onMouseEnter={handleHoverEnter}
-          onMouseLeave={handleHoverLeave}
-          onClick={handleTriggerClick}
-        >
-          {sample ? (
-            <svg
-              viewBox="0 0 16 16"
-              className="size-3 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.8}
-              aria-hidden="true"
-            >
-              <circle cx={8} cy={8} r={6} opacity={0.24} />
-              {fillPercent > 0 && (
-                <circle
-                  cx={8}
-                  cy={8}
-                  r={6}
-                  pathLength={100}
-                  transform="rotate(-90 8 8)"
-                  strokeDasharray={`${fillPercent} 100`}
-                />
-              )}
-            </svg>
-          ) : null}
-          <span className="context-quota-readout tabular-nums" aria-hidden="true">
-            {segments.map((segment, index) => (
-              <Fragment key={segment.id}>
-                {index > 0 ? <span className="context-quota-sep">·</span> : null}
-                <span>{segment.text}</span>
-              </Fragment>
-            ))}
-          </span>
-        </Button>
-      </PopoverTrigger>
+      <AppTooltip content={description} side="top">
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="context-usage-trigger"
+            data-level={level}
+            data-stale={sample?.previous || undefined}
+            aria-label={t('window.title')}
+            aria-description={description}
+
+            onMouseEnter={handleHoverEnter}
+            onMouseLeave={handleHoverLeave}
+            onClick={handleTriggerClick}
+          >
+            {sample ? (
+              <svg
+                viewBox="0 0 16 16"
+                className="size-3 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                aria-hidden="true"
+              >
+                <circle cx={8} cy={8} r={6} opacity={0.24} />
+                {fillPercent > 0 && (
+                  <circle
+                    cx={8}
+                    cy={8}
+                    r={6}
+                    pathLength={100}
+                    transform="rotate(-90 8 8)"
+                    strokeDasharray={`${fillPercent} 100`}
+                  />
+                )}
+              </svg>
+            ) : null}
+            <span className="context-quota-readout tabular-nums" aria-hidden="true">
+              {segments.map((segment, index) => (
+                <Fragment key={segment.id}>
+                  {index > 0 ? <span className="context-quota-sep">·</span> : null}
+                  <span>{segment.text}</span>
+                </Fragment>
+              ))}
+            </span>
+          </Button>
+        </PopoverTrigger>
+      </AppTooltip>
       <PopoverContent
         side="top"
         align="end"

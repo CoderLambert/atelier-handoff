@@ -27,6 +27,7 @@ import {
   type GuardMode,
   type GuardStateSnapshot,
 } from './types';
+import { HostTooltip } from './host-tooltip';
 
 export interface AuditConsoleActions {
   refreshFromWorker: (projectId?: string | null) => Promise<void>;
@@ -300,15 +301,16 @@ export function AuditConsoleSurface({ sdk, snap, actions, refreshSeq }: AuditCon
                     <span key={pattern} className="ag-path-tag">
                       <Lock size={11} aria-hidden="true" />
                       <span>{pattern}</span>
-                      <button
-                        type="button"
-                        className="ag-path-remove"
-                        title={`Remove ${pattern}`}
-                        aria-label={`Remove ${pattern}`}
-                        onClick={() => handleRemovePath(pattern)}
-                      >
-                        <X size={11} aria-hidden="true" />
-                      </button>
+                      <HostTooltip content={`Remove ${pattern}`}>
+                        <button
+                          type="button"
+                          className="ag-path-remove"
+                          aria-label={`Remove ${pattern}`}
+                          onClick={() => handleRemovePath(pattern)}
+                        >
+                          <X size={11} aria-hidden="true" />
+                        </button>
+                      </HostTooltip>
                     </span>
                   ))}
                 </div>
@@ -382,9 +384,9 @@ export function AuditConsoleSurface({ sdk, snap, actions, refreshSeq }: AuditCon
                             <td>
                               <div className="ag-tool-name">{entry.toolName}</div>
                               {entry.targetPreview && (
-                                <div className="ag-tool-preview" title={entry.targetPreview}>
-                                  {entry.targetPreview}
-                                </div>
+                                <HostTooltip content={entry.targetPreview}>
+                                  <div className="ag-tool-preview">{entry.targetPreview}</div>
+                                </HostTooltip>
                               )}
                             </td>
                             <td>

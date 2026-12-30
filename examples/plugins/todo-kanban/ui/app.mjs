@@ -644,7 +644,10 @@ function wireEvents() {
     const card = cards.find((c) => c.id === editingCardId);
     const text = $('checklist-new-input').value.trim();
     if (!card || !text) return;
-    card.checklist = [...card.checklist, { id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, text, done: false }];
+    card.checklist = [
+      ...card.checklist,
+      { id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, text, done: false },
+    ];
     $('checklist-new-input').value = '';
     renderDrawer(card);
     render();

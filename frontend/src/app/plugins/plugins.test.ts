@@ -1,7 +1,7 @@
 /**
  * @file 验证前端插件生命周期控制器、单飞互斥锁、三段式左栏派生、启动路由禁用回退与快捷入口过滤。
  * @implementation 覆盖 DisposableStore 幂等释放、availability × lifecycle 正交推导、未安装外部插件路由回退与动作级插件过滤。
- * @updated 2026-12-25T18:38:00-08:00
+ * @updated 2026-12-29T23:10:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -2244,16 +2244,22 @@ test('PluginLayoutStore manages unified drawer visibility, clamped height, maxim
   );
 });
 
-test('HOST_UI_COMPONENTS exposes all six frozen Atelier UI primitives', () => {
+test('HOST_UI_COMPONENTS exposes all frozen Atelier UI primitives', () => {
   assert.equal(Object.isFrozen(HOST_UI_COMPONENTS), true);
   assert.equal(typeof HOST_UI_COMPONENTS.DiffBlock, 'function');
   assert.equal(typeof HOST_UI_COMPONENTS.CodeViewer, 'function');
+  assert.equal(typeof HOST_UI_COMPONENTS.CodeEditor, 'function');
   assert.equal(typeof HOST_UI_COMPONENTS.SchemaViewer, 'function');
   assert.equal(typeof HOST_UI_COMPONENTS.FilePreview, 'function');
+  assert.equal(typeof HOST_UI_COMPONENTS.LogStreamViewer, 'function');
   assert.equal(typeof HOST_UI_COMPONENTS.Button, 'function');
   assert.equal(typeof HOST_UI_COMPONENTS.Badge, 'function');
   assert.equal(typeof HOST_UI_COMPONENTS.Input, 'function');
   assert.equal(typeof HOST_UI_COMPONENTS.Switch, 'function');
+  assert.equal(typeof HOST_UI_COMPONENTS.Checkbox, 'function');
+  assert.equal(typeof HOST_UI_COMPONENTS.Textarea, 'function');
+  assert.equal(typeof HOST_UI_COMPONENTS.Tooltip, 'function');
+  assert.equal(typeof HOST_UI_COMPONENTS.SplitPane, 'function');
 });
 
 test('PluginLayoutStore supports 3-zone docking, side width clamping, cycling, and drag commit/cancel', () => {

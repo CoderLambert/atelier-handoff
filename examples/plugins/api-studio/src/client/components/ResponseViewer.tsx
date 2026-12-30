@@ -1,7 +1,7 @@
 /**
  * @file 渲染响应展示、OpenAPI 契约高亮、流式批量回归汇总与 AI 诊断联动区。
  * @implementation 复用宿主 CodeViewer 展示 Body/Headers/Schema；当请求报错、状态码>=400、断言失败或契约不符时浮出紧凑红色诊断条并将「Ask AI 排查」提升为主按钮，一键脱敏注入聊天输入框；同时保留「复制 cURL」与流式 Collection Runner 实时进度视图。
- * @updated 2026-12-27T05:25:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, { useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -23,6 +23,7 @@ import { ResponseActualRequestPanel } from './response-viewer/ResponseActualRequ
 import { ResponseDiffPanel } from './response-viewer/ResponseDiffPanel.js';
 import { ResponseAssertionsPanel } from './response-viewer/ResponseAssertionsPanel.js';
 import { ResponseSchemaPanel } from './response-viewer/ResponseSchemaPanel.js';
+import { HostTooltip } from '../host-tooltip.js';
 
 type ResponseSubTab = 'body' | 'cookies' | 'headers' | 'actual' | 'diff' | 'assertions' | 'schema';
 
@@ -422,15 +423,16 @@ export function ResponseViewer({
               t={t}
               extraToolbar={
                 parsedRespJson.ok ? (
-                  <button
-                    type="button"
-                    className="as-jtv-extract-btn"
-                    onClick={handleExtractToSpec}
-                    title={t('extractToSpecTitle')}
-                  >
-                    <FileCode2 size={11} aria-hidden="true" />
-                    <span>{t('extractToSpec')}</span>
-                  </button>
+                  <HostTooltip content={t('extractToSpecTitle')}>
+                    <button
+                      type="button"
+                      className="as-jtv-extract-btn"
+                      onClick={handleExtractToSpec}
+                    >
+                      <FileCode2 size={11} aria-hidden="true" />
+                      <span>{t('extractToSpec')}</span>
+                    </button>
+                  </HostTooltip>
                 ) : null
               }
             />

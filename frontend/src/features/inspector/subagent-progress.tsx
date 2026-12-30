@@ -1,7 +1,7 @@
 /**
  * @file 按会话和轮次展示子代理任务、工具结果与审批入口。
  * @implementation 按分组展示状态、耗时及各分支最近的工具活动，提供单独停止、审批和工具详情入口。
- * @updated 2026-11-27T19:30:00+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useEffect, useState } from 'react';
@@ -21,6 +21,7 @@ import {
 import { ToolDetail } from './tools/detail';
 import { useStopSubagent } from '@/use-query/runs/use-stop-subagent';
 import type { SubagentWork } from './subagent-progress-model';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export {
   groupRunWork,
@@ -133,17 +134,18 @@ export function SubagentProgress({
                 <Badge variant="warning">{t('subagents.pending', { count: pending.length })}</Badge>
               ) : null}
               {running && latestTool && lastActivity ? (
-                <time
-                  className="basis-full pl-6 text-muted-foreground"
-                  dateTime={lastActivity}
-                  title={formatDate(lastActivity, locale)}
-                  data-subagent-last-tool
-                >
-                  {t('subagents.lastToolActivity', {
-                    name: latestTool.name.replace(/^mcp__atelier__/, ''),
-                    elapsed: formatDuration(Math.max(0, now - Date.parse(lastActivity)), locale),
-                  })}
-                </time>
+                <AppTooltip content={formatDate(lastActivity, locale)}>
+                  <time
+                    className="basis-full pl-6 text-muted-foreground"
+                    dateTime={lastActivity}
+                    data-subagent-last-tool
+                  >
+                    {t('subagents.lastToolActivity', {
+                      name: latestTool.name.replace(/^mcp__atelier__/, ''),
+                      elapsed: formatDuration(Math.max(0, now - Date.parse(lastActivity)), locale),
+                    })}
+                  </time>
+                </AppTooltip>
               ) : null}
             </summary>
             <div className="flex min-w-0 flex-col gap-3 border-t border-border p-4">

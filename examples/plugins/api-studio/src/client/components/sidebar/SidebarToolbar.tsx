@@ -1,7 +1,7 @@
 /**
  * @file 侧栏顶部工具栏组件：搜索框、Method/弃用筛选漏斗浮层、新建菜单与内联命名输入框。
  * @implementation 从 Sidebar.tsx 拆分的单一职责子组件，保持原有类名、快捷键提示、ARIA 语义与事件处理等价。
- * @updated 2026-12-27T04:36:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React from 'react';
 import {
@@ -21,6 +21,7 @@ import type { SidebarDeprecatedFilter } from '../../../shared/sidebar-virtual.js
 import type { HttpMethod } from '../../../shared/types.js';
 import type { StudioMessageKey } from '../../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState } from '../../store.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 const FILTER_METHODS: ReadonlyArray<HttpMethod> = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
@@ -116,18 +117,19 @@ export function SidebarToolbar({
             }}
           />
           {search ? (
-            <button
-              type="button"
-              className="as-search-clear-btn"
-              aria-label={t('clearSearch')}
-              title={t('clearSearch')}
-              onClick={() => {
-                onSearchChange('');
-                searchInputRef.current?.focus();
-              }}
-            >
-              <X size={11} aria-hidden="true" />
-            </button>
+            <HostTooltip content={t('clearSearch')}>
+              <button
+                type="button"
+                className="as-search-clear-btn"
+                aria-label={t('clearSearch')}
+                onClick={() => {
+                  onSearchChange('');
+                  searchInputRef.current?.focus();
+                }}
+              >
+                <X size={11} aria-hidden="true" />
+              </button>
+            </HostTooltip>
           ) : (
             <kbd className="as-kbd-hint" aria-hidden="true">
               {shortcutLabel}
@@ -137,19 +139,20 @@ export function SidebarToolbar({
 
         {/* Filter Funnel Popover */}
         <div className="as-dropdown-wrap" ref={filterWrapRef}>
-          <button
-            ref={filterTriggerRef}
-            type="button"
-            className="as-sidebar-tool-btn"
-            data-active={hasActiveFilter}
-            aria-expanded={filterOpen}
-            aria-label={t('sidebarFilterBtn')}
-            title={t('sidebarFilterBtn')}
-            onClick={onToggleFilterOpen}
-          >
-            <Filter size={12} aria-hidden="true" />
-            {hasActiveFilter && <span className="as-filter-dot" aria-hidden="true" />}
-          </button>
+          <HostTooltip content={t('sidebarFilterBtn')}>
+            <button
+              ref={filterTriggerRef}
+              type="button"
+              className="as-sidebar-tool-btn"
+              data-active={hasActiveFilter}
+              aria-expanded={filterOpen}
+              aria-label={t('sidebarFilterBtn')}
+              onClick={onToggleFilterOpen}
+            >
+              <Filter size={12} aria-hidden="true" />
+              {hasActiveFilter && <span className="as-filter-dot" aria-hidden="true" />}
+            </button>
+          </HostTooltip>
 
           {filterOpen && (
             <div className="as-filter-popover" role="dialog" aria-label={t('sidebarFilterBtn')}>
@@ -219,18 +222,19 @@ export function SidebarToolbar({
 
         {/* Compact "+" Create Menu */}
         <div className="as-dropdown-wrap" ref={createWrapRef}>
-          <button
-            ref={createTriggerRef}
-            type="button"
-            className="as-sidebar-create-btn"
-            aria-expanded={createMenuOpen}
-            aria-haspopup="menu"
-            aria-label={t('newBtn')}
-            title={t('newBtn')}
-            onClick={onToggleCreateMenuOpen}
-          >
-            <Plus size={13} aria-hidden="true" />
-          </button>
+          <HostTooltip content={t('newBtn')}>
+            <button
+              ref={createTriggerRef}
+              type="button"
+              className="as-sidebar-create-btn"
+              aria-expanded={createMenuOpen}
+              aria-haspopup="menu"
+              aria-label={t('newBtn')}
+              onClick={onToggleCreateMenuOpen}
+            >
+              <Plus size={13} aria-hidden="true" />
+            </button>
+          </HostTooltip>
 
           {createMenuOpen && (
             <div className="as-dropdown-menu as-create-menu" role="menu">

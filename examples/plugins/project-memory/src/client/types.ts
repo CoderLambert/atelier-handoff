@@ -3,7 +3,9 @@ import type {
   AtelierHostBadgeProps,
   AtelierHostButtonProps,
   AtelierHostInputProps,
+  AtelierHostCheckboxProps,
   AtelierHostSwitchProps,
+  AtelierHostTextareaProps,
 } from '@atelier/plugin-sdk';
 
 export const PLUGIN_ID = 'community.project-memory' as const;
@@ -62,6 +64,8 @@ export interface HostUiComponents {
   readonly Badge: ComponentType<AtelierHostBadgeProps>;
   readonly Input: ComponentType<AtelierHostInputProps>;
   readonly Switch: ComponentType<AtelierHostSwitchProps>;
+  readonly Checkbox: ComponentType<AtelierHostCheckboxProps>;
+  readonly Textarea: ComponentType<AtelierHostTextareaProps>;
 }
 
 export const CATEGORIES: readonly { readonly id: MemoryFilterCategory; readonly label: string }[] =

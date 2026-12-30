@@ -1,7 +1,7 @@
 /**
  * @file 渲染 API Studio 设计视图的多状态码响应契约区块。
  * @implementation 从 DesignView 拆分出多状态码切换、新增/删除、Content-Type 与响应体 SchemaFieldEditor 编排，消除非空断言并降低主组件体量。
- * @updated 2026-12-29T01:40:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, { useEffect, useState } from 'react';
 import { Check, Plus, X } from 'lucide-react';
@@ -15,6 +15,7 @@ import type { ApiStudioStoreController } from '../../store.js';
 import { StudioSelect } from '../StudioSelect.js';
 import type { HostUiKit } from '../ui-types.js';
 import { SchemaFieldEditor } from './SchemaFieldEditor.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 const FALLBACK_RESPONSE: EndpointResponseDoc = {
   statusCode: '200',
@@ -152,15 +153,16 @@ export function DesignResponsesSection({
                 <span className="as-tabular">{resp.statusCode}</span>
               </button>
               {responses.length > 1 && (
-                <button
-                  type="button"
-                  className="as-doc-resp-del"
-                  aria-label={`${t('delete')} ${resp.statusCode}`}
-                  title={`${t('delete')} ${resp.statusCode}`}
-                  onClick={() => handleDeleteStatusCode(resp.statusCode)}
-                >
-                  <X size={11} aria-hidden="true" />
-                </button>
+                <HostTooltip content={`${t('delete')} ${resp.statusCode}`}>
+                  <button
+                    type="button"
+                    className="as-doc-resp-del"
+                    aria-label={`${t('delete')} ${resp.statusCode}`}
+                    onClick={() => handleDeleteStatusCode(resp.statusCode)}
+                  >
+                    <X size={11} aria-hidden="true" />
+                  </button>
+                </HostTooltip>
               )}
             </span>
           ))}

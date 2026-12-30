@@ -20,6 +20,7 @@ import { ApiError } from '@/api/client';
 import { useUiTranslation } from '@/i18n';
 import { useRemoveWorktree } from '@/use-query/git/use-remove-worktree';
 import type { GitRemoveWorktreeMode, GitWorktree } from '@shared/git/git-workbench';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface WorktreeRemoveDialogProps {
   open: boolean;
@@ -164,9 +165,9 @@ export function WorktreeRemoveDialog({
               <span className="text-[var(--ui-muted-foreground)]">
                 {t('worktree.remove.pathLabel')}
               </span>
-              <span className="font-mono truncate max-w-[280px]" title={worktree.path}>
-                {worktree.path}
-              </span>
+              <AppTooltip content={worktree.path} side="top">
+                <span className="font-mono truncate max-w-[280px]">{worktree.path}</span>
+              </AppTooltip>
             </div>
             {isManaged && typeof worktree.sessionCount === 'number' && (
               <div className="flex items-center justify-between gap-2">

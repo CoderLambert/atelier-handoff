@@ -17,11 +17,7 @@
   "trustLevel": "trusted-host",
   "icon": "wrench",
   "defaultEnabled": true,
-  "permissions": [
-    "storage",
-    "backend-worker",
-    "mcp-tools"
-  ],
+  "permissions": ["storage", "backend-worker", "mcp-tools"],
   "uiEntry": "ui/index.html",
   "uiBundle": "dist/client/index.mjs",
   "serverEntry": "worker/index.mjs",
@@ -100,11 +96,7 @@
           "filter": {
             "type": "string",
             "description": "Optional status filter (default all).",
-            "enum": [
-              "all",
-              "blocked",
-              "allowed"
-            ],
+            "enum": ["all", "blocked", "allowed"],
             "required": false
           },
           "limit": {

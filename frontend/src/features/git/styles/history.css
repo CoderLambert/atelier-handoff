@@ -756,4 +756,10 @@
   .git-compare-commit-row:hover {
     background: var(--ui-muted);
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    .git-status-dot-breathing {
+      animation: none;
+    }
+  }
 }

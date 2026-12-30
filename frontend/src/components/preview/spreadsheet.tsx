@@ -1,7 +1,7 @@
 /**
  * @file 提供 FileVista 的 XLS/XLSX 纯文本预览适配器。
  * @implementation 通过统一字节源读取文件，以 Vite 独立 worker 解析有界表格；管理切表、重试、超时、析构及可选失败回调。
- * @updated 2026-11-21T00:00:00+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useUiTranslation, getTranslator } from '@/i18n';
 import { useEffect, useId, useState } from 'react';
@@ -28,6 +28,7 @@ import {
   type PreviewState,
   type SpreadsheetMessageKey,
 } from './spreadsheet-utils';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const MAX_FILE_BYTES = documentPreviewBytes;
 const LOAD_TIMEOUT_MS = 15_000;
@@ -226,9 +227,9 @@ export default function SpreadsheetPreview({
                   </th>
                   {row.map((cell, columnIndex) => (
                     <td key={columnIndex} className="border border-border px-3 py-2 align-top">
-                      <div className="min-w-20 max-w-80 truncate" title={cell}>
-                        {cell}
-                      </div>
+                      <AppTooltip content={cell}>
+                        <div className="min-w-20 max-w-80 truncate">{cell}</div>
+                      </AppTooltip>
                     </td>
                   ))}
                 </tr>

@@ -1,11 +1,12 @@
 /**
  * @file 编辑器底部状态栏当前 Buffer 语言模式切换器（Level 0 会话级语言覆盖）。
  * @implementation 提供可搜索自定义 Popover 列表（零原生 select）、方向键导航与 Escape 焦点恢复，支持一键切回自动识别（Auto）。
- * @updated 2026-12-22T21:20:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { listAvailableLanguageIds, type DynamicLspLanguageRule } from '@atelier/plugin-sdk';
 import { usePluginI18n } from './i18n';
+import { HostTooltip } from './host-ui-registry';
 
 export interface LanguagePickerPopoverProps {
   readonly currentLanguage: string;
@@ -106,22 +107,23 @@ export function LanguagePickerPopover({
 
   return (
     <div className="ce-lang-picker" ref={wrapRef}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className="ce-meta-trigger ce-lang-picker-trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        title={t('editor.languageModeTitle')}
-        onClick={() => {
-          setOpen((prev) => !prev);
-          setQuery('');
-          setHighlight(0);
-        }}
-      >
-        <span>{currentLanguage || 'plaintext'}</span>
-        {isOverridden && <span className="ce-lang-picker-dot" aria-hidden="true" />}
-      </button>
+      <HostTooltip content={t('editor.languageModeTitle')}>
+        <button
+          ref={triggerRef}
+          type="button"
+          className="ce-meta-trigger ce-lang-picker-trigger"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen((prev) => !prev);
+            setQuery('');
+            setHighlight(0);
+          }}
+        >
+          <span>{currentLanguage || 'plaintext'}</span>
+          {isOverridden && <span className="ce-lang-picker-dot" aria-hidden="true" />}
+        </button>
+      </HostTooltip>
 
       {open && (
         <div

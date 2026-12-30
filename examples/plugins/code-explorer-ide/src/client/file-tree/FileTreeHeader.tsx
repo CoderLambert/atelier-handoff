@@ -1,7 +1,7 @@
 /**
  * @file 文件树侧边栏粘性头部组件：包含视图 Tab 切换、过滤输入框与工具栏按钮。
  * @implementation 遵循 WAI-ARIA tablist 键盘规范，支持新建文件/文件夹、定位当前文件、展开全部、折叠全部与刷新操作。
- * @updated 2026-12-28T13:17:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import { useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { PluginMessageKey } from '../i18n';
 import type { SidebarTab } from './types';
+import { HostTooltip } from '../host-ui-registry';
 
 export interface FileTreeHeaderProps {
   readonly tab: SidebarTab;
@@ -118,15 +119,16 @@ export function FileTreeHeader({
           </button>
         </div>
         <div className="ce-sidebar-actions">
-          <button
-            type="button"
-            className="ce-icon-btn"
-            title="Search in workspace"
-            aria-label="Search in workspace"
-            onClick={onOpenSearch}
-          >
-            <Search size={13} aria-hidden="true" />
-          </button>
+          <HostTooltip content="Search in workspace">
+            <button
+              type="button"
+              className="ce-icon-btn"
+              aria-label="Search in workspace"
+              onClick={onOpenSearch}
+            >
+              <Search size={13} aria-hidden="true" />
+            </button>
+          </HostTooltip>
         </div>
       </div>
 
@@ -147,15 +149,16 @@ export function FileTreeHeader({
           autoComplete="off"
         />
         {filter && (
-          <button
-            type="button"
-            className="ce-icon-btn ce-icon-btn--sm ce-filter-clear"
-            onClick={() => setFilter('')}
-            title="Clear filter"
-            aria-label="Clear filter"
-          >
-            <X size={11} aria-hidden="true" />
-          </button>
+          <HostTooltip content="Clear filter">
+            <button
+              type="button"
+              className="ce-icon-btn ce-icon-btn--sm ce-filter-clear"
+              onClick={() => setFilter('')}
+              aria-label="Clear filter"
+            >
+              <X size={11} aria-hidden="true" />
+            </button>
+          </HostTooltip>
         )}
       </div>
 
@@ -164,74 +167,77 @@ export function FileTreeHeader({
           <span className="ce-section-title">
             {t('explorer.sectionTitle')}
             {selectedCount > 1 && (
-              <button
-                type="button"
-                className="ce-selection-pill"
-                title={t('explorer.clearSelection')}
-                onClick={onClearSelection}
-              >
-                {t('explorer.selectedCount', { count: selectedCount })}
-              </button>
+              <HostTooltip content={t('explorer.clearSelection')}>
+                <button type="button" className="ce-selection-pill" onClick={onClearSelection}>
+                  {t('explorer.selectedCount', { count: selectedCount })}
+                </button>
+              </HostTooltip>
             )}
           </span>
           <div className="ce-section-actions">
-            <button
-              type="button"
-              className="ce-icon-btn ce-icon-btn--sm"
-              title={t('explorer.newFile')}
-              aria-label={t('explorer.newFile')}
-              onClick={onCreateFile}
-            >
-              <FilePlus2 size={13} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="ce-icon-btn ce-icon-btn--sm"
-              title={t('explorer.newFolder')}
-              aria-label={t('explorer.newFolder')}
-              onClick={onCreateFolder}
-            >
-              <FolderPlus size={13} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="ce-icon-btn ce-icon-btn--sm"
-              title={t('explorer.revealActive')}
-              aria-label={t('explorer.revealActive')}
-              disabled={!activeFilePath}
-              onClick={onRevealActive}
-            >
-              <Crosshair size={13} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="ce-icon-btn ce-icon-btn--sm"
-              title={t('explorer.expandAll')}
-              aria-label={t('explorer.expandAll')}
-              aria-busy={expandingAll || undefined}
-              disabled={expandingAll}
-              onClick={onExpandAll}
-            >
-              <ChevronsUpDown size={13} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="ce-icon-btn ce-icon-btn--sm"
-              title={t('explorer.collapseAll')}
-              aria-label={t('explorer.collapseAll')}
-              onClick={onCollapseAll}
-            >
-              <ChevronsDownUp size={13} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="ce-icon-btn ce-icon-btn--sm"
-              title={t('explorer.refreshTree')}
-              aria-label={t('explorer.refreshTree')}
-              onClick={onRefreshAll}
-            >
-              <RefreshCw size={13} aria-hidden="true" />
-            </button>
+            <HostTooltip content={t('explorer.newFile')}>
+              <button
+                type="button"
+                className="ce-icon-btn ce-icon-btn--sm"
+                aria-label={t('explorer.newFile')}
+                onClick={onCreateFile}
+              >
+                <FilePlus2 size={13} aria-hidden="true" />
+              </button>
+            </HostTooltip>
+            <HostTooltip content={t('explorer.newFolder')}>
+              <button
+                type="button"
+                className="ce-icon-btn ce-icon-btn--sm"
+                aria-label={t('explorer.newFolder')}
+                onClick={onCreateFolder}
+              >
+                <FolderPlus size={13} aria-hidden="true" />
+              </button>
+            </HostTooltip>
+            <HostTooltip content={t('explorer.revealActive')}>
+              <button
+                type="button"
+                className="ce-icon-btn ce-icon-btn--sm"
+                aria-label={t('explorer.revealActive')}
+                disabled={!activeFilePath}
+                onClick={onRevealActive}
+              >
+                <Crosshair size={13} aria-hidden="true" />
+              </button>
+            </HostTooltip>
+            <HostTooltip content={t('explorer.expandAll')}>
+              <button
+                type="button"
+                className="ce-icon-btn ce-icon-btn--sm"
+                aria-label={t('explorer.expandAll')}
+                aria-busy={expandingAll || undefined}
+                disabled={expandingAll}
+                onClick={onExpandAll}
+              >
+                <ChevronsUpDown size={13} aria-hidden="true" />
+              </button>
+            </HostTooltip>
+            <HostTooltip content={t('explorer.collapseAll')}>
+              <button
+                type="button"
+                className="ce-icon-btn ce-icon-btn--sm"
+                aria-label={t('explorer.collapseAll')}
+                onClick={onCollapseAll}
+              >
+                <ChevronsDownUp size={13} aria-hidden="true" />
+              </button>
+            </HostTooltip>
+            <HostTooltip content={t('explorer.refreshTree')}>
+              <button
+                type="button"
+                className="ce-icon-btn ce-icon-btn--sm"
+                aria-label={t('explorer.refreshTree')}
+                onClick={onRefreshAll}
+              >
+                <RefreshCw size={13} aria-hidden="true" />
+              </button>
+            </HostTooltip>
           </div>
         </div>
       )}

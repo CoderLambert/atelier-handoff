@@ -10,6 +10,7 @@ import type { Subagent } from '@shared/run/subagents';
 import { useUiTranslation } from '@/i18n';
 import { formatDate, formatDuration } from '@/utils/format';
 import { deriveRunStage } from './stage';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function RunLiveStatus({
   run,
@@ -39,34 +40,38 @@ export function RunLiveStatus({
     activity?.at ?? lastTool?.endedAt ?? lastTool?.startedAt ?? run.startedAt ?? run.createdAt;
   const elapsed = Math.max(0, now - Date.parse(run.startedAt ?? run.createdAt));
   return (
-    <section
-      className="run-live-status"
-      data-run-live-status
-      data-run-id={run.id}
-      data-status={status}
-      aria-label={t('progress.label')}
-      title={t('progress.lastActivity', { time: formatDate(lastActivityAt, locale) })}
+    <AppTooltip
+      content={t('progress.lastActivity', { time: formatDate(lastActivityAt, locale) })}
+      side="top"
     >
-      {status === 'awaiting_permission' ? (
-        <Shield aria-hidden="true" />
-      ) : (
-        <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
-      )}
-      <div className="run-live-status-copy">
-        <span role="status">{label}</span>
-        <span className="run-live-status-elapsed" data-run-elapsed>
-          <span aria-hidden="true">· </span>
-          {t('progress.elapsed', { duration: formatDuration(elapsed, locale) })}
-        </span>
-        {key === 'progress.waitingModel' && (
-          <span className="run-live-status-elapsed" data-run-since-activity>
-            <span aria-hidden="true">· </span>
-            {t('progress.sinceActivity', {
-              duration: formatDuration(Math.max(0, now - Date.parse(lastActivityAt)), locale),
-            })}
-          </span>
+      <section
+        className="run-live-status"
+        data-run-live-status
+        data-run-id={run.id}
+        data-status={status}
+        aria-label={t('progress.label')}
+      >
+        {status === 'awaiting_permission' ? (
+          <Shield aria-hidden="true" />
+        ) : (
+          <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
         )}
-      </div>
-    </section>
+        <div className="run-live-status-copy">
+          <span role="status">{label}</span>
+          <span className="run-live-status-elapsed" data-run-elapsed>
+            <span aria-hidden="true">· </span>
+            {t('progress.elapsed', { duration: formatDuration(elapsed, locale) })}
+          </span>
+          {key === 'progress.waitingModel' && (
+            <span className="run-live-status-elapsed" data-run-since-activity>
+              <span aria-hidden="true">· </span>
+              {t('progress.sinceActivity', {
+                duration: formatDuration(Math.max(0, now - Date.parse(lastActivityAt)), locale),
+              })}
+            </span>
+          )}
+        </div>
+      </section>
+    </AppTooltip>
   );
 }

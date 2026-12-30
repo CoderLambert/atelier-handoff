@@ -1,7 +1,7 @@
 /**
  * @file 插件多标签 Surface 容器的顶栏与标签条组件。
  * @implementation 渲染拖拽停靠把手、WAI-ARIA tablist 标签项及停靠位切换、最大化与全部关闭操作按钮。
- * @updated 2026-12-26T06:48:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import type { KeyboardEvent, MutableRefObject } from 'react';
 import {
@@ -19,6 +19,7 @@ import { useUiTranslation } from '@/i18n';
 import { startPluginDockDragGesture } from '../slots/plugin-dock-drag';
 import { pluginLayoutStore, type PluginDockPosition } from '../slots/plugin-layout-store';
 import { pluginSurfaceRegistry, type PluginSurfaceTab } from './surface-store';
+import { AppTooltip } from '@components/ui/tooltip';
 
 function renderDockPositionIcon(position: PluginDockPosition) {
   if (position === 'right') return <PanelRight className="h-3.5 w-3.5" aria-hidden="true" />;
@@ -55,22 +56,23 @@ export function PluginSurfaceTabBar({
       className="border-border/70 bg-muted/35 flex items-center justify-between gap-2 border-b px-2 py-1"
     >
       <div className="flex min-w-0 flex-1 items-center gap-1">
-        <button
-          type="button"
-          data-plugin-dock-handle="true"
-          title={t('dock.dragHint')}
-          aria-label={t('dock.dragHint')}
-          onPointerDown={(event) => {
-            event.stopPropagation();
-            startPluginDockDragGesture(event, {
-              label: activeTab.title,
-              requireModifier: false,
-            });
-          }}
-          className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-6 shrink-0 cursor-grab items-center justify-center rounded-md transition-colors active:cursor-grabbing"
-        >
-          <GripVertical className="size-3.5" aria-hidden="true" />
-        </button>
+        <AppTooltip content={t('dock.dragHint')}>
+          <button
+            type="button"
+            data-plugin-dock-handle="true"
+            aria-label={t('dock.dragHint')}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              startPluginDockDragGesture(event, {
+                label: activeTab.title,
+                requireModifier: false,
+              });
+            }}
+            className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-6 shrink-0 cursor-grab items-center justify-center rounded-md transition-colors active:cursor-grabbing"
+          >
+            <GripVertical className="size-3.5" aria-hidden="true" />
+          </button>
+        </AppTooltip>
         <div
           role="tablist"
           aria-label={t('surface.tabsLabel')}
@@ -127,30 +129,32 @@ export function PluginSurfaceTabBar({
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          title={t('dock.cyclePosition')}
-          aria-label={t('dock.cyclePosition')}
-          onClick={() => pluginLayoutStore.cycleDockPosition()}
-        >
-          {renderDockPositionIcon(effectiveDock)}
-        </Button>
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          title={isMaximized ? t('surface.restore') : t('surface.maximize')}
-          aria-label={isMaximized ? t('surface.restore') : t('surface.maximize')}
-          onClick={() => pluginLayoutStore.toggleBottomDockMaximized()}
-        >
-          {isMaximized ? (
-            <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-        </Button>
+        <AppTooltip content={t('dock.cyclePosition')}>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={t('dock.cyclePosition')}
+            onClick={() => pluginLayoutStore.cycleDockPosition()}
+          >
+            {renderDockPositionIcon(effectiveDock)}
+          </Button>
+        </AppTooltip>
+        <AppTooltip content={isMaximized ? t('surface.restore') : t('surface.maximize')}>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={isMaximized ? t('surface.restore') : t('surface.maximize')}
+            onClick={() => pluginLayoutStore.toggleBottomDockMaximized()}
+          >
+            {isMaximized ? (
+              <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </Button>
+        </AppTooltip>
         {tabs.length > 1 ? (
           <Button
             type="button"

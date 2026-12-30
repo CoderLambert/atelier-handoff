@@ -13,6 +13,7 @@ import { GitCommitArea } from '../commit-area';
 import { GitStashPanel } from '../stash-panel';
 import { GitFileLabel } from './label';
 import { FILE_BADGES, fileChangeCode, knownStatus } from './view-helpers';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function GitFileListPane({
   cwd,
@@ -125,57 +126,66 @@ export function GitFileListPane({
                     return (
                       <li key={file.path}>
                         <div className="flex items-center w-full group">
-                          <Button
-                            className="git-list-button git-file-row justify-start flex-1 min-w-0"
-                            variant="ghost"
-                            size="sm"
-                            aria-pressed={current?.path === file.path && current.layer === layer}
-                            title={
+                          <AppTooltip
+                            content={
                               file.previousPath ? file.previousPath + ' → ' + file.path : file.path
                             }
-                            onClick={() => onSelect({ path: file.path, layer })}
+                            side="top"
                           >
-                            <div className="flex items-center gap-1 justify-between w-full min-w-0">
-                              <GitFileLabel path={file.path} />
-                              <Badge variant={badge.variant} title={t(badge.message)}>
-                                <span aria-hidden="true">{code}</span>
-                                <span className="sr-only">{t(badge.message)}</span>
-                              </Badge>
-                            </div>
-                          </Button>
-                          {layer !== 'conflict' && !file.path.endsWith('/') ? (
                             <Button
-                              type="button"
-                              size="icon-xs"
+                              className="git-list-button git-file-row justify-start flex-1 min-w-0"
                               variant="ghost"
-                              className="size-7 shrink-0"
-                              disabled={fileActionsDisabled}
-                              title={indexLabel}
-                              aria-label={indexLabel}
-                              onClick={() => onToggleIndex(file.path, layer)}
+                              size="sm"
+                              aria-pressed={current?.path === file.path && current.layer === layer}
+
+                              onClick={() => onSelect({ path: file.path, layer })}
                             >
-                              <IndexIcon aria-hidden="true" />
+                              <div className="flex items-center gap-1 justify-between w-full min-w-0">
+                                <GitFileLabel path={file.path} />
+                                <Badge variant={badge.variant} title={t(badge.message)}>
+                                  <span aria-hidden="true">{code}</span>
+                                  <span className="sr-only">{t(badge.message)}</span>
+                                </Badge>
+                              </div>
                             </Button>
+                          </AppTooltip>
+                          {layer !== 'conflict' && !file.path.endsWith('/') ? (
+                            <AppTooltip content={indexLabel} side="top">
+                              <Button
+                                type="button"
+                                size="icon-xs"
+                                variant="ghost"
+                                className="size-7 shrink-0"
+                                disabled={fileActionsDisabled}
+
+                                aria-label={indexLabel}
+                                onClick={() => onToggleIndex(file.path, layer)}
+                              >
+                                <IndexIcon aria-hidden="true" />
+                              </Button>
+                            </AppTooltip>
                           ) : null}
                           {layer !== 'conflict' && !file.path.endsWith('/') ? (
-                            <Button
-                              type="button"
-                              size="icon-xs"
-                              variant="ghost"
-                              disabled={fileActionsDisabled}
-                              className="git-file-discard size-7 shrink-0 text-muted-foreground hover:text-destructive"
-                              title={discardDescription(layer)}
-                              aria-label={t('files.discardPath', {
-                                path: file.path,
-                                action: discardDescription(layer),
-                              })}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onOpenDiscard(e.currentTarget, [{ path: file.path, layer }]);
-                              }}
-                            >
-                              <X className="w-3.5 h-3.5" aria-hidden="true" />
-                            </Button>
+                            <AppTooltip content={discardDescription(layer)} side="top">
+                              <Button
+                                type="button"
+                                size="icon-xs"
+                                variant="ghost"
+                                disabled={fileActionsDisabled}
+                                className="git-file-discard size-7 shrink-0 text-muted-foreground hover:text-destructive"
+
+                                aria-label={t('files.discardPath', {
+                                  path: file.path,
+                                  action: discardDescription(layer),
+                                })}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onOpenDiscard(e.currentTarget, [{ path: file.path, layer }]);
+                                }}
+                              >
+                                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                              </Button>
+                            </AppTooltip>
                           ) : null}
                         </div>
                       </li>

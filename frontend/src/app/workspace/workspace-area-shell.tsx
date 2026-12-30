@@ -15,8 +15,6 @@ import {
 } from 'react';
 import { useRouter } from '@tanstack/react-router';
 import type { Project } from '@shared/types';
-import { GlobalTitleTooltipBridge } from '@components/ui/global-title-tooltip';
-import { TooltipProvider } from '@components/ui/tooltip';
 import { cn } from '@components/ui/utils';
 import type { ResolvedRailKeyTip } from '@features/shortcuts';
 import type { Snapshot } from '@/api/types';
@@ -229,7 +227,7 @@ export function WorkspaceAreaShell({
     : undefined;
 
   return (
-    <TooltipProvider delayDuration={250} skipDelayDuration={120}>
+    <>
       <div className="workspace-root-grid">
         <ActivityRail
           activeNav={activeNavKey}
@@ -311,7 +309,6 @@ export function WorkspaceAreaShell({
           ) : null}
         </div>
       </div>
-      <GlobalTitleTooltipBridge />
-    </TooltipProvider>
+    </>
   );
 }

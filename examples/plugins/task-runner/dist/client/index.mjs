@@ -7,7 +7,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 
 [data-plugin-id='community.task-runner'].tr-scope,
 [data-plugin-id='community.task-runner'] .tr-scope {
-  color: var(--ui-foreground, #141518);
+  color: var(--ui-foreground);
   font-family: var(--font-body, system-ui, -apple-system, sans-serif);
   font-size: 12px;
   line-height: 1.4;
@@ -34,7 +34,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   min-width: 0;
   padding: 12px 14px;
   box-sizing: border-box;
-  background: var(--ui-background, #f4f5f8);
+  background: var(--ui-background);
 }
 
 [data-plugin-id='community.task-runner'] .tr-console-topbar {
@@ -55,9 +55,9 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 
 [data-plugin-id='community.task-runner'] .tr-error-banner {
   font-size: 11.5px;
-  color: var(--ui-destructive, #b91c1c);
-  background: color-mix(in srgb, var(--ui-destructive, #b91c1c) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ui-destructive, #b91c1c) 28%, transparent);
+  color: var(--ui-destructive);
+  background: color-mix(in srgb, var(--ui-destructive) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-destructive) 28%, transparent);
   border-radius: var(--radius-sm, 6px);
   padding: 6px 8px;
 }
@@ -70,7 +70,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   gap: 5px;
   border: none;
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   border-radius: var(--radius-sm, 6px);
   padding: 2px 7px;
   font-size: 11px;
@@ -83,26 +83,26 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-status-btn:hover {
-  background: var(--ui-accent, #e9ebef);
+  background: var(--ui-accent);
 }
 
 [data-plugin-id='community.task-runner'] .tr-status-btn[data-tone='running'] {
-  color: var(--ui-info, #2563eb);
+  color: var(--ui-info);
   font-weight: 500;
 }
 
 [data-plugin-id='community.task-runner'] .tr-status-btn[data-tone='passed'] {
-  color: var(--ui-success, #16a34a);
+  color: var(--ui-success);
   font-weight: 500;
 }
 
 [data-plugin-id='community.task-runner'] .tr-status-btn[data-tone='failed'] {
-  color: var(--ui-destructive, #dc2626);
+  color: var(--ui-destructive);
   font-weight: 500;
 }
 
 [data-plugin-id='community.task-runner'] .tr-status-btn[data-tone='stopped'] {
-  color: var(--ui-warning, #d97706);
+  color: var(--ui-warning);
   font-weight: 500;
 }
 
@@ -166,8 +166,8 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   gap: 2px;
   padding: 2px;
   border-radius: var(--radius-sm, 6px);
-  background: var(--ui-muted, #eceef3);
-  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-muted);
+  border: 1px solid var(--ui-border);
 }
 
 [data-plugin-id='community.task-runner'] .tr-tab-btn {
@@ -178,7 +178,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   border: 1px solid transparent;
   border-radius: calc(var(--radius-sm, 6px) - 2px);
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
@@ -190,14 +190,14 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-tab-btn:hover {
-  color: var(--ui-foreground, #141518);
-  background: var(--ui-accent, #e9ebef);
+  color: var(--ui-foreground);
+  background: var(--ui-accent);
 }
 
 [data-plugin-id='community.task-runner'] .tr-tab-btn[data-active='true'] {
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  border-color: var(--ui-border, #e4e5e9);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  border-color: var(--ui-border);
   box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));
 }
 
@@ -209,7 +209,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   flex-direction: column;
   gap: 6px;
   min-height: 0;
-  border-right: 1px solid var(--ui-border, #e4e5e9);
+  border-right: 1px solid var(--ui-border);
   padding-right: 10px;
 }
 
@@ -270,7 +270,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   border-radius: var(--radius-sm, 6px);
   border: 1px solid transparent;
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-size: 10.5px;
   line-height: 1.5;
   cursor: pointer;
@@ -282,14 +282,14 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-filter-chip:hover {
-  background: var(--ui-accent, #e9ebef);
-  color: var(--ui-foreground, #141518);
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
 }
 
 [data-plugin-id='community.task-runner'] .tr-filter-chip[data-active='true'] {
-  background: var(--ui-selected, #e2e4ea);
-  color: var(--ui-foreground, #141518);
-  border-color: color-mix(in srgb, var(--ui-primary, #18181b) 28%, transparent);
+  background: var(--ui-selected);
+  color: var(--ui-foreground);
+  border-color: color-mix(in srgb, var(--ui-primary) 28%, transparent);
   font-weight: 500;
 }
 
@@ -304,7 +304,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 
 [data-plugin-id='community.task-runner'] .tr-empty-hint {
   font-size: 11.5px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   padding: 8px 4px;
 }
 
@@ -326,11 +326,11 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-task-row:hover {
-  background: var(--ui-accent, #e9ebef);
+  background: var(--ui-accent);
 }
 
 [data-plugin-id='community.task-runner'] .tr-task-row:focus-visible {
-  outline: 1.5px solid var(--ui-primary, #18181b);
+  outline: 1.5px solid var(--ui-primary);
   outline-offset: -1px;
 }
 
@@ -352,7 +352,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   border: none;
   border-radius: calc(var(--radius-sm, 6px) - 1px);
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   cursor: pointer;
   padding: 0;
   flex-shrink: 0;
@@ -362,12 +362,12 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-row-icon-btn:hover {
-  background: var(--ui-selected, #e2e4ea);
-  color: var(--ui-foreground, #141518);
+  background: var(--ui-selected);
+  color: var(--ui-foreground);
 }
 
 [data-plugin-id='community.task-runner'] .tr-play-btn {
-  color: var(--ui-primary, #18181b);
+  color: var(--ui-primary);
 }
 
 [data-plugin-id='community.task-runner'] .tr-history-row {
@@ -390,12 +390,12 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-history-row:hover {
-  background: var(--ui-accent, #e9ebef);
+  background: var(--ui-accent);
 }
 
 [data-plugin-id='community.task-runner'] .tr-history-row[data-active='true'] {
-  background: var(--ui-selected, #e2e4ea);
-  border-color: var(--ui-border, #e4e5e9);
+  background: var(--ui-selected);
+  border-color: var(--ui-border);
 }
 
 [data-plugin-id='community.task-runner'] .tr-history-row-top {
@@ -415,7 +415,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   justify-content: space-between;
   gap: 6px;
   font-size: 10.5px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
 }
 `;var output_default=`/**
@@ -461,12 +461,12 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 
 [data-plugin-id='community.task-runner'] .tr-muted-label {
   font-size: 12px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
 }
 
 [data-plugin-id='community.task-runner'] .tr-duration {
   font-size: 11px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
   flex-shrink: 0;
 }
@@ -486,7 +486,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 [data-plugin-id='community.task-runner'] .tr-command-line {
   font-size: 11px;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -503,9 +503,9 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   overflow: auto;
   flex: 1;
   min-height: 0;
-  color: var(--ui-foreground, #141518);
-  background: var(--ui-card, #ffffff);
-  border: 1px solid var(--ui-border, #e4e5e9);
+  color: var(--ui-foreground);
+  background: var(--ui-card);
+  border: 1px solid var(--ui-border);
   border-radius: var(--radius-sm, 6px);
 }
 
@@ -533,33 +533,33 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-tone-running {
-  color: var(--ui-info, #2563eb) !important;
-  background: color-mix(in srgb, var(--ui-info, #2563eb) 14%, transparent) !important;
-  border-color: color-mix(in srgb, var(--ui-info, #2563eb) 32%, transparent) !important;
+  color: var(--ui-info) !important;
+  background: color-mix(in srgb, var(--ui-info) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-info) 32%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-tone-passed {
-  color: var(--ui-success, #16a34a) !important;
-  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent) !important;
-  border-color: color-mix(in srgb, var(--ui-success, #16a34a) 32%, transparent) !important;
+  color: var(--ui-success) !important;
+  background: color-mix(in srgb, var(--ui-success) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-success) 32%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-tone-failed {
-  color: var(--ui-destructive, #dc2626) !important;
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 14%, transparent) !important;
-  border-color: color-mix(in srgb, var(--ui-destructive, #dc2626) 32%, transparent) !important;
+  color: var(--ui-destructive) !important;
+  background: color-mix(in srgb, var(--ui-destructive) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-destructive) 32%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-tone-stopped {
-  color: var(--ui-warning, #d97706) !important;
-  background: color-mix(in srgb, var(--ui-warning, #d97706) 14%, transparent) !important;
-  border-color: color-mix(in srgb, var(--ui-warning, #d97706) 32%, transparent) !important;
+  color: var(--ui-warning) !important;
+  background: color-mix(in srgb, var(--ui-warning) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-warning) 32%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-tone-idle {
-  color: var(--ui-muted-foreground, #595d66) !important;
-  background: var(--ui-muted, #eceef3) !important;
-  border-color: var(--ui-border, #e4e5e9) !important;
+  color: var(--ui-muted-foreground) !important;
+  background: var(--ui-muted) !important;
+  border-color: var(--ui-border) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-source-badge {
@@ -581,28 +581,28 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-src-npm {
-  color: var(--ui-destructive, #dc2626) !important;
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 13%, transparent) !important;
+  color: var(--ui-destructive) !important;
+  background: color-mix(in srgb, var(--ui-destructive) 13%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-src-make {
-  color: var(--ui-info, #2563eb) !important;
-  background: color-mix(in srgb, var(--ui-info, #2563eb) 13%, transparent) !important;
+  color: var(--ui-info) !important;
+  background: color-mix(in srgb, var(--ui-info) 13%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-src-python {
-  color: var(--ui-success, #059669) !important;
-  background: color-mix(in srgb, var(--ui-success, #059669) 13%, transparent) !important;
+  color: var(--ui-success) !important;
+  background: color-mix(in srgb, var(--ui-success) 13%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-src-cargo {
-  color: var(--ui-warning, #d97706) !important;
-  background: color-mix(in srgb, var(--ui-warning, #d97706) 13%, transparent) !important;
+  color: var(--ui-warning) !important;
+  background: color-mix(in srgb, var(--ui-warning) 13%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-src-custom {
-  color: var(--ui-primary, #18181b) !important;
-  background: color-mix(in srgb, var(--ui-primary, #18181b) 12%, transparent) !important;
+  color: var(--ui-primary) !important;
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent) !important;
 }
 `;var reduced_motion_default=`/**
  * @file Task Runner \u51CF\u5F31\u52A8\u6001\u6548\u679C\u8986\u76D6\u6837\u5F0F\uFF08\u5FC5\u987B\u4F4D\u4E8E\u6240\u6709\u7EC4\u4EF6\u6837\u5F0F\u4E4B\u540E\u4EE5\u4FDD\u8BC1\u5C42\u53E0\u4F18\u5148\u7EA7\uFF09\u3002
@@ -626,9 +626,9 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 `;function getStatusDisplay(status,exitCode){switch(status){case"running":return{label:"Running",tone:"running"};case"passed":return{label:"Passed",tone:"passed"};case"failed":return{label:exitCode!=null?`Failed (${exitCode})`:"Failed",tone:"failed"};case"stopped":return{label:"Stopped",tone:"stopped"};default:return{label:"Idle",tone:"idle"}}}function getSourceTone(source){switch(source){case"npm":case"make":case"python":case"cargo":case"custom":return source;default:return"custom"}}function formatDuration(ms){let n=Number(ms||0);if(!Number.isFinite(n)||n<=0)return"0ms";if(n<1e3)return`${Math.round(n)}ms`;if(n<6e4)return`${(n/1e3).toFixed(1)}s`;let m=Math.floor(n/6e4),s=Math.round(n%6e4/1e3);return`${m}m ${s}s`}function formatTime(iso){if(!iso)return"";try{return new Date(iso).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"})}catch{return String(iso).slice(11,19)}}function tailText(text,maxLines=80){let s=String(text||"");if(!s)return"";let lines=s.split(`
 `);return lines.length>maxLines?lines.slice(-maxLines).join(`
-`):s}function copyText(text){return typeof navigator<"u"&&navigator.clipboard?.writeText?navigator.clipboard.writeText(text):Promise.reject(new Error("Clipboard unavailable"))}import{jsx,jsxs}from"react/jsx-runtime";function HistoryListPane({runs,selectedRunId,onSelectRun,ui}){let{Badge}=ui;return jsx("div",{className:"tr-list-pane tr-list-pane-console tr-history-list",children:runs.length===0?jsx("div",{className:"tr-empty-hint",children:"No runs recorded yet."}):runs.map(run=>{let statusInfo=getStatusDisplay(run.status,run.exitCode),active=selectedRunId===run.runId;return jsxs("button",{type:"button",className:"tr-history-row","data-active":active,onClick:()=>onSelectRun(run.runId),children:[jsxs("div",{className:"tr-history-row-top",children:[jsx("span",{className:"tr-task-name tr-history-name",children:run.name}),jsx(Badge,{variant:"outline",className:`tr-status-badge tr-tone-${statusInfo.tone}`,children:statusInfo.label})]}),jsxs("div",{className:"tr-history-row-meta",children:[jsx("span",{children:formatTime(run.startedAt)}),jsx("span",{children:formatDuration(run.durationMs)})]})]},run.runId)})})}import{useEffect,useRef,useState}from"react";import{jsx as jsx2,jsxs as jsxs2}from"react/jsx-runtime";function OutputViewport({run,compact,onExpand,actions,ui,sdk}){let{Button,Badge}=ui,logRef=useRef(null),copyTimerRef=useRef(null),[copied,setCopied]=useState(!1),[liveElapsed,setLiveElapsed]=useState(0);useEffect(()=>()=>{copyTimerRef.current&&clearTimeout(copyTimerRef.current)},[]);let runId=run?.runId,runStatus=run?.status,runStartedAt=run?.startedAt,runDurationMs=run?.durationMs;useEffect(()=>{if(!runId||runStatus!=="running"){setLiveElapsed(runDurationMs||0);return}let startMs=(runStartedAt?Date.parse(runStartedAt):NaN)||Date.now(),update=()=>setLiveElapsed(Math.max(0,Date.now()-startMs));update();let timer=setInterval(update,250);return()=>clearInterval(timer)},[runId,runStatus,runStartedAt,runDurationMs]),useEffect(()=>{let el=logRef.current;el&&(el.scrollTop=el.scrollHeight)},[run?.runId,run?.output]);let buildErrorSummary=()=>{if(!run)return"";let tail=tailText(run.output,80)||"(no output)",exitPart=run.exitCode!==null&&run.exitCode!==void 0?` (exit code ${run.exitCode})`:"";return[`Task: ${run.name}`,`Command: ${run.command}`,`Status: ${run.status}${exitPart}`,`Duration: ${formatDuration(run.status==="running"?liveElapsed:run.durationMs)}`,"","```text",tail,"```"].join(`
+`):s}function copyText(text){return typeof navigator<"u"&&navigator.clipboard?.writeText?navigator.clipboard.writeText(text):Promise.reject(new Error("Clipboard unavailable"))}import{jsx,jsxs}from"react/jsx-runtime";function HistoryListPane({runs,selectedRunId,onSelectRun,ui}){let{Badge}=ui;return jsx("div",{className:"tr-list-pane tr-list-pane-console tr-history-list",children:runs.length===0?jsx("div",{className:"tr-empty-hint",children:"No runs recorded yet."}):runs.map(run=>{let statusInfo=getStatusDisplay(run.status,run.exitCode),active=selectedRunId===run.runId;return jsxs("button",{type:"button",className:"tr-history-row","data-active":active,onClick:()=>onSelectRun(run.runId),children:[jsxs("div",{className:"tr-history-row-top",children:[jsx("span",{className:"tr-task-name tr-history-name",children:run.name}),jsx(Badge,{variant:"outline",className:`tr-status-badge tr-tone-${statusInfo.tone}`,children:statusInfo.label})]}),jsxs("div",{className:"tr-history-row-meta",children:[jsx("span",{children:formatTime(run.startedAt)}),jsx("span",{children:formatDuration(run.durationMs)})]})]},run.runId)})})}import{useEffect,useRef,useState}from"react";import{jsx as jsx2}from"react/jsx-runtime";var registeredTooltip=null;function setPluginHostTooltip(sdk){registeredTooltip=sdk.ui.components.Tooltip}function clearPluginHostTooltip(){registeredTooltip=null}function HostTooltip(props){let Tooltip=registeredTooltip;return Tooltip?jsx2(Tooltip,{...props}):props.children}import{jsx as jsx3,jsxs as jsxs2}from"react/jsx-runtime";function OutputViewport({run,compact,onExpand,actions,ui,sdk}){let{Button,Badge}=ui,logRef=useRef(null),copyTimerRef=useRef(null),[copied,setCopied]=useState(!1),[liveElapsed,setLiveElapsed]=useState(0);useEffect(()=>()=>{copyTimerRef.current&&clearTimeout(copyTimerRef.current)},[]);let runId=run?.runId,runStatus=run?.status,runStartedAt=run?.startedAt,runDurationMs=run?.durationMs;useEffect(()=>{if(!runId||runStatus!=="running"){setLiveElapsed(runDurationMs||0);return}let startMs=(runStartedAt?Date.parse(runStartedAt):NaN)||Date.now(),update=()=>setLiveElapsed(Math.max(0,Date.now()-startMs));update();let timer=setInterval(update,250);return()=>clearInterval(timer)},[runId,runStatus,runStartedAt,runDurationMs]),useEffect(()=>{let el=logRef.current;el&&(el.scrollTop=el.scrollHeight)},[run?.runId,run?.output]);let buildErrorSummary=()=>{if(!run)return"";let tail=tailText(run.output,80)||"(no output)",exitPart=run.exitCode!==null&&run.exitCode!==void 0?` (exit code ${run.exitCode})`:"";return[`Task: ${run.name}`,`Command: ${run.command}`,`Status: ${run.status}${exitPart}`,`Duration: ${formatDuration(run.status==="running"?liveElapsed:run.durationMs)}`,"","```text",tail,"```"].join(`
 `)},handleCopyError=()=>{if(!run)return;let payload=buildErrorSummary();copyText(payload).then(()=>{setCopied(!0),sdk.ui.toast({message:"Copied command, exit code & output tail to clipboard",tone:"success",durationMs:2e3}),copyTimerRef.current&&clearTimeout(copyTimerRef.current),copyTimerRef.current=setTimeout(()=>setCopied(!1),1600)}).catch(()=>{sdk.ui.toast({message:"Clipboard unavailable",tone:"error",durationMs:1800})})},handleSendToChat=async()=>{if(!run||!sdk.workbench?.chat)return;let text=`Please help diagnose this task output:
 
-${buildErrorSummary()}`,res=await sdk.workbench.chat.insertToComposer({text,mode:"append",focus:!0});res.ok?sdk.ui.toast({message:"Inserted task output into chat composer",tone:"success",durationMs:2e3}):sdk.ui.toast({message:res.message||"Could not insert into chat composer",tone:"warning",durationMs:2200})},statusInfo=getStatusDisplay(run?.status,run?.exitCode),isRunning=run?.status==="running";return jsxs2("div",{className:"tr-output-pane",children:[jsxs2("div",{className:"tr-output-header",children:[jsxs2("div",{className:"tr-output-meta",children:[jsxs2(Badge,{variant:"outline",className:`tr-status-badge tr-tone-${statusInfo.tone}`,children:[statusInfo.tone==="running"&&jsx2(LoaderCircle,{size:10,className:"tr-spin","aria-hidden":"true"}),statusInfo.tone==="passed"&&jsx2(CircleCheck,{size:10,"aria-hidden":"true"}),statusInfo.tone==="failed"&&jsx2(CircleX,{size:10,"aria-hidden":"true"}),statusInfo.tone==="stopped"&&jsx2(Square,{size:9,"aria-hidden":"true"}),statusInfo.tone==="idle"&&jsx2(Clock,{size:10,"aria-hidden":"true"}),jsx2("span",{children:statusInfo.label})]}),run?jsx2("span",{className:"tr-run-title",title:run.command,children:run.name}):jsx2("span",{className:"tr-muted-label",children:"Select a task to run"}),run&&jsx2("span",{className:"tr-duration",children:formatDuration(isRunning?liveElapsed:run.durationMs)})]}),jsxs2("div",{className:"tr-output-actions",children:[isRunning&&run&&jsxs2(Button,{type:"button",variant:"destructive",size:"xs",className:"tr-compact-btn",onClick:()=>{actions.stopTask(run.runId)},title:"Stop running task",children:[jsx2(Square,{size:10,"aria-hidden":"true"}),jsx2("span",{children:"Stop"})]}),run&&jsxs2(Button,{type:"button",variant:"outline",size:"xs",className:"tr-compact-btn",onClick:()=>{actions.runTask({name:run.name,command:run.command})},title:`Rerun "${run.command}"`,children:[jsx2(RefreshCw,{size:11,"aria-hidden":"true"}),jsx2("span",{children:"Rerun"})]}),run&&sdk.workbench?.terminal.isAvailable()&&jsxs2(Button,{type:"button",variant:"outline",size:"xs",className:"tr-compact-btn",onClick:()=>{actions.runTask({name:run.name,command:run.command,mode:"workbench-terminal"})},title:"Run in built-in xterm Terminal",children:[jsx2(Terminal,{size:11,"aria-hidden":"true"}),jsx2("span",{children:"Terminal"})]}),run&&jsxs2(Button,{type:"button",variant:"outline",size:"xs",className:"tr-compact-btn",onClick:()=>{handleSendToChat()},title:"Insert command and output tail into chat composer",children:[jsx2(MessageSquarePlus,{size:11,"aria-hidden":"true"}),jsx2("span",{children:"Ask AI"})]}),run&&jsxs2(Button,{type:"button",variant:"outline",size:"xs",className:"tr-compact-btn",onClick:handleCopyError,title:"Copy command, exit code, and output tail to clipboard",children:[copied?jsx2(Check,{size:11,"aria-hidden":"true"}):jsx2(Copy,{size:11,"aria-hidden":"true"}),jsx2("span",{children:copied?"Copied":"Copy Error"})]}),compact&&onExpand&&jsx2(Button,{type:"button",variant:"ghost",size:"icon-xs",className:"tr-icon-action",onClick:onExpand,title:"Open full Task Runner Console","aria-label":"Open full Task Runner Console",children:jsx2(Maximize2,{size:12,"aria-hidden":"true"})})]})]}),run&&jsxs2("div",{className:"tr-command-line",title:run.command,children:["$ ",run.command]}),jsx2("pre",{ref:logRef,className:"tr-log",children:run?run.output||(isRunning?"Starting process\u2026":"(no output captured)"):"Click any discovered task on the left, or enter a custom command to run in a live PTY session."})]})}import{useMemo as useMemo2,useState as useState2}from"react";import{jsx as jsx3,jsxs as jsxs3}from"react/jsx-runtime";function TaskListPane({projectId,store,actions,ui,widthClass="tr-list-pane-drawer"}){let{Button,Badge,Input}=ui,[filter,setFilter]=useState2(""),[sourceFilter,setSourceFilter]=useState2("all"),[customCmd,setCustomCmd]=useState2(""),allTasks=useMemo2(()=>[...store.pinnedCommands,...store.tasks],[store.pinnedCommands,store.tasks]),availableSources=useMemo2(()=>{let set=new Set(["all"]);for(let t of allTasks)t.source&&set.add(t.source);return[...set]},[allTasks]),filteredTasks=useMemo2(()=>{let q=filter.trim().toLowerCase();return allTasks.filter(t=>sourceFilter!=="all"&&t.source!==sourceFilter?!1:q?String(t.name||"").toLowerCase().includes(q)||String(t.command||"").toLowerCase().includes(q)||String(t.source||"").toLowerCase().includes(q):!0)},[allTasks,filter,sourceFilter]),handleCustomSubmit=e=>{e.preventDefault();let cmd=customCmd.trim();cmd&&(actions.addPinnedCommand(projectId,cmd,cmd),actions.runTask({name:cmd,command:cmd}),setCustomCmd(""))},handlePinOnly=()=>{let cmd=customCmd.trim();cmd&&(actions.addPinnedCommand(projectId,cmd,cmd),setCustomCmd(""))};return jsxs3("div",{className:`tr-list-pane ${widthClass}`,children:[jsxs3("div",{className:"tr-toolbar-row",children:[jsx3(Input,{type:"text",className:"tr-compact-input",value:filter,onChange:e=>setFilter(e.target.value),placeholder:"Filter tasks by name or source...","aria-label":"Filter tasks"}),jsx3(Button,{type:"button",variant:"ghost",size:"icon-xs",className:"tr-icon-action",onClick:()=>{actions.refreshTasks()},title:"Rediscover workspace tasks","aria-label":"Rediscover workspace tasks",children:jsx3(RefreshCw,{size:12,className:store.discovering?"tr-spin":void 0,"aria-hidden":"true"})})]}),availableSources.length>2&&jsx3("div",{className:"tr-source-filters",children:availableSources.map(src=>jsx3("button",{type:"button",className:"tr-filter-chip","data-active":sourceFilter===src,onClick:()=>setSourceFilter(src),children:src==="all"?`All (${allTasks.length})`:src},src))}),jsxs3("form",{className:"tr-toolbar-row",onSubmit:handleCustomSubmit,children:[jsx3(Input,{type:"text",className:"tr-compact-input tr-mono-input",value:customCmd,onChange:e=>setCustomCmd(e.target.value),placeholder:"Custom command (Enter to pin & run)...","aria-label":"Custom command"}),jsx3(Button,{type:"button",variant:"ghost",size:"icon-xs",className:"tr-icon-action",onClick:handlePinOnly,title:"Pin custom command without running","aria-label":"Pin custom command",children:jsx3(Plus,{size:12,"aria-hidden":"true"})})]}),jsx3("div",{className:"tr-scroll-list",children:store.discovering&&allTasks.length===0?jsx3("div",{className:"tr-empty-hint",children:"Discovering tasks\u2026"}):filteredTasks.length===0?jsx3("div",{className:"tr-empty-hint",children:allTasks.length===0?"No package.json, Makefile, pyproject.toml, or Cargo.toml tasks found.":"No tasks match your filter."}):filteredTasks.map(task=>{let sourceTone=getSourceTone(task.source);return jsxs3("div",{className:"tr-task-row",role:"button",tabIndex:0,onClick:()=>{actions.runTask({name:task.name,command:task.command})},onKeyDown:e=>{(e.key==="Enter"||e.key===" ")&&(e.preventDefault(),actions.runTask({name:task.name,command:task.command}))},title:`${task.command}${task.detail?` \u2014 ${task.detail}`:""}`,children:[jsx3(Badge,{variant:"secondary",className:`tr-source-badge tr-src-${sourceTone}`,children:task.source}),jsx3("span",{className:"tr-task-name",children:task.name}),task.source==="custom"&&jsx3("button",{type:"button",className:"tr-row-icon-btn",title:"Remove pinned command","aria-label":`Remove pinned command ${task.name}`,onClick:e=>{e.stopPropagation(),actions.removePinnedCommand(projectId,task.command)},children:jsx3(X,{size:11,"aria-hidden":"true"})}),jsx3("button",{type:"button",className:"tr-row-icon-btn tr-play-btn",title:`Run ${task.name}`,"aria-label":`Run ${task.name}`,onClick:e=>{e.stopPropagation(),actions.runTask({name:task.name,command:task.command})},children:jsx3(Play,{size:11,"aria-hidden":"true"})})]},task.id)})})]})}import{useEffect as useEffect2,useState as useState3}from"react";var MAX_LOCAL_OUTPUT_CHARS=42e3,MAX_HISTORY_RUNS=20,MAX_PINNED_COMMANDS=20;function scopeKey(projectId){return projectId?`project:${projectId}`:"global"}function toErrorMessage(err){return err instanceof Error&&err.message?err.message:String(err??"Unknown error")}function createTaskStore(sdk){let storeListeners=new Set,state={projectId:null,tasks:[],discovering:!1,runs:[],activeRunId:null,selectedRunId:null,pinnedCommands:[],error:""},aliveGlobal=!0,projectGen=0,cleanupWorkerEvents=null;function emitStore(){for(let fn of storeListeners)fn()}function upsertRun(partial,options){if(!partial?.runId)return;let runId=partial.runId,idx=state.runs.findIndex(r=>r.runId===runId);if(idx>=0){let next=[...state.runs];next[idx]={...next[idx],...partial,runId},state.runs=next}else{let entry={runId,name:partial.name||partial.command||"Task",command:partial.command||"",status:partial.status||"running",exitCode:partial.exitCode??null,startedAt:partial.startedAt||new Date().toISOString(),durationMs:partial.durationMs||0,output:partial.output||""};state.runs=[entry,...state.runs].slice(0,MAX_HISTORY_RUNS),(options?.selectIfNew||!state.selectedRunId)&&(state.selectedRunId=entry.runId)}partial.status==="running"?state.activeRunId=runId:state.activeRunId===runId&&partial.status&&(state.activeRunId=null),emitStore()}function appendRunChunk(runId,chunk,meta){if(!runId||!chunk)return;let idx=state.runs.findIndex(r=>r.runId===runId);if(idx<0){upsertRun({runId,name:meta?.name||meta?.command||"Task",command:meta?.command||"",status:"running",output:chunk.slice(-MAX_LOCAL_OUTPUT_CHARS)},{selectIfNew:!0});return}let current=state.runs[idx],combined=(current.output||"")+chunk;combined.length>MAX_LOCAL_OUTPUT_CHARS&&(combined=combined.slice(-MAX_LOCAL_OUTPUT_CHARS));let next=[...state.runs];next[idx]={...current,output:combined},state.runs=next,emitStore()}async function refreshTasks(){let gen=projectGen;state.discovering=!0,emitStore();try{let res=await sdk.worker.call("tasks.discover",{});if(!aliveGlobal||gen!==projectGen)return;state.tasks=Array.isArray(res?.tasks)?res.tasks:[],state.error=""}catch(err){if(!aliveGlobal||gen!==projectGen)return;state.error=toErrorMessage(err)}finally{aliveGlobal&&gen===projectGen&&(state.discovering=!1,emitStore())}}async function refreshHistory(){let gen=projectGen;try{let res=await sdk.worker.call("tasks.history",{limit:MAX_HISTORY_RUNS});if(!aliveGlobal||gen!==projectGen)return;let runs=Array.isArray(res?.runs)?res.runs:[];state.runs=runs,state.activeRunId=res?.activeRunId??null,!state.selectedRunId&&runs.length>0&&(state.selectedRunId=runs[0].runId),emitStore()}catch{}}async function loadPinnedCommands(projectId){let gen=projectGen;try{let item=await sdk.storage.get("pinned-commands",scopeKey(projectId));if(!aliveGlobal||gen!==projectGen)return;let raw=item?.value,list=Array.isArray(raw)?raw.filter(x=>!!x&&typeof x=="object"&&typeof x.command=="string"&&x.command.trim().length>0):[];state.pinnedCommands=list,emitStore()}catch{if(!aliveGlobal||gen!==projectGen)return;state.pinnedCommands=[],emitStore()}}async function addPinnedCommand(projectId,commandText,labelText){let command=String(commandText||"").trim();if(!command)return;let name=String(labelText||command).trim(),next=[{id:`custom:${command}`,name,command,source:"custom",detail:"Pinned custom command"},...state.pinnedCommands.filter(c=>c.command!==command)].slice(0,MAX_PINNED_COMMANDS);state.pinnedCommands=next,emitStore();try{await sdk.storage.put("pinned-commands",next,scopeKey(projectId)),sdk.ui.toast({message:`Pinned "${name}"`,tone:"info",durationMs:1600})}catch{}}async function removePinnedCommand(projectId,command){let next=state.pinnedCommands.filter(c=>c.command!==command);state.pinnedCommands=next,emitStore();try{await sdk.storage.put("pinned-commands",next,scopeKey(projectId))}catch{}}async function runTask(spec){let cleanCmd=String(spec.command||"").trim();if(!cleanCmd)return;let cleanName=String(spec.name||cleanCmd).trim(),gen=projectGen;if(state.error="",emitStore(),spec.mode!=="background"&&sdk.workbench?.terminal.isAvailable()){let result=await sdk.workbench.terminal.runInTab({command:cleanCmd,title:cleanName.slice(0,128),reuseByTitle:!0,clearBeforeRun:!0,focus:!0});if(result.ok){sdk.ui.toast({message:result.data.reused?`Reused Terminal tab "${cleanName}"`:`Running "${cleanName}" in built-in Terminal`,tone:"info",durationMs:1800});return}if(result.reason==="limit-reached"){sdk.ui.toast({message:"Terminal tab limit reached; close a tab or run in background.",tone:"warning",durationMs:2600});return}if(result.reason==="aborted")return}try{let started=await sdk.worker.call("tasks.run",{name:cleanName,command:cleanCmd});if(!aliveGlobal||gen!==projectGen)return;started?.runId&&(upsertRun(started,{selectIfNew:!0}),state.selectedRunId=started.runId,emitStore(),typeof sdk.worker.openStream=="function"&&sdk.worker.openStream("stream.runTask",{runId:started.runId},{onChunk:()=>{},onEnd:finalRun=>{!aliveGlobal||gen!==projectGen||finalRun?.runId&&upsertRun(finalRun)},onError:()=>{}}).catch(()=>{}))}catch(err){if(!aliveGlobal||gen!==projectGen)return;state.error=toErrorMessage(err),emitStore(),sdk.ui.toast({message:state.error,tone:"error",durationMs:2600})}}async function stopTask(runId){let gen=projectGen;try{let res=await sdk.worker.call("tasks.stop",runId?{runId}:{});if(!aliveGlobal||gen!==projectGen)return;res?.run&&upsertRun(res.run)}catch(err){if(!aliveGlobal||gen!==projectGen)return;sdk.ui.toast({message:toErrorMessage(err),tone:"error",durationMs:2200})}}function selectRun(runId){state.selectedRunId=runId,emitStore()}function ensureProjectLoaded(projectId){let normalized=projectId||null;state.projectId!==normalized&&(projectGen+=1,state.projectId=normalized,state.tasks=[],state.runs=[],state.activeRunId=null,state.selectedRunId=null,state.pinnedCommands=[],state.error="",emitStore(),refreshTasks(),refreshHistory(),loadPinnedCommands(normalized))}sdk.worker.onEvent(evt=>{if(!(!aliveGlobal||!evt)){if(evt.event==="task.status"){let payload=evt.payload;payload?.runId&&upsertRun(payload,{selectIfNew:payload.status==="running"})}else if(evt.event==="task.output"){let payload=evt.payload;payload?.runId&&appendRunChunk(payload.runId,String(payload.chunk||""),{name:payload.name,command:payload.command})}}}).then(unsub=>{aliveGlobal?cleanupWorkerEvents=unsub:unsub?.()}).catch(()=>{});function useTaskStore(projectId){let[,setTick]=useState3(0);return useEffect2(()=>{let listener=()=>setTick(t=>t+1);return storeListeners.add(listener),ensureProjectLoaded(projectId),()=>{storeListeners.delete(listener)}},[projectId]),state}function dispose(){aliveGlobal=!1,cleanupWorkerEvents?.(),cleanupWorkerEvents=null,storeListeners.clear()}return{actions:{refreshTasks,refreshHistory,addPinnedCommand,removePinnedCommand,runTask,stopTask,selectRun},useTaskStore,dispose}}import{jsx as jsx4,jsxs as jsxs4}from"react/jsx-runtime";var stylesText=[styles_default,panes_default,output_default,reduced_motion_default].join(`
+${buildErrorSummary()}`,res=await sdk.workbench.chat.insertToComposer({text,mode:"append",focus:!0});res.ok?sdk.ui.toast({message:"Inserted task output into chat composer",tone:"success",durationMs:2e3}):sdk.ui.toast({message:res.message||"Could not insert into chat composer",tone:"warning",durationMs:2200})},statusInfo=getStatusDisplay(run?.status,run?.exitCode),isRunning=run?.status==="running";return jsxs2("div",{className:"tr-output-pane",children:[jsxs2("div",{className:"tr-output-header",children:[jsxs2("div",{className:"tr-output-meta",children:[jsxs2(Badge,{variant:"outline",className:`tr-status-badge tr-tone-${statusInfo.tone}`,children:[statusInfo.tone==="running"&&jsx3(LoaderCircle,{size:10,className:"tr-spin","aria-hidden":"true"}),statusInfo.tone==="passed"&&jsx3(CircleCheck,{size:10,"aria-hidden":"true"}),statusInfo.tone==="failed"&&jsx3(CircleX,{size:10,"aria-hidden":"true"}),statusInfo.tone==="stopped"&&jsx3(Square,{size:9,"aria-hidden":"true"}),statusInfo.tone==="idle"&&jsx3(Clock,{size:10,"aria-hidden":"true"}),jsx3("span",{children:statusInfo.label})]}),run?jsx3(HostTooltip,{content:run.command,children:jsx3("span",{className:"tr-run-title",children:run.name})}):jsx3("span",{className:"tr-muted-label",children:"Select a task to run"}),run&&jsx3("span",{className:"tr-duration",children:formatDuration(isRunning?liveElapsed:run.durationMs)})]}),jsxs2("div",{className:"tr-output-actions",children:[isRunning&&run&&jsxs2(Button,{type:"button",variant:"destructive",size:"xs",className:"tr-compact-btn",onClick:()=>{actions.stopTask(run.runId)},title:"Stop running task",children:[jsx3(Square,{size:10,"aria-hidden":"true"}),jsx3("span",{children:"Stop"})]}),run&&jsxs2(Button,{type:"button",variant:"outline",size:"xs",className:"tr-compact-btn",onClick:()=>{actions.runTask({name:run.name,command:run.command})},title:`Rerun "${run.command}"`,children:[jsx3(RefreshCw,{size:11,"aria-hidden":"true"}),jsx3("span",{children:"Rerun"})]}),run&&sdk.workbench?.terminal.isAvailable()&&jsxs2(Button,{type:"button",variant:"outline",size:"xs",className:"tr-compact-btn",onClick:()=>{actions.runTask({name:run.name,command:run.command,mode:"workbench-terminal"})},title:"Run in built-in xterm Terminal",children:[jsx3(Terminal,{size:11,"aria-hidden":"true"}),jsx3("span",{children:"Terminal"})]}),run&&jsxs2(Button,{type:"button",variant:"outline",size:"xs",className:"tr-compact-btn",onClick:()=>{handleSendToChat()},title:"Insert command and output tail into chat composer",children:[jsx3(MessageSquarePlus,{size:11,"aria-hidden":"true"}),jsx3("span",{children:"Ask AI"})]}),run&&jsxs2(Button,{type:"button",variant:"outline",size:"xs",className:"tr-compact-btn",onClick:handleCopyError,title:"Copy command, exit code, and output tail to clipboard",children:[copied?jsx3(Check,{size:11,"aria-hidden":"true"}):jsx3(Copy,{size:11,"aria-hidden":"true"}),jsx3("span",{children:copied?"Copied":"Copy Error"})]}),compact&&onExpand&&jsx3(Button,{type:"button",variant:"ghost",size:"icon-xs",className:"tr-icon-action",onClick:onExpand,title:"Open full Task Runner Console","aria-label":"Open full Task Runner Console",children:jsx3(Maximize2,{size:12,"aria-hidden":"true"})})]})]}),run&&jsx3(HostTooltip,{content:run.command,children:jsxs2("div",{className:"tr-command-line",children:["$ ",run.command]})}),jsx3("pre",{ref:logRef,className:"tr-log",children:run?run.output||(isRunning?"Starting process\u2026":"(no output captured)"):"Click any discovered task on the left, or enter a custom command to run in a live PTY session."})]})}import{useMemo as useMemo2,useState as useState2}from"react";import{jsx as jsx4,jsxs as jsxs3}from"react/jsx-runtime";function TaskListPane({projectId,store,actions,ui,widthClass="tr-list-pane-drawer"}){let{Button,Badge,Input}=ui,[filter,setFilter]=useState2(""),[sourceFilter,setSourceFilter]=useState2("all"),[customCmd,setCustomCmd]=useState2(""),allTasks=useMemo2(()=>[...store.pinnedCommands,...store.tasks],[store.pinnedCommands,store.tasks]),availableSources=useMemo2(()=>{let set=new Set(["all"]);for(let t of allTasks)t.source&&set.add(t.source);return[...set]},[allTasks]),filteredTasks=useMemo2(()=>{let q=filter.trim().toLowerCase();return allTasks.filter(t=>sourceFilter!=="all"&&t.source!==sourceFilter?!1:q?String(t.name||"").toLowerCase().includes(q)||String(t.command||"").toLowerCase().includes(q)||String(t.source||"").toLowerCase().includes(q):!0)},[allTasks,filter,sourceFilter]),handleCustomSubmit=e=>{e.preventDefault();let cmd=customCmd.trim();cmd&&(actions.addPinnedCommand(projectId,cmd,cmd),actions.runTask({name:cmd,command:cmd}),setCustomCmd(""))},handlePinOnly=()=>{let cmd=customCmd.trim();cmd&&(actions.addPinnedCommand(projectId,cmd,cmd),setCustomCmd(""))};return jsxs3("div",{className:`tr-list-pane ${widthClass}`,children:[jsxs3("div",{className:"tr-toolbar-row",children:[jsx4(Input,{type:"text",className:"tr-compact-input",value:filter,onChange:e=>setFilter(e.target.value),placeholder:"Filter tasks by name or source...","aria-label":"Filter tasks"}),jsx4(Button,{type:"button",variant:"ghost",size:"icon-xs",className:"tr-icon-action",onClick:()=>{actions.refreshTasks()},title:"Rediscover workspace tasks","aria-label":"Rediscover workspace tasks",children:jsx4(RefreshCw,{size:12,className:store.discovering?"tr-spin":void 0,"aria-hidden":"true"})})]}),availableSources.length>2&&jsx4("div",{className:"tr-source-filters",children:availableSources.map(src=>jsx4("button",{type:"button",className:"tr-filter-chip","data-active":sourceFilter===src,onClick:()=>setSourceFilter(src),children:src==="all"?`All (${allTasks.length})`:src},src))}),jsxs3("form",{className:"tr-toolbar-row",onSubmit:handleCustomSubmit,children:[jsx4(Input,{type:"text",className:"tr-compact-input tr-mono-input",value:customCmd,onChange:e=>setCustomCmd(e.target.value),placeholder:"Custom command (Enter to pin & run)...","aria-label":"Custom command"}),jsx4(Button,{type:"button",variant:"ghost",size:"icon-xs",className:"tr-icon-action",onClick:handlePinOnly,title:"Pin custom command without running","aria-label":"Pin custom command",children:jsx4(Plus,{size:12,"aria-hidden":"true"})})]}),jsx4("div",{className:"tr-scroll-list",children:store.discovering&&allTasks.length===0?jsx4("div",{className:"tr-empty-hint",children:"Discovering tasks\u2026"}):filteredTasks.length===0?jsx4("div",{className:"tr-empty-hint",children:allTasks.length===0?"No package.json, Makefile, pyproject.toml, or Cargo.toml tasks found.":"No tasks match your filter."}):filteredTasks.map(task=>{let sourceTone=getSourceTone(task.source);return jsx4(HostTooltip,{content:`${task.command}${task.detail?` \u2014 ${task.detail}`:""}`,children:jsxs3("div",{className:"tr-task-row",role:"button",tabIndex:0,onClick:()=>{actions.runTask({name:task.name,command:task.command})},onKeyDown:e=>{(e.key==="Enter"||e.key===" ")&&(e.preventDefault(),actions.runTask({name:task.name,command:task.command}))},children:[jsx4(Badge,{variant:"secondary",className:`tr-source-badge tr-src-${sourceTone}`,children:task.source}),jsx4("span",{className:"tr-task-name",children:task.name}),task.source==="custom"&&jsx4(HostTooltip,{content:"Remove pinned command",children:jsx4("button",{type:"button",className:"tr-row-icon-btn","aria-label":`Remove pinned command ${task.name}`,onClick:e=>{e.stopPropagation(),actions.removePinnedCommand(projectId,task.command)},children:jsx4(X,{size:11,"aria-hidden":"true"})})}),jsx4(HostTooltip,{content:`Run ${task.name}`,children:jsx4("button",{type:"button",className:"tr-row-icon-btn tr-play-btn","aria-label":`Run ${task.name}`,onClick:e=>{e.stopPropagation(),actions.runTask({name:task.name,command:task.command})},children:jsx4(Play,{size:11,"aria-hidden":"true"})})})]})},task.id)})})]})}import{useEffect as useEffect2,useState as useState3}from"react";var MAX_LOCAL_OUTPUT_CHARS=42e3,MAX_HISTORY_RUNS=20,MAX_PINNED_COMMANDS=20;function scopeKey(projectId){return projectId?`project:${projectId}`:"global"}function toErrorMessage(err){return err instanceof Error&&err.message?err.message:String(err??"Unknown error")}function createTaskStore(sdk){let storeListeners=new Set,state={projectId:null,tasks:[],discovering:!1,runs:[],activeRunId:null,selectedRunId:null,pinnedCommands:[],error:""},aliveGlobal=!0,projectGen=0,cleanupWorkerEvents=null;function emitStore(){for(let fn of storeListeners)fn()}function upsertRun(partial,options){if(!partial?.runId)return;let runId=partial.runId,idx=state.runs.findIndex(r=>r.runId===runId);if(idx>=0){let next=[...state.runs];next[idx]={...next[idx],...partial,runId},state.runs=next}else{let entry={runId,name:partial.name||partial.command||"Task",command:partial.command||"",status:partial.status||"running",exitCode:partial.exitCode??null,startedAt:partial.startedAt||new Date().toISOString(),durationMs:partial.durationMs||0,output:partial.output||""};state.runs=[entry,...state.runs].slice(0,MAX_HISTORY_RUNS),(options?.selectIfNew||!state.selectedRunId)&&(state.selectedRunId=entry.runId)}partial.status==="running"?state.activeRunId=runId:state.activeRunId===runId&&partial.status&&(state.activeRunId=null),emitStore()}function appendRunChunk(runId,chunk,meta){if(!runId||!chunk)return;let idx=state.runs.findIndex(r=>r.runId===runId);if(idx<0){upsertRun({runId,name:meta?.name||meta?.command||"Task",command:meta?.command||"",status:"running",output:chunk.slice(-MAX_LOCAL_OUTPUT_CHARS)},{selectIfNew:!0});return}let current=state.runs[idx],combined=(current.output||"")+chunk;combined.length>MAX_LOCAL_OUTPUT_CHARS&&(combined=combined.slice(-MAX_LOCAL_OUTPUT_CHARS));let next=[...state.runs];next[idx]={...current,output:combined},state.runs=next,emitStore()}async function refreshTasks(){let gen=projectGen;state.discovering=!0,emitStore();try{let res=await sdk.worker.call("tasks.discover",{});if(!aliveGlobal||gen!==projectGen)return;state.tasks=Array.isArray(res?.tasks)?res.tasks:[],state.error=""}catch(err){if(!aliveGlobal||gen!==projectGen)return;state.error=toErrorMessage(err)}finally{aliveGlobal&&gen===projectGen&&(state.discovering=!1,emitStore())}}async function refreshHistory(){let gen=projectGen;try{let res=await sdk.worker.call("tasks.history",{limit:MAX_HISTORY_RUNS});if(!aliveGlobal||gen!==projectGen)return;let runs=Array.isArray(res?.runs)?res.runs:[];state.runs=runs,state.activeRunId=res?.activeRunId??null,!state.selectedRunId&&runs.length>0&&(state.selectedRunId=runs[0].runId),emitStore()}catch{}}async function loadPinnedCommands(projectId){let gen=projectGen;try{let item=await sdk.storage.get("pinned-commands",scopeKey(projectId));if(!aliveGlobal||gen!==projectGen)return;let raw=item?.value,list=Array.isArray(raw)?raw.filter(x=>!!x&&typeof x=="object"&&typeof x.command=="string"&&x.command.trim().length>0):[];state.pinnedCommands=list,emitStore()}catch{if(!aliveGlobal||gen!==projectGen)return;state.pinnedCommands=[],emitStore()}}async function addPinnedCommand(projectId,commandText,labelText){let command=String(commandText||"").trim();if(!command)return;let name=String(labelText||command).trim(),next=[{id:`custom:${command}`,name,command,source:"custom",detail:"Pinned custom command"},...state.pinnedCommands.filter(c=>c.command!==command)].slice(0,MAX_PINNED_COMMANDS);state.pinnedCommands=next,emitStore();try{await sdk.storage.put("pinned-commands",next,scopeKey(projectId)),sdk.ui.toast({message:`Pinned "${name}"`,tone:"info",durationMs:1600})}catch{}}async function removePinnedCommand(projectId,command){let next=state.pinnedCommands.filter(c=>c.command!==command);state.pinnedCommands=next,emitStore();try{await sdk.storage.put("pinned-commands",next,scopeKey(projectId))}catch{}}async function runTask(spec){let cleanCmd=String(spec.command||"").trim();if(!cleanCmd)return;let cleanName=String(spec.name||cleanCmd).trim(),gen=projectGen;if(state.error="",emitStore(),spec.mode!=="background"&&sdk.workbench?.terminal.isAvailable()){let result=await sdk.workbench.terminal.runInTab({command:cleanCmd,title:cleanName.slice(0,128),reuseByTitle:!0,clearBeforeRun:!0,focus:!0});if(result.ok){sdk.ui.toast({message:result.data.reused?`Reused Terminal tab "${cleanName}"`:`Running "${cleanName}" in built-in Terminal`,tone:"info",durationMs:1800});return}if(result.reason==="limit-reached"){sdk.ui.toast({message:"Terminal tab limit reached; close a tab or run in background.",tone:"warning",durationMs:2600});return}if(result.reason==="aborted")return}try{let started=await sdk.worker.call("tasks.run",{name:cleanName,command:cleanCmd});if(!aliveGlobal||gen!==projectGen)return;started?.runId&&(upsertRun(started,{selectIfNew:!0}),state.selectedRunId=started.runId,emitStore(),typeof sdk.worker.openStream=="function"&&sdk.worker.openStream("stream.runTask",{runId:started.runId},{onChunk:()=>{},onEnd:finalRun=>{!aliveGlobal||gen!==projectGen||finalRun?.runId&&upsertRun(finalRun)},onError:()=>{}}).catch(()=>{}))}catch(err){if(!aliveGlobal||gen!==projectGen)return;state.error=toErrorMessage(err),emitStore(),sdk.ui.toast({message:state.error,tone:"error",durationMs:2600})}}async function stopTask(runId){let gen=projectGen;try{let res=await sdk.worker.call("tasks.stop",runId?{runId}:{});if(!aliveGlobal||gen!==projectGen)return;res?.run&&upsertRun(res.run)}catch(err){if(!aliveGlobal||gen!==projectGen)return;sdk.ui.toast({message:toErrorMessage(err),tone:"error",durationMs:2200})}}function selectRun(runId){state.selectedRunId=runId,emitStore()}function ensureProjectLoaded(projectId){let normalized=projectId||null;state.projectId!==normalized&&(projectGen+=1,state.projectId=normalized,state.tasks=[],state.runs=[],state.activeRunId=null,state.selectedRunId=null,state.pinnedCommands=[],state.error="",emitStore(),refreshTasks(),refreshHistory(),loadPinnedCommands(normalized))}sdk.worker.onEvent(evt=>{if(!(!aliveGlobal||!evt)){if(evt.event==="task.status"){let payload=evt.payload;payload?.runId&&upsertRun(payload,{selectIfNew:payload.status==="running"})}else if(evt.event==="task.output"){let payload=evt.payload;payload?.runId&&appendRunChunk(payload.runId,String(payload.chunk||""),{name:payload.name,command:payload.command})}}}).then(unsub=>{aliveGlobal?cleanupWorkerEvents=unsub:unsub?.()}).catch(()=>{});function useTaskStore(projectId){let[,setTick]=useState3(0);return useEffect2(()=>{let listener=()=>setTick(t=>t+1);return storeListeners.add(listener),ensureProjectLoaded(projectId),()=>{storeListeners.delete(listener)}},[projectId]),state}function dispose(){aliveGlobal=!1,cleanupWorkerEvents?.(),cleanupWorkerEvents=null,storeListeners.clear()}return{actions:{refreshTasks,refreshHistory,addPinnedCommand,removePinnedCommand,runTask,stopTask,selectRun},useTaskStore,dispose}}import{jsx as jsx5,jsxs as jsxs4}from"react/jsx-runtime";var stylesText=[styles_default,panes_default,output_default,reduced_motion_default].join(`
 
-`),PLUGIN_ID="community.task-runner",STYLE_ATTR="data-atelier-plugin",cleanupStyles=null,activeStore=null;function injectStyles(){if(typeof document>"u")return()=>{};let selector=`style[${STYLE_ATTR}="${PLUGIN_ID}"]`,styleEl=document.head.querySelector(selector);return styleEl?styleEl.textContent=stylesText:(styleEl=document.createElement("style"),styleEl.setAttribute(STYLE_ATTR,PLUGIN_ID),styleEl.textContent=stylesText,document.head.appendChild(styleEl)),()=>{let existing=document.head.querySelector(selector);existing&&existing.remove()}}function activate(sdk){cleanupStyles=injectStyles();let storeController=createTaskStore(sdk);activeStore=storeController;let{actions,useTaskStore}=storeController,ui={Button:sdk.ui.components.Button,Badge:sdk.ui.components.Badge,Input:sdk.ui.components.Input},openConsoleSurface=()=>{sdk.ui.openSurface({surfaceId:"task-console",resourceKey:"task-console",title:"Task Runner"})};function TaskDrawerSlot({projectId}){let store=useTaskStore(projectId),selectedRun=store.runs.find(r=>r.runId===store.selectedRunId)||store.runs[0]||null;return jsxs4("div",{className:"tr-scope tr-drawer-root",children:[jsx4(TaskListPane,{projectId,store,actions,ui,widthClass:"tr-list-pane-drawer"}),jsx4(OutputViewport,{run:selectedRun,compact:!0,onExpand:openConsoleSurface,actions,ui,sdk})]})}function TaskStatusSlot({projectId}){let store=useTaskStore(projectId),latestRun=store.runs.find(r=>r.runId===store.activeRunId)||store.runs[0]||null,label="Tasks: Idle",tone="idle";return latestRun&&(latestRun.status==="running"?(label=`Running ${latestRun.name}\u2026`,tone="running"):latestRun.status==="passed"?(label=latestRun.name,tone="passed"):latestRun.status==="failed"?(label=latestRun.name,tone="failed"):latestRun.status==="stopped"&&(label=`Stopped ${latestRun.name}`,tone="stopped")),jsxs4("button",{type:"button",className:"tr-scope tr-status-btn","data-tone":tone,onClick:openConsoleSurface,title:latestRun?`Open Task Runner Console (${latestRun.command})`:"Open Task Runner Console",children:[tone==="running"&&jsx4(LoaderCircle,{size:12,className:"tr-spin","aria-hidden":"true"}),tone==="passed"&&jsx4(CircleCheck,{size:12,"aria-hidden":"true"}),tone==="failed"&&jsx4(CircleX,{size:12,"aria-hidden":"true"}),tone==="stopped"&&jsx4(Square,{size:10,"aria-hidden":"true"}),tone==="idle"&&jsx4(Terminal,{size:12,"aria-hidden":"true"}),jsx4("span",{className:"tr-status-label",children:label})]})}function TaskConsoleSurface({projectId}){let{Button}=ui,store=useTaskStore(projectId),[tab,setTab]=useState4("tasks"),selectedRun=store.runs.find(r=>r.runId===store.selectedRunId)||store.runs[0]||null;return jsxs4("div",{className:"tr-scope tr-console-root",children:[jsxs4("div",{className:"tr-console-topbar",children:[jsxs4("div",{className:"tr-tabs",role:"tablist","aria-label":"Task Runner Views",children:[jsxs4("button",{type:"button",role:"tab","aria-selected":tab==="tasks",className:"tr-tab-btn","data-active":tab==="tasks",onClick:()=>setTab("tasks"),children:[jsx4(Terminal,{size:12,"aria-hidden":"true"}),jsxs4("span",{children:["Tasks (",store.tasks.length+store.pinnedCommands.length,")"]})]}),jsxs4("button",{type:"button",role:"tab","aria-selected":tab==="history",className:"tr-tab-btn","data-active":tab==="history",onClick:()=>{setTab("history"),actions.refreshHistory()},children:[jsx4(Clock,{size:12,"aria-hidden":"true"}),jsxs4("span",{children:["History (",store.runs.length,")"]})]})]}),jsxs4(Button,{type:"button",variant:"outline",size:"xs",className:"tr-compact-btn",onClick:()=>{actions.refreshTasks(),actions.refreshHistory()},children:[jsx4(RefreshCw,{size:12,className:store.discovering?"tr-spin":void 0,"aria-hidden":"true"}),jsx4("span",{children:"Refresh"})]})]}),store.error&&jsx4("div",{className:"tr-error-banner",children:store.error}),jsxs4("div",{className:"tr-console-split",children:[tab==="tasks"?jsx4(TaskListPane,{projectId,store,actions,ui,widthClass:"tr-list-pane-console"}):jsx4(HistoryListPane,{runs:store.runs,selectedRunId:selectedRun?.runId??null,onSelectRun:actions.selectRun,ui}),jsx4(OutputViewport,{run:selectedRun,compact:!1,actions,ui,sdk})]})]})}function TerminalTasksSidebarSlot({projectId}){let store=useTaskStore(projectId);return jsx4("div",{className:"tr-scope flex min-h-0 flex-col",children:jsx4(TaskListPane,{projectId,store,actions,ui,widthClass:"w-full border-r-0"})})}sdk.ui.registerSlot({id:"terminal-tasks",slot:"terminal-sidebar",title:"Tasks",order:10,render:TerminalTasksSidebarSlot});function WorkbenchTasksPanelSlot({projectId}){let store=useTaskStore(projectId),selectedRun=store.runs.find(r=>r.runId===store.selectedRunId)||store.runs[0]||null;return jsxs4("div",{"data-plugin-id":PLUGIN_ID,className:"tr-scope tr-workbench-panel-root",children:[jsx4(TaskListPane,{projectId,store,actions,ui,widthClass:"tr-list-pane-panel"}),jsx4(OutputViewport,{run:selectedRun,compact:!0,onExpand:openConsoleSurface,actions,ui,sdk})]})}return sdk.ui.registerSlot({id:"workbench-tasks",slot:"ide-bottom-panel",title:"Tasks",label:"Tasks",icon:"clipboard-list",order:40,keepAlive:!0,projectScoped:!0,render:WorkbenchTasksPanelSlot}),sdk.ui.registerSlot({id:"task-drawer",slot:"bottom-drawer",title:"Task Runner",order:10,render:TaskDrawerSlot}),sdk.ui.registerSlot({id:"task-status",slot:"status-bar",order:25,render:TaskStatusSlot}),sdk.ui.registerSurface({id:"task-console",title:"Task Runner",singleton:!0,render:TaskConsoleSurface}),sdk.ui.registerCommand({id:"open-console",title:"Task Runner: Open Task & Test Console",titleZh:"\u4EFB\u52A1\u8FD0\u884C\u5668\uFF1A\u6253\u5F00\u4EFB\u52A1\u4E0E\u6D4B\u8BD5\u63A7\u5236\u53F0",description:"Discover and run project scripts, builds, and tests",descriptionZh:"\u53D1\u73B0\u5E76\u8FD0\u884C\u9879\u76EE\u811A\u672C\u3001\u6784\u5EFA\u547D\u4EE4\u4E0E\u6D4B\u8BD5\u4EFB\u52A1",run:()=>openConsoleSurface()}),()=>{storeController.dispose(),activeStore===storeController&&(activeStore=null),cleanupStyles?.(),cleanupStyles=null}}function deactivate(){activeStore?.dispose(),activeStore=null,cleanupStyles?.(),cleanupStyles=null}export{activate,deactivate};
+`),PLUGIN_ID="community.task-runner",STYLE_ATTR="data-atelier-plugin",cleanupStyles=null,activeStore=null;function injectStyles(){if(typeof document>"u")return()=>{};let selector=`style[${STYLE_ATTR}="${PLUGIN_ID}"]`,styleEl=document.head.querySelector(selector);return styleEl?styleEl.textContent=stylesText:(styleEl=document.createElement("style"),styleEl.setAttribute(STYLE_ATTR,PLUGIN_ID),styleEl.textContent=stylesText,document.head.appendChild(styleEl)),()=>{let existing=document.head.querySelector(selector);existing&&existing.remove()}}function activate(sdk){setPluginHostTooltip(sdk),cleanupStyles=injectStyles();let storeController=createTaskStore(sdk);activeStore=storeController;let{actions,useTaskStore}=storeController,ui={Button:sdk.ui.components.Button,Badge:sdk.ui.components.Badge,Input:sdk.ui.components.Input},openConsoleSurface=()=>{sdk.ui.openSurface({surfaceId:"task-console",resourceKey:"task-console",title:"Task Runner"})};function TaskDrawerSlot({projectId}){let store=useTaskStore(projectId),selectedRun=store.runs.find(r=>r.runId===store.selectedRunId)||store.runs[0]||null;return jsxs4("div",{className:"tr-scope tr-drawer-root",children:[jsx5(TaskListPane,{projectId,store,actions,ui,widthClass:"tr-list-pane-drawer"}),jsx5(OutputViewport,{run:selectedRun,compact:!0,onExpand:openConsoleSurface,actions,ui,sdk})]})}function TaskStatusSlot({projectId}){let store=useTaskStore(projectId),latestRun=store.runs.find(r=>r.runId===store.activeRunId)||store.runs[0]||null,label="Tasks: Idle",tone="idle";return latestRun&&(latestRun.status==="running"?(label=`Running ${latestRun.name}\u2026`,tone="running"):latestRun.status==="passed"?(label=latestRun.name,tone="passed"):latestRun.status==="failed"?(label=latestRun.name,tone="failed"):latestRun.status==="stopped"&&(label=`Stopped ${latestRun.name}`,tone="stopped")),jsx5(HostTooltip,{content:latestRun?`Open Task Runner Console (${latestRun.command})`:"Open Task Runner Console",children:jsxs4("button",{type:"button",className:"tr-scope tr-status-btn","data-tone":tone,onClick:openConsoleSurface,children:[tone==="running"&&jsx5(LoaderCircle,{size:12,className:"tr-spin","aria-hidden":"true"}),tone==="passed"&&jsx5(CircleCheck,{size:12,"aria-hidden":"true"}),tone==="failed"&&jsx5(CircleX,{size:12,"aria-hidden":"true"}),tone==="stopped"&&jsx5(Square,{size:10,"aria-hidden":"true"}),tone==="idle"&&jsx5(Terminal,{size:12,"aria-hidden":"true"}),jsx5("span",{className:"tr-status-label",children:label})]})})}function TaskConsoleSurface({projectId}){let{Button}=ui,store=useTaskStore(projectId),[tab,setTab]=useState4("tasks"),selectedRun=store.runs.find(r=>r.runId===store.selectedRunId)||store.runs[0]||null;return jsxs4("div",{className:"tr-scope tr-console-root",children:[jsxs4("div",{className:"tr-console-topbar",children:[jsxs4("div",{className:"tr-tabs",role:"tablist","aria-label":"Task Runner Views",children:[jsxs4("button",{type:"button",role:"tab","aria-selected":tab==="tasks",className:"tr-tab-btn","data-active":tab==="tasks",onClick:()=>setTab("tasks"),children:[jsx5(Terminal,{size:12,"aria-hidden":"true"}),jsxs4("span",{children:["Tasks (",store.tasks.length+store.pinnedCommands.length,")"]})]}),jsxs4("button",{type:"button",role:"tab","aria-selected":tab==="history",className:"tr-tab-btn","data-active":tab==="history",onClick:()=>{setTab("history"),actions.refreshHistory()},children:[jsx5(Clock,{size:12,"aria-hidden":"true"}),jsxs4("span",{children:["History (",store.runs.length,")"]})]})]}),jsxs4(Button,{type:"button",variant:"outline",size:"xs",className:"tr-compact-btn",onClick:()=>{actions.refreshTasks(),actions.refreshHistory()},children:[jsx5(RefreshCw,{size:12,className:store.discovering?"tr-spin":void 0,"aria-hidden":"true"}),jsx5("span",{children:"Refresh"})]})]}),store.error&&jsx5("div",{className:"tr-error-banner",children:store.error}),jsxs4("div",{className:"tr-console-split",children:[tab==="tasks"?jsx5(TaskListPane,{projectId,store,actions,ui,widthClass:"tr-list-pane-console"}):jsx5(HistoryListPane,{runs:store.runs,selectedRunId:selectedRun?.runId??null,onSelectRun:actions.selectRun,ui}),jsx5(OutputViewport,{run:selectedRun,compact:!1,actions,ui,sdk})]})]})}function TerminalTasksSidebarSlot({projectId}){let store=useTaskStore(projectId);return jsx5("div",{className:"tr-scope flex min-h-0 flex-col",children:jsx5(TaskListPane,{projectId,store,actions,ui,widthClass:"w-full border-r-0"})})}sdk.ui.registerSlot({id:"terminal-tasks",slot:"terminal-sidebar",title:"Tasks",order:10,render:TerminalTasksSidebarSlot});function WorkbenchTasksPanelSlot({projectId}){let store=useTaskStore(projectId),selectedRun=store.runs.find(r=>r.runId===store.selectedRunId)||store.runs[0]||null;return jsxs4("div",{"data-plugin-id":PLUGIN_ID,className:"tr-scope tr-workbench-panel-root",children:[jsx5(TaskListPane,{projectId,store,actions,ui,widthClass:"tr-list-pane-panel"}),jsx5(OutputViewport,{run:selectedRun,compact:!0,onExpand:openConsoleSurface,actions,ui,sdk})]})}return sdk.ui.registerSlot({id:"workbench-tasks",slot:"ide-bottom-panel",title:"Tasks",label:"Tasks",icon:"clipboard-list",order:40,keepAlive:!0,projectScoped:!0,render:WorkbenchTasksPanelSlot}),sdk.ui.registerSlot({id:"task-drawer",slot:"bottom-drawer",title:"Task Runner",order:10,render:TaskDrawerSlot}),sdk.ui.registerSlot({id:"task-status",slot:"status-bar",order:25,render:TaskStatusSlot}),sdk.ui.registerSurface({id:"task-console",title:"Task Runner",singleton:!0,render:TaskConsoleSurface}),sdk.ui.registerCommand({id:"open-console",title:"Task Runner: Open Task & Test Console",titleZh:"\u4EFB\u52A1\u8FD0\u884C\u5668\uFF1A\u6253\u5F00\u4EFB\u52A1\u4E0E\u6D4B\u8BD5\u63A7\u5236\u53F0",description:"Discover and run project scripts, builds, and tests",descriptionZh:"\u53D1\u73B0\u5E76\u8FD0\u884C\u9879\u76EE\u811A\u672C\u3001\u6784\u5EFA\u547D\u4EE4\u4E0E\u6D4B\u8BD5\u4EFB\u52A1",run:()=>openConsoleSurface()}),()=>{storeController.dispose(),activeStore===storeController&&(activeStore=null),cleanupStyles?.(),cleanupStyles=null}}function deactivate(){clearPluginHostTooltip(),activeStore?.dispose(),activeStore=null,cleanupStyles?.(),cleanupStyles=null}export{activate,deactivate};

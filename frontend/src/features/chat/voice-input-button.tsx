@@ -14,6 +14,7 @@ import {
   startVoiceRecording,
   type ActiveVoiceRecording,
 } from './voice-recorder';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const MAX_RECORDING_SECONDS = 120;
 
@@ -139,29 +140,33 @@ export function VoiceInputButton({
   if (phase === 'recording') {
     return (
       <div className="composer-voice-active" role="status" aria-live="polite">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="composer-voice-stop-pill"
-          aria-label={t('voice.stopAndTranscribe')}
-          title={t('voice.stopAndTranscribe')}
-          onClick={() => void finishAndTranscribe()}
-        >
-          <Square className="size-3 fill-current" aria-hidden="true" />
-          <span className="tabular-nums">{formatDuration(elapsedSeconds)}</span>
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="composer-action-btn"
-          aria-label={t('voice.cancel')}
-          title={t('voice.cancel')}
-          onClick={cancelAll}
-        >
-          <X className="size-3.5" aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('voice.stopAndTranscribe')} side="top">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="composer-voice-stop-pill"
+            aria-label={t('voice.stopAndTranscribe')}
+
+            onClick={() => void finishAndTranscribe()}
+          >
+            <Square className="size-3 fill-current" aria-hidden="true" />
+            <span className="tabular-nums">{formatDuration(elapsedSeconds)}</span>
+          </Button>
+        </AppTooltip>
+        <AppTooltip content={t('voice.cancel')} side="top">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="composer-action-btn"
+            aria-label={t('voice.cancel')}
+
+            onClick={cancelAll}
+          >
+            <X className="size-3.5" aria-hidden="true" />
+          </Button>
+        </AppTooltip>
       </div>
     );
   }
@@ -173,33 +178,37 @@ export function VoiceInputButton({
           <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
           <span>{t('voice.transcribing')}</span>
         </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="composer-action-btn"
-          aria-label={t('voice.cancel')}
-          title={t('voice.cancel')}
-          onClick={cancelAll}
-        >
-          <X className="size-3.5" aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('voice.cancel')} side="top">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="composer-action-btn"
+            aria-label={t('voice.cancel')}
+
+            onClick={cancelAll}
+          >
+            <X className="size-3.5" aria-hidden="true" />
+          </Button>
+        </AppTooltip>
       </div>
     );
   }
 
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      className="composer-voice-button shrink-0"
-      aria-label={t('voice.start')}
-      title={t('voice.start')}
-      disabled={disabled}
-      onClick={() => void handleStart()}
-    >
-      <Mic className="size-[16px]" aria-hidden="true" />
-    </Button>
+    <AppTooltip content={t('voice.start')} side="top">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="composer-voice-button shrink-0"
+        aria-label={t('voice.start')}
+
+        disabled={disabled}
+        onClick={() => void handleStart()}
+      >
+        <Mic className="size-[16px]" aria-hidden="true" />
+      </Button>
+    </AppTooltip>
   );
 }

@@ -1,7 +1,7 @@
 /**
  * @file 在终端工具栏提供基于本机 ~/.ssh/config 的只读 SSH 主机搜索与一键连接下拉菜单。
  * @implementation 复用 @components/ui/popover、input、button；支持按别名/主机名/用户名实时过滤，一键在新终端标签通过 workbenchTerminalRunBus 发起安全转义的 ssh 连接。
- * @updated 2026-12-26T02:32:00-06:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useMemo, useState } from 'react';
 import { RefreshCw, Server, TerminalSquare } from 'lucide-react';
@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover'
 import { workbenchTerminalRunBus } from '@/app/plugins/host-sdk/terminal-run-bus';
 import { useUiTranslation } from '@/i18n';
 import { useSshHosts } from '@/use-query/terminal/use-ssh-hosts';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface SshHostsMenuProps {
   readonly sessionId: string;
@@ -100,16 +101,17 @@ export function SshHostsMenu({ sessionId, projectId, disabled }: SshHostsMenuPro
       }}
     >
       <PopoverTrigger asChild>
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          disabled={disabled}
-          aria-label={t('ssh.open')}
-          title={t('ssh.open')}
-        >
-          <Server className="size-3.5" aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('ssh.open')}>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            disabled={disabled}
+            aria-label={t('ssh.open')}
+          >
+            <Server className="size-3.5" aria-hidden="true" />
+          </Button>
+        </AppTooltip>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 p-2">
         <div className="mb-2 flex items-center gap-1.5">
@@ -121,17 +123,18 @@ export function SshHostsMenu({ sessionId, projectId, disabled }: SshHostsMenuPro
             aria-label={t('ssh.searchPlaceholder')}
             className="h-8 text-xs"
           />
-          <Button
-            type="button"
-            size="icon-xs"
-            variant="ghost"
-            aria-label={t('ssh.refresh')}
-            title={t('ssh.refresh')}
-            disabled={sshHosts.isFetching}
-            onClick={() => void sshHosts.refetch()}
-          >
-            <RefreshCw className="size-3" aria-hidden="true" />
-          </Button>
+          <AppTooltip content={t('ssh.refresh')}>
+            <Button
+              type="button"
+              size="icon-xs"
+              variant="ghost"
+              aria-label={t('ssh.refresh')}
+              disabled={sshHosts.isFetching}
+              onClick={() => void sshHosts.refetch()}
+            >
+              <RefreshCw className="size-3" aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         </div>
 
         {connectError && (
@@ -178,12 +181,11 @@ export function SshHostsMenu({ sessionId, projectId, disabled }: SshHostsMenuPro
                       )}
                     </span>
                     {host.proxyJump && (
-                      <span
-                        className="shrink-0 rounded bg-muted px-1 py-0.5 text-2xs text-muted-foreground"
-                        title={t('ssh.proxyJump', { host: host.proxyJump })}
-                      >
-                        {t('ssh.proxyJumpBadge')}
-                      </span>
+                      <AppTooltip content={t('ssh.proxyJump', { host: host.proxyJump })}>
+                        <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-2xs text-muted-foreground">
+                          {t('ssh.proxyJumpBadge')}
+                        </span>
+                      </AppTooltip>
                     )}
                   </button>
                 );

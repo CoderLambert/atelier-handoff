@@ -10,6 +10,7 @@ import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import { Markdown } from '../markdown';
 import { isActive, type OrderedTurnProps } from './turns';
+import { AppTooltip } from '@components/ui/tooltip';
 
 function compactFocusFromPrompt(prompt: string): string {
   return prompt
@@ -86,9 +87,11 @@ export function CompactRunRow({
               <Minimize2 className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="tabular-nums">{label}</span>
               {focus ? (
-                <span className="max-w-44 truncate opacity-80" title={focus}>
-                  · {t('compactRun.focus', { focus })}
-                </span>
+                <AppTooltip content={focus} side="top">
+                  <span className="max-w-44 truncate opacity-80">
+                    · {t('compactRun.focus', { focus })}
+                  </span>
+                </AppTooltip>
               ) : null}
               <ChevronRight
                 className={cn('size-3.5 shrink-0 transition-transform', expanded && 'rotate-90')}
@@ -110,9 +113,11 @@ export function CompactRunRow({
               )}
               <span>{label}</span>
               {focus ? (
-                <span className="max-w-44 truncate opacity-80" title={focus}>
-                  · {t('compactRun.focus', { focus })}
-                </span>
+                <AppTooltip content={focus} side="top">
+                  <span className="max-w-44 truncate opacity-80">
+                    · {t('compactRun.focus', { focus })}
+                  </span>
+                </AppTooltip>
               ) : null}
             </span>
           )}

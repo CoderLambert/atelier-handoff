@@ -1,7 +1,7 @@
 /**
  * @file 渲染单个扩展条目卡片：标签徽章、启用开关、安装/卸载/重启操作、安装指引、项目覆盖栏与动态设置表单。
  * @implementation 从 ExtensionsSidebar 解耦卡片视图，复用 ExtensionSettingsPanel 与 model 状态映射函数。
- * @updated 2026-12-26T19:12:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import type {
   CustomLspServerConfig,
@@ -17,6 +17,7 @@ import {
   getRuntimeLabelKey,
   getStatusTone,
 } from './model';
+import { HostTooltip } from '../host-ui-registry';
 
 export interface ExtensionCardProps {
   readonly item: EditorExtensionRuntimeItem;
@@ -116,9 +117,9 @@ export function ExtensionCard({
     >
       <div className="ce-ext-card-top">
         <div className="ce-ext-card-heading">
-          <span className="ce-ext-card-name" title={name}>
-            {name}
-          </span>
+          <HostTooltip content={name}>
+            <span className="ce-ext-card-name">{name}</span>
+          </HostTooltip>
           <div className="ce-ext-badges">
             <span className="ce-ext-badge">{t(getKindBadgeKey(item.manifest.kind))}</span>
             {item.manifest.custom && (
@@ -332,27 +333,29 @@ export function ExtensionCard({
 
       {installCmd && (
         <div className="ce-ext-install-hint">
-          <code className="ce-ext-install-cmd" title={installCmd}>
-            {installCmd}
-          </code>
-          <button
-            type="button"
-            className="ce-btn ce-btn-outline ce-ext-copy-btn"
-            data-copied={copiedHint || undefined}
-            title={t('extensions.copyInstallCmd')}
-            onClick={() => onCopyInstallHint(id, installCmd)}
-          >
-            {copiedHint ? t('extensions.copied') : t('extensions.copy')}
-          </button>
-          <button
-            type="button"
-            className="ce-btn ce-btn-outline ce-ext-copy-btn"
-            disabled={busy}
-            title={redetectTitle}
-            onClick={() => onRedetect(id, isLsp)}
-          >
-            {redetectLabel}
-          </button>
+          <HostTooltip content={installCmd}>
+            <code className="ce-ext-install-cmd">{installCmd}</code>
+          </HostTooltip>
+          <HostTooltip content={t('extensions.copyInstallCmd')}>
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline ce-ext-copy-btn"
+              data-copied={copiedHint || undefined}
+              onClick={() => onCopyInstallHint(id, installCmd)}
+            >
+              {copiedHint ? t('extensions.copied') : t('extensions.copy')}
+            </button>
+          </HostTooltip>
+          <HostTooltip content={redetectTitle}>
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline ce-ext-copy-btn"
+              disabled={busy}
+              onClick={() => onRedetect(id, isLsp)}
+            >
+              {redetectLabel}
+            </button>
+          </HostTooltip>
         </div>
       )}
 
@@ -402,9 +405,9 @@ export function ExtensionCard({
       )}
 
       {item.lastError && (
-        <div className="ce-ext-error-note" title={item.lastError}>
-          {item.lastError}
-        </div>
+        <HostTooltip content={item.lastError}>
+          <div className="ce-ext-error-note">{item.lastError}</div>
+        </HostTooltip>
       )}
     </div>
   );

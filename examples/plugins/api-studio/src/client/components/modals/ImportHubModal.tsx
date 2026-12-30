@@ -1,7 +1,7 @@
 /**
  * @file 渲染公共 API Hub 模板库检索与一键导入弹窗。
  * @implementation 支持按分类与关键词筛选内置模板，提供精选模板即时导入与官方完整 Spec 远程拉取回退。
- * @updated 2026-12-26T19:52:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, CloudDownload, Globe, Search, X } from 'lucide-react';
@@ -14,6 +14,7 @@ import {
   type ApiHubTemplate,
 } from '../../../shared/hub-templates.js';
 import type { StudioModalSharedProps } from './types.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 export function ImportHubModal({
   store,
@@ -162,15 +163,16 @@ export function ImportHubModal({
             onChange={(e) => setHubQuery(e.target.value)}
           />
           {hubQuery && (
-            <button
-              type="button"
-              className="as-search-clear-btn"
-              aria-label={t('clearSearch')}
-              title={t('clearSearch')}
-              onClick={() => setHubQuery('')}
-            >
-              <X size={11} aria-hidden="true" />
-            </button>
+            <HostTooltip content={t('clearSearch')}>
+              <button
+                type="button"
+                className="as-search-clear-btn"
+                aria-label={t('clearSearch')}
+                onClick={() => setHubQuery('')}
+              >
+                <X size={11} aria-hidden="true" />
+              </button>
+            </HostTooltip>
           )}
         </div>
 
@@ -246,9 +248,9 @@ export function ImportHubModal({
                   </p>
 
                   <div className="as-hub-meta">
-                    <code className="as-hub-baseurl" title={tpl.baseUrl}>
-                      {tpl.baseUrl}
-                    </code>
+                    <HostTooltip content={tpl.baseUrl}>
+                      <code className="as-hub-baseurl">{tpl.baseUrl}</code>
+                    </HostTooltip>
                     {hasOfficial && tpl.officialEndpointEstimate && (
                       <span className="as-hub-official-meta">
                         {tpl.officialEndpointEstimate} {t('hubEndpointsUnit')}

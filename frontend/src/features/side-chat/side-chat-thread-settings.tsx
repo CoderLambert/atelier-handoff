@@ -1,7 +1,7 @@
 /**
  * @file 管理单条侧聊的上下文提示及会话操作。
  * @implementation 确认模式、工作树、转正或删除操作，并等待当前会话闲置。
- * @updated 2026-12-22T12:15:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useRef, useState } from 'react';
 import { Ellipsis, GitBranch, ShieldCheck } from 'lucide-react';
@@ -29,6 +29,7 @@ import { SessionDeletionDialog } from '@features/session-deletion';
 import { useSideChatTitle } from './use-side-chat-title';
 import { usePromoteSideChat } from '@/use-query/side-chats/use-promote-side-chat';
 import { useUpdateSideChat } from '@/use-query/side-chats/use-update-side-chat';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const actionTitles = {
   project: 'sideChat.enableProject',
@@ -131,42 +132,45 @@ export function SideChatThreadSettings({
           </p>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            title={t(actionDescriptions[modeAction])}
-            disabled={busy || configuring}
-            onClick={() => select(modeAction)}
-          >
-            <ShieldCheck aria-hidden="true" />
-            {t(mode === 'discussion' ? 'sideChat.enableProject' : 'sideChat.projectMode')}
-          </Button>
-          {mode === 'project' && !hasWorktree && (
+          <AppTooltip content={t(actionDescriptions[modeAction])}>
             <Button
               type="button"
               variant="outline"
-              size="icon-xs"
-              aria-label={t('sideChat.createWorktree')}
-              title={t('sideChat.createWorktree')}
+              size="xs"
               disabled={busy || configuring}
-              onClick={() => select('worktree')}
+              onClick={() => select(modeAction)}
             >
-              <GitBranch aria-hidden="true" />
+              <ShieldCheck aria-hidden="true" />
+              {t(mode === 'discussion' ? 'sideChat.enableProject' : 'sideChat.projectMode')}
             </Button>
+          </AppTooltip>
+          {mode === 'project' && !hasWorktree && (
+            <AppTooltip content={t('sideChat.createWorktree')}>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-xs"
+                aria-label={t('sideChat.createWorktree')}
+                disabled={busy || configuring}
+                onClick={() => select('worktree')}
+              >
+                <GitBranch aria-hidden="true" />
+              </Button>
+            </AppTooltip>
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button
-                ref={menuTrigger}
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                title={t('sideChat.actions')}
-                aria-label={t('sideChat.actions')}
-              >
-                <Ellipsis aria-hidden="true" />
-              </Button>
+              <AppTooltip content={t('sideChat.actions')}>
+                <Button
+                  ref={menuTrigger}
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t('sideChat.actions')}
+                >
+                  <Ellipsis aria-hidden="true" />
+                </Button>
+              </AppTooltip>
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"

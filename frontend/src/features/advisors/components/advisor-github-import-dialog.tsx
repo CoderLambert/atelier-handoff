@@ -1,7 +1,7 @@
 /**
  * @file 提供从已知开源 GitHub 仓库检索或粘贴单文件链接预览并导入专家顾问的弹窗。
  * @implementation 支持仓库过滤与关键词检索、单文件链接拉取转换、结构化预览与源码微调、个人/项目目录保存及冲突覆盖确认。
- * @updated 2026-12-11T06:04:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, FileCode2, FolderGit2, Globe, Loader2, Search } from 'lucide-react';
@@ -28,6 +28,7 @@ import {
 } from '@components/ui/dialog';
 import { Input } from '@components/ui/input';
 import { Textarea } from '@components/ui/textarea';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function AdvisorGithubImportDialog({
   open,
@@ -209,19 +210,19 @@ export function AdvisorGithubImportDialog({
                       {t('advisors.importRepoAll')}
                     </button>
                     {KNOWN_ADVISOR_REPOS.map((repo) => (
-                      <button
-                        key={repo.id}
-                        type="button"
-                        onClick={() => setRepoId(repo.id)}
-                        title={repo.description}
-                        className={`rounded-md px-2 py-0.5 text-2xs font-medium transition-colors ${
-                          repoId === repo.id
-                            ? 'bg-selected text-foreground'
-                            : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-                        }`}
-                      >
-                        {repo.label}
-                      </button>
+                      <AppTooltip key={repo.id} content={repo.description}>
+                        <button
+                          type="button"
+                          onClick={() => setRepoId(repo.id)}
+                          className={`rounded-md px-2 py-0.5 text-2xs font-medium transition-colors ${
+                            repoId === repo.id
+                              ? 'bg-selected text-foreground'
+                              : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                          }`}
+                        >
+                          {repo.label}
+                        </button>
+                      </AppTooltip>
                     ))}
                   </div>
                 </div>
@@ -483,9 +484,9 @@ export function AdvisorGithubImportDialog({
 
           <div className="flex items-center gap-2">
             {errorText ? (
-              <span className="max-w-xs truncate text-xs text-destructive" title={errorText}>
-                {errorText}
-              </span>
+              <AppTooltip content={errorText}>
+                <span className="max-w-xs truncate text-xs text-destructive">{errorText}</span>
+              </AppTooltip>
             ) : null}
             <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               {t('advisors.importClose')}

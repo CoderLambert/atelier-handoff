@@ -1,11 +1,12 @@
 /**
  * @file 编辑器 LSP 启动、索引构建与慢查询进度指示器组件。
  * @implementation 通过 sdk.workbench.diagnostics.getStatus 冷启动回填与 onProgress 实时订阅维护活动进度表，支持多 LSP 合并、防闪烁最小展示时长与就绪短暂停留淡出。
- * @updated 2026-12-28T13:54:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import type { AtelierHostSDK, LspProgressEvent, LspProgressItem } from '@atelier/plugin-sdk';
 import type { PluginMessageKey } from './i18n';
+import { HostTooltip } from './host-ui-registry';
 
 const MIN_VISIBLE_MS = 450;
 const READY_HOLD_MS = 1200;
@@ -304,29 +305,28 @@ export function LspProgressPill({
     .join('\n');
 
   return (
-    <span
-      className="ce-lsp-progress ce-lsp-progress--active"
-      role="status"
-      aria-live="polite"
-      title={tooltip}
-    >
-      <svg
-        className="ce-lsp-spinner"
-        viewBox="0 0 16 16"
-        width="11"
-        height="11"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        aria-hidden="true"
-      >
-        <circle cx="8" cy="8" r="5.5" opacity="0.22" />
-        <path d="M13.5 8a5.5 5.5 0 0 0-5.5-5.5" />
-      </svg>
-      <span className="ce-lsp-progress-label">{label}</span>
-      {pct ? <span className="ce-lsp-progress-pct">{pct}</span> : null}
-      {items.length > 1 ? <span className="ce-lsp-progress-extra">+{items.length - 1}</span> : null}
-    </span>
+    <HostTooltip content={tooltip}>
+      <span className="ce-lsp-progress ce-lsp-progress--active" role="status" aria-live="polite">
+        <svg
+          className="ce-lsp-spinner"
+          viewBox="0 0 16 16"
+          width="11"
+          height="11"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <circle cx="8" cy="8" r="5.5" opacity="0.22" />
+          <path d="M13.5 8a5.5 5.5 0 0 0-5.5-5.5" />
+        </svg>
+        <span className="ce-lsp-progress-label">{label}</span>
+        {pct ? <span className="ce-lsp-progress-pct">{pct}</span> : null}
+        {items.length > 1 ? (
+          <span className="ce-lsp-progress-extra">+{items.length - 1}</span>
+        ) : null}
+      </span>
+    </HostTooltip>
   );
 }

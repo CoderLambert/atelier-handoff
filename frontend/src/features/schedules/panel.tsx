@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台右侧受控的定时任务详情面板。
  * @implementation 复用 PanelLayoutButtons、Radix Select 任务切换器，按 AI/脚本执行器类型渲染对应表单与运行日志视图。
- * @updated 2026-12-29T04:05:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -46,6 +46,7 @@ import { consumeScheduleHistoryFocus, useScheduleHistoryFocus } from './live-out
 import { ScheduleTriggerSection } from './trigger-section';
 import { ScriptScheduleForm } from './script-form';
 import './schedules.css';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function ScheduleInspectorPanel({
   projectId,
@@ -155,27 +156,29 @@ export function ScheduleInspectorPanel({
               </SelectContent>
             </Select>
           ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('newTask')}
-            title={t('newTask')}
-            onClick={() => runScheduleAction('new')}
-          >
-            <Plus className="size-4" aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('actions.refresh')}
-            title={t('actions.refresh')}
-            disabled={schedulesQuery.isFetching}
-            onClick={() => runScheduleAction('refresh')}
-          >
-            <RefreshCw className="size-4" aria-hidden="true" />
-          </Button>
+          <AppTooltip content={t('newTask')}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('newTask')}
+              onClick={() => runScheduleAction('new')}
+            >
+              <Plus className="size-4" aria-hidden="true" />
+            </Button>
+          </AppTooltip>
+          <AppTooltip content={t('actions.refresh')}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('actions.refresh')}
+              disabled={schedulesQuery.isFetching}
+              onClick={() => runScheduleAction('refresh')}
+            >
+              <RefreshCw className="size-4" aria-hidden="true" />
+            </Button>
+          </AppTooltip>
           <PanelLayoutButtons
             layout={layout}
             expandLabel={t('panel.expand')}

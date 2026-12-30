@@ -1,13 +1,14 @@
 /**
  * @file 提供快捷入口浮层的基础条目组件：钉选按钮、已钉选胶囊条、动作卡片及自动化任务行。
  * @implementation 保持无嵌套按钮与无障碍属性，供分组视图与快捷入口浮层复用。
- * @updated 2026-12-11T06:55:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import type { MutableRefObject } from 'react';
 import { Loader2, Pin, ShieldAlert } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { cn } from '@components/ui/utils';
 import type { QuickActionItem } from './registry';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function PinToggleButton({
   actionId,
@@ -24,27 +25,28 @@ export function PinToggleButton({
 }) {
   const label = t(isPinned ? 'quickActions.unpin' : 'quickActions.pin');
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      className={cn(
-        'shrink-0 transition-opacity',
-        isPinned
-          ? 'bg-primary/15 text-primary opacity-100'
-          : 'text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
-        className,
-      )}
-      aria-label={label}
-      title={label}
-      aria-pressed={isPinned}
-      onClick={(event) => {
-        event.stopPropagation();
-        onTogglePin(actionId);
-      }}
-    >
-      <Pin className="size-3" aria-hidden="true" />
-    </Button>
+    <AppTooltip content={label}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        className={cn(
+          'shrink-0 transition-opacity',
+          isPinned
+            ? 'bg-primary/15 text-primary opacity-100'
+            : 'text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
+          className,
+        )}
+        aria-label={label}
+        aria-pressed={isPinned}
+        onClick={(event) => {
+          event.stopPropagation();
+          onTogglePin(actionId);
+        }}
+      >
+        <Pin className="size-3" aria-hidden="true" />
+      </Button>
+    </AppTooltip>
   );
 }
 
@@ -75,33 +77,39 @@ export function QuickActionPinnedStrip({
             action.target.kind === 'schedule-run' && runningTaskIds.has(action.target.taskId);
           const Icon = action.icon;
           return (
-            <button
+            <AppTooltip
               key={action.id}
-              type="button"
-              disabled={!check.ok || isRunning}
-              onClick={() => onTrigger(action)}
-              title={
+              content={
                 check.ok
                   ? action.title
                   : `${action.title} · ${check.reasonKey ? t(check.reasonKey) : ''}`
               }
-              className={cn(
-                'inline-flex h-7 max-w-44 items-center gap-1.5 rounded-lg border border-border/80 bg-muted/45 px-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary/35 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50',
-                isRunning && 'border-primary/40 bg-primary/10 text-primary',
-              )}
             >
-              {isRunning ? (
-                <Loader2 className="size-3 shrink-0 animate-spin text-primary" aria-hidden="true" />
-              ) : (
-                <Icon className="size-3 shrink-0 text-primary/80" aria-hidden="true" />
-              )}
-              <span className="truncate">{action.shortTitle ?? action.title}</span>
-              {action.badge ? (
-                <span className="rounded bg-primary/12 px-1 py-0.5 text-2xs font-semibold leading-none text-primary">
-                  {action.badge}
-                </span>
-              ) : null}
-            </button>
+              <button
+                type="button"
+                disabled={!check.ok || isRunning}
+                onClick={() => onTrigger(action)}
+                className={cn(
+                  'inline-flex h-7 max-w-44 items-center gap-1.5 rounded-lg border border-border/80 bg-muted/45 px-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary/35 hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50',
+                  isRunning && 'border-primary/40 bg-primary/10 text-primary',
+                )}
+              >
+                {isRunning ? (
+                  <Loader2
+                    className="size-3 shrink-0 animate-spin text-primary"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Icon className="size-3 shrink-0 text-primary/80" aria-hidden="true" />
+                )}
+                <span className="truncate">{action.shortTitle ?? action.title}</span>
+                {action.badge ? (
+                  <span className="rounded bg-primary/12 px-1 py-0.5 text-2xs font-semibold leading-none text-primary">
+                    {action.badge}
+                  </span>
+                ) : null}
+              </button>
+            </AppTooltip>
           );
         })}
       </div>
@@ -253,26 +261,27 @@ export function ScheduleRow({
           </span>
         ) : null}
       </button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        className={cn(
-          'size-6 shrink-0',
-          action.requiresConfirm
-            ? 'bg-destructive/12 text-destructive'
-            : 'text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
-        )}
-        aria-label={confirmLabel}
-        title={confirmLabel}
-        aria-pressed={Boolean(action.requiresConfirm)}
-        onClick={(event) => {
-          event.stopPropagation();
-          onToggleConfirm(action.id, Boolean(action.requiresConfirm));
-        }}
-      >
-        <ShieldAlert className="size-3" aria-hidden="true" />
-      </Button>
+      <AppTooltip content={confirmLabel}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className={cn(
+            'size-6 shrink-0',
+            action.requiresConfirm
+              ? 'bg-destructive/12 text-destructive'
+              : 'text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
+          )}
+          aria-label={confirmLabel}
+          aria-pressed={Boolean(action.requiresConfirm)}
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleConfirm(action.id, Boolean(action.requiresConfirm));
+          }}
+        >
+          <ShieldAlert className="size-3" aria-hidden="true" />
+        </Button>
+      </AppTooltip>
       <PinToggleButton
         actionId={action.id}
         isPinned={isPinned}

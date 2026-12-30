@@ -19,6 +19,7 @@ import { SessionDeletionStatusIndicator } from '@features/session-deletion';
 import { useUiTranslation } from '@/i18n';
 import { AutoTtsMuteToggle } from '@features/voice-tts';
 import { WorkspaceSessionBranch } from './session-header';
+import { AppTooltip } from '@components/ui/tooltip';
 
 interface WorkspaceToolbarProps {
   projectName?: string;
@@ -70,55 +71,63 @@ export function WorkspaceToolbar({
     <header className="topbar">
       <div className="breadcrumbs">
         {leftDrawer ? (
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className="topbar-drawer-toggle"
-            data-active={leftDrawer.open || undefined}
-            data-auto-collapsed={leftDrawer.autoCollapsed || undefined}
-            aria-label={navigation(
+          <AppTooltip
+            content={navigation(
               leftDrawer.open
                 ? 'sidebar.collapse'
                 : leftDrawer.autoCollapsed
                   ? 'sidebar.autoCollapsedHint'
                   : 'sidebar.expand',
             )}
-            aria-pressed={leftDrawer.open}
-            title={navigation(
-              leftDrawer.open
-                ? 'sidebar.collapse'
-                : leftDrawer.autoCollapsed
-                  ? 'sidebar.autoCollapsedHint'
-                  : 'sidebar.expand',
-            )}
-            onClick={leftDrawer.onToggle}
+            side="bottom"
           >
-            <PanelLeft aria-hidden="true" />
-          </Button>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              className="topbar-drawer-toggle"
+              data-active={leftDrawer.open || undefined}
+              data-auto-collapsed={leftDrawer.autoCollapsed || undefined}
+              aria-label={navigation(
+                leftDrawer.open
+                  ? 'sidebar.collapse'
+                  : leftDrawer.autoCollapsed
+                    ? 'sidebar.autoCollapsedHint'
+                    : 'sidebar.expand',
+              )}
+              aria-pressed={leftDrawer.open}
+
+              onClick={leftDrawer.onToggle}
+            >
+              <PanelLeft aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         ) : onOpenNavigation ? (
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className="react-chrome-action navigation"
-            aria-label={t('navigation.open')}
-            title={t('navigation.open')}
-            onClick={onOpenNavigation}
-          >
-            <Menu aria-hidden="true" />
-          </Button>
+          <AppTooltip content={t('navigation.open')} side="bottom">
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              className="react-chrome-action navigation"
+              aria-label={t('navigation.open')}
+
+              onClick={onOpenNavigation}
+            >
+              <Menu aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         ) : null}
-        <Button
-          variant="ghost"
-          size="sm"
-          className="workspace-project-trigger"
-          onClick={onOpenProjects}
-          aria-label={navigation('sidebar.openWorkspaceSettings')}
-          aria-description={projectPath ? `${projectName ?? ''} · ${projectPath}` : projectName}
-          title={projectPath ?? projectName}
-        >
-          <FolderOpen data-icon="inline-start" aria-hidden="true" />
-          <span className="truncate">{projectName ?? t('navigation.home')}</span>
-        </Button>
+        <AppTooltip content={projectPath ?? projectName} side="bottom">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="workspace-project-trigger"
+            onClick={onOpenProjects}
+            aria-label={navigation('sidebar.openWorkspaceSettings')}
+            aria-description={projectPath ? `${projectName ?? ''} · ${projectPath}` : projectName}
+          >
+            <FolderOpen data-icon="inline-start" aria-hidden="true" />
+            <span className="truncate">{projectName ?? t('navigation.home')}</span>
+          </Button>
+        </AppTooltip>
         {sessionContext?.project ? (
           <WorkspaceSessionBranch
             context={sessionContext}
@@ -138,9 +147,9 @@ export function WorkspaceToolbar({
         <span className="breadcrumb-slash" aria-hidden="true">
           /
         </span>
-        <h1 className="truncate" title={title}>
-          {title}
-        </h1>
+        <AppTooltip content={title} side="bottom">
+          <h1 className="truncate">{title}</h1>
+        </AppTooltip>
       </div>
       <div className="topbar-actions">
         {sessionNavigation}
@@ -163,16 +172,13 @@ export function WorkspaceToolbar({
         {sessionTopbar}
         {quickActions}
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t('navigation.more')}
-              title={t('navigation.more')}
-            >
-              <Ellipsis aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
+          <AppTooltip content={t('navigation.more')} side="bottom">
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={t('navigation.more')}>
+                <Ellipsis aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+          </AppTooltip>
           <DropdownMenuContent>
             <DropdownMenuGroup>
               <DropdownMenuItem disabled={!canGoBack} onSelect={onBack}>

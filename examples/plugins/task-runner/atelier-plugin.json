@@ -19,13 +19,7 @@
   "trustLevel": "trusted-host",
   "icon": "terminal-square",
   "defaultEnabled": true,
-  "permissions": [
-    "storage",
-    "backend-worker",
-    "workspace-fs:read",
-    "terminal",
-    "mcp-tools"
-  ],
+  "permissions": ["storage", "backend-worker", "workspace-fs:read", "terminal", "mcp-tools"],
   "uiEntry": "ui/index.html",
   "uiBundle": "dist/client/index.mjs",
   "serverEntry": "worker/index.mjs",
@@ -102,13 +96,7 @@
           "source": {
             "type": "string",
             "description": "Optional task source filter (default all).",
-            "enum": [
-              "all",
-              "npm",
-              "make",
-              "python",
-              "cargo"
-            ],
+            "enum": ["all", "npm", "make", "python", "cargo"],
             "required": false
           }
         }

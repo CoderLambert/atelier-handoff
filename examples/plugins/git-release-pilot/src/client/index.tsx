@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/git-release-pilot/src/client/index.tsx
  * @implementation Git Release Pilot 客户端入口：注入样式并注册工作台侧边栏、状态栏、主面板与命令。
- * @updated 2026-12-26
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import type { ComponentType } from 'react';
@@ -9,6 +9,7 @@ import type {
   AtelierHostBadgeProps,
   AtelierHostButtonProps,
   AtelierHostDiffBlockProps,
+  AtelierHostCheckboxProps,
   AtelierHostInputProps,
   AtelierHostSDK,
   PluginSlotRenderProps,
@@ -23,6 +24,7 @@ import composerStylesText from './styles/composer.css';
 import reducedMotionStylesText from './styles/reduced-motion.css';
 import surfaceStylesText from './styles/surface.css';
 import { ReleasePilotSurface } from './surface/ReleasePilotSurface';
+import { clearPluginHostTooltip, setPluginHostTooltip } from './host-tooltip';
 
 const stylesText = [
   baseStylesText,
@@ -49,6 +51,7 @@ function injectStyles(): () => void {
 let activeCleanup: (() => void) | null = null;
 
 export function activate(sdk: AtelierHostSDK): () => void {
+  setPluginHostTooltip(sdk);
   activeCleanup?.();
   const disposeStyles = injectStyles();
   const pendingDiffStore = createPendingDiffStore();
@@ -65,6 +68,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
   const Button = sdk.ui.components.Button as ComponentType<AtelierHostButtonProps>;
   const Badge = sdk.ui.components.Badge as ComponentType<AtelierHostBadgeProps>;
   const Input = sdk.ui.components.Input as ComponentType<AtelierHostInputProps>;
+  const Checkbox = sdk.ui.components.Checkbox as ComponentType<AtelierHostCheckboxProps>;
 
   const openPilotSurface = () => {
     sdk.ui.openSurface({
@@ -102,6 +106,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
         sdk={sdk}
         Button={Button}
         Input={Input}
+        Checkbox={Checkbox}
         commitTypes={COMMIT_TYPES}
         getStatusBadge={gitStatusBadge}
         getErrorMessage={getErrorMessage}
@@ -137,6 +142,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
         Button={Button}
         Badge={Badge}
         Input={Input}
+        Checkbox={Checkbox}
       />
     ),
   });
@@ -166,6 +172,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
 }
 
 export function deactivate(): void {
+  clearPluginHostTooltip();
   activeCleanup?.();
   activeCleanup = null;
 }

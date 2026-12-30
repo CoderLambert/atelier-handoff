@@ -17,6 +17,7 @@ import {
 } from '@components/ui/dialog';
 import { useUiTranslation } from '@/i18n';
 import type { GitBranch, GitTag } from '@shared/git/git-workbench';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface ComparePickerDialogProps {
   open: boolean;
@@ -154,17 +155,19 @@ export function ComparePickerDialog({
               />
             </div>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              className="self-end"
-              aria-label={t('compare.swapRefs')}
-              title={t('compare.swapRefs')}
-              onClick={handleSwap}
-            >
-              <ArrowLeftRight className="size-3.5" aria-hidden="true" />
-            </Button>
+            <AppTooltip content={t('compare.swapRefs')} side="top">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                className="self-end"
+                aria-label={t('compare.swapRefs')}
+
+                onClick={handleSwap}
+              >
+                <ArrowLeftRight className="size-3.5" aria-hidden="true" />
+              </Button>
+            </AppTooltip>
 
             <div className="flex min-w-0 flex-col gap-1.5">
               <span className="text-xs font-medium text-muted-foreground">

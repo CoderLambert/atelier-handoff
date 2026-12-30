@@ -1,7 +1,7 @@
 /**
  * @file 渲染输入区斜杠命令、Skill、MCP 工具与项目文件的浮层补全菜单。
  * @implementation 通过 Portal 渲染候选列表，支持快捷动作分组、文件匹配高亮、加载/错误重试与键盘导航提示。
- * @updated 2026-12-04T15:50:00+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { Fragment, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -15,6 +15,7 @@ import { ExtensionKindIcon } from '../components';
 import { skillSources } from '../inheritance/controls';
 import type { choices, CompletionTrigger } from './model';
 import type { FileCompletionRow, PickerShortcutItem } from './types';
+import { AppTooltip } from '@components/ui/tooltip';
 
 function highlightMatch(text: string, query: string) {
   if (!query) return text;
@@ -270,9 +271,9 @@ export function PickerCompletionMenu({
                               : t(skillSources[row.skillSource])}
                         </small>
                       )}
-                      <small className="ext-slash-description" title={row.description}>
-                        {row.description}
-                      </small>
+                      <AppTooltip content={row.description}>
+                        <small className="ext-slash-description">{row.description}</small>
+                      </AppTooltip>
                     </>
                   ) : (
                     <span className="ext-option-copy">

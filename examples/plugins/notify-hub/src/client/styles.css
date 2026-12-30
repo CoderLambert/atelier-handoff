@@ -1,20 +1,20 @@
 [data-plugin-id='community.notify-hub'] {
   --nh-radius: var(--radius-sm, 6px);
-  --nh-bg: var(--ui-background, #f4f5f8);
-  --nh-fg: var(--ui-foreground, #141518);
-  --nh-card: var(--ui-card, #ffffff);
-  --nh-sidebar: var(--ui-sidebar, #f4f5f8);
-  --nh-muted: var(--ui-muted, #eceef3);
-  --nh-muted-fg: var(--ui-muted-foreground, #595d66);
-  --nh-accent: var(--ui-accent, #e9ebef);
-  --nh-selected: var(--ui-selected, #e2e4ea);
-  --nh-primary: var(--ui-primary, #18181b);
-  --nh-primary-fg: var(--ui-primary-foreground, #ffffff);
-  --nh-border: var(--ui-border, #e4e5e9);
-  --nh-success: var(--ui-success, #16a34a);
-  --nh-warning: var(--ui-warning, #d97706);
-  --nh-danger: var(--ui-destructive, #b91c1c);
-  --nh-info: var(--ui-info, #2563eb);
+  --nh-bg: var(--ui-background);
+  --nh-fg: var(--ui-foreground);
+  --nh-card: var(--ui-card);
+  --nh-sidebar: var(--ui-sidebar);
+  --nh-muted: var(--ui-muted);
+  --nh-muted-fg: var(--ui-muted-foreground);
+  --nh-accent: var(--ui-accent);
+  --nh-selected: var(--ui-selected);
+  --nh-primary: var(--ui-primary);
+  --nh-primary-fg: var(--ui-primary-foreground);
+  --nh-border: var(--ui-border);
+  --nh-success: var(--ui-success);
+  --nh-warning: var(--ui-warning);
+  --nh-danger: var(--ui-destructive);
+  --nh-info: var(--ui-info);
   color: var(--nh-fg);
   font-family: var(--font-body, system-ui, -apple-system, sans-serif);
 }

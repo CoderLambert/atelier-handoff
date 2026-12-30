@@ -1,13 +1,14 @@
 /**
  * @file 提供专家顾问提示词一键复制按钮，支持剪贴板降级与原位 1.8s 状态反馈。
  * @implementation 复用共享 formatAdvisorCopyPrompt 生成无内部 XML 标签的纯净 Markdown 提示词，适配选择器预览栏与已挂载清单弹窗。
- * @updated 2026-12-27T21:35:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { formatAdvisorCopyPrompt, type AdvisorCatalogItem } from '@shared/advisors';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const COPY_FEEDBACK_MS = 1800;
 
@@ -88,22 +89,23 @@ export function AdvisorCopyPromptButton({
   }
 
   return (
-    <Button
-      type="button"
-      size="sm"
-      variant="outline"
-      onClick={() => void handleCopy()}
-      title={t('advisors.copyPromptTooltip')}
-      aria-label={copied ? t('advisors.copiedPrompt') : t('advisors.copyPrompt')}
-      aria-live="polite"
-      className={className ?? 'h-7.5 gap-1.5 rounded-lg px-2.5 text-xs'}
-    >
-      {copied ? (
-        <Check aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
-      ) : (
-        <Copy aria-hidden="true" className="size-3.5 shrink-0" />
-      )}
-      <span>{copied ? t('advisors.copiedPrompt') : t('advisors.copyPrompt')}</span>
-    </Button>
+    <AppTooltip content={t('advisors.copyPromptTooltip')}>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        onClick={() => void handleCopy()}
+        aria-label={copied ? t('advisors.copiedPrompt') : t('advisors.copyPrompt')}
+        aria-live="polite"
+        className={className ?? 'h-7.5 gap-1.5 rounded-lg px-2.5 text-xs'}
+      >
+        {copied ? (
+          <Check aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+        ) : (
+          <Copy aria-hidden="true" className="size-3.5 shrink-0" />
+        )}
+        <span>{copied ? t('advisors.copiedPrompt') : t('advisors.copyPrompt')}</span>
+      </Button>
+    </AppTooltip>
   );
 }

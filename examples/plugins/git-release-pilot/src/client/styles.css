@@ -6,21 +6,21 @@
 
 [data-plugin-id='community.git-release-pilot'] {
   --grp-radius: var(--radius-sm, 6px);
-  --grp-bg: var(--ui-background, #f4f5f8);
-  --grp-fg: var(--ui-foreground, #141518);
-  --grp-card: var(--ui-card, #ffffff);
-  --grp-sidebar: var(--ui-sidebar, #f8f9fb);
-  --grp-muted-bg: var(--ui-muted, #eceef3);
-  --grp-muted-fg: var(--ui-muted-foreground, #595d66);
-  --grp-accent: var(--ui-accent, #e9ebef);
-  --grp-selected: var(--ui-selected, #e2e4ea);
-  --grp-primary: var(--ui-primary, #18181b);
-  --grp-primary-fg: var(--ui-primary-foreground, #ffffff);
-  --grp-border: var(--ui-border, #e4e5e9);
-  --grp-success: var(--ui-success, #16a34a);
-  --grp-warning: var(--ui-warning, #d97706);
-  --grp-destructive: var(--ui-destructive, #dc2626);
-  --grp-info: var(--ui-info, #2563eb);
+  --grp-bg: var(--ui-background);
+  --grp-fg: var(--ui-foreground);
+  --grp-card: var(--ui-card);
+  --grp-sidebar: var(--ui-sidebar);
+  --grp-muted-bg: var(--ui-muted);
+  --grp-muted-fg: var(--ui-muted-foreground);
+  --grp-accent: var(--ui-accent);
+  --grp-selected: var(--ui-selected);
+  --grp-primary: var(--ui-primary);
+  --grp-primary-fg: var(--ui-primary-foreground);
+  --grp-border: var(--ui-border);
+  --grp-success: var(--ui-success);
+  --grp-warning: var(--ui-warning);
+  --grp-destructive: var(--ui-destructive);
+  --grp-info: var(--ui-info);
   --grp-font-body: var(--font-body, system-ui, -apple-system, sans-serif);
   --grp-font-mono: var(
     --font-mono,
