@@ -232,6 +232,8 @@ export const workbench = {
   'snippetStudio.scopeLabel': ['保存层级', 'Target Scope'],
   'snippetStudio.defaultSnippetDetail': ['新建代码片段', 'New Snippet'],
   'snippetStudio.defaultPackName': ['自定义代码片段', 'Custom Snippets'],
+  'snippetStudio.import.defaultPackName': ['导入的 VS Code 片段', 'Imported VS Code Snippets'],
+  'snippetStudio.cloneSuffix': ['（自定义）', ' (Custom)'],
   'snippetStudio.toast.invalidJson': [
     'JSON 格式或 Schema 校验失败',
     'Invalid JSON or snippet schema',

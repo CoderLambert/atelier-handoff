@@ -338,7 +338,10 @@ test('External plugin install-time validator verifies ./snippets/*.json existenc
   assert.doesNotThrow(() =>
     validatePluginSnippetPackFiles(manifest, [
       { path: 'ui.js', bytes: Buffer.from('') },
-      { path: 'snippets/nginx.json', bytes: Buffer.from(JSON.stringify(validPack), 'utf8') },
+      {
+        path: 'snippets/nginx.json',
+        bytes: Buffer.from(JSON.stringify(validPack), 'utf8'),
+      },
     ]),
   );
 
@@ -347,7 +350,10 @@ test('External plugin install-time validator verifies ./snippets/*.json existenc
     () =>
       validatePluginSnippetPackFiles(manifest, [
         { path: 'ui.js', bytes: Buffer.from('') },
-        { path: 'snippets/nginx.json', bytes: Buffer.from('{"schemaVersion": 99}', 'utf8') },
+        {
+          path: 'snippets/nginx.json',
+          bytes: Buffer.from('{"schemaVersion": 99}', 'utf8'),
+        },
       ]),
     (err: unknown) =>
       typeof err === 'object' &&
@@ -366,15 +372,17 @@ test('SnippetService broadcast payload strictly matches snippetsUpdatedEventSche
       path.join(pluginDir, 'atelier-plugin.json'),
       JSON.stringify({
         id: 'demo.snippets',
-        editorExtensions: [
-          {
-            kind: 'snippet-pack',
-            id: 'demo-pack',
-            name: 'Demo Plugin Pack',
-            languages: ['python'],
-            path: './snippets/demo.json',
-          },
-        ],
+        contributes: {
+          editorExtensions: [
+            {
+              kind: 'snippet-pack',
+              id: 'demo-pack',
+              name: 'Demo Plugin Pack',
+              languages: ['python'],
+              path: './snippets/demo.json',
+            },
+          ],
+        },
       }),
       'utf8',
     );

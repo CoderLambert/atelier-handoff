@@ -217,7 +217,7 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
     const cloned: SnippetPackFile = {
       ...draftPack,
       id: `${draftPack.id}-custom`,
-      name: `${draftPack.name} (Custom)`,
+      name: `${draftPack.name}${t('snippetStudio.cloneSuffix')}`,
     };
     setIsNewDraft(true);
     setDraftScope(targetScope);
@@ -298,7 +298,15 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
     let packToSave = draftPack;
     if (editorMode === 'json') {
       try {
-        packToSave = JSON.parse(rawJsonText) as SnippetPackFile;
+        const parsed = snippetPackFileSchema.safeParse(JSON.parse(rawJsonText));
+        if (!parsed.success) {
+          hostToastStore.show({
+            message: t('snippetStudio.toast.invalidJson'),
+            tone: 'error',
+          });
+          return;
+        }
+        packToSave = parsed.data;
       } catch (err) {
         hostToastStore.show({
           message: translateError(err, t('snippetStudio.toast.invalidJson')),

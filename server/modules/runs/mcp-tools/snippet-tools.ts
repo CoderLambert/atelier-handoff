@@ -42,6 +42,7 @@ export const SNIPPET_INTENT_PATTERN =
 export type SnippetToolHost = Pick<
   RunMcpToolHost,
   | 'run'
+  | 'getCurrentRun'
   | 'projectId'
   | 'allowed'
   | 'verifyCurrent'
@@ -224,9 +225,15 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
         }
 
         // Pre-approval optimistic lock snapshot to eliminate TOCTOU across manual approval wait
-        const existingBeforeApproval = await service
-          .getPack(scope, pack.id, projectId)
-          .catch(() => null);
+        let existingBeforeApproval: Awaited<ReturnType<SnippetService['getPack']>> | null = null;
+        try {
+          existingBeforeApproval = await service.getPack(scope, pack.id, projectId);
+        } catch (err) {
+          const isNotFound =
+            err instanceof AppError &&
+            (err.code === 'SNIPPET_PACK_NOT_FOUND' || err.status === 404);
+          if (!isNotFound) throw err;
+        }
         const baseSha256 = existingBeforeApproval?.sha256 ?? null;
         if (expectedSha256 !== undefined && expectedSha256 !== baseSha256) {
           throw new AppError(
@@ -257,7 +264,7 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
 
         // Post-approval TOCTOU re-verification (run identity + edit mode + baseSha256 lock)
         verifyCurrent();
-        const activeRun = host.run;
+        const activeRun = host.getCurrentRun?.() ?? host.run;
         if (activeRun && activeRun.mode !== 'edit') {
           throw new AppError('CAPABILITY_DENIED', '当前运行已切换出编辑模式，已取消写入。', 403);
         }
@@ -333,6 +340,10 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
         );
 
         verifyCurrent();
+        const activeRun = host.getCurrentRun?.() ?? host.run;
+        if (activeRun && activeRun.mode !== 'edit') {
+          throw new AppError('CAPABILITY_DENIED', '当前运行已切换出编辑模式，已取消删除。', 403);
+        }
         const deleted = await writeProject(async () => {
           verifyCurrent();
           return service.deletePack({

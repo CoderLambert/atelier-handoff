@@ -1,7 +1,7 @@
 /**
  * @file 安全加载已安装外部插件声明的代码片段包（Plugin 层，位于 Project/User 与 Builtin 之间）。
- * @implementation 扫描外部插件目录中的 atelier-plugin.json，对内联或 ./snippets/*.json 路径均执行祖先 Symlink 防护、256 KiB 预算与 Schema v2 校验。
- * @updated 2026-12-30T17:35:00+08:00
+ * @implementation 扫描外部插件目录中的 atelier-plugin.json（contributes.editorExtensions），对内联或 ./snippets/*.json 路径均执行祖先 Symlink 防护、readRegularFileNoFollow 256 KiB 预算与 Schema v2 校验。
+ * @updated 2026-12-30T18:05:00+08:00
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -10,6 +10,7 @@ import {
   snippetPackFileSchema,
   type SnippetPackFile,
 } from '#shared/editor-extensions/index.js';
+import { readRegularFileNoFollow } from '#server/infra/platform/fs-safe.js';
 import { assertSafeAncestorDirsNoSymlink, computeSha256 } from './fs-safety.js';
 import type { LoadedSnippetPackRecord } from './merge.js';
 
@@ -25,7 +26,9 @@ interface ExternalManifestEditorExt {
 
 interface MinimalExternalManifest {
   readonly id?: string;
-  readonly editorExtensions?: readonly ExternalManifestEditorExt[];
+  readonly contributes?: {
+    readonly editorExtensions?: readonly ExternalManifestEditorExt[];
+  };
 }
 
 async function readSafePluginFileUtf8(
@@ -38,14 +41,11 @@ async function readSafePluginFileUtf8(
   const relCheck = path.relative(pluginDir, fullPath);
   if (relCheck.startsWith('..') || path.isAbsolute(relCheck)) return null;
   await assertSafeAncestorDirsNoSymlink(pluginDir, fullPath);
-  const stat = await fs.lstat(fullPath);
-  if (stat.isSymbolicLink() || !stat.isFile() || stat.size > MAX_SNIPPET_PACK_FILE_BYTES) {
-    return null;
-  }
-  const buf = await fs.readFile(fullPath);
-  if (buf.byteLength > MAX_SNIPPET_PACK_FILE_BYTES) return null;
+  const buf = await readRegularFileNoFollow(fullPath, {
+    maxBytes: MAX_SNIPPET_PACK_FILE_BYTES,
+  });
   const raw = buf.toString('utf8');
-  return { raw, sha256: computeSha256(raw) };
+  return { raw, sha256: computeSha256(buf) };
 }
 
 export async function loadInstalledPluginSnippetPacks(
@@ -84,9 +84,10 @@ export async function loadInstalledPluginSnippetPacks(
     } catch {
       continue;
     }
-    if (typeof manifest.id !== 'string' || !Array.isArray(manifest.editorExtensions)) continue;
+    const editorExtensions = manifest.contributes?.editorExtensions;
+    if (typeof manifest.id !== 'string' || !Array.isArray(editorExtensions)) continue;
 
-    for (const ext of manifest.editorExtensions) {
+    for (const ext of editorExtensions) {
       if (ext.kind !== 'snippet-pack') continue;
       let pack: SnippetPackFile | null = null;
       let sha256 = manifestRaw.sha256;

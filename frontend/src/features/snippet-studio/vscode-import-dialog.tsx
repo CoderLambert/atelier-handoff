@@ -38,7 +38,7 @@ export function VscodeImportDialog({
   const importMutation = useImportVscodeSnippetPack();
   const [scope, setScope] = useState<WritableSnippetLayer>(projectId ? 'project' : 'user');
   const [packId, setPackId] = useState('imported-snippets');
-  const [packName, setPackName] = useState('Imported VS Code Snippets');
+  const [packName, setPackName] = useState<string>(() => t('snippetStudio.import.defaultPackName'));
   const [languagesText, setLanguagesText] = useState('typescript, typescriptreact');
   const [jsonc, setJsonc] = useState('');
 
@@ -72,7 +72,7 @@ export function VscodeImportDialog({
       onOpenChange(false);
     } catch (error) {
       hostToastStore.show({
-        message: translateError(error, 'Import failed'),
+        message: translateError(error, t('snippetStudio.toast.importFailed')),
         tone: 'error',
       });
     }
