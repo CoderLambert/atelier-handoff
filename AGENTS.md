@@ -8,7 +8,7 @@
 - **日常检查与构建**：
   - `npm run format:check`：Oxfmt 格式检查（仅改少数文件时可用 `npx oxfmt --check <files>`）。
   - `npm run check:lint`：Oxlint 全仓静态检查与循环依赖门禁（编辑后优先运行 `npx oxlint <变更文件>` 做亚秒级写后自愈）。
-  - `npm run check`：全量门禁（`check:architecture`、`check:deps`、`check:query`、`check:type-safety`、`check:i18n`、`check:ui`、`tsc`、`check:desktop`、`check:tools`、`check:plugins`）。
+  - `npm run check`：全量门禁（`check:architecture`、`check:deps`、`check:query`、`check:type-safety`、`check:i18n`、`check:ui`、`check:lint:type-aware`、`check:knip`、`tsc`、`check:desktop`、`check:tools`、`check:plugins`；债务下降时用 `npm run check:knip:update` 收紧基线）。
   - **小功能 / 小修复精简快车道（默认）**：仅涉及单个模块、插件或局部交互的小改动，不必每次跑全仓全量门禁或重型审查流程。直接跑定向检查即可：`npx oxfmt --write/--check <变更文件>` + `npx oxlint <变更文件>` + 对应域单项门禁（如插件改动跑 `npm run check:ui && npm run build:plugins && npm run check:plugins`；前端改动跑 `tsc -p frontend/tsconfig.json && npm run check:ui && npm run check:architecture`；后端改动跑 `tsc --noEmit && npm run check:architecture`）+ `npm run check:headers -- --base main` + 受影响的单测文件（`node --import tsx --test <test-files>`）。复用现有样式且无布局变动时，可跳过独立审查子代理与双主题浏览器截图；仅在大型功能、跨层架构重构、安全/权限边界变更或明显布局改版时跑全量 `npm run check`、独立审查与真实浏览器双主题验收。
   - `npm run check:headers -- --base <基线提交>`：文件维护头检查（无参数时仅检 `git diff --cached`）。
   - `npm run hooks:install`：启用仓内只读 `.githooks/pre-commit`（提交前校验 `check:headers`、`check:ui`、`check:architecture`）与 `.githooks/pre-push`（推送前运行全量 `npm run check` 与 `npm run check:headers -- --base origin/main`）。GitHub `dependency-checks.yml` 已改为仅 `workflow_dispatch` 手动触发，合并 PR 前以本地全量门禁通过为准。
