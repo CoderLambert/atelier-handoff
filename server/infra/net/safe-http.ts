@@ -8,6 +8,7 @@ import { lookup as dnsLookupDefault } from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import { Readable } from 'node:stream';
+import { cancelQuietly } from '#shared/utils/async.js';
 import {
   isBlockedIpAddress,
   isIpLiteralHost,
@@ -368,7 +369,7 @@ async function readCappedResponseText(res: Response, maxBytes: number): Promise<
       totalBytes += Math.min(value.byteLength, remaining);
     }
   } finally {
-    await reader.cancel().catch(() => {});
+    await cancelQuietly(reader);
   }
   return Buffer.concat(chunks).toString('utf8');
 }
@@ -413,7 +414,7 @@ export async function safeWebhookPost(
 
     const location = res.headers.get('location');
     if (REDIRECT_STATUSES.has(res.status) && location) {
-      await res.body?.cancel().catch(() => {});
+      await cancelQuietly(res.body);
       if (hop >= maxRedirects) {
         throw new Error(`Too many redirects (exceeded ${maxRedirects}).`);
       }

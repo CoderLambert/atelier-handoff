@@ -13,6 +13,7 @@ import {
   type VoiceTtsOutputFormat,
 } from '#shared/providers/voice-tts.js';
 import { detectAudioMimeFromBytes, wrapPcm16MonoToWav } from '../wav.js';
+import { cancelQuietly } from '#shared/utils/async.js';
 
 export interface VolcengineTtsRequest {
   apiKey: string;
@@ -248,7 +249,7 @@ export async function synthesizeWithVolcengineTts(
         unparsedTail = remainder.trim();
       }
     } finally {
-      await reader.cancel().catch(() => {});
+      await cancelQuietly(reader);
     }
   } else {
     const text = await response.text();

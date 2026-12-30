@@ -22,6 +22,7 @@ import { AppError } from '#shared/errors.js';
 import { isPathInside } from '#server/infra/platform/path.js';
 import { acquireExtensionInstallLock } from './release-installer.js';
 import { managedPackageDir, type InstallReceipt } from './resolver.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -163,7 +164,7 @@ async function rewriteVenvShebangs(
   for (const entry of entries) {
     if (!entry.isFile()) continue;
     const filePath = join(binDir, entry.name);
-    const buf = await readFile(filePath).catch(() => null);
+    const buf = await readFile(filePath).catch(catchMissingFile(null));
     if (!buf || buf.length < 2 || buf[0] !== 0x23 || buf[1] !== 0x21) continue;
     const newlineIdx = buf.indexOf(0x0a);
     const firstLine = buf.subarray(0, newlineIdx >= 0 ? newlineIdx : buf.length).toString('utf8');
@@ -219,7 +220,7 @@ export async function installViaGoToolchain(
     if (!isPathInside(stagingDir, entryAbs)) {
       throw new AppError('INVALID_INPUT', `Go 工具二进制路径越界: ${entryRelativePath}`, 400);
     }
-    const entryStat = await stat(entryAbs).catch(() => null);
+    const entryStat = await stat(entryAbs).catch(catchMissingFile(null));
     if (!entryStat || !entryStat.isFile()) {
       throw new AppError('INVALID_INPUT', `go install 未生成预期可执行文件: ${exeName}`, 500);
     }
@@ -290,7 +291,7 @@ export async function installViaUvToolchain(
     if (!isPathInside(stagingDir, entryAbs)) {
       throw new AppError('INVALID_INPUT', `uv 工具二进制路径越界: ${entryRelativePath}`, 400);
     }
-    const entryStat = await stat(entryAbs).catch(() => null);
+    const entryStat = await stat(entryAbs).catch(catchMissingFile(null));
     if (!entryStat || !entryStat.isFile()) {
       throw new AppError('INVALID_INPUT', `uv pip install 未生成预期可执行文件: ${exeName}`, 500);
     }

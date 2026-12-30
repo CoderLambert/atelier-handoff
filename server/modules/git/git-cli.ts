@@ -11,6 +11,7 @@ import { gitOid, type GitStartPoint } from '#shared/git/git-workbench.js';
 import { AppError } from '#shared/errors.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import { gitNullDevice, pathsEqual } from '#server/infra/platform/path.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 import {
   captureOpenConfigSnapshot,
   lookupGitOpenCache,
@@ -170,7 +171,7 @@ export class LocalGit {
         return new LocalGit(root, cached.common, cached.admin, cached.repositoryId, cached.filters);
       }
     }
-    const metadata = await lstat(join(root, '.git')).catch(() => undefined);
+    const metadata = await lstat(join(root, '.git')).catch(catchMissingFile(undefined));
     if (!metadata || (!metadata.isDirectory() && !metadata.isFile()))
       throw gitError('NOT_REPOSITORY', '此项目目录不是 Git 检出根目录。', 404);
     const probe = async (...args: string[]) =>

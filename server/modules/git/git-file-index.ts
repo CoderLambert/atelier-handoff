@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import type { GitFileIndexRequest } from '#shared/git/git-workbench.js';
 import { gitError, type LocalGit } from './git-cli.js';
 import { diffLayer, readGitStatus } from './git-reader.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 
 export async function updateGitFileIndex(git: LocalGit, { path, layer }: GitFileIndexRequest) {
   const { files } = await readGitStatus(git, undefined, false);
@@ -24,7 +25,7 @@ export async function updateGitFileIndex(git: LocalGit, { path, layer }: GitFile
   } else if (layer === 'unstaged' && code !== 'R' && code !== 'C') {
     await git.run(['add', '-u', '--', ...paths]);
   } else {
-    const target = await lstat(join(git.root, path)).catch(() => undefined);
+    const target = await lstat(join(git.root, path)).catch(catchMissingFile(undefined));
     if (!target || target.isDirectory())
       throw gitError('FILE_CHANGED', '文件状态已变化，请刷新 Git 看板。', 404);
     await git.run(['add', '-A', '--', ...paths]);

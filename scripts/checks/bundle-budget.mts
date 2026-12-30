@@ -13,6 +13,7 @@ import { parse } from '@babel/parser';
 import * as t from '@babel/types';
 
 export const DEFAULT_MAX_ENTRY_GZIP_BYTES = 60 * 1024;
+export const DEFAULT_MAX_INITIAL_GRAPH_GZIP_BYTES = 420 * 1024;
 
 export const FORBIDDEN_ENTRY_CHUNK_PATTERNS: readonly RegExp[] = [
   /monaco/i,
@@ -29,6 +30,7 @@ export interface EntryAssets {
 export interface BundleBudgetOptions {
   readonly distDir: string;
   readonly maxEntryGzipBytes?: number;
+  readonly maxInitialGraphGzipBytes?: number;
   readonly forbiddenPatterns?: readonly RegExp[];
 }
 
@@ -37,6 +39,8 @@ export interface BundleBudgetResult {
   readonly visitedChunks: string[];
   readonly entryGzipBytes: number;
   readonly maxEntryGzipBytes: number;
+  readonly initialGraphGzipBytes: number;
+  readonly maxInitialGraphGzipBytes: number;
   readonly errors: string[];
 }
 
@@ -106,6 +110,8 @@ function resolveRelativeChunk(fromAsset: string, specifier: string): string | un
 
 export function evaluateBundleBudget(options: BundleBudgetOptions): BundleBudgetResult {
   const maxEntryGzipBytes = options.maxEntryGzipBytes ?? DEFAULT_MAX_ENTRY_GZIP_BYTES;
+  const maxInitialGraphGzipBytes =
+    options.maxInitialGraphGzipBytes ?? DEFAULT_MAX_INITIAL_GRAPH_GZIP_BYTES;
   const forbiddenPatterns = options.forbiddenPatterns ?? FORBIDDEN_ENTRY_CHUNK_PATTERNS;
   const errors: string[] = [];
   const indexHtmlPath = join(options.distDir, 'index.html');
@@ -116,6 +122,8 @@ export function evaluateBundleBudget(options: BundleBudgetOptions): BundleBudget
       visitedChunks: [],
       entryGzipBytes: 0,
       maxEntryGzipBytes,
+      initialGraphGzipBytes: 0,
+      maxInitialGraphGzipBytes,
       errors: [
         `Missing ${indexHtmlPath}. Run "npm run build:frontend" before "npm run check:bundle".`,
       ],
@@ -136,6 +144,7 @@ export function evaluateBundleBudget(options: BundleBudgetOptions): BundleBudget
   ];
 
   let entryGzipBytes = 0;
+  let initialGraphGzipBytes = 0;
   const entrySet = new Set(entryScripts);
 
   while (queue.length > 0) {
@@ -158,8 +167,12 @@ export function evaluateBundleBudget(options: BundleBudgetOptions): BundleBudget
     }
 
     const content = readFileSync(absPath);
+    const gzipBytes = /\.[cm]?js$/i.test(current.asset)
+      ? gzipSync(content, { level: 9 }).byteLength
+      : 0;
+    initialGraphGzipBytes += gzipBytes;
     if (entrySet.has(current.asset)) {
-      entryGzipBytes += gzipSync(content, { level: 9 }).byteLength;
+      entryGzipBytes += gzipBytes;
     }
 
     if (/\.[cm]?js$/i.test(current.asset)) {
@@ -180,12 +193,21 @@ export function evaluateBundleBudget(options: BundleBudgetOptions): BundleBudget
       `Entry JS gzip size ${actualKb} KiB (${entryGzipBytes} B) exceeds budget ${limitKb} KiB (${maxEntryGzipBytes} B).`,
     );
   }
+  if (initialGraphGzipBytes > maxInitialGraphGzipBytes) {
+    const actualKb = (initialGraphGzipBytes / 1024).toFixed(2);
+    const limitKb = (maxInitialGraphGzipBytes / 1024).toFixed(2);
+    errors.push(
+      `Initial static JS graph gzip size ${actualKb} KiB (${initialGraphGzipBytes} B) exceeds budget ${limitKb} KiB (${maxInitialGraphGzipBytes} B).`,
+    );
+  }
 
   return {
     entryScripts,
     visitedChunks: Array.from(visited).sort(),
     entryGzipBytes,
     maxEntryGzipBytes,
+    initialGraphGzipBytes,
+    maxInitialGraphGzipBytes,
     errors,
   };
 }
@@ -258,6 +280,22 @@ export function runBundleBudgetSelfTest(): void {
       'expected gzip budget overflow to fail',
     );
 
+    // 5. Oversized static shared chunk in initial graph must fail
+    const oversizedGraphDir = writeFixture('oversized-graph', {
+      'index.html':
+        '<!doctype html><html><head><script type="module" src="/assets/index-small.js"></script></head></html>',
+      'assets/index-small.js': 'import "./vendor-huge.js"; export const ok = 1;',
+      'assets/vendor-huge.js': `export const blob = ${JSON.stringify('b'.repeat(6000))};`,
+    });
+    const oversizedGraphResult = evaluateBundleBudget({
+      distDir: oversizedGraphDir,
+      maxInitialGraphGzipBytes: 80,
+    });
+    assert.ok(
+      oversizedGraphResult.errors.some((err) => err.includes('Initial static JS graph gzip size')),
+      'expected initial graph gzip budget overflow to fail',
+    );
+
     console.log('Bundle budget self-test passed.');
   } finally {
     rmSync(scratch, { recursive: true, force: true });
@@ -278,8 +316,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else {
       const kb = (result.entryGzipBytes / 1024).toFixed(2);
       const limitKb = (result.maxEntryGzipBytes / 1024).toFixed(2);
+      const graphKb = (result.initialGraphGzipBytes / 1024).toFixed(2);
+      const graphLimitKb = (result.maxInitialGraphGzipBytes / 1024).toFixed(2);
       console.log(
-        `Bundle budget check passed: entry gzip ${kb} KiB / ${limitKb} KiB (${result.visitedChunks.length} initial chunks, 0 forbidden heavy chunks).`,
+        `Bundle budget check passed: entry gzip ${kb} KiB / ${limitKb} KiB, initial graph ${graphKb} KiB / ${graphLimitKb} KiB (${result.visitedChunks.length} initial chunks, 0 forbidden heavy chunks).`,
       );
     }
   }

@@ -45,6 +45,7 @@ import {
   stalePlanError as stale,
 } from './execution-helpers.js';
 import { fileIdentity, gitError, LocalGit } from '../git-cli.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 import {
   errnoIs as errorIs,
   OPEN_DIRECTORY_FLAGS,
@@ -214,7 +215,7 @@ export async function executeCommitPlan(
   };
   const checkLock = async () => {
     if (!lock || !lockInfo) throw gitError('PLAN_LOCK_LOST', '无法确认本次 Git 索引锁归属。');
-    const named = await lstat(lockPath, { bigint: true }).catch(() => undefined);
+    const named = await lstat(lockPath, { bigint: true }).catch(catchMissingFile(undefined));
     const opened = await lock.stat({ bigint: true });
     if (
       !named?.isFile() ||
@@ -482,7 +483,7 @@ export async function executeCommitPlan(
       /* Durable prepared/ref_updated evidence remains; never undo the reference or index. */
     }
     if (evidence.indexLock) {
-      const named = await lstat(lockPath, { bigint: true }).catch(() => undefined);
+      const named = await lstat(lockPath, { bigint: true }).catch(catchMissingFile(undefined));
       evidence.indexLock.retained =
         retain && !published && !!lockInfo && !!named && sameInode(named, lockInfo);
     }
@@ -491,7 +492,7 @@ export async function executeCommitPlan(
     // Closing a descriptor never removes a foreign lock. Cleanup uses our pinned directory and inode.
     try {
       if (lock && lockInfo && !retain && !published) {
-        const current = await lstat(lockPath, { bigint: true }).catch(() => undefined);
+        const current = await lstat(lockPath, { bigint: true }).catch(catchMissingFile(undefined));
         if (current?.isFile() && sameInode(current, lockInfo)) {
           await unlink(lockPath);
           await admin.sync();

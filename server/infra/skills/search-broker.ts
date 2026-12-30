@@ -11,6 +11,7 @@ import {
   secureIpcEndpoint,
 } from '#server/infra/platform/ipc.js';
 import { AppError } from '#shared/errors.js';
+import { cancelQuietly } from '#shared/utils/async.js';
 
 export const SEARCH_ORIGIN = 'https://skill.zhaopintong.com';
 // gateway.py persists a hash of its base URL. This logical address must stay stable
@@ -309,7 +310,7 @@ export async function startSearchSkillBroker(
       controller.abort();
       // A redirect or size rejection may leave an unread body. Cancel it too.
       if (upstreamResponse?.body && !upstreamResponse.body.locked)
-        await upstreamResponse.body.cancel().catch(() => {});
+        await cancelQuietly(upstreamResponse.body);
       clearTimeout(timer);
       signal.removeEventListener('abort', stop);
       response.off('close', stop);

@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import type { GitFileDiscardRequest } from '#shared/git/git-workbench.js';
 import { gitError, type LocalGit } from './git-cli.js';
 import { diffLayer, readGitStatus } from './git-reader.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 
 function fileChanged() {
   return gitError('FILE_CHANGED', '文件状态已变化，请刷新 Git 看板。', 404);
@@ -56,8 +57,8 @@ export async function discardGitFiles(git: LocalGit, { targets }: GitFileDiscard
   const checkedUntrackedPath = async (path: string) => {
     const absolute = join(git.root, path);
     const parent = dirname(absolute);
-    if ((await realpath(parent).catch(() => undefined)) !== parent) throw fileChanged();
-    const status = await lstat(absolute).catch(() => undefined);
+    if ((await realpath(parent).catch(catchMissingFile(undefined))) !== parent) throw fileChanged();
+    const status = await lstat(absolute).catch(catchMissingFile(undefined));
     if (!status || !(status.isFile() || status.isSymbolicLink())) throw fileChanged();
     return absolute;
   };

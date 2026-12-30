@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { isPathInside } from '#server/infra/platform/path.js';
 import type { ResolvedExtensionExecutable } from '#server/modules/editor-extensions/index.js';
 import { MAX_STDOUT_BYTES } from './subprocess.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 
 interface PrettierModuleLike {
   readonly format: (source: string, options?: Record<string, unknown>) => Promise<string> | string;
@@ -45,7 +46,7 @@ async function resolvePrettierEsmEntry(
       if (parsed.name === 'prettier') {
         const mjsCandidate = join(curDir, 'index.mjs');
         if (!(await fileExists(mjsCandidate))) return null;
-        const realMjs = await realpath(mjsCandidate).catch(() => null);
+        const realMjs = await realpath(mjsCandidate).catch(catchMissingFile(null));
         if (!realMjs || !isPathInside(realAllowedRoot, realMjs)) return null;
         return realMjs;
       }

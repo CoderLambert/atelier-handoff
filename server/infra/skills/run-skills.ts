@@ -13,6 +13,7 @@ import { writeSkillPackage } from './package-runtime.js';
 
 const pluginName = 'atelier-skills';
 import type { RunSkill } from './types.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 export type { RunSkill };
 
 export function selectRunSkills(installed: Extension[], selected: UsedExtension[]): RunSkill[] {
@@ -145,10 +146,10 @@ export async function mountLocalRunSkills(
           )
             continue;
           const entryPath = join(skill.directory, entry.name);
-          const entryReal = await realpath(entryPath).catch(() => undefined);
+          const entryReal = await realpath(entryPath).catch(catchMissingFile(undefined));
           if (skillDirReal && (!entryReal || !isInsideDirectory(skillDirReal, entryReal))) continue;
           const targetStat = entry.isSymbolicLink()
-            ? await stat(entryReal ?? entryPath).catch(() => undefined)
+            ? await stat(entryReal ?? entryPath).catch(catchMissingFile(undefined))
             : undefined;
           if (entry.isSymbolicLink() && !targetStat) continue;
           await linkOrCopy(

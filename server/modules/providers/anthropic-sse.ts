@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
+import { cancelQuietly } from '#shared/utils/async.js';
 import {
   LlmError,
   type LlmContentBlock,
@@ -202,7 +203,7 @@ export async function aggregateAnthropicStream(
       onActivity?.();
       rawBytes += read.value.length;
       if (rawBytes > maxResponseBytes) {
-        await reader.cancel().catch(() => undefined);
+        await cancelQuietly(reader);
         throw new LlmError('response-too-large', '模型响应超出大小限制。');
       }
       buffer += decoder.decode(read.value, { stream: true });
