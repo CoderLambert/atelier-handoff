@@ -56,8 +56,18 @@ export interface SnippetServiceOptions {
   readonly broadcast?: (event: SnippetUpdatedEvent) => void;
 }
 
+interface SnippetListPacksOptions {
+  readonly includeFirstDetail?: boolean;
+  readonly initialLayer?: SnippetPackSourceLayer;
+  readonly initialPackId?: string;
+}
+
 export interface SnippetService {
-  listPacks(projectId?: string | null): Promise<SnippetPackListResponse>;
+  listPacks(
+    projectId?: string | null,
+    options?: SnippetListPacksOptions,
+  ): Promise<SnippetPackListResponse>;
+  invalidateCache(projectId?: string | null): void;
   getPack(
     layer: SnippetPackSourceLayer,
     packId: string,
@@ -127,8 +137,27 @@ function computeRevision(records: readonly LoadedSnippetPackRecord[]): string {
   return computeSha256(fingerprint).slice(0, 16);
 }
 
+const PACK_CACHE_TTL_MS = 10_000;
+
 export function createSnippetService(options: SnippetServiceOptions): SnippetService {
   const userDir = resolveUserSnippetsDir(options.dataDir);
+  const packCache = new Map<
+    string,
+    { readonly records: readonly LoadedSnippetPackRecord[]; readonly expiresAt: number }
+  >();
+  const inFlightLoads = new Map<string, Promise<readonly LoadedSnippetPackRecord[]>>();
+
+  function cacheKeyOf(projectId?: string | null): string {
+    return projectId ?? '__global__';
+  }
+
+  function invalidateCache(projectId?: string | null): void {
+    if (!projectId) {
+      packCache.clear();
+      return;
+    }
+    packCache.delete(cacheKeyOf(projectId));
+  }
 
   function resolveWritableLocation(
     scope: WritableSnippetLayer,
@@ -178,30 +207,85 @@ export function createSnippetService(options: SnippetServiceOptions): SnippetSer
     return loaded;
   }
 
-  async function loadAllPacks(projectId?: string | null): Promise<LoadedSnippetPackRecord[]> {
-    const userPacks = await loadDirectoryPacks('user', options.dataDir, userDir);
-    let projectPacks: LoadedSnippetPackRecord[] = [];
-    if (projectId) {
-      const projectRoot = options.resolveProjectRoot(projectId);
-      if (projectRoot) {
-        projectPacks = await loadDirectoryPacks(
-          'project',
-          projectRoot,
-          resolveProjectSnippetsDir(projectRoot),
-        );
-      }
-    }
-    const pluginPacks = options.listPluginSnippetPacks
-      ? [...(await options.listPluginSnippetPacks(projectId ?? null))]
-      : [];
+  async function loadAllPacksFresh(
+    projectId?: string | null,
+  ): Promise<readonly LoadedSnippetPackRecord[]> {
+    const projectRoot = projectId ? options.resolveProjectRoot(projectId) : null;
+    const [userPacks, projectPacks, pluginPacks] = await Promise.all([
+      loadDirectoryPacks('user', options.dataDir, userDir),
+      projectRoot
+        ? loadDirectoryPacks('project', projectRoot, resolveProjectSnippetsDir(projectRoot))
+        : Promise.resolve([] as LoadedSnippetPackRecord[]),
+      options.listPluginSnippetPacks
+        ? options.listPluginSnippetPacks(projectId ?? null).then((items) => [...items])
+        : Promise.resolve([] as LoadedSnippetPackRecord[]),
+    ]);
     return [...projectPacks, ...userPacks, ...pluginPacks, ...BUILTIN_RECORDS];
   }
 
-  async function listPacks(projectId?: string | null): Promise<SnippetPackListResponse> {
+  async function loadAllPacks(
+    projectId?: string | null,
+  ): Promise<readonly LoadedSnippetPackRecord[]> {
+    const key = cacheKeyOf(projectId);
+    const now = Date.now();
+    const cached = packCache.get(key);
+    if (cached && cached.expiresAt > now) {
+      return cached.records;
+    }
+    const existingFlight = inFlightLoads.get(key);
+    if (existingFlight) {
+      return existingFlight;
+    }
+    const promise = loadAllPacksFresh(projectId)
+      .then((records) => {
+        packCache.set(key, { records, expiresAt: Date.now() + PACK_CACHE_TTL_MS });
+        return records;
+      })
+      .finally(() => {
+        inFlightLoads.delete(key);
+      });
+    inFlightLoads.set(key, promise);
+    return promise;
+  }
+
+  function buildPackDetail(
+    records: readonly LoadedSnippetPackRecord[],
+    found: LoadedSnippetPackRecord,
+  ): SnippetPackDetail {
+    const peers = toPeerDiagnostics(records, found.layer, found.pack.id);
+    return {
+      pack: found.pack,
+      layer: found.layer,
+      readonly: found.readonly,
+      sha256: found.sha256,
+      diagnostics: diagnoseSnippetPack(found.pack, peers),
+      ...(found.pluginId ? { pluginId: found.pluginId } : {}),
+    };
+  }
+
+  async function listPacks(
+    projectId?: string | null,
+    listOptions?: SnippetListPacksOptions,
+  ): Promise<SnippetPackListResponse> {
     const records = await loadAllPacks(projectId);
+    let initialDetail: SnippetPackDetail | undefined;
+    if (listOptions?.includeFirstDetail && records.length > 0) {
+      const target =
+        (listOptions.initialPackId
+          ? records.find(
+              (r) =>
+                r.pack.id === listOptions.initialPackId &&
+                (!listOptions.initialLayer || r.layer === listOptions.initialLayer),
+            )
+          : undefined) ?? records[0];
+      if (target) {
+        initialDetail = buildPackDetail(records, target);
+      }
+    }
     return {
       revision: computeRevision(records),
       packs: records.map(toSummary),
+      ...(initialDetail ? { initialDetail } : {}),
     };
   }
 
@@ -215,15 +299,7 @@ export function createSnippetService(options: SnippetServiceOptions): SnippetSer
     if (!found) {
       throw new AppError('SNIPPET_PACK_NOT_FOUND', `未找到代码片段包：${layer}/${packId}`, 404);
     }
-    const peers = toPeerDiagnostics(records, found.layer, found.pack.id);
-    return {
-      pack: found.pack,
-      layer: found.layer,
-      readonly: found.readonly,
-      sha256: found.sha256,
-      diagnostics: diagnoseSnippetPack(found.pack, peers),
-      ...(found.pluginId ? { pluginId: found.pluginId } : {}),
-    };
+    return buildPackDetail(records, found);
   }
 
   async function resolveForLanguage(
@@ -268,6 +344,7 @@ export function createSnippetService(options: SnippetServiceOptions): SnippetSer
       return { pack: parsed, sha256 };
     });
 
+    invalidateCache(input.scope === 'user' ? null : input.projectId);
     const records = await loadAllPacks(input.projectId);
     options.broadcast?.({
       projectId: input.projectId ?? null,
@@ -317,6 +394,7 @@ export function createSnippetService(options: SnippetServiceOptions): SnippetSer
     });
 
     if (deleteResult.removed) {
+      invalidateCache(input.scope === 'user' ? null : input.projectId);
       options.broadcast?.({
         projectId: input.projectId ?? null,
         layer: input.scope,
@@ -396,6 +474,7 @@ export function createSnippetService(options: SnippetServiceOptions): SnippetSer
 
   return {
     listPacks,
+    invalidateCache,
     getPack,
     resolveForLanguage,
     upsertPack,

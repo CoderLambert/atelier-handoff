@@ -6,10 +6,12 @@
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import {
+  pluginSnippetItemSchema,
   snippetPackFileSchema,
   snippetPackIdSchema,
   snippetSourceLayerSchema,
   writableSnippetLayerSchema,
+  type PluginSnippetItem,
 } from '#shared/editor-extensions/index.js';
 import type { SnippetService } from '#server/modules/editor-extensions/index.js';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
@@ -35,6 +37,8 @@ const DELETE_ANNOTATIONS = {
   idempotentHint: true,
   openWorldHint: false,
 } as const;
+
+export const SNIPPET_ARCHITECT_ADVISOR_ID = 'snippet-architect';
 
 export const SNIPPET_INTENT_PATTERN =
   /snippet|代码片段|代码模板|补全模板|片段包|code-snippets|\.atelier\/snippets|snippet[\s_-]?studio/iu;
@@ -65,6 +69,7 @@ export function shouldRegisterSnippetTools(host: SnippetToolHost): boolean {
   const service = resolveSnippetService(host);
   if (!service) return false;
   if (!host.allowed('read') && !host.allowed('write')) return false;
+  if (host.run.advisor?.id === SNIPPET_ARCHITECT_ADVISOR_ID) return true;
   if (SNIPPET_INTENT_PATTERN.test(host.run.prompt)) return true;
   const priorTools = host.listSessionUiTools?.() ?? [];
   return priorTools.some((t) => t.name.includes('snippet_'));
@@ -81,6 +86,48 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
 
   const { custom, mcpTools } = registration;
   const { projectId, allowed, verifyCurrent, toolSignal, approve, writeProject } = host;
+
+  const assertWriteAllowed = (scope: 'user' | 'project'): void => {
+    verifyCurrent();
+    if (!allowed('write')) {
+      throw new AppError('CAPABILITY_DENIED', '当前运行缺少写入权限。', 403);
+    }
+    if (scope === 'project' && !projectId) {
+      throw new AppError('PROJECT_REQUIRED', '项目级代码片段写入必须在有效项目上下文中执行。', 400);
+    }
+  };
+
+  const assertPostApprovalEdit = (): void => {
+    verifyCurrent();
+    const activeRun = host.getCurrentRun?.() ?? host.run;
+    if (activeRun && activeRun.mode !== 'edit') {
+      throw new AppError('CAPABILITY_DENIED', '当前运行已切换出编辑模式，已取消写入。', 403);
+    }
+  };
+
+  const assertPackDiagnosticsClean = async (candidate: unknown): Promise<void> => {
+    const validation = await service.validatePack(candidate, projectId);
+    if (!validation.valid) {
+      const errorDetails = [
+        ...validation.schemaErrors,
+        ...validation.diagnostics
+          .filter((d) => d.severity === 'error')
+          .map((d) => `${d.code}: ${d.message}`),
+      ]
+        .map(redactDiagnosticText)
+        .join('; ');
+      throw new AppError(
+        'SNIPPET_VALIDATION_FAILED',
+        `代码片段校验未通过，已阻止写入：${errorDetails}`,
+        422,
+      );
+    }
+  };
+
+  const formatTargetPath = (scope: 'user' | 'project', packId: string): string =>
+    scope === 'project'
+      ? `.atelier/snippets/${packId}.json`
+      : `$ATELIER_DATA_DIR/editor-extensions/snippets/${packId}.json`;
 
   mcpTools.push(
     custom(
@@ -112,7 +159,16 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
         return {
           revision: list.revision,
           count: filtered.length,
-          packs: filtered,
+          packs: filtered.map((p) => ({
+            id: p.id,
+            name: p.name,
+            layer: p.layer,
+            languages: p.languages,
+            snippetCount: p.snippetCount,
+            enabled: p.enabled,
+            readonly: p.readonly,
+            sha256: p.sha256,
+          })),
         };
       },
       { annotations: READ_ONLY_ANNOTATIONS },
@@ -120,7 +176,7 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
 
     custom(
       'snippet_get_pack',
-      'Read the full Schema v2 JSON, sha256 digest, and live diagnostics of a specific snippet pack. Always call this before modifying an existing pack to obtain expectedSha256.',
+      'Read a snippet pack, sha256 digest, and live diagnostics. Pass includeBodies=false to fetch only the compact snippet index + expectedSha256 (saves ~85% tokens before patching), or filter with snippetIds.',
       {
         layer: snippetSourceLayerSchema.describe(
           'Source layer of the pack: project, user, plugin, or builtin.',
@@ -128,15 +184,46 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
         packId: snippetPackIdSchema.describe(
           'Snippet pack identifier (e.g. react, nginx, my-api).',
         ),
+        includeBodies: z
+          .boolean()
+          .optional()
+          .describe(
+            'When false, omits snippet body text and returns compact id/prefix/detail metadata + expectedSha256.',
+          ),
+        snippetIds: z
+          .array(z.string().trim().min(1).max(64))
+          .max(50)
+          .optional()
+          .describe('Optional subset of snippet IDs to return when inspecting specific items.'),
       },
-      async ({ layer, packId }) => {
+      async ({ layer, packId, includeBodies = true, snippetIds }) => {
         verifyCurrent();
         if (!allowed('read')) {
           throw new AppError('CAPABILITY_DENIED', '当前运行缺少读取权限。', 403);
         }
         const detail = await service.getPack(layer, packId, projectId);
+        const idFilter = snippetIds && snippetIds.length > 0 ? new Set(snippetIds) : null;
+        const filteredSnippets = idFilter
+          ? detail.pack.snippets.filter((item) => Boolean(item.id && idFilter.has(item.id)))
+          : detail.pack.snippets;
+        const snippets = includeBodies
+          ? filteredSnippets
+          : filteredSnippets.map((item) => ({
+              id: item.id,
+              prefix: item.prefix,
+              detail: item.detail,
+              ...(item.scope ? { scope: item.scope } : {}),
+              ...(item.supportsSurround ? { supportsSurround: true } : {}),
+            }));
         return {
-          ...detail,
+          layer: detail.layer,
+          readonly: detail.readonly,
+          sha256: detail.sha256,
+          ...(detail.pluginId ? { pluginId: detail.pluginId } : {}),
+          pack: {
+            ...detail.pack,
+            snippets,
+          },
           diagnostics: detail.diagnostics.map((d) => ({
             ...d,
             message: redactDiagnosticText(d.message),
@@ -195,34 +282,8 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
         ),
       },
       async ({ scope, pack, expectedSha256, reason }, id) => {
-        verifyCurrent();
-        if (!allowed('write')) {
-          throw new AppError('CAPABILITY_DENIED', '当前运行缺少写入权限。', 403);
-        }
-        if (scope === 'project' && !projectId) {
-          throw new AppError(
-            'PROJECT_REQUIRED',
-            '项目级代码片段写入必须在有效项目上下文中执行。',
-            400,
-          );
-        }
-
-        const validation = await service.validatePack(pack, projectId);
-        if (!validation.valid) {
-          const errorDetails = [
-            ...validation.schemaErrors,
-            ...validation.diagnostics
-              .filter((d) => d.severity === 'error')
-              .map((d) => `${d.code}: ${d.message}`),
-          ]
-            .map(redactDiagnosticText)
-            .join('; ');
-          throw new AppError(
-            'SNIPPET_VALIDATION_FAILED',
-            `代码片段校验未通过，已阻止写入：${errorDetails}`,
-            422,
-          );
-        }
+        assertWriteAllowed(scope);
+        await assertPackDiagnosticsClean(pack);
 
         // Pre-approval optimistic lock snapshot to eliminate TOCTOU across manual approval wait
         let existingBeforeApproval: Awaited<ReturnType<SnippetService['getPack']>> | null = null;
@@ -243,10 +304,7 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
           );
         }
 
-        const targetPath =
-          scope === 'project'
-            ? `.atelier/snippets/${pack.id}.json`
-            : `$ATELIER_DATA_DIR/editor-extensions/snippets/${pack.id}.json`;
+        const targetPath = formatTargetPath(scope, pack.id);
         const previewSummary = redactDiagnosticText(
           `${scope}/${pack.id} (${pack.snippets.length} snippets, languages: ${pack.languages.join(', ')})`,
         );
@@ -262,12 +320,7 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
           toolSignal(),
         );
 
-        // Post-approval TOCTOU re-verification (run identity + edit mode + baseSha256 lock)
-        verifyCurrent();
-        const activeRun = host.getCurrentRun?.() ?? host.run;
-        if (activeRun && activeRun.mode !== 'edit') {
-          throw new AppError('CAPABILITY_DENIED', '当前运行已切换出编辑模式，已取消写入。', 403);
-        }
+        assertPostApprovalEdit();
         const saved = await writeProject(async () => {
           verifyCurrent();
           return service.upsertPack({
@@ -275,6 +328,116 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
             ...(projectId ? { projectId } : {}),
             pack,
             expectedSha256: baseSha256,
+          });
+        });
+
+        return {
+          saved: true,
+          layer: saved.layer,
+          packId: saved.pack.id,
+          sha256: saved.sha256,
+          snippetCount: saved.pack.snippets.length,
+          diagnostics: saved.diagnostics.map((d) => ({
+            ...d,
+            message: redactDiagnosticText(d.message),
+          })),
+        };
+      },
+      { annotations: WRITE_ANNOTATIONS },
+    ),
+
+    custom(
+      'snippet_patch_items',
+      'Token-efficient surgical update for an existing user/project snippet pack: upsert or remove specific snippet items by id without resending untouched snippets. Enforces diagnostics, optimistic lock, and manual approval.',
+      {
+        scope: writableSnippetLayerSchema.describe('Target writable scope: user or project.'),
+        packId: snippetPackIdSchema.describe('Existing snippet pack ID to patch.'),
+        expectedSha256: z
+          .string()
+          .trim()
+          .min(1)
+          .max(128)
+          .describe('Optimistic concurrency digest from snippet_get_pack.'),
+        upsert: z
+          .array(pluginSnippetItemSchema)
+          .max(50)
+          .optional()
+          .describe('Snippet items to insert or replace by matching id.'),
+        removeIds: z
+          .array(z.string().trim().min(1).max(64))
+          .max(50)
+          .optional()
+          .describe('Snippet item IDs to remove from the pack.'),
+        reason: registration.reason.describe(
+          'Brief explanation of why these snippet items change.',
+        ),
+      },
+      async ({ scope, packId, expectedSha256, upsert = [], removeIds = [], reason }, id) => {
+        assertWriteAllowed(scope);
+        if (upsert.length === 0 && removeIds.length === 0) {
+          throw new AppError('INVALID_INPUT', '请至少提供一个 upsert 片段或 removeIds 条目。', 400);
+        }
+
+        const existing = await service.getPack(scope, packId, projectId);
+        if (existing.sha256 !== expectedSha256) {
+          throw new AppError(
+            'SNIPPET_CONFLICT',
+            '代码片段文件已被其他操作修改，请重新读取后再保存。',
+            409,
+          );
+        }
+
+        const removeSet = new Set(removeIds);
+        const upsertById = new Map<string, PluginSnippetItem>();
+        const unkeyedUpserts: PluginSnippetItem[] = [];
+        for (const item of upsert) {
+          if (item.id) upsertById.set(item.id, item);
+          else unkeyedUpserts.push(item);
+        }
+        const nextSnippets: PluginSnippetItem[] = [];
+        for (const item of existing.pack.snippets) {
+          if (item.id && removeSet.has(item.id)) continue;
+          const replacement = item.id ? upsertById.get(item.id) : undefined;
+          if (replacement && item.id) {
+            nextSnippets.push(replacement);
+            upsertById.delete(item.id);
+          } else {
+            nextSnippets.push(item);
+          }
+        }
+        for (const added of upsertById.values()) {
+          nextSnippets.push(added);
+        }
+        for (const added of unkeyedUpserts) {
+          nextSnippets.push(added);
+        }
+
+        const candidatePack = { ...existing.pack, snippets: nextSnippets };
+        await assertPackDiagnosticsClean(candidatePack);
+        const targetPath = formatTargetPath(scope, packId);
+        const summary = redactDiagnosticText(
+          `Patch ${scope}/${packId} (+${upsert.length} upsert, -${removeIds.length} remove): ${reason}`,
+        );
+
+        await approve(
+          {
+            toolCallId: id,
+            kind: 'write',
+            reason: summary,
+            path: targetPath,
+            requireManual: true,
+          },
+          toolSignal(),
+        );
+
+        assertPostApprovalEdit();
+        const saved = await writeProject(async () => {
+          verifyCurrent();
+          return service.upsertPack({
+            scope,
+            ...(projectId ? { projectId } : {}),
+            pack: candidatePack,
+            expectedSha256: existing.sha256,
           });
         });
 
@@ -311,17 +474,7 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
         ),
       },
       async ({ scope, packId, expectedSha256, reason }, id) => {
-        verifyCurrent();
-        if (!allowed('write')) {
-          throw new AppError('CAPABILITY_DENIED', '当前运行缺少写入权限。', 403);
-        }
-        if (scope === 'project' && !projectId) {
-          throw new AppError(
-            'PROJECT_REQUIRED',
-            '项目级代码片段删除必须在有效项目上下文中执行。',
-            400,
-          );
-        }
+        assertWriteAllowed(scope);
 
         const existingBeforeApproval = await service.getPack(scope, packId, projectId ?? undefined);
         if (!existingBeforeApproval) {
@@ -336,10 +489,7 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
           );
         }
 
-        const targetPath =
-          scope === 'project'
-            ? `.atelier/snippets/${packId}.json`
-            : `$ATELIER_DATA_DIR/editor-extensions/snippets/${packId}.json`;
+        const targetPath = formatTargetPath(scope, packId);
 
         await approve(
           {

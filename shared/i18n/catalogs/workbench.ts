@@ -286,6 +286,15 @@ export const workbench = {
     '粘贴 VS Code .code-snippets JSONC 内容...',
     'Paste VS Code .code-snippets JSONC content...',
   ],
+  'snippetStudio.askAi': ['AI 编写', 'Ask AI'],
+  'snippetStudio.askAiTooltip': [
+    '唤起「代码片段工坊专家」在对话中直接新增或修改代码片段',
+    'Open chat with Snippet Architect to create or edit snippets',
+  ],
+  'snippetStudio.askAiReadyToast': [
+    '已在对话中选中「代码片段工坊专家」并预填上下文，直接发送即可',
+    'Snippet Architect selected in chat — press Enter to run',
+  ],
   'snippetStudio.exportVscode': ['导出 .code-snippets', 'Export .code-snippets'],
   'snippetStudio.save': ['保存更改', 'Save Changes'],
   'snippetStudio.saving': ['保存中…', 'Saving…'],

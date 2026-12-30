@@ -83,6 +83,7 @@ export interface SnippetPackSummary {
 export interface SnippetPackListResponse {
   readonly revision: string;
   readonly packs: readonly SnippetPackSummary[];
+  readonly initialDetail?: SnippetPackDetail;
 }
 
 export interface SnippetPackDetail {

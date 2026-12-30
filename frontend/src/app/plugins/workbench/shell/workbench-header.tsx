@@ -25,7 +25,10 @@ import {
 } from '@components/ui/dropdown-menu';
 import { useUiTranslation } from '@/i18n';
 import type { RegisteredPluginSlotItem } from '@/app/plugins/host-sdk/slot-registry';
-import { openSnippetStudio } from '@/app/editor-extensions/snippet-studio-store';
+import {
+  openSnippetStudio,
+  prefetchSnippetStudio,
+} from '@/app/editor-extensions/snippet-studio-store';
 import { PluginErrorBoundary } from '@/app/plugins/slots/plugin-error-boundary';
 import {
   buildSlotItemKey,
@@ -204,6 +207,8 @@ export function WorkbenchHeader({
             size="icon-xs"
             variant="ghost"
             aria-label={tWorkbench('snippetStudio.openAction')}
+            onMouseEnter={prefetchSnippetStudio}
+            onFocus={prefetchSnippetStudio}
             onClick={() => openSnippetStudio({ projectId })}
           >
             <Braces className="size-3.5" aria-hidden="true" />

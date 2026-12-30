@@ -69,9 +69,10 @@ function createBlankPack(
 
 export interface SnippetStudioDialogProps {
   readonly activeProjectId?: string | null;
+  readonly onAskAi?: (prompt: string) => void;
 }
 
-export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDialogProps) {
+export function SnippetStudioDialog({ activeProjectId = null, onAskAi }: SnippetStudioDialogProps) {
   const { t } = useUiTranslation('workbench');
   const { open, seed } = useSnippetStudioState();
   const projectId = seed?.projectId ?? activeProjectId;
@@ -89,7 +90,11 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
   const [rawJsonText, setRawJsonText] = useState('');
   const [importOpen, setImportOpen] = useState(false);
 
-  const packsQuery = useSnippetPacks(projectId, open);
+  const packsQuery = useSnippetPacks(projectId, open, {
+    includeFirstDetail: true,
+    ...(seed?.initialLayer ? { initialLayer: seed.initialLayer } : {}),
+    ...(seed?.initialPackId ? { initialPackId: seed.initialPackId } : {}),
+  });
   const detailQuery = useSnippetPackDetail(
     selectedLayer,
     selectedPackId,
@@ -405,6 +410,28 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
           <SnippetStudioHeader
             packName={draftPack?.name}
             activeLayerBadge={activeLayerBadge}
+            onAskAi={
+              onAskAi
+                ? () => {
+                    const scope =
+                      selectedLayer === 'project' || selectedLayer === 'user'
+                        ? selectedLayer
+                        : projectId
+                          ? 'project'
+                          : 'user';
+                    const prompt =
+                      draftPack && selectedLayer && !isNewDraft
+                        ? `请帮我编辑代码片段包 ${selectedLayer}/${draftPack.id}（语言：${draftPack.languages.join(', ')}）：`
+                        : `请帮我在 ${scope} 层新建一个 ${activeLanguage} 代码片段包，需求如下：`;
+                    onAskAi(prompt);
+                    closeSnippetStudio();
+                    hostToastStore.show({
+                      message: t('snippetStudio.askAiReadyToast'),
+                      tone: 'success',
+                    });
+                  }
+                : undefined
+            }
             canExport={!isNewDraft && Boolean(selectedLayer && selectedPackId)}
             canDelete={!isReadOnly && !isNewDraft}
             canSave={!isReadOnly}

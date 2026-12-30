@@ -61,7 +61,7 @@ export interface SnippetBodyEditorProps {
 export function SnippetBodyEditor({
   value,
   language,
-  snippetKey,
+  snippetKey: _snippetKey,
   readOnly,
   onChange,
 }: SnippetBodyEditorProps) {
@@ -118,7 +118,7 @@ export function SnippetBodyEditor({
         >
           <CodeEditorMonaco
             value={value}
-            filePath={`snippet-studio://${snippetKey}.${language || 'txt'}`}
+            filePath={`snippet-studio://active-body.${language || 'txt'}`}
             language={language || 'plaintext'}
             readOnly={readOnly}
             minimap={false}
