@@ -46,7 +46,11 @@ const CITIES = [
 const DOMAINS = ['example.com', 'acme.test', 'demo.invalid', 'sample.org'];
 
 function pickOne<T>(arr: readonly T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)]!;
+  const item = arr[Math.floor(Math.random() * arr.length)];
+  if (item === undefined) {
+    throw new Error('Cannot pick from an empty array.');
+  }
+  return item;
 }
 
 function makeUuidV4(): string {

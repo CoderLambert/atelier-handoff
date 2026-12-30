@@ -41,17 +41,18 @@ export function resolveSchemaRef(
         break;
       }
     }
+    const defName = parts.length === 3 ? parts[2] : undefined;
     if (
       cursor === undefined &&
-      parts.length === 3 &&
+      defName !== undefined &&
       parts[0] === 'components' &&
       parts[1] === 'schemas' &&
       rootDoc.definitions &&
       typeof rootDoc.definitions === 'object' &&
       !Array.isArray(rootDoc.definitions) &&
-      Object.prototype.hasOwnProperty.call(rootDoc.definitions, parts[2]!)
+      Object.prototype.hasOwnProperty.call(rootDoc.definitions, defName)
     ) {
-      cursor = (rootDoc.definitions as Record<string, unknown>)[parts[2]!];
+      cursor = (rootDoc.definitions as Record<string, unknown>)[defName];
     }
     const resolved = resolveSchemaRef(cursor, rootDoc, nextVisited);
     if (!resolved) return null;

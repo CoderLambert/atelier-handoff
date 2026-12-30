@@ -270,10 +270,12 @@ export function exportCollectionAsOpenApiJson(collection: ApiCollection): string
       responses: responsesObj,
     };
 
-    if (!paths[pathStr]) {
-      paths[pathStr] = {};
+    let pathEntry = paths[pathStr];
+    if (!pathEntry) {
+      pathEntry = {};
+      paths[pathStr] = pathEntry;
     }
-    paths[pathStr]![methodKey] = operation;
+    pathEntry[methodKey] = operation;
   }
 
   const allCollectionSecrets = collection.endpoints.flatMap(collectEndpointSecrets);

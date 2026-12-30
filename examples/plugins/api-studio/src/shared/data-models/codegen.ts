@@ -30,7 +30,7 @@ function sanitizeTsIdentifier(raw: string): string {
   const pascal = cleaned
     .split('_')
     .filter(Boolean)
-    .map((part) => part[0]!.toUpperCase() + part.slice(1))
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join('');
   return /^[0-9]/u.test(pascal) ? `M_${pascal}` : pascal;
 }
@@ -167,7 +167,8 @@ export function generateTypeScriptFromSchema(
   }
 
   while (queue.length > 0) {
-    const current = queue.shift()!;
+    const current = queue.shift();
+    if (!current) continue;
     if (emitted.has(current.name)) continue;
     emitted.add(current.name);
     const tsName = resolveId(current.name);
@@ -240,14 +241,12 @@ export function generateZodFromSchema(
         cyclicModels.add(refName);
         continue;
       }
-      if (
-        schemaMap &&
-        Object.prototype.hasOwnProperty.call(schemaMap, refName) &&
-        schemaMap[refName] &&
-        typeof schemaMap[refName] === 'object'
-      ) {
-        modelSchemas.set(refName, schemaMap[refName]!);
-        collectDeps(refName, schemaMap[refName]!);
+      if (schemaMap && Object.prototype.hasOwnProperty.call(schemaMap, refName)) {
+        const targetSchema = schemaMap[refName];
+        if (targetSchema && typeof targetSchema === 'object') {
+          modelSchemas.set(refName, targetSchema);
+          collectDeps(refName, targetSchema);
+        }
       }
     }
     visitingSet.delete(name);
