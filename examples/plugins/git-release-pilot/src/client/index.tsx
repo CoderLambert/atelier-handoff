@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/git-release-pilot/src/client/index.tsx
  * @implementation Git Release Pilot 客户端入口：注入样式并注册工作台侧边栏、状态栏、主面板与命令。
- * @updated 2026-12-29T22:26:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import type { ComponentType } from 'react';
@@ -24,6 +24,7 @@ import composerStylesText from './styles/composer.css';
 import reducedMotionStylesText from './styles/reduced-motion.css';
 import surfaceStylesText from './styles/surface.css';
 import { ReleasePilotSurface } from './surface/ReleasePilotSurface';
+import { clearPluginHostTooltip, setPluginHostTooltip } from './host-tooltip';
 
 const stylesText = [
   baseStylesText,
@@ -50,6 +51,7 @@ function injectStyles(): () => void {
 let activeCleanup: (() => void) | null = null;
 
 export function activate(sdk: AtelierHostSDK): () => void {
+  setPluginHostTooltip(sdk);
   activeCleanup?.();
   const disposeStyles = injectStyles();
   const pendingDiffStore = createPendingDiffStore();
@@ -170,6 +172,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
 }
 
 export function deactivate(): void {
+  clearPluginHostTooltip();
   activeCleanup?.();
   activeCleanup = null;
 }

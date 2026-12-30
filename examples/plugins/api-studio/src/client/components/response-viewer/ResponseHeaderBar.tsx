@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/components/response-viewer/ResponseHeaderBar.tsx
  * @implementation 渲染响应视图顶部标题栏、契约校验开关、预期状态码选择器与分栏方向切换按钮。
- * @updated 2026-12-27T05:25:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import React from 'react';
@@ -11,6 +11,7 @@ import type { StudioMessageKey } from '../../i18n.js';
 import type { ApiStudioStoreController } from '../../store.js';
 import { StudioSelect } from '../StudioSelect.js';
 import type { HostUiKit } from '../ui-types.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 interface ResponseHeaderBarProps {
   ep: ApiEndpoint;
@@ -77,20 +78,23 @@ export function ResponseHeaderBar({
       </div>
 
       <div className="as-resp-header-right">
-        <button
-          type="button"
-          className="as-icon-btn"
-          style={{ height: 22, padding: '0 6px' }}
-          onClick={actions.toggleSplitDirection}
-          title={splitDirection === 'vertical' ? t('splitHorizontal') : t('splitVertical')}
-          aria-label="Toggle Split Layout"
+        <HostTooltip
+          content={splitDirection === 'vertical' ? t('splitHorizontal') : t('splitVertical')}
         >
-          {splitDirection === 'vertical' ? (
-            <Columns2 size={12} aria-hidden="true" />
-          ) : (
-            <Rows2 size={12} aria-hidden="true" />
-          )}
-        </button>
+          <button
+            type="button"
+            className="as-icon-btn"
+            style={{ height: 22, padding: '0 6px' }}
+            onClick={actions.toggleSplitDirection}
+            aria-label="Toggle Split Layout"
+          >
+            {splitDirection === 'vertical' ? (
+              <Columns2 size={12} aria-hidden="true" />
+            ) : (
+              <Rows2 size={12} aria-hidden="true" />
+            )}
+          </button>
+        </HostTooltip>
       </div>
     </div>
   );

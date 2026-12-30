@@ -1,7 +1,7 @@
 /**
  * @file 接口文档视图的请求参数区块组件：鉴权说明卡片、分组参数表（Path/Query/Header/Cookie）与请求体 Schema/示例预览。
  * @implementation 从 DocView.tsx 拆分的单一职责子组件，保持原有类名、Markdown 渲染与 $ref 跳转行为 100% 等价。
- * @updated 2026-12-27T04:36:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React from 'react';
 import { ChevronDown, ChevronRight, ShieldCheck } from 'lucide-react';
@@ -17,6 +17,7 @@ import type { StudioMessageKey } from '../../i18n.js';
 import type { ApiStudioStoreController } from '../../store.js';
 import { InlineMarkdown, MarkdownText } from '../MarkdownText.js';
 import type { HostUiKit } from '../ui-types.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 interface DocRequestSectionProps {
   ep: ApiEndpoint;
@@ -256,14 +257,17 @@ export function DocRequestSection({
                   <>
                     {reqRefName && docColId && (
                       <div style={{ marginBottom: 6 }}>
-                        <button
-                          type="button"
-                          className="as-ref-chip"
-                          onClick={() => void actions.jumpToSchemaByName(docColId, reqRefName)}
-                          title={t('schemaJumpToModel')}
-                        >
-                          {ep.requestSchema.type === 'array' ? `array<${reqRefName}>` : reqRefName}
-                        </button>
+                        <HostTooltip content={t('schemaJumpToModel')}>
+                          <button
+                            type="button"
+                            className="as-ref-chip"
+                            onClick={() => void actions.jumpToSchemaByName(docColId, reqRefName)}
+                          >
+                            {ep.requestSchema.type === 'array'
+                              ? `array<${reqRefName}>`
+                              : reqRefName}
+                          </button>
+                        </HostTooltip>
                       </div>
                     )}
                     <SchemaViewer

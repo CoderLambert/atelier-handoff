@@ -13,6 +13,7 @@ import {
   type MemoryState,
   type MemoryUpsertPayload,
 } from './types';
+import { HostTooltip } from './host-tooltip';
 
 export interface MemoryStudioSurfaceProps extends PluginSurfaceRenderProps {
   readonly sdk: AtelierHostSDK;
@@ -266,17 +267,16 @@ export function MemoryStudioSurface({
         </div>
 
         <div className="pm-studio-actions">
-          <label
-            className="pm-switch-label"
-            title="Automatically inject pinned and relevant memories into prompts"
-          >
-            <Switch
-              checked={state.autoInject}
-              aria-label="Auto-Inject project memories"
-              onCheckedChange={(checked) => void onToggleAutoInject(projectId, checked)}
-            />
-            <span>Auto-Inject</span>
-          </label>
+          <HostTooltip content="Automatically inject pinned and relevant memories into prompts">
+            <label className="pm-switch-label">
+              <Switch
+                checked={state.autoInject}
+                aria-label="Auto-Inject project memories"
+                onCheckedChange={(checked) => void onToggleAutoInject(projectId, checked)}
+              />
+              <span>Auto-Inject</span>
+            </label>
+          </HostTooltip>
 
           <Button
             type="button"
@@ -354,15 +354,16 @@ export function MemoryStudioSurface({
             placeholder="Search title, content, or #tag..."
           />
           {search && (
-            <button
-              type="button"
-              className="pm-icon-btn pm-search-clear"
-              onClick={() => setSearch('')}
-              title="Clear search"
-              aria-label="Clear search"
-            >
-              <X size={11} aria-hidden="true" />
-            </button>
+            <HostTooltip content="Clear search">
+              <button
+                type="button"
+                className="pm-icon-btn pm-search-clear"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+              >
+                <X size={11} aria-hidden="true" />
+              </button>
+            </HostTooltip>
           )}
         </div>
       </div>

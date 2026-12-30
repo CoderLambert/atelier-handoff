@@ -1,7 +1,7 @@
 /**
  * @file 展示当前已启用 Vim 扩展与核心键位的分类帮助速查弹窗。
  * @implementation 消费 EditorExtensionsSnapshot 动态生成按使用场景归类的快捷键表，支持实时关键词搜索、分类筛选、切换显示未启用项与 Esc 关闭。
- * @updated 2026-12-29T22:27:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Search, X } from 'lucide-react';
@@ -11,7 +11,7 @@ import {
   type EditorExtensionsSnapshot,
   type VimCheatsheetCategory,
 } from '@atelier/plugin-sdk';
-import { HostCheckbox } from './host-ui-registry';
+import { HostCheckbox, HostTooltip } from './host-ui-registry';
 import { usePluginI18n } from './i18n';
 
 export interface VimCheatsheetModalProps {
@@ -102,15 +102,16 @@ export function VimCheatsheetModal({
                 {t('vimCheatsheet.manageExtensions')}
               </button>
             )}
-            <button
-              type="button"
-              className="ce-icon-btn"
-              aria-label={t('vimCheatsheet.close')}
-              title={t('vimCheatsheet.close')}
-              onClick={onClose}
-            >
-              <X size={14} aria-hidden="true" />
-            </button>
+            <HostTooltip content={t('vimCheatsheet.close')}>
+              <button
+                type="button"
+                className="ce-icon-btn"
+                aria-label={t('vimCheatsheet.close')}
+                onClick={onClose}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </HostTooltip>
           </div>
         </div>
 

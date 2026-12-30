@@ -1,7 +1,7 @@
 /**
  * @file 全局 Cookie Jar 管理器弹窗（P2-02）。
  * @implementation 支持按域名分组查看与搜索已保存 Cookie、新增/启停/删除单条 Cookie、按域名或全量清空、值默认掩码并支持单条明文显隐。
- * @updated 2026-12-29T22:28:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Cookie, Eye, EyeOff, Plus, Trash2, X } from 'lucide-react';
@@ -9,6 +9,7 @@ import type { CookieJarEntry } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
+import { HostTooltip } from '../host-tooltip.js';
 
 interface CookieManagerModalProps {
   cookies: readonly CookieJarEntry[];
@@ -274,28 +275,30 @@ export function CookieManagerModal({
                             </div>
                           </div>
                           <div className="as-cookie-actions">
-                            <button
-                              type="button"
-                              className="as-icon-btn"
-                              onClick={() => toggleReveal(ck.id)}
-                              title={t('cookieRevealValue')}
-                              aria-label={t('cookieRevealValue')}
-                            >
-                              {revealed ? (
-                                <EyeOff size={12} aria-hidden="true" />
-                              ) : (
-                                <Eye size={12} aria-hidden="true" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              className="as-icon-btn"
-                              onClick={() => void actions.deleteCookie(ck.id)}
-                              title={t('tryItRemoveRow')}
-                              aria-label={`Delete cookie ${ck.name}`}
-                            >
-                              <Trash2 size={12} aria-hidden="true" />
-                            </button>
+                            <HostTooltip content={t('cookieRevealValue')}>
+                              <button
+                                type="button"
+                                className="as-icon-btn"
+                                onClick={() => toggleReveal(ck.id)}
+                                aria-label={t('cookieRevealValue')}
+                              >
+                                {revealed ? (
+                                  <EyeOff size={12} aria-hidden="true" />
+                                ) : (
+                                  <Eye size={12} aria-hidden="true" />
+                                )}
+                              </button>
+                            </HostTooltip>
+                            <HostTooltip content={t('tryItRemoveRow')}>
+                              <button
+                                type="button"
+                                className="as-icon-btn"
+                                onClick={() => void actions.deleteCookie(ck.id)}
+                                aria-label={`Delete cookie ${ck.name}`}
+                              >
+                                <Trash2 size={12} aria-hidden="true" />
+                              </button>
+                            </HostTooltip>
                           </div>
                         </div>
                       );

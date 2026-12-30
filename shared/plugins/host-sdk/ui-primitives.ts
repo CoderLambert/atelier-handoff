@@ -1,7 +1,7 @@
 /**
  * @file 定义宿主暴露给插件的共享 UI 原语、代码编辑器与文件查看器注册契约。
  * @implementation 描述 DiffBlock、CodeViewer、CodeEditor、SchemaViewer、FilePreview、LogStreamViewer 及基础控件的 Props 契约。
- * @updated 2026-12-29T22:25:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import type { AstFixStep } from '#shared/code-actions/ast-fix.js';
 import type { LspDiagnostic, LspLocation, LspRange, LspTextEdit } from '#shared/lsp/index.js';
@@ -188,6 +188,14 @@ export interface AtelierHostSwitchProps {
   readonly onCheckedChange?: (checked: boolean) => void;
 }
 
+export interface AtelierHostTooltipProps {
+  readonly content?: unknown;
+  readonly side?: 'top' | 'right' | 'bottom' | 'left';
+  readonly align?: 'start' | 'center' | 'end';
+  readonly sideOffset?: number;
+  readonly children: unknown;
+}
+
 export interface AtelierHostCheckboxProps {
   readonly checked?: boolean;
   readonly indeterminate?: boolean;
@@ -350,5 +358,6 @@ export interface AtelierHostUiPrimitives {
   readonly Switch: (props: AtelierHostSwitchProps) => unknown;
   readonly Checkbox: (props: AtelierHostCheckboxProps) => unknown;
   readonly Textarea: (props: AtelierHostTextareaProps) => unknown;
+  readonly Tooltip: (props: AtelierHostTooltipProps) => unknown;
   readonly SplitPane: (props: AtelierHostSplitPaneProps) => unknown;
 }

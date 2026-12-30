@@ -1,7 +1,7 @@
 /**
  * @file API Studio GraphQL Schema Explorer 交互式文档与查询/变量生成器组件。
  * @implementation 支持一键安全拉取远程 Introspection Schema、从当前响应自动载入或手动粘贴 JSON、按 Queries/Mutations/Subscriptions/Types 分类浏览与实时检索、类型钻取面包屑回退，以及一键生成带变量模板的 GraphQL Operation 或插入字段片段。
- * @updated 2026-12-29T22:28:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, { useMemo, useRef, useState } from 'react';
 import {
@@ -32,6 +32,7 @@ import {
 import type { StudioMessageKey } from '../i18n.js';
 import type { GraphqlSchemaCacheEntry } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
+import { HostTooltip } from '../host-tooltip.js';
 
 type ExplorerTab = 'queries' | 'mutations' | 'subscriptions' | 'types';
 
@@ -233,16 +234,17 @@ export function GraphqlSchemaExplorer({
           )}
         </div>
         <div className="as-gql-explorer-actions">
-          <button
-            type="button"
-            className="as-icon-btn"
-            disabled={introspecting}
-            onClick={() => void onFetchSchema()}
-            title={t('gqlFetchSchemaTooltip')}
-          >
-            <RefreshCw size={11} className={introspecting ? 'as-spin' : undefined} />
-            <span>{introspecting ? t('gqlFetchingSchema') : t('gqlFetchSchemaBtn')}</span>
-          </button>
+          <HostTooltip content={t('gqlFetchSchemaTooltip')}>
+            <button
+              type="button"
+              className="as-icon-btn"
+              disabled={introspecting}
+              onClick={() => void onFetchSchema()}
+            >
+              <RefreshCw size={11} className={introspecting ? 'as-spin' : undefined} />
+              <span>{introspecting ? t('gqlFetchingSchema') : t('gqlFetchSchemaBtn')}</span>
+            </button>
+          </HostTooltip>
           {responseHasSchema && responseBodyText && (
             <button
               type="button"
@@ -257,29 +259,26 @@ export function GraphqlSchemaExplorer({
             <span>{t('gqlPasteSchemaBtn')}</span>
           </button>
           {schema && (
-            <button
-              type="button"
-              className="as-icon-btn"
-              title={t('gqlClearSchemaBtn')}
-              aria-label={t('gqlClearSchemaBtn')}
-              onClick={() => {
-                onClearSchema();
-                setSelected(null);
-                setNavStack([]);
-              }}
-            >
-              <Trash2 size={11} />
-            </button>
+            <HostTooltip content={t('gqlClearSchemaBtn')}>
+              <button
+                type="button"
+                className="as-icon-btn"
+                aria-label={t('gqlClearSchemaBtn')}
+                onClick={() => {
+                  onClearSchema();
+                  setSelected(null);
+                  setNavStack([]);
+                }}
+              >
+                <Trash2 size={11} />
+              </button>
+            </HostTooltip>
           )}
-          <button
-            type="button"
-            className="as-icon-btn"
-            aria-label={t('close')}
-            title={t('close')}
-            onClick={onClose}
-          >
-            <X size={12} />
-          </button>
+          <HostTooltip content={t('close')}>
+            <button type="button" className="as-icon-btn" aria-label={t('close')} onClick={onClose}>
+              <X size={12} />
+            </button>
+          </HostTooltip>
         </div>
       </div>
 

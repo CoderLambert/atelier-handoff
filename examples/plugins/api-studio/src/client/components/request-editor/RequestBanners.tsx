@@ -1,7 +1,7 @@
 /**
  * @file 请求编辑器顶部状态提示条集合：规格漂移横幅、当前用例横幅与 {{var}} 模板变量预览芯片。
  * @implementation 从 RequestEditor.tsx 拆分的单一职责展示组件，保持原有类名与回调逻辑等价。
- * @updated 2026-12-27T04:36:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React from 'react';
 import { AlertTriangle, FlaskConical, Lock } from 'lucide-react';
@@ -14,6 +14,7 @@ import type { TemplateToken } from '../../../shared/template.js';
 import type { StudioMessageKey } from '../../i18n.js';
 import type { ApiStudioStoreController, RequestTabState } from '../../store.js';
 import type { HostUiKit } from '../ui-types.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 interface RequestBannersProps {
   activeTab: RequestTabState;
@@ -97,16 +98,13 @@ export function RequestBanners({
       {templateTokens.length > 0 && (
         <div className="as-var-chips" aria-label="Template Variables">
           {templateTokens.map((tok) => (
-            <span
-              key={tok.name}
-              className="as-var-chip"
-              data-resolved={tok.resolved}
-              title={`${tok.raw} → ${tok.preview}`}
-            >
-              {tok.isSecret && <Lock size={9} aria-hidden="true" />}
-              <span>{tok.raw}</span>
-              <span style={{ opacity: 0.75 }}>→ {tok.preview.slice(0, 32)}</span>
-            </span>
+            <HostTooltip key={tok.name} content={`${tok.raw} → ${tok.preview}`}>
+              <span className="as-var-chip" data-resolved={tok.resolved}>
+                {tok.isSecret && <Lock size={9} aria-hidden="true" />}
+                <span>{tok.raw}</span>
+                <span style={{ opacity: 0.75 }}>→ {tok.preview.slice(0, 32)}</span>
+              </span>
+            </HostTooltip>
           ))}
         </div>
       )}

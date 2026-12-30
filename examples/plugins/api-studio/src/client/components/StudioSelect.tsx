@@ -1,7 +1,7 @@
 /**
  * @file 提供无原生样式割裂的自定义下拉选择框（StudioSelect），支持明暗主题、Portal 视口自适应定位、键盘导航与焦点恢复。
  * @implementation 基于 combobox + listbox 无障碍语义实现，通过 createPortal 挂载至插件根容器并结合 getBoundingClientRect 计算固定定位与向上翻转，避免在弹窗或滚动表格中被 overflow 裁切。
- * @updated 2026-12-20T01:12:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, {
   useCallback,
@@ -14,6 +14,7 @@ import React, {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
+import { HostTooltip } from '../host-tooltip.js';
 
 export interface StudioSelectOption {
   value: string;
@@ -275,30 +276,31 @@ export function StudioSelect({
       data-open={open ? 'true' : 'false'}
       style={style}
     >
-      <button
-        ref={triggerRef}
-        id={id}
-        type="button"
-        role="combobox"
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        aria-controls={open ? listboxId : undefined}
-        aria-label={ariaLabel}
-        title={title ?? selectedOption?.label}
-        disabled={disabled}
-        data-method={dataMethod}
-        className={`as-cselect-trigger ${triggerClassName}`.trim()}
-        onClick={() => !disabled && setOpen((prev) => !prev)}
-        onKeyDown={handleTriggerKeyDown}
-      >
-        <span className="as-cselect-value">
-          {selectedOption ? selectedOption.label : placeholder}
-        </span>
-        {selectedOption?.badge && (
-          <span className="as-cselect-badge as-tabular">{selectedOption.badge}</span>
-        )}
-        <ChevronDown size={13} className="as-cselect-chevron" aria-hidden="true" />
-      </button>
+      <HostTooltip content={title ?? selectedOption?.label}>
+        <button
+          ref={triggerRef}
+          id={id}
+          type="button"
+          role="combobox"
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          aria-controls={open ? listboxId : undefined}
+          aria-label={ariaLabel}
+          disabled={disabled}
+          data-method={dataMethod}
+          className={`as-cselect-trigger ${triggerClassName}`.trim()}
+          onClick={() => !disabled && setOpen((prev) => !prev)}
+          onKeyDown={handleTriggerKeyDown}
+        >
+          <span className="as-cselect-value">
+            {selectedOption ? selectedOption.label : placeholder}
+          </span>
+          {selectedOption?.badge && (
+            <span className="as-cselect-badge as-tabular">{selectedOption.badge}</span>
+          )}
+          <ChevronDown size={13} className="as-cselect-chevron" aria-hidden="true" />
+        </button>
+      </HostTooltip>
 
       {portalHost && menuElement ? createPortal(menuElement, portalHost) : null}
     </div>

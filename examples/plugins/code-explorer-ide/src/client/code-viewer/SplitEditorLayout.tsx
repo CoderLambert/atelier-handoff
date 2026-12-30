@@ -1,7 +1,7 @@
 /**
  * @file 渲染 CodeViewerSurface 的多编辑器组分屏布局（EditorGroupGrid + SplitLeafPane + 底部诊断/光标状态栏）。
  * @implementation 从 CodeViewerSurface 拆出分屏视图分支，共享外部保存、诊断与 LSP 导航回调。
- * @updated 2026-12-26T19:22:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import type { ComponentType, Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type {
@@ -28,6 +28,7 @@ import {
   type CodeExplorerActions,
   type EditorTabsActions,
 } from '../types';
+import { HostTooltip } from '../host-ui-registry';
 
 export interface SplitEditorLayoutProps {
   readonly projectId: string | null;
@@ -292,29 +293,32 @@ export function SplitEditorLayout(props: SplitEditorLayoutProps) {
 
       <div className="ce-meta-row">
         <div className="ce-meta-group">
-          <button
-            type="button"
-            className="ce-meta-trigger"
-            onClick={() => focusBottomPanel('problems')}
-            title={t('editor.openProblemsPanel', { count: fileDiagnostics.length })}
-          >
-            <AlertCircle
-              size={11}
-              className={diagSummary.totalErrors > 0 ? 'ce-problems-icon--error' : undefined}
-              aria-hidden="true"
-            />
-            <span className={diagSummary.totalErrors > 0 ? 'ce-diag-count--error' : undefined}>
-              {diagSummary.totalErrors}
-            </span>
-            <AlertTriangle
-              size={11}
-              className={diagSummary.totalWarnings > 0 ? 'ce-problems-icon--warning' : undefined}
-              aria-hidden="true"
-            />
-            <span className={diagSummary.totalWarnings > 0 ? 'ce-diag-count--warning' : undefined}>
-              {diagSummary.totalWarnings}
-            </span>
-          </button>
+          <HostTooltip content={t('editor.openProblemsPanel', { count: fileDiagnostics.length })}>
+            <button
+              type="button"
+              className="ce-meta-trigger"
+              onClick={() => focusBottomPanel('problems')}
+            >
+              <AlertCircle
+                size={11}
+                className={diagSummary.totalErrors > 0 ? 'ce-problems-icon--error' : undefined}
+                aria-hidden="true"
+              />
+              <span className={diagSummary.totalErrors > 0 ? 'ce-diag-count--error' : undefined}>
+                {diagSummary.totalErrors}
+              </span>
+              <AlertTriangle
+                size={11}
+                className={diagSummary.totalWarnings > 0 ? 'ce-problems-icon--warning' : undefined}
+                aria-hidden="true"
+              />
+              <span
+                className={diagSummary.totalWarnings > 0 ? 'ce-diag-count--warning' : undefined}
+              >
+                {diagSummary.totalWarnings}
+              </span>
+            </button>
+          </HostTooltip>
           <span>{t('editor.cursorPosition', { line: cursor.line, column: cursor.column })}</span>
         </div>
         <div className="ce-meta-group">

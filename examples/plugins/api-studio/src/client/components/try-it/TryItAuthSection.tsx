@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/components/try-it/TryItAuthSection.tsx
  * @implementation 渲染 Try-It-Out 抽屉的精简鉴权配置区块（None / Bearer / API Key / Basic 及密文显隐切换）。
- * @updated 2026-12-27T05:25:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import React from 'react';
@@ -11,6 +11,7 @@ import type { StudioMessageKey } from '../../i18n.js';
 import type { ApiStudioStoreController } from '../../store.js';
 import { StudioSelect } from '../StudioSelect.js';
 import type { HostUiKit } from '../ui-types.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 interface TryItAuthSectionProps {
   ep: ApiEndpoint;
@@ -65,21 +66,22 @@ export function TryItAuthSection({
               }))
             }
           />
-          <button
-            type="button"
-            className="as-icon-btn"
-            style={{ height: 26, padding: '0 6px' }}
-            onClick={onToggleSecret}
-            title={t('tryItToggleSecret')}
-            aria-label={t('tryItToggleSecret')}
-            aria-pressed={showSecret}
-          >
-            {showSecret ? (
-              <EyeOff size={12} aria-hidden="true" />
-            ) : (
-              <Eye size={12} aria-hidden="true" />
-            )}
-          </button>
+          <HostTooltip content={t('tryItToggleSecret')}>
+            <button
+              type="button"
+              className="as-icon-btn"
+              style={{ height: 26, padding: '0 6px' }}
+              onClick={onToggleSecret}
+              aria-label={t('tryItToggleSecret')}
+              aria-pressed={showSecret}
+            >
+              {showSecret ? (
+                <EyeOff size={12} aria-hidden="true" />
+              ) : (
+                <Eye size={12} aria-hidden="true" />
+              )}
+            </button>
+          </HostTooltip>
         </div>
       )}
 
@@ -140,21 +142,22 @@ export function TryItAuthSection({
                 )
               }
             />
-            <button
-              type="button"
-              className="as-icon-btn"
-              style={{ height: 26, padding: '0 6px' }}
-              onClick={onToggleSecret}
-              title={t('tryItToggleSecret')}
-              aria-label={t('tryItToggleSecret')}
-              aria-pressed={showSecret}
-            >
-              {showSecret ? (
-                <EyeOff size={12} aria-hidden="true" />
-              ) : (
-                <Eye size={12} aria-hidden="true" />
-              )}
-            </button>
+            <HostTooltip content={t('tryItToggleSecret')}>
+              <button
+                type="button"
+                className="as-icon-btn"
+                style={{ height: 26, padding: '0 6px' }}
+                onClick={onToggleSecret}
+                aria-label={t('tryItToggleSecret')}
+                aria-pressed={showSecret}
+              >
+                {showSecret ? (
+                  <EyeOff size={12} aria-hidden="true" />
+                ) : (
+                  <Eye size={12} aria-hidden="true" />
+                )}
+              </button>
+            </HostTooltip>
           </div>
         </div>
       )}
@@ -197,21 +200,22 @@ export function TryItAuthSection({
               )
             }
           />
-          <button
-            type="button"
-            className="as-icon-btn"
-            style={{ height: 26, padding: '0 6px' }}
-            onClick={onToggleSecret}
-            title={t('tryItToggleSecret')}
-            aria-label={t('tryItToggleSecret')}
-            aria-pressed={showSecret}
-          >
-            {showSecret ? (
-              <EyeOff size={12} aria-hidden="true" />
-            ) : (
-              <Eye size={12} aria-hidden="true" />
-            )}
-          </button>
+          <HostTooltip content={t('tryItToggleSecret')}>
+            <button
+              type="button"
+              className="as-icon-btn"
+              style={{ height: 26, padding: '0 6px' }}
+              onClick={onToggleSecret}
+              aria-label={t('tryItToggleSecret')}
+              aria-pressed={showSecret}
+            >
+              {showSecret ? (
+                <EyeOff size={12} aria-hidden="true" />
+              ) : (
+                <Eye size={12} aria-hidden="true" />
+              )}
+            </button>
+          </HostTooltip>
         </div>
       )}
     </div>

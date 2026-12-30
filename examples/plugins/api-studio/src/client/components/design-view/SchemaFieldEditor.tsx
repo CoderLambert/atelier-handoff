@@ -1,7 +1,7 @@
 /**
  * @file 渲染 API Studio 可视化 JSON Schema 嵌套字段树与原始 JSON 双模式编辑器。
  * @implementation 支持字段增删改、$ref 模型引用/解引用、约束校验规则配置与双向 JSON 同步，供 DesignView 与 SchemaEditorView 复用。
- * @updated 2026-12-29T22:28:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Braces, Check, ExternalLink, Plus, Trash2, Unlink } from 'lucide-react';
@@ -24,7 +24,7 @@ import {
   type FieldType,
   type SchemaFieldNode,
 } from './schema-tree.js';
-
+import { HostTooltip } from '../../host-tooltip.js';
 export interface SchemaFieldEditorProps {
   schema: Record<string, unknown> | undefined;
   onChangeSchema: (next: Record<string, unknown>) => void;
@@ -37,7 +37,6 @@ export interface SchemaFieldEditorProps {
   hideModeSwitch?: boolean;
   forcedMode?: 'visual' | 'json';
 }
-
 export function SchemaFieldEditor({
   schema,
   onChangeSchema,
@@ -64,10 +63,8 @@ export function SchemaFieldEditor({
   );
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [rawApplied, setRawApplied] = useState(false);
-
   const schemaSignature = useMemo(() => JSON.stringify(schema ?? null), [schema]);
   const lastCommittedSigRef = useRef<string | null>(null);
-
   useEffect(() => {
     if (lastCommittedSigRef.current === schemaSignature) {
       return;
@@ -79,7 +76,6 @@ export function SchemaFieldEditor({
     setJsonError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schemaSignature]);
-
   const commitNodes = (nextNodes: SchemaFieldNode[], nextStrict = disallowAdditional) => {
     setNodes(nextNodes);
     const built = fieldNodesToSchema(nextNodes, nextStrict);
@@ -88,7 +84,6 @@ export function SchemaFieldEditor({
     setRawJson(JSON.stringify(built, null, 2));
     onChangeSchema(built);
   };
-
   const updateNodeByPath = (
     list: SchemaFieldNode[],
     targetId: string,
@@ -101,7 +96,6 @@ export function SchemaFieldEditor({
       }
       return node;
     });
-
   const deleteNodeById = (list: SchemaFieldNode[], targetId: string): SchemaFieldNode[] =>
     list
       .filter((node) => node.id !== targetId)
@@ -110,7 +104,6 @@ export function SchemaFieldEditor({
           ? { ...node, children: deleteNodeById(node.children, targetId) }
           : node,
       );
-
   const addChildToNode = (list: SchemaFieldNode[], parentId: string): SchemaFieldNode[] =>
     list.map((node) => {
       if (node.id === parentId) {
@@ -195,32 +188,36 @@ export function SchemaFieldEditor({
               )
             }
           />
-          <label className="as-design-chk-cell" title={t('designFieldReq')}>
-            <ui.Checkbox
-              checked={node.required}
-              onCheckedChange={(checked) =>
-                commitNodes(
-                  updateNodeByPath(nodes, node.id, (cur) => ({
-                    ...cur,
-                    required: checked,
-                  })),
-                )
-              }
-            />
-          </label>
-          <label className="as-design-chk-cell" title={t('designFieldNull')}>
-            <ui.Checkbox
-              checked={node.nullable}
-              onCheckedChange={(checked) =>
-                commitNodes(
-                  updateNodeByPath(nodes, node.id, (cur) => ({
-                    ...cur,
-                    nullable: checked,
-                  })),
-                )
-              }
-            />
-          </label>
+          <HostTooltip content={t('designFieldReq')}>
+            <label className="as-design-chk-cell">
+              <ui.Checkbox
+                checked={node.required}
+                onCheckedChange={(checked) =>
+                  commitNodes(
+                    updateNodeByPath(nodes, node.id, (cur) => ({
+                      ...cur,
+                      required: checked,
+                    })),
+                  )
+                }
+              />
+            </label>
+          </HostTooltip>
+          <HostTooltip content={t('designFieldNull')}>
+            <label className="as-design-chk-cell">
+              <ui.Checkbox
+                checked={node.nullable}
+                onCheckedChange={(checked) =>
+                  commitNodes(
+                    updateNodeByPath(nodes, node.id, (cur) => ({
+                      ...cur,
+                      nullable: checked,
+                    })),
+                  )
+                }
+              />
+            </label>
+          </HostTooltip>
           <div className="as-design-rules-cell">
             {node.type === '$ref' && (
               <>
@@ -241,57 +238,59 @@ export function SchemaFieldEditor({
                   }
                 />
                 {node.refName && onJumpToSchema && (
-                  <button
-                    type="button"
-                    className="as-icon-btn"
-                    title={t('schemaJumpToModel')}
-                    aria-label={t('schemaJumpToModel')}
-                    onClick={() => onJumpToSchema(node.refName!)}
-                  >
-                    <ExternalLink size={11} aria-hidden="true" />
-                  </button>
+                  <HostTooltip content={t('schemaJumpToModel')}>
+                    <button
+                      type="button"
+                      className="as-icon-btn"
+                      aria-label={t('schemaJumpToModel')}
+                      onClick={() => onJumpToSchema(node.refName!)}
+                    >
+                      <ExternalLink size={11} aria-hidden="true" />
+                    </button>
+                  </HostTooltip>
                 )}
                 {node.refName && schemaRootDoc && (
-                  <button
-                    type="button"
-                    className="as-icon-btn"
-                    title={t('schemaUnlinkRef')}
-                    aria-label={t('schemaUnlinkRef')}
-                    onClick={() => {
-                      const unlinked = dereferenceSchemaOnce(
-                        {
-                          $ref: makeSchemaRef(node.refName!),
-                          ...(node.nullable ? { nullable: true } : {}),
-                          ...(node.description ? { description: node.description } : {}),
-                        },
-                        schemaRootDoc,
-                      );
-                      const wrapper: Record<string, unknown> = {
-                        type: 'object',
-                        properties: Object.defineProperty(
-                          Object.create(null),
-                          node.name || 'field',
+                  <HostTooltip content={t('schemaUnlinkRef')}>
+                    <button
+                      type="button"
+                      className="as-icon-btn"
+                      aria-label={t('schemaUnlinkRef')}
+                      onClick={() => {
+                        const unlinked = dereferenceSchemaOnce(
                           {
-                            value: unlinked,
-                            enumerable: true,
-                            writable: true,
-                            configurable: true,
+                            $ref: makeSchemaRef(node.refName!),
+                            ...(node.nullable ? { nullable: true } : {}),
+                            ...(node.description ? { description: node.description } : {}),
                           },
-                        ),
-                        ...(node.required ? { required: [node.name || 'field'] } : {}),
-                      };
-                      const converted = schemaToFieldNodes(wrapper)[0];
-                      commitNodes(
-                        updateNodeByPath(nodes, node.id, (cur) =>
-                          converted
-                            ? { ...converted, id: cur.id, name: cur.name, required: cur.required }
-                            : { ...cur, type: 'object', refName: undefined, children: [] },
-                        ),
-                      );
-                    }}
-                  >
-                    <Unlink size={11} aria-hidden="true" />
-                  </button>
+                          schemaRootDoc,
+                        );
+                        const wrapper: Record<string, unknown> = {
+                          type: 'object',
+                          properties: Object.defineProperty(
+                            Object.create(null),
+                            node.name || 'field',
+                            {
+                              value: unlinked,
+                              enumerable: true,
+                              writable: true,
+                              configurable: true,
+                            },
+                          ),
+                          ...(node.required ? { required: [node.name || 'field'] } : {}),
+                        };
+                        const converted = schemaToFieldNodes(wrapper)[0];
+                        commitNodes(
+                          updateNodeByPath(nodes, node.id, (cur) =>
+                            converted
+                              ? { ...converted, id: cur.id, name: cur.name, required: cur.required }
+                              : { ...cur, type: 'object', refName: undefined, children: [] },
+                          ),
+                        );
+                      }}
+                    >
+                      <Unlink size={11} aria-hidden="true" />
+                    </button>
+                  </HostTooltip>
                 )}
               </>
             )}
@@ -466,25 +465,27 @@ export function SchemaFieldEditor({
           />
           <div className="as-design-row-actions">
             {(node.type === 'object' || node.type === 'array') && depth < 5 && (
+              <HostTooltip content={t('designAddChild')}>
+                <button
+                  type="button"
+                  className="as-icon-btn"
+                  aria-label={t('designAddChild')}
+                  onClick={() => commitNodes(addChildToNode(nodes, node.id))}
+                >
+                  <Plus size={11} aria-hidden="true" />
+                </button>
+              </HostTooltip>
+            )}
+            <HostTooltip content={t('delete')}>
               <button
                 type="button"
                 className="as-icon-btn"
-                title={t('designAddChild')}
-                aria-label={t('designAddChild')}
-                onClick={() => commitNodes(addChildToNode(nodes, node.id))}
+                aria-label={t('delete')}
+                onClick={() => commitNodes(deleteNodeById(nodes, node.id))}
               >
-                <Plus size={11} aria-hidden="true" />
+                <Trash2 size={11} aria-hidden="true" />
               </button>
-            )}
-            <button
-              type="button"
-              className="as-icon-btn"
-              title={t('delete')}
-              aria-label={t('delete')}
-              onClick={() => commitNodes(deleteNodeById(nodes, node.id))}
-            >
-              <Trash2 size={11} aria-hidden="true" />
-            </button>
+            </HostTooltip>
           </div>
         </div>
         {node.children.length > 0 && renderRows(node.children, depth + 1)}
@@ -578,18 +579,19 @@ export function SchemaFieldEditor({
             items.map((node) => (
               <React.Fragment key={node.id}>
                 <div className="as-schema-ref-preview-row">
-                  <span
-                    className="as-schema-ref-preview-name font-mono"
-                    style={{ paddingLeft: depth * 14 }}
-                    title={node.name}
-                  >
-                    {depth > 0 && (
-                      <span className="as-schema-ref-branch" aria-hidden="true">
-                        └
-                      </span>
-                    )}
-                    <span>{node.name}</span>
-                  </span>
+                  <HostTooltip content={node.name}>
+                    <span
+                      className="as-schema-ref-preview-name font-mono"
+                      style={{ paddingLeft: depth * 14 }}
+                    >
+                      {depth > 0 && (
+                        <span className="as-schema-ref-branch" aria-hidden="true">
+                          └
+                        </span>
+                      )}
+                      <span>{node.name}</span>
+                    </span>
+                  </HostTooltip>
                   <span className="as-schema-ref-preview-type font-mono">
                     {node.type === '$ref' && node.refName ? (
                       <button

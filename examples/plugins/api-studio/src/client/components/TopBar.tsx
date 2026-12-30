@@ -1,7 +1,7 @@
 /**
  * @file 渲染 API Studio 极简紧凑顶栏（对标 Apifox 顶部工作区壳层）。
  * @implementation 保留品牌标题、快捷搜索触发器（⌘K/Ctrl+K）、统一「+ 导入 ▾」菜单、最右侧带加密锁的环境切换器与设置入口；将文档/调试切换下沉至单标签页子视图栏与底部状态栏。
- * @updated 2026-12-19T06:32:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useRef, useState } from 'react';
@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState } from '../store.js';
+import { HostTooltip } from '../host-tooltip.js';
 
 interface TopBarProps {
   store: ApiStudioStoreState;
@@ -115,18 +116,15 @@ export function TopBar({ store, actions, sdk, t, onFocusSearch }: TopBarProps): 
         </span>
 
         {onFocusSearch && (
-          <button
-            type="button"
-            className="as-topbar-search-pill"
-            onClick={onFocusSearch}
-            title={`${t('quickSearchHint')} (${shortcutLabel})`}
-          >
-            <Search size={12} aria-hidden="true" />
-            <span>{t('quickSearchHint')}</span>
-            <kbd className="as-kbd-hint" aria-hidden="true">
-              {shortcutLabel}
-            </kbd>
-          </button>
+          <HostTooltip content={`${t('quickSearchHint')} (${shortcutLabel})`}>
+            <button type="button" className="as-topbar-search-pill" onClick={onFocusSearch}>
+              <Search size={12} aria-hidden="true" />
+              <span>{t('quickSearchHint')}</span>
+              <kbd className="as-kbd-hint" aria-hidden="true">
+                {shortcutLabel}
+              </kbd>
+            </button>
+          </HostTooltip>
         )}
       </div>
 
@@ -212,16 +210,17 @@ export function TopBar({ store, actions, sdk, t, onFocusSearch }: TopBarProps): 
 
         {/* Right-aligned Environment Selector with Encrypted Lock Indicator */}
         <div className="as-env-capsule">
-          <button
-            type="button"
-            className="as-env-lock-btn"
-            onClick={() => actions.setActiveModal('env')}
-            title={t('manageEnvs')}
-            aria-label={t('manageEnvs')}
-            data-active={hasSecrets}
-          >
-            <Lock size={12} aria-hidden="true" />
-          </button>
+          <HostTooltip content={t('manageEnvs')}>
+            <button
+              type="button"
+              className="as-env-lock-btn"
+              onClick={() => actions.setActiveModal('env')}
+              aria-label={t('manageEnvs')}
+              data-active={hasSecrets}
+            >
+              <Lock size={12} aria-hidden="true" />
+            </button>
+          </HostTooltip>
           <StudioSelect
             size="xs"
             align="right"
@@ -247,15 +246,16 @@ export function TopBar({ store, actions, sdk, t, onFocusSearch }: TopBarProps): 
         </div>
 
         {/* Settings */}
-        <button
-          type="button"
-          className="as-icon-btn"
-          onClick={() => actions.setActiveModal('settings')}
-          title={t('settings')}
-          aria-label={t('settings')}
-        >
-          <Settings size={13} aria-hidden="true" />
-        </button>
+        <HostTooltip content={t('settings')}>
+          <button
+            type="button"
+            className="as-icon-btn"
+            onClick={() => actions.setActiveModal('settings')}
+            aria-label={t('settings')}
+          >
+            <Settings size={13} aria-hidden="true" />
+          </button>
+        </HostTooltip>
       </div>
     </header>
   );

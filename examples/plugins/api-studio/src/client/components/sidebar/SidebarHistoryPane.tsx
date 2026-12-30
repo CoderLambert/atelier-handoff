@@ -1,7 +1,7 @@
 /**
  * @file 渲染 API Studio 侧边栏请求历史记录列表与过滤视图。
  * @implementation 支持按 HTTP 方法与关键词筛选历史请求、一键清空历史及点击回放至临时标签页。
- * @updated 2026-12-27T05:25:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React from 'react';
 import { Trash2 } from 'lucide-react';
@@ -9,6 +9,7 @@ import type { HttpMethod } from '../../../shared/types.js';
 import type { StudioMessageKey } from '../../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState } from '../../store.js';
 import type { HostUiKit } from '../ui-types.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 export interface SidebarHistoryPaneProps {
   store: ApiStudioStoreState;
@@ -66,15 +67,12 @@ export function SidebarHistoryPane({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       <div style={{ display: 'flex', justifyContent: 'flex-end', paddingBottom: 2 }}>
-        <button
-          type="button"
-          className="as-icon-btn"
-          onClick={() => void actions.clearHistory()}
-          title={t('clearHistory')}
-        >
-          <Trash2 size={11} aria-hidden="true" />
-          <span>{t('clearHistory')}</span>
-        </button>
+        <HostTooltip content={t('clearHistory')}>
+          <button type="button" className="as-icon-btn" onClick={() => void actions.clearHistory()}>
+            <Trash2 size={11} aria-hidden="true" />
+            <span>{t('clearHistory')}</span>
+          </button>
+        </HostTooltip>
       </div>
       {filteredHistory.map((item) => (
         <button
@@ -99,9 +97,9 @@ export function SidebarHistoryPane({
             <span className="as-method-text" data-method={item.method}>
               {formatShortMethod(item.method)}
             </span>
-            <span className="as-tree-label" title={item.url}>
-              {item.endpointName || item.url}
-            </span>
+            <HostTooltip content={item.url}>
+              <span className="as-tree-label">{item.endpointName || item.url}</span>
+            </HostTooltip>
           </span>
           <span
             style={{

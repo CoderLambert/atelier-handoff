@@ -1,7 +1,7 @@
 /**
  * @file 接口文档视图的返回响应区块组件：状态码选项卡、Schema/示例切换、顶层字段摘要与宿主 SchemaViewer/CodeViewer。
  * @implementation 从 DocView.tsx 拆分的单一职责子组件，保持原有键盘导航、ARIA tabpanel 语义与 $ref 模型跳转等价。
- * @updated 2026-12-27T04:36:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, { useRef } from 'react';
 import { extractRefSchemaName } from '../../../shared/data-models.js';
@@ -11,6 +11,7 @@ import type { StudioMessageKey } from '../../i18n.js';
 import type { ApiStudioStoreController } from '../../store.js';
 import type { HostUiKit } from '../ui-types.js';
 import { extractTopLevelFields, formatExampleJson, statusTone } from './doc-model.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 interface DocResponsesSectionProps {
   ep: ApiEndpoint;
@@ -208,18 +209,19 @@ export function DocResponsesSection({
                         <>
                           {respRefName && docColId && (
                             <div style={{ marginBottom: 6 }}>
-                              <button
-                                type="button"
-                                className="as-ref-chip"
-                                onClick={() =>
-                                  void actions.jumpToSchemaByName(docColId, respRefName)
-                                }
-                                title={t('schemaJumpToModel')}
-                              >
-                                {activeResponse.schema.type === 'array'
-                                  ? `array<${respRefName}>`
-                                  : respRefName}
-                              </button>
+                              <HostTooltip content={t('schemaJumpToModel')}>
+                                <button
+                                  type="button"
+                                  className="as-ref-chip"
+                                  onClick={() =>
+                                    void actions.jumpToSchemaByName(docColId, respRefName)
+                                  }
+                                >
+                                  {activeResponse.schema.type === 'array'
+                                    ? `array<${respRefName}>`
+                                    : respRefName}
+                                </button>
+                              </HostTooltip>
                             </div>
                           )}
                           {flatFields.length > 0 && (
@@ -233,16 +235,17 @@ export function DocResponsesSection({
                                   <div className="as-doc-flat-main">
                                     <code className="as-doc-flat-name">{f.name}</code>
                                     {f.refName && docColId ? (
-                                      <button
-                                        type="button"
-                                        className="as-ref-chip"
-                                        onClick={() =>
-                                          void actions.jumpToSchemaByName(docColId, f.refName!)
-                                        }
-                                        title={t('schemaJumpToModel')}
-                                      >
-                                        {f.typeLabel}
-                                      </button>
+                                      <HostTooltip content={t('schemaJumpToModel')}>
+                                        <button
+                                          type="button"
+                                          className="as-ref-chip"
+                                          onClick={() =>
+                                            void actions.jumpToSchemaByName(docColId, f.refName!)
+                                          }
+                                        >
+                                          {f.typeLabel}
+                                        </button>
+                                      </HostTooltip>
                                     ) : (
                                       <span className="as-doc-flat-type">{f.typeLabel}</span>
                                     )}

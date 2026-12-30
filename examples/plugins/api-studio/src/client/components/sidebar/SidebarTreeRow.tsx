@@ -1,7 +1,7 @@
 /**
  * @file 侧栏虚拟树单行渲染组件，支持 collection、folder、endpoint 与 testCase 四种节点类型。
  * @implementation 从 Sidebar.tsx 拆分的单一职责渲染组件，保持原有类名、缩进、ARIA treeitem 语义及快捷操作按钮等价。
- * @updated 2026-12-27T04:36:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React from 'react';
 import {
@@ -20,6 +20,7 @@ import type { SidebarFlatRow } from '../../../shared/sidebar-virtual.js';
 import type { HttpMethod } from '../../../shared/types.js';
 import type { StudioMessageKey } from '../../i18n.js';
 import type { ApiStudioStoreController } from '../../store.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 interface SidebarTreeRowProps {
   row: SidebarFlatRow;
@@ -77,54 +78,58 @@ export function SidebarTreeRow({
             </span>
             <span className="as-tree-count as-tabular">({visibleCount})</span>
           </button>
-          <button
-            type="button"
-            className="as-hover-run"
-            title={t('scopeDefaultsBtn')}
-            aria-label={`${t('scopeDefaultsBtn')} ${col.name}`}
-            onClick={() => {
-              actions.openScopeDefaultsModal({ kind: 'collection', collectionId: col.id });
-            }}
-          >
-            <SlidersHorizontal size={11} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="as-hover-run"
-            title={t('exportCollection')}
-            aria-label={`${t('exportCollection')} ${col.name}`}
-            onClick={() => {
-              actions.openExportCollectionModal(col.id);
-            }}
-          >
-            <Download size={11} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="as-hover-run"
-            title={t('runnerDatasetBtn')}
-            aria-label={`${t('runnerDatasetBtn')} ${col.name}`}
-            onClick={() => {
-              actions.openDatasetRunModal({
-                collectionId: col.id,
-                folderId: null,
-                collectionName: col.name,
-              });
-            }}
-          >
-            <Database size={11} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="as-hover-run"
-            title={t('runCollection')}
-            aria-label={`${t('runCollection')} ${col.name}`}
-            onClick={() => {
-              void actions.runCollectionStream(col.id, null);
-            }}
-          >
-            <Play size={11} aria-hidden="true" />
-          </button>
+          <HostTooltip content={t('scopeDefaultsBtn')}>
+            <button
+              type="button"
+              className="as-hover-run"
+              aria-label={`${t('scopeDefaultsBtn')} ${col.name}`}
+              onClick={() => {
+                actions.openScopeDefaultsModal({ kind: 'collection', collectionId: col.id });
+              }}
+            >
+              <SlidersHorizontal size={11} aria-hidden="true" />
+            </button>
+          </HostTooltip>
+          <HostTooltip content={t('exportCollection')}>
+            <button
+              type="button"
+              className="as-hover-run"
+              aria-label={`${t('exportCollection')} ${col.name}`}
+              onClick={() => {
+                actions.openExportCollectionModal(col.id);
+              }}
+            >
+              <Download size={11} aria-hidden="true" />
+            </button>
+          </HostTooltip>
+          <HostTooltip content={t('runnerDatasetBtn')}>
+            <button
+              type="button"
+              className="as-hover-run"
+              aria-label={`${t('runnerDatasetBtn')} ${col.name}`}
+              onClick={() => {
+                actions.openDatasetRunModal({
+                  collectionId: col.id,
+                  folderId: null,
+                  collectionName: col.name,
+                });
+              }}
+            >
+              <Database size={11} aria-hidden="true" />
+            </button>
+          </HostTooltip>
+          <HostTooltip content={t('runCollection')}>
+            <button
+              type="button"
+              className="as-hover-run"
+              aria-label={`${t('runCollection')} ${col.name}`}
+              onClick={() => {
+                void actions.runCollectionStream(col.id, null);
+              }}
+            >
+              <Play size={11} aria-hidden="true" />
+            </button>
+          </HostTooltip>
         </div>
       </div>
     );
@@ -149,32 +154,34 @@ export function SidebarTreeRow({
             <span className="as-tree-label">{folder.name}</span>
             <span className="as-tree-count as-tabular">({displayCount})</span>
           </button>
-          <button
-            type="button"
-            className="as-hover-run"
-            title={t('scopeDefaultsBtn')}
-            aria-label={`${t('scopeDefaultsBtn')} ${folder.name}`}
-            onClick={() => {
-              actions.openScopeDefaultsModal({
-                kind: 'folder',
-                collectionId,
-                folderId: folder.id,
-              });
-            }}
-          >
-            <SlidersHorizontal size={11} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="as-hover-run"
-            title={t('runFolder')}
-            aria-label={`${t('runFolder')} ${folder.name}`}
-            onClick={() => {
-              void actions.runCollectionStream(collectionId, folder.id);
-            }}
-          >
-            <Play size={11} aria-hidden="true" />
-          </button>
+          <HostTooltip content={t('scopeDefaultsBtn')}>
+            <button
+              type="button"
+              className="as-hover-run"
+              aria-label={`${t('scopeDefaultsBtn')} ${folder.name}`}
+              onClick={() => {
+                actions.openScopeDefaultsModal({
+                  kind: 'folder',
+                  collectionId,
+                  folderId: folder.id,
+                });
+              }}
+            >
+              <SlidersHorizontal size={11} aria-hidden="true" />
+            </button>
+          </HostTooltip>
+          <HostTooltip content={t('runFolder')}>
+            <button
+              type="button"
+              className="as-hover-run"
+              aria-label={`${t('runFolder')} ${folder.name}`}
+              onClick={() => {
+                void actions.runCollectionStream(collectionId, folder.id);
+              }}
+            >
+              <Play size={11} aria-hidden="true" />
+            </button>
+          </HostTooltip>
         </div>
       </div>
     );
@@ -198,25 +205,23 @@ export function SidebarTreeRow({
               <span className="as-method-text" data-method={ep.method} data-deprecated={isDep}>
                 {formatShortMethod(ep.method)}
               </span>
-              <span
-                className="as-tree-label"
-                title={isDep ? `${ep.url} (${t('deprecatedBadge')})` : ep.url}
-              >
-                {ep.name}
-              </span>
+              <HostTooltip content={isDep ? `${ep.url} (${t('deprecatedBadge')})` : ep.url}>
+                <span className="as-tree-label">{ep.name}</span>
+              </HostTooltip>
             </span>
           </button>
           {casesCount > 0 && (
-            <button
-              type="button"
-              className="as-case-toggle-pill as-tabular"
-              aria-expanded={casesExpanded}
-              title={`${casesCount} cases`}
-              onClick={() => onToggleEndpointCases(ep.id)}
-            >
-              <FlaskConical size={10} aria-hidden="true" />
-              <span>{casesCount}</span>
-            </button>
+            <HostTooltip content={`${casesCount} cases`}>
+              <button
+                type="button"
+                className="as-case-toggle-pill as-tabular"
+                aria-expanded={casesExpanded}
+                onClick={() => onToggleEndpointCases(ep.id)}
+              >
+                <FlaskConical size={10} aria-hidden="true" />
+                <span>{casesCount}</span>
+              </button>
+            </HostTooltip>
           )}
         </div>
       </div>
@@ -236,15 +241,16 @@ export function SidebarTreeRow({
           <FlaskConical size={11} aria-hidden="true" className="as-case-icon" />
           <span className="as-tree-label">{tc.name}</span>
         </button>
-        <button
-          type="button"
-          className="as-hover-run"
-          title={t('caseDeleteAria')}
-          aria-label={`${t('caseDeleteAria')} ${tc.name}`}
-          onClick={() => void actions.deleteEndpointCase(collectionId, ep.id, tc.id)}
-        >
-          <X size={10} aria-hidden="true" />
-        </button>
+        <HostTooltip content={t('caseDeleteAria')}>
+          <button
+            type="button"
+            className="as-hover-run"
+            aria-label={`${t('caseDeleteAria')} ${tc.name}`}
+            onClick={() => void actions.deleteEndpointCase(collectionId, ep.id, tc.id)}
+          >
+            <X size={10} aria-hidden="true" />
+          </button>
+        </HostTooltip>
       </div>
     </div>
   );

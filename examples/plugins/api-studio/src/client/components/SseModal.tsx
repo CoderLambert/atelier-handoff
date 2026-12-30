@@ -1,7 +1,7 @@
 /**
  * @file 提供 API Studio 的 SSE (Server-Sent Events) 实时流式调试工作台弹窗。
  * @implementation 支持 GET/POST 流式请求配置（可一键从当前接口带入 URL/Headers/Auth/Body）、首包耗时 TTFT 与实时吞吐指标、事件流过滤与 JSON 格式化、AI/LLM 增量文本与思考过程实时聚合预览、暂停自动滚动以及一键脱敏 Ask AI 诊断。
- * @updated 2026-12-27T05:25:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -16,6 +16,7 @@ import { SseRequestConfigPanel, type SseConfigTab } from './sse/SseRequestConfig
 import { SseEventsPanel } from './sse/SseEventsPanel.js';
 import { SseAiPreviewPanel } from './sse/SseAiPreviewPanel.js';
 import { SseHeadersTable } from './sse/SseHeadersTable.js';
+import { HostTooltip } from '../host-tooltip.js';
 
 interface SseModalProps {
   store: ApiStudioStoreState;
@@ -402,21 +403,22 @@ export function SseModalContent({ store, actions, sdk, ui, t }: SseModalProps): 
               >
                 <span>JSON</span>
               </button>
-              <button
-                type="button"
-                className="as-icon-btn"
-                data-active={!autoScroll}
-                aria-pressed={!autoScroll}
-                title={autoScroll ? t('ssePauseScroll') : t('sseResumeScroll')}
-                onClick={() => setAutoScroll((v) => !v)}
-              >
-                {autoScroll ? (
-                  <Pause size={11} aria-hidden="true" />
-                ) : (
-                  <Play size={11} aria-hidden="true" />
-                )}
-                <span>{autoScroll ? t('ssePauseScroll') : t('sseResumeScroll')}</span>
-              </button>
+              <HostTooltip content={autoScroll ? t('ssePauseScroll') : t('sseResumeScroll')}>
+                <button
+                  type="button"
+                  className="as-icon-btn"
+                  data-active={!autoScroll}
+                  aria-pressed={!autoScroll}
+                  onClick={() => setAutoScroll((v) => !v)}
+                >
+                  {autoScroll ? (
+                    <Pause size={11} aria-hidden="true" />
+                  ) : (
+                    <Play size={11} aria-hidden="true" />
+                  )}
+                  <span>{autoScroll ? t('ssePauseScroll') : t('sseResumeScroll')}</span>
+                </button>
+              </HostTooltip>
             </>
           )}
           <button

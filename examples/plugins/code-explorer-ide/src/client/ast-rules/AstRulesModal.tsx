@@ -1,7 +1,7 @@
 /**
  * @file 按需打开的 AST 规则管理与 Before/After 造规则预览弹窗。
  * @implementation 采用一体化顶栏（标题 + 分段标签切换）与底部锚定操作栏，提供高信息密度项目规则列表与左右分栏 Before/After 高亮造规则实时预览工作区（含删除模式识别与预览过期检测）。
- * @updated 2026-12-27T13:18:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Play, RefreshCw, Search, Sparkles, X } from 'lucide-react';
@@ -26,6 +26,7 @@ import {
   validateAstRuleBuilderInput,
   type AstRuleBuilderDraft,
 } from './ast-rules-state';
+import { HostTooltip } from '../host-ui-registry';
 
 type ModalTab = 'rules' | 'builder';
 type RuleFilterMode = 'all' | 'deterministic' | 'ai-assisted' | 'disabled';
@@ -349,16 +350,17 @@ export function AstRulesModal({
 
           <div className="ce-ast-header-actions">
             {activeTab === 'rules' && (
-              <button
-                type="button"
-                className="ce-icon-btn"
-                disabled={loading || !projectId}
-                onClick={() => void loadRulesAndPrefs()}
-                aria-label={t('astRules.refresh')}
-                title={t('astRules.refresh')}
-              >
-                <RefreshCw size={13} aria-hidden="true" />
-              </button>
+              <HostTooltip content={t('astRules.refresh')}>
+                <button
+                  type="button"
+                  className="ce-icon-btn"
+                  disabled={loading || !projectId}
+                  onClick={() => void loadRulesAndPrefs()}
+                  aria-label={t('astRules.refresh')}
+                >
+                  <RefreshCw size={13} aria-hidden="true" />
+                </button>
+              </HostTooltip>
             )}
             <button
               type="button"

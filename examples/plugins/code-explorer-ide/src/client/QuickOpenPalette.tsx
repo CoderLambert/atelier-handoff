@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 顶栏 Quick Open（⌘P）触发器与模糊文件跳转弹框。
  * @implementation 挂载于宿主通用 ide-header-actions 槽位，支持 Cmd/Ctrl+P 快捷键与命令面板唤起、Portal 模态框、全键盘导航、path:line[:col] 跳转，以及已打开/Pinned/Git 变更优先排序。
- * @updated 2026-12-22T15:52:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -25,17 +25,15 @@ import {
   type GitStatusResponse,
   type ListAllFilesResponse,
 } from './types';
-
+import { HostTooltip } from './host-ui-registry';
 export interface QuickOpenPaletteProps extends PluginSlotRenderProps {
   readonly sdk: AtelierHostSDK;
   readonly actions: CodeExplorerActions;
 }
-
 interface WorkspaceIndexCacheEntry {
   readonly files: readonly string[];
   readonly truncated: boolean;
 }
-
 const workspaceIndexCache = new Map<string, WorkspaceIndexCacheEntry>();
 const IS_MAC =
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/iu.test(navigator.platform || '');
@@ -423,19 +421,20 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
 
   return (
     <div data-plugin-id={PLUGIN_ID} className="ce-qo-anchor">
-      <button
-        ref={triggerRef}
-        type="button"
-        className="ce-qo-trigger"
-        onClick={() => openPalette('')}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        title={`${t('quickOpen.title')} (${shortcutLabel})`}
-      >
-        <Search size={12} aria-hidden="true" />
-        <span className="ce-qo-trigger-label">{t('quickOpen.trigger')}</span>
-        <kbd className="ce-qo-kbd">{shortcutLabel}</kbd>
-      </button>
+      <HostTooltip content={`${t('quickOpen.title')} (${shortcutLabel})`}>
+        <button
+          ref={triggerRef}
+          type="button"
+          className="ce-qo-trigger"
+          onClick={() => openPalette('')}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+        >
+          <Search size={12} aria-hidden="true" />
+          <span className="ce-qo-trigger-label">{t('quickOpen.trigger')}</span>
+          <kbd className="ce-qo-kbd">{shortcutLabel}</kbd>
+        </button>
+      </HostTooltip>
 
       {open &&
         typeof document !== 'undefined' &&
@@ -475,18 +474,19 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
                   spellCheck={false}
                 />
                 {query && (
-                  <button
-                    type="button"
-                    className="ce-icon-btn ce-icon-btn--sm"
-                    onClick={() => {
-                      setQuery('');
-                      inputRef.current?.focus();
-                    }}
-                    aria-label={t('quickOpen.clearQuery')}
-                    title={t('quickOpen.clearQuery')}
-                  >
-                    <X size={12} aria-hidden="true" />
-                  </button>
+                  <HostTooltip content={t('quickOpen.clearQuery')}>
+                    <button
+                      type="button"
+                      className="ce-icon-btn ce-icon-btn--sm"
+                      onClick={() => {
+                        setQuery('');
+                        inputRef.current?.focus();
+                      }}
+                      aria-label={t('quickOpen.clearQuery')}
+                    >
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  </HostTooltip>
                 )}
               </div>
 

@@ -1,11 +1,12 @@
 /**
  * @file 代码级响应体查看器（P2-05）：支持行号、JSON 节点折叠/展开、内联搜索高亮与 Pretty/Raw 切换。
  * @implementation 零外部依赖解析任意 JSON 为带行号与折叠路径的扁平渲染行；对非 JSON（XML/HTML/纯文本）提供行号与内联搜索高亮；全部配色通过语义变量兼容浅色/深色主题。
- * @updated 2026-12-19T07:30:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Search, X } from 'lucide-react';
 import type { StudioMessageKey } from '../i18n.js';
+import { HostTooltip } from '../host-tooltip.js';
 
 interface JsonTreeViewerProps {
   body: string;
@@ -13,7 +14,6 @@ interface JsonTreeViewerProps {
   t: (key: StudioMessageKey) => string;
   extraToolbar?: React.ReactNode;
 }
-
 interface RenderedLine {
   lineNo: number;
   indent: number;
@@ -27,7 +27,6 @@ interface RenderedLine {
   summaryText?: string;
   searchableText: string;
 }
-
 function collectCollapsiblePaths(
   val: unknown,
   path = '$',
@@ -51,15 +50,12 @@ function collectCollapsiblePaths(
   }
   return out;
 }
-
 const MAX_JSON_TREE_DEPTH = 20;
 const MAX_JSON_TREE_LINES = 2500;
-
 interface BuildJsonLinesResult {
   lines: RenderedLine[];
   truncated: boolean;
 }
-
 function buildJsonLines(value: unknown, collapsedPaths: ReadonlySet<string>): BuildJsonLinesResult {
   const lines: RenderedLine[] = [];
   let lineNo = 1;
@@ -460,40 +456,43 @@ export function JsonTreeViewer({
               </div>
               {viewMode === 'pretty' && (
                 <>
-                  <button
-                    type="button"
-                    className="as-jtv-icon-btn"
-                    onClick={handleExpandAll}
-                    title={t('jsonExpandAll')}
-                    aria-label={t('jsonExpandAll')}
-                  >
-                    <ChevronsUpDown size={12} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="as-jtv-icon-btn"
-                    onClick={handleCollapseAll}
-                    title={t('jsonCollapseAll')}
-                    aria-label={t('jsonCollapseAll')}
-                  >
-                    <ChevronsDownUp size={12} aria-hidden="true" />
-                  </button>
+                  <HostTooltip content={t('jsonExpandAll')}>
+                    <button
+                      type="button"
+                      className="as-jtv-icon-btn"
+                      onClick={handleExpandAll}
+                      aria-label={t('jsonExpandAll')}
+                    >
+                      <ChevronsUpDown size={12} aria-hidden="true" />
+                    </button>
+                  </HostTooltip>
+                  <HostTooltip content={t('jsonCollapseAll')}>
+                    <button
+                      type="button"
+                      className="as-jtv-icon-btn"
+                      onClick={handleCollapseAll}
+                      aria-label={t('jsonCollapseAll')}
+                    >
+                      <ChevronsDownUp size={12} aria-hidden="true" />
+                    </button>
+                  </HostTooltip>
                 </>
               )}
             </>
           )}
-          <button
-            ref={searchBtnRef}
-            type="button"
-            className="as-jtv-icon-btn"
-            data-active={searchOpen}
-            aria-expanded={searchOpen}
-            onClick={() => (searchOpen ? closeSearch() : openSearch())}
-            title={`${t('jsonSearchPlaceholder')} (Ctrl+F)`}
-            aria-label={t('jsonSearchPlaceholder')}
-          >
-            <Search size={12} aria-hidden="true" />
-          </button>
+          <HostTooltip content={`${t('jsonSearchPlaceholder')} (Ctrl+F)`}>
+            <button
+              ref={searchBtnRef}
+              type="button"
+              className="as-jtv-icon-btn"
+              data-active={searchOpen}
+              aria-expanded={searchOpen}
+              onClick={() => (searchOpen ? closeSearch() : openSearch())}
+              aria-label={t('jsonSearchPlaceholder')}
+            >
+              <Search size={12} aria-hidden="true" />
+            </button>
+          </HostTooltip>
         </div>
 
         <div className="as-jtv-toolbar-right">{extraToolbar}</div>

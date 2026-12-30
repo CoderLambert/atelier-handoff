@@ -1,7 +1,7 @@
 /**
  * @file 请求编辑器的一体化胶囊地址栏组件：Method 选择、BaseURL 芯片/绑定浮层、Path 输入框、拆分发送按钮与拆分保存/另存为用例按钮。
  * @implementation 从 RequestEditor.tsx 拆分的单一职责子组件，内聚地址栏浮层的开关、Esc 焦点恢复与点击外部关闭逻辑。
- * @updated 2026-12-27T04:36:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -24,6 +24,7 @@ import type { StudioMessageKey } from '../../i18n.js';
 import type { ApiStudioStoreController, RequestTabState } from '../../store.js';
 import { StudioSelect } from '../StudioSelect.js';
 import type { HostUiKit } from '../ui-types.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 export interface ServerChoice {
   label: string;
@@ -188,17 +189,18 @@ export function RequestUrlBar({
 
         {urlSplit.bound ? (
           <div className="as-baseurl-wrap" ref={baseWrapRef}>
-            <button
-              ref={baseTriggerRef}
-              type="button"
-              className="as-baseurl-chip"
-              onClick={() => setBasePopoverOpen((v) => !v)}
-              aria-expanded={basePopoverOpen}
-              title={t('baseUrlChipTooltip')}
-            >
-              <span className="as-baseurl-chip-text font-mono">{chipDisplayUrl}</span>
-              <ChevronDown size={11} aria-hidden="true" />
-            </button>
+            <HostTooltip content={t('baseUrlChipTooltip')}>
+              <button
+                ref={baseTriggerRef}
+                type="button"
+                className="as-baseurl-chip"
+                onClick={() => setBasePopoverOpen((v) => !v)}
+                aria-expanded={basePopoverOpen}
+              >
+                <span className="as-baseurl-chip-text font-mono">{chipDisplayUrl}</span>
+                <ChevronDown size={11} aria-hidden="true" />
+              </button>
+            </HostTooltip>
 
             {basePopoverOpen && (
               <div
@@ -235,17 +237,18 @@ export function RequestUrlBar({
           </div>
         ) : serverChoices.length > 0 ? (
           <div className="as-baseurl-wrap" ref={baseWrapRef}>
-            <button
-              ref={baseTriggerRef}
-              type="button"
-              className="as-baseurl-bind-btn"
-              onClick={() => setBasePopoverOpen((v) => !v)}
-              aria-expanded={basePopoverOpen}
-              title={t('baseUrlBindEnv')}
-              aria-label={t('baseUrlBindEnv')}
-            >
-              <Link2 size={12} aria-hidden="true" />
-            </button>
+            <HostTooltip content={t('baseUrlBindEnv')}>
+              <button
+                ref={baseTriggerRef}
+                type="button"
+                className="as-baseurl-bind-btn"
+                onClick={() => setBasePopoverOpen((v) => !v)}
+                aria-expanded={basePopoverOpen}
+                aria-label={t('baseUrlBindEnv')}
+              >
+                <Link2 size={12} aria-hidden="true" />
+              </button>
+            </HostTooltip>
 
             {basePopoverOpen && (
               <div
@@ -314,19 +317,20 @@ export function RequestUrlBar({
           )}
           <span>{activeTab.sending ? t('sending') : t('send')}</span>
         </Button>
-        <button
-          ref={sendCaretRef}
-          type="button"
-          className="as-split-send-caret"
-          disabled={!ep.url.trim()}
-          aria-expanded={sendMenuOpen}
-          aria-haspopup="menu"
-          aria-label={t('sendMenuAria')}
-          title={t('sendMenuAria')}
-          onClick={() => setSendMenuOpen((v) => !v)}
-        >
-          <ChevronDown size={12} aria-hidden="true" />
-        </button>
+        <HostTooltip content={t('sendMenuAria')}>
+          <button
+            ref={sendCaretRef}
+            type="button"
+            className="as-split-send-caret"
+            disabled={!ep.url.trim()}
+            aria-expanded={sendMenuOpen}
+            aria-haspopup="menu"
+            aria-label={t('sendMenuAria')}
+            onClick={() => setSendMenuOpen((v) => !v)}
+          >
+            <ChevronDown size={12} aria-hidden="true" />
+          </button>
+        </HostTooltip>
 
         {sendMenuOpen && (
           <div className="as-dropdown-menu" role="menu">
@@ -378,21 +382,22 @@ export function RequestUrlBar({
           <Save size={13} aria-hidden="true" />
           <span>{activeTab.activeCaseId ? t('saveUpdateCaseAction') : t('save')}</span>
         </Button>
-        <button
-          ref={saveCaretRef}
-          type="button"
-          className="as-split-save-caret"
-          aria-expanded={saveMenuOpen || saveCasePromptOpen}
-          aria-haspopup="menu"
-          aria-label={t('saveMenuAria')}
-          title={t('saveMenuAria')}
-          onClick={() => {
-            setSaveCasePromptOpen(false);
-            setSaveMenuOpen((v) => !v);
-          }}
-        >
-          <ChevronDown size={12} aria-hidden="true" />
-        </button>
+        <HostTooltip content={t('saveMenuAria')}>
+          <button
+            ref={saveCaretRef}
+            type="button"
+            className="as-split-save-caret"
+            aria-expanded={saveMenuOpen || saveCasePromptOpen}
+            aria-haspopup="menu"
+            aria-label={t('saveMenuAria')}
+            onClick={() => {
+              setSaveCasePromptOpen(false);
+              setSaveMenuOpen((v) => !v);
+            }}
+          >
+            <ChevronDown size={12} aria-hidden="true" />
+          </button>
+        </HostTooltip>
 
         {saveMenuOpen && (
           <div className="as-dropdown-menu" role="menu">

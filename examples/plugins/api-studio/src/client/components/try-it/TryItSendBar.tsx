@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/components/try-it/TryItSendBar.tsx
  * @implementation 渲染 Try-It-Out 抽屉顶部标题栏及紧凑的方法/URL/发送栏。
- * @updated 2026-12-27T05:25:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import React from 'react';
@@ -10,6 +10,7 @@ import type { ApiEndpoint } from '../../../shared/types.js';
 import type { StudioMessageKey } from '../../i18n.js';
 import type { ApiStudioStoreController } from '../../store.js';
 import type { HostUiKit } from '../ui-types.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 interface TryItSendBarProps {
   ep: ApiEndpoint;
@@ -32,16 +33,17 @@ export function TryItSendBar({
     <>
       <div className="as-tryit-header">
         <span className="as-tryit-title">{t('tryItOut')}</span>
-        <button
-          type="button"
-          className="as-icon-btn"
-          style={{ height: 22, padding: '0 5px' }}
-          onClick={() => actions.toggleTryItDrawer(false)}
-          title={t('close')}
-          aria-label={t('close')}
-        >
-          <X size={12} aria-hidden="true" />
-        </button>
+        <HostTooltip content={t('close')}>
+          <button
+            type="button"
+            className="as-icon-btn"
+            style={{ height: 22, padding: '0 5px' }}
+            onClick={() => actions.toggleTryItDrawer(false)}
+            aria-label={t('close')}
+          >
+            <X size={12} aria-hidden="true" />
+          </button>
+        </HostTooltip>
       </div>
 
       <div className="as-tryit-sendbar">

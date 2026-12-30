@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/notify-hub/src/client/console/DeliveryHistorySection.tsx
  * @implementation Notify Hub Webhook 投递历史表格与清空操作组件。
- * @updated 2026-12-26
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import type { ComponentType } from 'react';
@@ -9,6 +9,7 @@ import type { AtelierHostBadgeProps, AtelierHostButtonProps } from '@atelier/plu
 import { CheckCircle2, RefreshCw, Send, Trash2, XCircle } from 'lucide-react';
 import { formatTime } from '../config-client';
 import { PROVIDER_LABELS, type DeliveryRecord } from '../types';
+import { HostTooltip } from '../host-tooltip';
 
 export interface DeliveryHistorySectionProps {
   readonly HostBadge: ComponentType<AtelierHostBadgeProps>;
@@ -116,29 +117,31 @@ export function DeliveryHistorySection({
                     </HostBadge>
                   </td>
                   <td>
-                    <span title={item.error || item.summary || ''}>
-                      <HostBadge
-                        variant="outline"
-                        className={`nh-badge nh-mono ${item.ok ? 'nh-badge-success' : 'nh-badge-danger'}`}
-                      >
-                        {item.ok ? (
-                          <CheckCircle2 size={10} aria-hidden="true" />
-                        ) : (
-                          <XCircle size={10} aria-hidden="true" />
-                        )}
-                        <span>
-                          {item.ok
-                            ? `HTTP ${item.statusCode ?? 200}`
-                            : item.statusCode
-                              ? `HTTP ${item.statusCode}`
-                              : 'ERROR'}
-                        </span>
-                      </HostBadge>
-                    </span>
+                    <HostTooltip content={item.error || item.summary || ''}>
+                      <span>
+                        <HostBadge
+                          variant="outline"
+                          className={`nh-badge nh-mono ${item.ok ? 'nh-badge-success' : 'nh-badge-danger'}`}
+                        >
+                          {item.ok ? (
+                            <CheckCircle2 size={10} aria-hidden="true" />
+                          ) : (
+                            <XCircle size={10} aria-hidden="true" />
+                          )}
+                          <span>
+                            {item.ok
+                              ? `HTTP ${item.statusCode ?? 200}`
+                              : item.statusCode
+                                ? `HTTP ${item.statusCode}`
+                                : 'ERROR'}
+                          </span>
+                        </HostBadge>
+                      </span>
+                    </HostTooltip>
                     {item.error && (
-                      <div className="nh-cell-error" title={item.error}>
-                        {item.error}
-                      </div>
+                      <HostTooltip content={item.error}>
+                        <div className="nh-cell-error">{item.error}</div>
+                      </HostTooltip>
                     )}
                   </td>
                   <td className="nh-mono nh-col-right nh-cell-latency">{item.latencyMs} ms</td>

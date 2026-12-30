@@ -1,12 +1,13 @@
 /**
  * @file 单条 AST 规则紧凑卡片组件（高密度摘要 + 折叠语法高亮正反例、YAML 与本地备注编辑）。
  * @implementation 默认折叠态仅保留规则 ID、语言/严重度/策略徽标、本地备注指示、启停开关、诊断文案与操作按钮；展开后展示语法高亮的正反例对比、规则说明、YAML 定义与本地备注编辑器。
- * @updated 2026-12-27T12:42:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import { ChevronDown, ChevronUp, Sparkles, StickyNote } from 'lucide-react';
 import type { AstRuleSummary } from '@atelier/plugin-sdk';
 import type { PluginMessageKey } from '../i18n';
 import { AstCodeBlock } from './AstCodeBlock';
+import { HostTooltip } from '../host-ui-registry';
 
 export interface AstRuleCardProps {
   readonly rule: AstRuleSummary;
@@ -65,10 +66,12 @@ export function AstRuleCard({
               : t('astRules.badgeAiFix')}
           </span>
           {hasNote && !expanded && (
-            <span className="ce-ast-badge ce-ast-badge--note" title={localNote}>
-              <StickyNote size={10} aria-hidden="true" />
-              <span className="ce-ast-note-chip-text">{localNote}</span>
-            </span>
+            <HostTooltip content={localNote}>
+              <span className="ce-ast-badge ce-ast-badge--note">
+                <StickyNote size={10} aria-hidden="true" />
+                <span className="ce-ast-note-chip-text">{localNote}</span>
+              </span>
+            </HostTooltip>
           )}
         </div>
         <button

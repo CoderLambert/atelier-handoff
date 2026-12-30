@@ -1,12 +1,13 @@
 /**
  * @file 渲染 cURL / OpenAPI / Swagger / Postman 导入与差异选择性合并弹窗。
  * @implementation 支持粘贴文本、远程 URL 拉取（经 SSRF 校验）、合并预览 diff 过滤与按项勾选导入。
- * @updated 2026-12-29T22:28:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, CloudDownload, Globe, Library, Upload } from 'lucide-react';
 import type { ImportPreviewResult } from '../../store.js';
 import type { StudioModalSharedProps } from './types.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 export function ImportSpecModal({
   store,
@@ -303,22 +304,23 @@ export function ImportSpecModal({
                     {item.changes.length > 0 && (
                       <div className="as-diff-changes">
                         {item.changes.map((chg, ci) => (
-                          <span
+                          <HostTooltip
                             key={`${item.key}-${chg.field}-${ci}`}
-                            className="as-diff-chip"
-                            title={
+                            content={
                               chg.before !== undefined || chg.after !== undefined
                                 ? `${chg.field}: ${chg.before ?? ''} → ${chg.after ?? ''}`
                                 : chg.field
                             }
                           >
-                            <strong>{chg.field}</strong>
-                            {chg.before !== undefined && chg.after !== undefined && (
-                              <span className="as-diff-chip-val">
-                                {chg.before.slice(0, 28)} → {chg.after.slice(0, 28)}
-                              </span>
-                            )}
-                          </span>
+                            <span className="as-diff-chip">
+                              <strong>{chg.field}</strong>
+                              {chg.before !== undefined && chg.after !== undefined && (
+                                <span className="as-diff-chip-val">
+                                  {chg.before.slice(0, 28)} → {chg.after.slice(0, 28)}
+                                </span>
+                              )}
+                            </span>
+                          </HostTooltip>
                         ))}
                       </div>
                     )}

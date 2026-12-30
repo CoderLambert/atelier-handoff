@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Apifox 风格的交互式接口文档视图（Doc Mode）。
  * @implementation 展示目录面包屑、接口标题与弃用标识、Method+路径栏、多服务切换，并编排 DocRequestSection、DocResponsesSection 与 DocCodeSamplesSection。
- * @updated 2026-12-27T04:36:00-06:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -43,6 +43,7 @@ import { buildFallbackParams, buildFallbackSecurity } from './doc-view/doc-model
 import { DocCodeSamplesSection } from './doc-view/DocCodeSamplesSection.js';
 import { DocRequestSection } from './doc-view/DocRequestSection.js';
 import { DocResponsesSection } from './doc-view/DocResponsesSection.js';
+import { HostTooltip } from '../host-tooltip.js';
 
 interface DocViewProps {
   store: ApiStudioStoreState;
@@ -292,15 +293,12 @@ export function DocView({
           </div>
 
           <div className="as-doc-top-actions">
-            <button
-              type="button"
-              className="as-icon-btn"
-              onClick={() => void handleSendToAi()}
-              title={t('docSendToAi')}
-            >
-              <Sparkles size={11} aria-hidden="true" />
-              <span>{t('docSendToAi')}</span>
-            </button>
+            <HostTooltip content={t('docSendToAi')}>
+              <button type="button" className="as-icon-btn" onClick={() => void handleSendToAi()}>
+                <Sparkles size={11} aria-hidden="true" />
+                <span>{t('docSendToAi')}</span>
+              </button>
+            </HostTooltip>
 
             <div className="as-dropdown-wrap" ref={copyMenuRef}>
               <button
@@ -380,9 +378,9 @@ export function DocView({
                   </span>
                 )}
                 {activeCollection.description && (
-                  <span className="as-doc-overview-desc" title={activeCollection.description}>
-                    {activeCollection.description}
-                  </span>
+                  <HostTooltip content={activeCollection.description}>
+                    <span className="as-doc-overview-desc">{activeCollection.description}</span>
+                  </HostTooltip>
                 )}
               </div>
               {collectionServers.length > 1 && (
@@ -426,22 +424,23 @@ export function DocView({
           <span className="as-method" data-method={ep.method}>
             {ep.method}
           </span>
-          <code className="as-doc-url" title={ep.url}>
-            {ep.url || '/'}
-          </code>
-          <button
-            type="button"
-            className="as-doc-copy-btn"
-            onClick={handleCopyUrl}
-            title={t('copyUrl')}
-            aria-label={t('copyUrl')}
-          >
-            {copiedUrl ? (
-              <Check size={12} aria-hidden="true" />
-            ) : (
-              <Copy size={12} aria-hidden="true" />
-            )}
-          </button>
+          <HostTooltip content={ep.url}>
+            <code className="as-doc-url">{ep.url || '/'}</code>
+          </HostTooltip>
+          <HostTooltip content={t('copyUrl')}>
+            <button
+              type="button"
+              className="as-doc-copy-btn"
+              onClick={handleCopyUrl}
+              aria-label={t('copyUrl')}
+            >
+              {copiedUrl ? (
+                <Check size={12} aria-hidden="true" />
+              ) : (
+                <Copy size={12} aria-hidden="true" />
+              )}
+            </button>
+          </HostTooltip>
         </div>
 
         {/* Quick Actions Strip */}

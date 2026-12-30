@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 状态栏插槽：展示当前 Git 分支、脏文件数、实时 LSP 诊断 E/W 计数与搜索入口。
  * @implementation 订阅 sdk.workbench.diagnostics.onDidChange 实时聚合工作区级 Error/Warning 计数，数字统一使用 tabular-nums。
- * @updated 2026-12-22T07:55:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import { useEffect, useMemo, useState } from 'react';
 import { aggregateDiagnosticsByTreePath } from './diagnostics-tree-counts';
@@ -14,6 +14,7 @@ import {
   type GitStatusResponse,
   type WorkerActivityPayload,
 } from './types';
+import { HostTooltip } from './host-ui-registry';
 
 export interface BranchStatusBarProps extends PluginSlotRenderProps {
   readonly sdk: AtelierHostSDK;
@@ -83,54 +84,59 @@ export function BranchStatusBar({ projectId, sdk, actions }: BranchStatusBarProp
 
   return (
     <div data-plugin-id={PLUGIN_ID} className="ce-status-bar">
-      <button
-        type="button"
-        className="ce-btn"
-        disabled={!offline && !isGitRepo}
-        onClick={() => actions.openDiffSurface('')}
-        title={!offline && !isGitRepo ? t('status.noGitRepoTitle') : t('status.openGitDiff')}
+      <HostTooltip
+        content={!offline && !isGitRepo ? t('status.noGitRepoTitle') : t('status.openGitDiff')}
       >
-        <GitBranch size={12} aria-hidden="true" />
-        <span className="ce-status-branch">
-          {offline ? t('status.offline') : !isGitRepo ? t('status.noGitRepo') : branch}
-        </span>
-        {!offline && isGitRepo && (
-          <span className={dirtyCount > 0 ? 'ce-dot ce-dot--warning' : 'ce-dot ce-dot--success'} />
-        )}
-        {!offline && isGitRepo && dirtyCount > 0 && (
-          <span className="ce-status-dirty">{t('status.changed', { count: dirtyCount })}</span>
-        )}
-      </button>
+        <button
+          type="button"
+          className="ce-btn"
+          disabled={!offline && !isGitRepo}
+          onClick={() => actions.openDiffSurface('')}
+        >
+          <GitBranch size={12} aria-hidden="true" />
+          <span className="ce-status-branch">
+            {offline ? t('status.offline') : !isGitRepo ? t('status.noGitRepo') : branch}
+          </span>
+          {!offline && isGitRepo && (
+            <span
+              className={dirtyCount > 0 ? 'ce-dot ce-dot--warning' : 'ce-dot ce-dot--success'}
+            />
+          )}
+          {!offline && isGitRepo && dirtyCount > 0 && (
+            <span className="ce-status-dirty">{t('status.changed', { count: dirtyCount })}</span>
+          )}
+        </button>
+      </HostTooltip>
 
-      <span
-        className="ce-status-diag"
-        title={t('status.lspDiagnosticsTitle', { errors: diagErrors, warnings: diagWarnings })}
+      <HostTooltip
+        content={t('status.lspDiagnosticsTitle', { errors: diagErrors, warnings: diagWarnings })}
       >
-        <span className={`ce-diag-count ${diagErrors > 0 ? 'ce-diag-count--error' : ''}`}>
-          <AlertCircle size={11} aria-hidden="true" />
-          {diagErrors}
+        <span className="ce-status-diag">
+          <span className={`ce-diag-count ${diagErrors > 0 ? 'ce-diag-count--error' : ''}`}>
+            <AlertCircle size={11} aria-hidden="true" />
+            {diagErrors}
+          </span>
+          <span className={`ce-diag-count ${diagWarnings > 0 ? 'ce-diag-count--warning' : ''}`}>
+            <AlertTriangle size={11} aria-hidden="true" />
+            {diagWarnings}
+          </span>
         </span>
-        <span className={`ce-diag-count ${diagWarnings > 0 ? 'ce-diag-count--warning' : ''}`}>
-          <AlertTriangle size={11} aria-hidden="true" />
-          {diagWarnings}
-        </span>
-      </span>
+      </HostTooltip>
 
-      <button
-        type="button"
-        className="ce-btn"
-        onClick={actions.openSearchSurface}
-        title={t('status.searchTitle')}
-      >
-        <Search size={12} aria-hidden="true" />
-        {t('status.search')}
-      </button>
+      <HostTooltip content={t('status.searchTitle')}>
+        <button type="button" className="ce-btn" onClick={actions.openSearchSurface}>
+          <Search size={12} aria-hidden="true" />
+          {t('status.search')}
+        </button>
+      </HostTooltip>
 
       {toolCalls > 0 && (
-        <span className="ce-status-tools" title={t('status.toolsTitle')}>
-          <Sparkles size={11} aria-hidden="true" />
-          {t('status.tools', { count: toolCalls })}
-        </span>
+        <HostTooltip content={t('status.toolsTitle')}>
+          <span className="ce-status-tools">
+            <Sparkles size={11} aria-hidden="true" />
+            {t('status.tools', { count: toolCalls })}
+          </span>
+        </HostTooltip>
       )}
     </div>
   );

@@ -1,7 +1,7 @@
 /**
  * @file 渲染分屏模式下的单个编辑器组叶节点面板（独立标签栏 + 紧凑面包屑操作条 + 共享 ITextModel 的 Monaco 编辑器）。
  * @implementation 所有分屏叶节点统一复用同一组件结构并按 group.id 稳定挂载，切换焦点时零 Monaco 卸载重绘；通过 loadTabFileFast 直读文件并以 keepCurrentModel 与 viewStateKey 实现同文件实时同步编辑。
- * @updated 2026-12-28T13:28:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import type { ComponentType } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -26,6 +26,7 @@ import { EditorTabBar } from './EditorTabBar';
 import { usePluginI18n } from './i18n';
 import { loadTabFileFast } from './code-viewer/load-tab-file';
 import { inferLanguage, type EditorTabsActions } from './types';
+import { HostTooltip } from './host-ui-registry';
 
 export interface SplitLeafPaneProps {
   readonly group: EditorGroupLeaf;
@@ -252,37 +253,41 @@ export function SplitLeafPane({
       {activePath ? (
         <>
           <div className="ce-split-pane-header">
-            <span className="ce-split-pane-path" title={activePath}>
-              {activePath}
-            </span>
+            <HostTooltip content={activePath}>
+              <span className="ce-split-pane-path">{activePath}</span>
+            </HostTooltip>
             <div className="ce-split-pane-actions">
               {!isReadOnly ? (
+                <HostTooltip
+                  content={isDirty ? t('editor.saveDirtyTitle') : t('editor.saveCleanTitle')}
+                >
+                  <button
+                    type="button"
+                    className={isDirty ? 'ce-btn ce-btn-primary ce-split-save-btn' : 'ce-icon-btn'}
+                    disabled={!isDirty || saving}
+                    onClick={() => void handleSave(content).catch(() => undefined)}
+                  >
+                    {isDirty ? (
+                      <>
+                        <Save size={12} aria-hidden="true" />
+                        <span>{saving ? t('editor.saving') : t('editor.save')}</span>
+                      </>
+                    ) : (
+                      <Check size={12} aria-hidden="true" />
+                    )}
+                  </button>
+                </HostTooltip>
+              ) : null}
+              <HostTooltip content={t('editor.wrapTitle')}>
                 <button
                   type="button"
-                  className={isDirty ? 'ce-btn ce-btn-primary ce-split-save-btn' : 'ce-icon-btn'}
-                  disabled={!isDirty || saving}
-                  title={isDirty ? t('editor.saveDirtyTitle') : t('editor.saveCleanTitle')}
-                  onClick={() => void handleSave(content).catch(() => undefined)}
+                  className="ce-icon-btn"
+                  aria-pressed={wrapLines}
+                  onClick={onToggleWrap}
                 >
-                  {isDirty ? (
-                    <>
-                      <Save size={12} aria-hidden="true" />
-                      <span>{saving ? t('editor.saving') : t('editor.save')}</span>
-                    </>
-                  ) : (
-                    <Check size={12} aria-hidden="true" />
-                  )}
+                  <WrapText size={12} aria-hidden="true" />
                 </button>
-              ) : null}
-              <button
-                type="button"
-                className="ce-icon-btn"
-                aria-pressed={wrapLines}
-                title={t('editor.wrapTitle')}
-                onClick={onToggleWrap}
-              >
-                <WrapText size={12} aria-hidden="true" />
-              </button>
+              </HostTooltip>
             </div>
           </div>
 

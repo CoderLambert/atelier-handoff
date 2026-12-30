@@ -1,7 +1,7 @@
 /**
  * @file 渲染接口级 Mock 高级期望规则面板（条件匹配、自定义状态码/延迟/响应头与 Faker 动态数据）。
  * @implementation 支持为当前接口添加、启停、编辑与删除 MockExpectationRule，匹配 query/header/body 条件并支持 {{$uuid}} / {{$randomEmail}} 等 Faker 表达式，保存后自动同步到本地 Mock Server。
- * @updated 2026-12-29T22:28:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React from 'react';
 import { Plus, Save, Trash2 } from 'lucide-react';
@@ -16,6 +16,7 @@ import type { StudioMessageKey } from '../i18n.js';
 import type { ApiStudioStoreController, RequestTabState } from '../store.js';
 import type { HostUiKit } from './ui-types.js';
 import { StudioSelect } from './StudioSelect.js';
+import { HostTooltip } from '../host-tooltip.js';
 
 interface MockExpectationsPanelProps {
   activeTab: RequestTabState;
@@ -240,15 +241,16 @@ export function MockExpectationsPanel({
                       }
                     />
                   </label>
-                  <button
-                    type="button"
-                    className="as-icon-btn"
-                    title={t('mockRuleDelete')}
-                    aria-label={t('mockRuleDelete')}
-                    onClick={() => deleteRule(rule.id)}
-                  >
-                    <Trash2 size={12} aria-hidden="true" />
-                  </button>
+                  <HostTooltip content={t('mockRuleDelete')}>
+                    <button
+                      type="button"
+                      className="as-icon-btn"
+                      aria-label={t('mockRuleDelete')}
+                      onClick={() => deleteRule(rule.id)}
+                    >
+                      <Trash2 size={12} aria-hidden="true" />
+                    </button>
+                  </HostTooltip>
                 </div>
               </div>
 

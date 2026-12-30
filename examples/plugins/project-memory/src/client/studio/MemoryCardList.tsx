@@ -1,12 +1,13 @@
 /**
  * @file examples/plugins/project-memory/src/client/studio/MemoryCardList.tsx
  * @implementation Project Memory 记忆卡片列表与空状态组件。
- * @updated 2026-12-26
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import { BookOpen, Pencil, Pin, Plus, Trash2 } from 'lucide-react';
 import { formatShortDate, type HostUiComponents, type MemoryItem } from '../types';
 import { CategoryBadge } from './CategoryBadge';
+import { HostTooltip } from '../host-tooltip';
 
 export interface MemoryCardListProps {
   readonly filteredItems: readonly MemoryItem[];
@@ -66,45 +67,50 @@ export function MemoryCardList({
                 <CategoryBadge category={item.category} Badge={Badge} />
                 <span className="pm-card-title">{item.title}</span>
                 {item.pinned && (
-                  <span className="pm-pinned-pill" title="Pinned for automatic prompt injection">
-                    <Pin size={11} aria-hidden="true" />
-                    <span>Pinned</span>
-                  </span>
+                  <HostTooltip content="Pinned for automatic prompt injection">
+                    <span className="pm-pinned-pill">
+                      <Pin size={11} aria-hidden="true" />
+                      <span>Pinned</span>
+                    </span>
+                  </HostTooltip>
                 )}
               </div>
 
               <div className="pm-card-actions">
-                <button
-                  type="button"
-                  className="pm-icon-btn"
-                  title={item.pinned ? 'Unpin memory' : 'Pin memory'}
-                  aria-label={item.pinned ? 'Unpin memory' : 'Pin memory'}
-                  onClick={() => void handleTogglePin(item)}
-                >
-                  <Pin
-                    size={13}
-                    className={item.pinned ? 'pm-icon-active' : undefined}
-                    aria-hidden="true"
-                  />
-                </button>
-                <button
-                  type="button"
-                  className="pm-icon-btn"
-                  title="Edit memory"
-                  aria-label="Edit memory"
-                  onClick={() => openEditForm(item)}
-                >
-                  <Pencil size={13} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="pm-icon-btn pm-icon-btn-danger"
-                  title="Delete memory"
-                  aria-label="Delete memory"
-                  onClick={() => void handleDelete(item)}
-                >
-                  <Trash2 size={13} aria-hidden="true" />
-                </button>
+                <HostTooltip content={item.pinned ? 'Unpin memory' : 'Pin memory'}>
+                  <button
+                    type="button"
+                    className="pm-icon-btn"
+                    aria-label={item.pinned ? 'Unpin memory' : 'Pin memory'}
+                    onClick={() => void handleTogglePin(item)}
+                  >
+                    <Pin
+                      size={13}
+                      className={item.pinned ? 'pm-icon-active' : undefined}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </HostTooltip>
+                <HostTooltip content="Edit memory">
+                  <button
+                    type="button"
+                    className="pm-icon-btn"
+                    aria-label="Edit memory"
+                    onClick={() => openEditForm(item)}
+                  >
+                    <Pencil size={13} aria-hidden="true" />
+                  </button>
+                </HostTooltip>
+                <HostTooltip content="Delete memory">
+                  <button
+                    type="button"
+                    className="pm-icon-btn pm-icon-btn-danger"
+                    aria-label="Delete memory"
+                    onClick={() => void handleDelete(item)}
+                  >
+                    <Trash2 size={13} aria-hidden="true" />
+                  </button>
+                </HostTooltip>
               </div>
             </div>
 
