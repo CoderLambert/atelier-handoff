@@ -1,17 +1,21 @@
 /**
  * @file 将代码片段元信息格式化为 Monaco Suggest 详情面板可读的结构化 Markdown 文档。
  * @implementation 展示分类/包名、转义后的官方说明、展开后的实际代码预览、使用注意项、调用示例与严格编码的安全官方文档链接；严禁设置 isTrusted，杜绝外部插件注入 Markdown 链接、图片或 command URI。
- * @updated 2026-12-29T21:25:00-08:00
+ * @updated 2026-12-30T04:09:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PluginSnippetItem, PluginSnippetPackContribution } from '@shared/editor-extensions';
 import { buildSafeCodeFence, renderSnippetPreview } from './preview';
 
+// Monaco's built-in typescript/javascript definitions do not register `tsx`/`jsx` aliases.
 const LANGUAGE_FENCE_MAP: Readonly<Record<string, string>> = {
-  typescriptreact: 'tsx',
-  javascriptreact: 'jsx',
-  typescript: 'ts',
-  javascript: 'js',
+  typescriptreact: 'typescript',
+  javascriptreact: 'javascript',
+  typescript: 'typescript',
+  javascript: 'javascript',
+  tsx: 'typescript',
+  jsx: 'javascript',
+  vue: 'html',
 };
 
 const CONTROL_CHAR_REGEX = /[\u0000-\u001f\u007f]/u;

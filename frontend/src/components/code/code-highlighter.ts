@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主通用 CodeViewer 的轻量词法语法高亮与 JSON 安全解析/格式化工具。
  * @implementation 纯 TypeScript 零第三方重型依赖，语言识别对齐 shared/lsp 单源语言描述符，支持 JSON/JSONC、HTTP Headers、YAML、HTML/XML 与 JS/TS/Shell 的行级词法着色，并输出统一主题高对比度 Tailwind Token 类名，供宿主与所有 Tier 2 插件共享复用。
- * @updated 2026-12-22T18:04:00-08:00
+ * @updated 2026-12-30T04:09:00-08:00
  */
 import { resolveMonacoLanguageId } from '@shared/lsp/languages';
 
@@ -254,11 +254,16 @@ export function tokenizeLine(line: string, language: string): readonly CodeToken
       return tokenizeYamlLine(line);
     case 'html':
     case 'xml':
+    case 'vue':
       return tokenizeMarkupLine(line);
     case 'js':
     case 'ts':
+    case 'jsx':
+    case 'tsx':
     case 'javascript':
     case 'typescript':
+    case 'javascriptreact':
+    case 'typescriptreact':
       return tokenizeScriptLine(line, JS_TS_TOKEN_RE);
     case 'bash':
     case 'sh':
