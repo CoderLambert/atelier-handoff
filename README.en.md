@@ -4,7 +4,7 @@
 
 **A Local-First, Controllable AI Desktop Workbench for Your Projects**
 
-[简体中文](README.md) · [English](README.en.md)
+[简体中文](README.md) · [English](README.en.md) · [Feature Guides (CN)](docs/features/README.md)
 
 ![Version](https://img.shields.io/badge/version-0.2.0-111827)
 ![Node](https://img.shields.io/badge/node-%3E%3D24-339933)
@@ -15,77 +15,93 @@
 
 </div>
 
-**atelier.** wraps the execution and tool-calling capabilities of the Claude Agent SDK into a **local-first, transparent, and permission-controlled** desktop workbench. Bind local repositories in a single window, collaborate with AI across code, terminal commands, Git commits, and web pages, and inspect every tool receipt, approval diff, and artifact snapshot.
+**atelier.** wraps the execution and tool-calling capabilities of the Claude Agent SDK into a **local-first, transparent, and permission-controlled** engineering workbench. Bind local repositories in a single window to collaborate with AI across code reading, diagnostics, Git diffs and parallel branches, interactive terminals, a controlled browser, API testing, and scheduled automation—with full tool receipts, approval diffs, and immutable artifact snapshots.
 
-![atelier Workbench and Git Panel](docs/assets/workbench-git.jpg)
+![atelier Workbench in Atelier Classic theme: live chat stream alongside the Git diff workspace](docs/assets/showcase/hero-workbench.jpg)
 
 ## Why atelier.
 
-- **Four-Tier Permission Model**: Switch per session between read-only analysis, per-action approval, automatic code edits (with command approvals kept intact), and native trust—backed by live diff previews and baseline verification.
-- **Built Around Real Dev Workflows**: Integrated Git diff & AI commit planning, isolated Git Worktree dev sessions, multi-tab embedded terminal, and an in-app browser with instant human takeover for sign-ins.
-- **Multi-Provider & Extensible**: Built-in Anthropic protocol bridge supporting major model providers and local Ollama, plus native discovery for project/host `.claude/skills`, `.claude/commands`, and MCP servers.
-- **Local-First Data Ownership**: Sessions, run traces, approvals, attachments, and artifacts live locally in SQLite and your private data directory—with migration and backup support.
+- **Four-Tier Permissions, Control Without Friction**: Switch per session between read-only analysis, controlled edits, auto-approved code edits (keeping shell approvals intact), and native trust. `approval` and `auto_edits` support live mid-run switching, backed by path validation and baseline checks.
+- **Built Around Real Engineering Loops**: Brings a Monaco/LSP code workbench, Oxlint/ast-grep Problems panel, Git diff and parallel branch orchestration, multi-tab PTY terminals, and an in-app browser with instant human takeover into one session context.
+- **Dual-Track Plugins & Open Extension Ecosystem**: Ships 8 official plugins (`Code Explorer IDE`, `API Studio`, `Git Release Pilot`, `Task Runner`, `Project Memory`, `Agent Guard`, `Notify Hub`, `Todo Kanban`), native discovery for `.claude/skills` and `.claude/commands`, a 22-item curated MCP catalog, and 11 model provider presets.
+- **Local-First Data Ownership**: Sessions, run traces, approval records, attachments, and artifacts live in local SQLite and your private data directory with no mandatory cloud account, plus built-in import and migration support.
 
-## Core Features
+## Core Modules Tour
 
-### 1. Chat & Agent Execution
+A concise tour of the workbench modules below; for full workflows, shortcuts, and architecture references, see the **[Feature Guides Index](docs/features/README.md)** (currently authored in Chinese).
 
-- **Streaming & Full Traceability**: Live responses, structured tool receipts, parallel subagent tracking, token usage, and full run traces.
-- **Parallel Same-Directory Sessions**: Aligned with Claude Code CLI—run multiple concurrent sessions on the same project directory (global cap of 3), while preserving per-session exclusion, nested directory overlap guards, and side-chat isolation.
-- **Long-Session Control**: Conversation branching (Fork), Rewind, Side Chat, queued follow-ups with live/priority insertion, `/plan` read-only planning, `/compact` context compaction, and workspace-free standalone chats.
-- **Rich Attachments & Artifacts**: Upload and preview code/text, PDF, DOCX, XLS/XLSX, images, and audio/video; explicitly published outputs are stored as immutable artifact snapshots linked to their originating run.
-- **Input Assist**: Multi-protocol voice transcription (STT) and one-click text enhancement.
+### 1. Agent Chat, Four-Tier Permissions & Artifacts
 
-### 2. Integrated Workbench Panels
+- **Transparent Execution & Long-Session Control**: Live tool receipts, parallel subagent traces, and token usage, plus same-directory concurrent sessions (global cap of 3), Fork, Rewind, Side Chat, queued follow-ups with priority insertion, `/plan`, and `/compact`.
+- **GenUI Interactive Surfaces & Immutable Artifacts**: Built-in `mcp__atelier__render_ui` (24 components and 3 engineering templates for option comparison, risk checklists, and Git diff review); explicitly published outputs are saved as immutable snapshots linked to their originating run.
 
-- **Git Board & AI Commits**: Review staged/unstaged diffs, branches, history, and worktrees in the side panel; run **Quick AI Commit** or **AI Multi-Commit Planning** (iteratively refine commit groups in natural language before creating local commits).
-- **Isolated Worktree Sessions**: Spin up isolated Git worktrees from any branch or commit, with snapshot checks on archive and one-click restoration on reopen.
-- **Embedded Interactive Terminal**: Open multiple interactive shells in the session's active directory (including worktrees) on Linux x64 desktop; hiding the panel keeps shells alive within the same runtime.
-- **Built-in Browser & Human Takeover**: Grant per-project browser access for navigation, reading, screenshots, and interaction (clicks/typing require approval in controlled mode), take over manually at any time, and preview downloads in-app.
+![Chat stream with the four-tier permission selector popover](docs/assets/showcase/agent-chat-permissions.jpg)
 
-![Demo: review diffs, launch AI commit from Quick Actions, and browse branches & history](docs/assets/workbench-git-flow.gif)
+> Deep dive: [Agent Chat, Permissions & Artifacts](docs/features/agent-chat-and-permissions.md)
 
-<p align="center"><sub>Demo: review file diffs in the Git panel, launch AI commit from Quick Actions, and browse branches and history</sub></p>
+### 2. Code Workbench & IDE Capabilities
 
-### 3. Permission Tiers & Boundaries
+- **Monaco / LSP Editing Experience**: Multi-language syntax highlighting, inline Git blame and gutter markers, Markdown split source/live preview with a global floating table of contents, and progressive Vim `Space` Leader keytips.
+- **Problems Panel "Send to AI" & Snippet Studio v2**: Aggregates Oxlint, TypeScript, and ast-grep diagnostics with one-click AI fix handoff; includes a 4-layer snippet library (`project` / `user` / `plugin` / `builtin`) and 6 on-demand MCP snippet tools.
+
+![Code Explorer IDE with Markdown split preview, floating TOC, and Problems panel](docs/assets/showcase/code-workbench-markdown.jpg)
+
+> Deep dive: [Code Workbench & IDE](docs/features/code-workbench-and-ide.md)
+
+### 3. Git Workspace, Worktrees & Parallel Branch Orchestration
+
+- **Git Board & AI Commit Planning**: Review file diffs, branches, and commit history in one panel; run **Quick AI Commit** or iteratively refine **AI Multi-Commit Planning** in natural language before creating local commits.
+- **Isolated Worktrees & Parallel Branch Workbench**: Spin up isolated Git worktree sessions from any branch or commit; split larger tasks into parallel waves with `exclusivePaths` / `sharedAppendPaths` boundaries, Dry-Run merge matrix checks, and checkpointed merges.
+
+![Git Workspace branch history and commit diff detail view](docs/assets/showcase/git-workspace-history.jpg)
+
+> Deep dive: [Git Workspace & Parallel Branches](docs/features/git-and-parallel-branches.md)
+
+### 4. Interactive Terminal & Controlled Browser
+
+- **Session-Aware PTY Terminal & Task Console**: Open interactive shells in the session's active directory (including worktrees) or run auto-discovered `npm` and project scripts via **Task Runner**; hiding the panel keeps processes alive.
+- **Controlled Browser & Human Takeover**: 13 CDP MCP tools for navigation, DOM reads, screenshots, and guarded interaction (clicks and typing require approval); take over manually for sign-ins or CAPTCHAs and hand control back seamlessly, with Vimium support.
+
+![Code Workbench with the bottom Task Console showing auto-discovered npm scripts](docs/assets/showcase/terminal-workbench.jpg)
+
+> Deep dive: [Terminal & Controlled Browser](docs/features/terminal-and-browser.md)
+
+### 5. Plugin Ecosystem, Skills / MCP & Multi-Model Gateway
+
+- **8 Official Plugins Out of the Box**: `Code Explorer IDE`, `API Studio`, `Git Release Pilot`, `Task Runner`, `Project Memory`, `Agent Guard`, `Notify Hub`, and `Todo Kanban`, running on a dual-track Tier 1 (`sandboxed`) and Tier 2 (`trusted-host`) architecture.
+- **Open Capabilities**: Discovers project and host `.claude/skills/` and `.claude/commands/`, bundles a 22-entry curated MCP catalog (Streamable HTTP / stdio with `#` per-tool authorization), and includes 11 model provider presets plus the Shunt managed relay and local Ollama.
+
+![API Studio executing a live local request and rendering formatted JSON](docs/assets/showcase/plugins-api-studio.jpg)
+
+> Deep dive: [Plugins, Skills, MCP & Model Gateways](docs/features/plugins-and-extensions.md)
+
+### 6. Scheduled Automation, Telegram Remote & Quick Actions
+
+- **Dual-Executor Schedules**: Run both **AI Agent tasks** and **local Bash script tasks** across 6 timing modes (`manual`, `once`, `interval`, `daily`, `weekly`, `cron`) plus webhook triggers, with output-hash change detection, callback chaining, and failure circuit breakers.
+- **Telegram Channel & Keyboard-First Navigation**: Private-chat pairing, `/menu` `/status` `/stop` commands, mobile inline approval cards, voice transcription, and alert delivery; on desktop, jump anywhere with `Ctrl+Shift+K` Quick Actions and `Ctrl+Shift+;` chord navigation.
+
+![Scheduled Automation panel listing seeded AI Agent and Bash script tasks](docs/assets/showcase/automation-schedules.jpg)
+
+> Deep dive: [Automation, Telegram & Quick Actions](docs/features/automation-and-remote.md)
+
+## Permission Tiers & Boundaries
 
 Switch permission tiers directly from the session composer:
 
-| Tier | File Read / Search | File Write / Edit | Shell Commands | Skill `` !`cmd` `` Injection | Best For |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **Read-Only (`readonly`)** | Auto (in project) | Blocked | Blocked | Disabled | Code exploration, reviews, planning |
-| **Approval (`approval`)** | Auto (in project) | Per-action approval | Per-action approval | Disabled | Careful edits and controlled debugging |
-| **Auto Edits (`auto_edits`)** | Auto (in project) | Auto (in project) | Per-action approval | Disabled | Fast coding loops with guarded shell execution |
-| **Native Trust (`trusted`)** | OS user permissions | OS user permissions | OS user permissions | Native execution | Full local development matching Claude CLI |
+| Tier | File Read / Search | File Write / Edit | Shell Commands | Skill `` !`cmd` `` Injection | Mid-Run Switch | Best For |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Read-Only (`readonly`)** | Auto (in project) | Blocked | Blocked | Disabled | Next run | Code exploration, reviews, planning |
+| **Controlled Edits (`approval`)** | Auto (in project) | Per-action approval | Per-action approval | Disabled | Live switch | Careful edits and controlled debugging |
+| **Auto Edits (`auto_edits`)** | Auto (in project) | Auto (in project) | Per-action approval | Disabled | Live switch | Fast coding loops with guarded shell execution |
+| **Native Trust (`trusted`)** | OS user permissions | OS user permissions | OS user permissions | Native execution | Next run | Full local development matching Claude CLI |
 
 > See [Unified Execution & Approval Decision](docs/decisions/2026-12-06-unified-native-execution-and-approval.md) for details. Controlled modes enforce path validation, pre/post-approval baseline checks, and isolated execution, but are not a full OS sandbox; stopping a run does not roll back already-written files.
-
-### 4. Models, Search & Extensions
-
-- **Unified Model Providers**: Built-in Anthropic bridge and external gateways (including Shunt), with presets for Volcengine (including Agent Plan), DashScope, DeepSeek, Zhipu, OpenAI, Google, and Ollama, plus per-session model and reasoning-effort selectors.
-- **Multi-Backend Hosted Web Search**: Explicitly select search providers with streaming results and verifiable sources.
-- **Skills & Commands**:
-  - Automatically discovers project `.claude/skills/` and `.claude/commands/` (with main-checkout fallback for worktrees) as well as opt-in host `~/.claude/skills/` in native mode.
-  - Invocable from the `/` menu with `argument-hint` display, per-session overrides via `/session-skills`, an app-wide global Skill library, GitHub skill package imports, and SkillHub browsing.
-- **MCP & Versioned Project Agents**: Streamable HTTP and stdio MCP (with optional cross-project manual sharing and per-tool permissions via `#`), plus versioned project agents with pinned instructions, capabilities, skills, and MCP tools.
-
-![Model Providers and Settings](docs/assets/workbench-settings.jpg)
-
-### 5. Automation & Remote Access
-
-- **Scheduled & Automated Tasks**: Dual executors for **AI Agent tasks** and **local Bash script tasks**, supporting cron/interval/manual triggers, output-hash change detection, chained callbacks, and failure circuit breakers.
-- **Telegram Channel**: Private-chat pairing, session routing, mobile tool-approval cards, voice message transcription, and scheduled task alerts.
-- **Productivity**: Bilingual UI (Chinese / English), `Ctrl+Shift+K` Quick Action Launcher, `Ctrl+;` session switcher, and `Ctrl+Shift+;` chord navigation (all customizable in Settings).
-
-![Quick Action Launcher demo: fuzzy-search terminal, Git, browser, and scheduled tasks](docs/assets/workbench-quick-actions.gif)
-
-<p align="center"><sub>Demo: press <code>Ctrl+Shift+K</code> to fuzzy-search terminal, Git, browser, and scheduled tasks from the Quick Action Launcher</sub></p>
 
 ## Quick Start
 
 ### Prerequisites
 
-- **Node.js**: `>= 24` (verified on `24.21.0`)
+- **Node.js**: `>= 24` (pinned version recommended in `.node-version` / `mise.toml`)
 - **Platform Status**: Linux x64 is the primary verified platform; Windows and macOS currently ship candidate build/install scripts without full platform sign-off.
 
 ### Option 1: Install Desktop Package (Linux x64)
@@ -146,11 +162,14 @@ On first launch:
 
 | Shortcut (`Command` on macOS) | Action |
 | :--- | :--- |
-| `Ctrl+Shift+K` | Open Quick Action Launcher |
+| `Ctrl+Shift+K` | Open Quick Action Launcher (fuzzy-search panels, commands, schedules) |
 | `Ctrl+;` | Search and switch sessions |
-| `Ctrl+Shift+;` | Chord navigation (`H`/`L` sidebars, `G`/`T`/`B` Git/Terminal/Browser, `I` focus composer) |
+| `Ctrl+Shift+;` | Chord navigation (`H`/`L` sidebars, `G`/`T`/`B` Git/Terminal/Browser, `I` focus composer, `1`/`2` panels, `Z`/`X` zoom) |
+| `Alt+Shift+G` | Focus the right-hand tool rail |
+| `Ctrl+Shift+\`` / `Ctrl+Shift+\` | Fullscreen terminal / fullscreen active side panel |
+| `Alt+Shift+W` | Close active right-hand tool panel |
 
-All bindings can be customized or disabled under **Settings → Shortcuts**.
+All global bindings can be customized or disabled under **Settings → Shortcuts**; inside the Code Workbench, Vim mode also provides progressive `Space` Leader keytips.
 
 ## Contributing & Development
 
@@ -159,13 +178,18 @@ Read [AGENTS.md](AGENTS.md) before contributing.
 ### Checks & Tests
 
 ```sh
-npm run format:check        # Check Prettier formatting (npm run format to fix)
-npm run check:headers       # Verify file maintenance headers
-npm run check               # Architecture, dependency, query, i18n, UI checks & full tsc
-npm run desktop:build       # Build desktop main, preload, and frontend bundles
-npm test                    # Run backend and frontend test suites
-npm run test:cross-platform # Run cross-platform primitive tests
+npm run format:check          # Check formatting with Oxfmt (npm run format to fix)
+npm run check:headers         # Verify file maintenance headers
+npm run check                 # Architecture, cycle, query, i18n, UI, AST, Knip gates & full tsc
+npm run check:lint:type-aware # Run type-aware Oxlint static analysis
+npm run build:plugins         # Build all official plugins (npm run check:plugins to verify)
+npm run desktop:build         # Build desktop main, preload, and frontend bundles
+npm test                      # Run backend, frontend, and plugin test suites
+npm run test:cross-platform   # Run cross-platform primitive tests
+npm run test:e2e:affected     # Run Playwright web E2E specs affected by current changes
 ```
+
+> Showcase screenshots under `docs/assets/showcase/` are generated and compressed via `npx tsx scripts/docs/capture-readme-screenshots.mts` (after building the frontend) using the **Atelier Classic** theme.
 
 ### Packaging & Live Verification
 
@@ -176,19 +200,20 @@ npm run test:cross-platform # Run cross-platform primitive tests
 ### Repository Layout
 
 ```text
-desktop/                  Electron main process, preload, typed RPC, embedded browser & channels
+desktop/                  Electron main process, preload, typed RPC, embedded browser & Telegram channel
 frontend/src/             React 19 + Redux + TanStack Query/Router workbench UI
 server/                   HTTP routes, SQLite/Drizzle store, Claude Agent SDK harness, permissions & domain modules
-shared/                   Shared Zod schemas and TypeScript contracts
+shared/                   Shared Zod schemas, provider presets, and shortcut defaults
+examples/plugins/         8 official workbench plugins (source and built bundles)
 packages/markdown/        Standalone Markdown rendering workspace package
-scripts/                  Architecture/UI/i18n checks, build, packaging, and smoke scripts
-tests/                    Server and real-SDK integration tests
-docs/                     Architecture decisions, comparisons, and guides
+scripts/                  Architecture/UI/i18n/AST/Knip gates, build, packaging, smoke, and screenshot scripts
+tests/                    Server, cross-platform primitive, and Playwright E2E tests
+docs/                     Feature guides (features/), architecture decisions (decisions/), and dev docs
 ```
 
 ## Further Reading
 
-- [Desktop Roadmap](openspec/roadmaps/build-atelier-desktop/roadmap.md) · [Local Release Notes](docs/local-release.md)
-- [Unified Execution & Permission Tiers](docs/decisions/2026-12-06-unified-native-execution-and-approval.md) · [Claude Code Comparison](docs/claude-code-comparison.md)
-- [Git Worktrees & Dev Sessions](docs/decisions/2026-11-24-git-development-sessions.md) · [Panel Development Guide](docs/panel-development.md)
-- [OpenWiki Quickstart](openwiki/quickstart.md) · [OpenWiki MCP Adapter](docs/decisions/2026-11-27-atelier-openwiki-mcp.md)
+- **Feature Guides**: [Overview](docs/features/README.md) · [Chat & Permissions](docs/features/agent-chat-and-permissions.md) · [Code Workbench](docs/features/code-workbench-and-ide.md) · [Git & Parallel Branches](docs/features/git-and-parallel-branches.md) · [Terminal & Browser](docs/features/terminal-and-browser.md) · [Plugins & Extensions](docs/features/plugins-and-extensions.md) · [Automation & Remote](docs/features/automation-and-remote.md)
+- **Architecture & Decisions**: [Desktop Roadmap](openspec/roadmaps/build-atelier-desktop/roadmap.md) · [Unified Execution & Permission Tiers](docs/decisions/2026-12-06-unified-native-execution-and-approval.md) · [Claude Code Comparison](docs/claude-code-comparison.md) · [Parallel Branch Workbench Design](docs/parallel-branch-workbench-design.md)
+- **Extensions & Guides**: [Plugin Development Guide](docs/plugin-development.md) · [Panel Development Guide](docs/panel-development.md) · [Git Worktrees & Dev Sessions](docs/decisions/2026-11-24-git-development-sessions.md) · [Local Release Notes](docs/local-release.md)
+- **OpenWiki**: [OpenWiki Quickstart](openwiki/quickstart.md) · [OpenWiki MCP Adapter](docs/decisions/2026-11-27-atelier-openwiki-mcp.md)

@@ -4,7 +4,7 @@
 
 **面向本地项目的可控 AI 桌面工作台**
 
-[简体中文](README.md) · [English](README.en.md)
+[简体中文](README.md) · [English](README.en.md) · [模块图文指南](docs/features/README.md)
 
 ![Version](https://img.shields.io/badge/version-0.2.0-111827)
 ![Node](https://img.shields.io/badge/node-%3E%3D24-339933)
@@ -15,77 +15,93 @@
 
 </div>
 
-**atelier.** 把 Claude Agent SDK 的代码执行与工具调用能力，封装为一个**本地优先、过程透明、权限可控**的桌面工作台。你可以在同一个窗口里绑定本地项目、与 AI 协作处理代码、命令、Git 提交与网页任务，并随时查看执行明细、审批差异与交付物快照。
+**atelier.** 将 Claude Agent SDK 的代码执行与工具调用能力封装为一个**本地优先、过程透明、权限可控**的工程工作台。你可以在同一个窗口里绑定本地仓库，围绕代码阅读、问题诊断、Git 差异与并行分支、交互式终端、受控浏览器、API 调试和定时巡检与 AI 协同作业，并随时查看工具回执、差异审批与不可变交付物快照。
 
-![atelier 工作台与 Git 面板](docs/assets/workbench-git.jpg)
+![atelier 工坊经典主题工作台全景：真实对话流与右侧 Git 差异面板](docs/assets/showcase/hero-workbench.jpg)
 
 ## 为什么使用 atelier.
 
-- **四档权限，可控与效率兼得**：从只读分析、逐次人工审批、自动改代码（命令仍需审批）到本机信任，按会话灵活切换，所有文件写入与命令执行都有清晰差异与基线校验。
-- **真正贴合开发工作流**：内置 Git 差异与 AI 提交规划、独立 Git Worktree 开发会话、多标签内嵌终端、内置浏览器（支持人工登录接管），不用在多个工具间来回切换。
-- **多模型直连与灵活扩展**：内置 Anthropic 协议桥接，支持接入多家主流模型与本地 Ollama；原生兼容项目与本机 `.claude/skills`、`.claude/commands` 与 MCP 工具。
-- **本地优先，数据完全归你**：会话、运行轨迹、审批记录与交付物全部存储在本地 SQLite 与私有数据目录，支持迁移与备份，不强制依赖云端账号。
+- **四档权限，效率与边界兼得**：在只读分析、受控修改、自动改代码（保留命令审批）与本机信任之间按会话切换；受控修改与自动改代码支持运行中热切换，文件写入自带路径校验与基线复核。
+- **贴合日常工程闭环，少切窗口**：把 Monaco/LSP 代码工作台、Oxlint/ast-grep 问题面板、Git 差异与并行分支编排、多标签 PTY 终端和可人工接管的内置浏览器收拢到同一会话上下文中。
+- **双轨插件与开放扩展生态**：内置 8 个开箱可用的官方插件（Code Explorer IDE、API Studio、Git Release Pilot、Task Runner、Project Memory、Agent Guard、Notify Hub、Todo Kanban），原生兼容 `.claude/skills`、`.claude/commands`、22 项精选 MCP 目录与 11 家主流模型预设。
+- **本地优先，数据完全归你**：会话、运行轨迹、审批记录、附件与交付物全部保存在本地 SQLite 与私有数据目录，无强制云端账号绑定，支持独立导入与迁移。
 
-## 核心功能
+## 核心模块导览
 
-### 1. 对话与 Agent 执行
+以下为各核心模块的精炼导览；完整交互流程、快捷键与设计文档索引请查阅 **[模块图文指南总览](docs/features/README.md)**。
 
-- **流式对话与透明执行**：实时展示助手输出、工具调用明细、子代理（Subagent）并行进度、Token 用量与完整执行轨迹。
-- **同目录多会话并行**：与 Claude Code CLI 对齐，允许在同一项目目录下并行运行多个会话（全局并发上限 3），同时保留单会话互斥、父子目录重叠与侧聊保护。
-- **长对话掌控力**：支持消息分支（Fork）、会话回退（Rewind）、侧聊（Side Chat）、运行中消息排队与插话、`/plan` 只读规划模式与 `/compact` 上下文压缩，以及无项目独立会话。
-- **多类型附件与交付物**：支持代码/文本、PDF、DOCX、XLS/XLSX、图片与音视频附件上传及预览；Agent 显式发布的成果保存为不可变快照，可追溯到来源运行。
-- **输入辅助**：支持语音输入转写（多协议 STT）与文本一键润色增强。
+### 1. 对话引擎、四档权限与交付物
 
-### 2. 开发工作台集成
+- **流式透明执行与长会话掌控**：实时呈现工具回执、子代理并行轨迹与 Token 用量，支持同目录多会话并行（全局并发上限 3）、Fork 分支、Rewind 回退、侧聊（Side Chat）、运行中排队插话、`/plan` 与 `/compact`。
+- **GenUI 结构化交互与快照交付**：内置 `mcp__atelier__render_ui`（24 种组件与 3 套工程决策模板）用于方案对比、风险清单与 Diff 审阅；显式发布的交付物保存为不可变快照并关联来源运行。
 
-- **Git 看板与 AI 提交**：在右侧面板浏览变更差异、分支、历史和工作树；支持 **一键快速 AI 提交** 或 **AI 多提交分组规划**（可用自然语言连续调整分组与提交说明，确认后仅在本地创建提交）。
-- **独立开发工作树（Worktree）**：从任意分支或提交拉起隔离工作树会话，归档前自动核对快照，重新打开时可一键恢复暂存区与文件。
-- **内嵌交互式终端**：Linux x64 桌面可在会话实际目录（含独立 Worktree）打开多个交互式 Shell，隐藏面板不中断进程，支持同一运行时内恢复连接。
-- **内置浏览器与人工接管**：按项目授权 Agent 进行网页导航、读取、截图与交互（受控模式下点击与输入需审批）；遇到登录或验证码时可随时人工接管，完成后交还控制权；下载文件支持自动命名与内置预览。
+![会话流与四档权限切换面板](docs/assets/showcase/agent-chat-permissions.jpg)
 
-![Git 工作流演示：查看差异、快捷入口调起 AI 提交、浏览分支历史](docs/assets/workbench-git-flow.gif)
+> 完整说明与交互细节：[对话引擎、权限模型与交付物指南](docs/features/agent-chat-and-permissions.md)
 
-<p align="center"><sub>动图演示：在右侧 Git 工作区查看文件差异，经快捷入口调起 AI 提交，并浏览分支与提交历史</sub></p>
+### 2. 代码工作台与 IDE 能力
 
-### 3. 权限模型与安全边界
+- **Monaco / LSP 与原生级编辑体验**：支持多语言语法高亮、Git 行内 Blame 与未提交标记、Markdown 源码/实时分屏预览与全局悬浮目录，以及 Vim `Space` Leader 渐进式键位提示。
+- **问题面板一键送 AI 修复与 Snippet Studio v2**：聚合 Oxlint、TypeScript 与 ast-grep 诊断，支持单条/批量送交 AI 修复；内置 4 层级片段库（project / user / plugin / builtin）与 6 个按需 MCP 片段工具。
 
-每个项目会话可在输入框随时切换权限档位：
+![代码工作台 Markdown 分屏预览、悬浮目录与底部问题面板](docs/assets/showcase/code-workbench-markdown.jpg)
 
-| 权限档位 | 文件读取 / 搜索 | 文件写入 / 编辑 | Shell 命令 | Skill `` !`cmd` `` 注入 | 适用场景 |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| **只读（`readonly`）** | 自动（项目内） | 禁止 | 禁止 | 禁用 | 代码阅读、架构分析、方案规划 |
-| **逐次审批（`approval`）** | 自动（项目内） | 逐次审批 | 逐次审批 | 禁用 | 谨慎修改代码与受控排错 |
-| **自动改代码（`auto_edits`）** | 自动（项目内） | 自动放行（项目内） | 逐次审批 | 禁用 | 高频编码迭代，同时守住命令执行边界 |
-| **本机信任（`trusted`）** | 当前用户权限 | 当前用户权限 | 当前用户权限 | 原生执行 | 深度本机开发与完全对齐 Claude CLI |
+> 完整说明与交互细节：[代码工作台与 IDE 能力指南](docs/features/code-workbench-and-ide.md)
 
-> 详情与安全边界见 [统一执行与审批决策](docs/decisions/2026-12-06-unified-native-execution-and-approval.md)。受控模式依赖路径校验、审批前后基线复核与隔离执行，但并非整机 OS 沙箱；手动停止任务不会回滚已落盘的文件修改。
+### 3. Git 工作区、独立 Worktree 与并行分支编排
 
-### 4. 模型、联网搜索与扩展生态
+- **Git 工作区与 AI 提交规划**：在同一面板内完成文件差异审阅、分支历史查看、一键快速 AI 提交，或用自然语言连续微调 **AI 多提交分组规划** 后在本地创建提交。
+- **Worktree 隔离会话与并行分支工作台**：从任意分支或提交拉起独立 Worktree 会话；面对中大型需求可按 `exclusivePaths` / `sharedAppendPaths` 划分波次，执行多分支并发开发、Dry-Run 合并矩阵预检与检查点安全合入。
 
-- **统一多模型提供商**：支持内置 Anthropic 桥接与外部网关（含 Shunt），预置火山方舟（含 Agent Plan）、DashScope、DeepSeek、智谱、OpenAI、Google、Ollama 等配置，并可按会话切换模型与推理深度。
-- **多后端托管联网搜索**：支持配置并显式选择搜索提供商，提供流式检索与可核对来源。
-- **Skills 与 Commands**：
-  - 自动发现项目 `.claude/skills/`、`.claude/commands/`（Worktree 无目录时自动回退主仓）及本机 `~/.claude/skills/`（需显式开启且仅本机信任模式生效）。
-  - 支持在 `/` 快捷菜单调用并展示 `argument-hint`，通过 `/session-skills` 按会话覆写启用方式；支持应用级全局 Skill 库、GitHub 完整技能包与 SkillHub 导入。
-- **MCP 与版本化智能体**：支持 Streamable HTTP 与 stdio MCP（含跨项目手动共享与逐工具授权），在输入框通过 `#` 选用；支持创建带版本控制的「项目智能体」，绑定固定说明、能力、Skills 与 MCP 工具。
+![Git 工作区分支与提交详情差异视图](docs/assets/showcase/git-workspace-history.jpg)
 
-![模型与网关设置](docs/assets/workbench-settings.jpg)
+> 完整说明与交互细节：[Git 工作区与并行分支编排指南](docs/features/git-and-parallel-branches.md)
 
-### 5. 自动化与远程协作
+### 4. 交互式终端与内置受控浏览器
 
-- **定时与自动化任务**：支持 **AI Agent 任务** 与 **本地 Bash 脚本任务** 双执行器，提供周期/Cron/手动触发、输出哈希变更检测、任务级联回调与连续失败熔断。
-- **Telegram 远程通道**：支持私聊配对、会话路由切换、手机端工具审批卡片、语音消息转写及定时任务告警推送。
-- **效率体验**：支持中英双语界面、`Ctrl+Shift+K` 快捷指令面板、`Ctrl+;` 会话切换与 `Ctrl+Shift+;` 快捷导航（支持在设置中自定义全部快捷键）。
+- **会话感知 PTY 终端与任务台**：在会话当前目录（含独立 Worktree）中拉起交互式 Shell 或通过 **Task Runner** 自动发现并运行 `npm` / 项目脚本，隐藏面板不中断进程。
+- **受控浏览器与人工接管**：通过 13 个 CDP MCP 工具支持页面导航、DOM 读取、截图与受控交互（点击与输入需审批）；遇到登录或验证码时一键人工接管，完成后无缝交还 Agent，支持 Vimium 扩展。
 
-![快捷指令面板演示：Ctrl+Shift+K 搜索终端、Git、浏览器或定时脚本](docs/assets/workbench-quick-actions.gif)
+![代码工作台与底部任务控制台自动发现 npm 脚本](docs/assets/showcase/terminal-workbench.jpg)
 
-<p align="center"><sub>动图演示：<code>Ctrl+Shift+K</code> 唤起快捷指令面板，模糊搜索终端、Git、浏览器或定时脚本</sub></p>
+> 完整说明与交互细节：[交互式终端与内置浏览器指南](docs/features/terminal-and-browser.md)
+
+### 5. 插件生态、Skills / MCP 与多模型网关
+
+- **8 个官方插件开箱即用**：覆盖代码工作台（`Code Explorer IDE`）、API 调试（`API Studio`）、发布引导（`Git Release Pilot`）、脚本任务台（`Task Runner`）、项目记忆（`Project Memory`）、运行守卫（`Agent Guard`）、通知中心（`Notify Hub`）与看板（`Todo Kanban`），支持 Tier 1 沙箱与 Tier 2 可信宿主双轨模型。
+- **开放能力接入**：原生发现项目与本机 `.claude/skills/`、`.claude/commands/`，内置 22 项精选 MCP 目录（支持 Streamable HTTP / stdio 与 `#` 逐工具授权）及 11 家模型预设 + Shunt 托管网关 + 本地 Ollama。
+
+![API Studio 发送真实本地接口请求并查看格式化 JSON 响应](docs/assets/showcase/plugins-api-studio.jpg)
+
+> 完整说明与交互细节：[插件生态、Skills、MCP 与多模型网关指南](docs/features/plugins-and-extensions.md)
+
+### 6. 定时自动化、Telegram 远程协作与快捷指令
+
+- **双执行器定时自动化**：支持 **AI Agent 任务** 与 **本地 Bash 脚本任务**，提供 6 种触发模式（手动、单次、间隔、每日、每周、Cron）与 Webhook 触发，具备输出哈希变更检测、级联回调与连续失败熔断。
+- **Telegram 远程通道与全键盘操作**：支持私聊配对、`/menu` `/status` `/stop` 指令、手机端内联审批卡片、语音转写与定时告警推送；桌面端通过 `Ctrl+Shift+K` 快捷指令面板和 `Ctrl+Shift+;` 导航和弦直达各模块。
+
+![定时自动化任务面板与双执行器任务列表](docs/assets/showcase/automation-schedules.jpg)
+
+> 完整说明与交互细节：[定时自动化、Telegram 远程协作与快捷指令指南](docs/features/automation-and-remote.md)
+
+## 权限模型对比
+
+每个项目会话可在输入框左下角随时切换权限档位：
+
+| 权限档位 | 文件读取 / 搜索 | 文件写入 / 编辑 | Shell 命令 | Skill `` !`cmd` `` 注入 | 运行中切换 | 适用场景 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **只读（`readonly`）** | 自动（项目内） | 禁止 | 禁止 | 禁用 | 下一轮生效 | 代码阅读、架构分析、方案规划 |
+| **受控修改（`approval`）** | 自动（项目内） | 逐次审批 | 逐次审批 | 禁用 | 支持热切换 | 谨慎修改代码与受控排错 |
+| **自动改代码（`auto_edits`）** | 自动（项目内） | 自动放行（项目内） | 逐次审批 | 禁用 | 支持热切换 | 高频编码迭代，守住命令与删除边界 |
+| **本机信任（`trusted`）** | 当前用户权限 | 当前用户权限 | 当前用户权限 | 原生执行 | 下一轮生效 | 深度本机开发与完全对齐 Claude CLI |
+
+> 详情与安全边界见 [统一执行与审批决策](docs/decisions/2026-12-06-unified-native-execution-and-approval.md)。受控模式依赖路径校验、审批前后基线复核与隔离执行，并非整机 OS 沙箱；手动停止任务不会回滚已落盘的文件修改。
 
 ## 快速开始
 
 ### 环境要求
 
-- **Node.js**：`>= 24`（已验证版本 `24.21.0`）
+- **Node.js**：`>= 24`（仓库 `.node-version` / `mise.toml` 固定推荐版本）
 - **平台支持**：Linux x64 为主力验证平台；Windows 与 macOS 提供候选构建与安装脚本，尚未完成全量平台验收。
 
 ### 方式一：安装桌面版（Linux x64）
@@ -102,7 +118,7 @@
   ./atelier/atelier
   ```
 
-桌面版默认数据目录为 `$XDG_DATA_HOME/atelier`（通常为 `~/.local/share/atelier`），可通过绝对路径环境变量 `ATELIER_DATA_DIR` 指定其他位置。从旧工作台迁入数据可使用 `atelier --import-data`。详见 [Linux 发行选型记录](docs/decisions/2026-11-20-linux-release.md)。
+桌面版默认数据目录为 `$XDG_DATA_HOME/atelier`（通常为 `~/.local/share/atelier`），可通过绝对路径环境变量 `ATELIER_DATA_DIR` 指定其他位置；迁移旧工作台数据可使用 `atelier --import-data`。详见 [Linux 发行选型记录](docs/decisions/2026-11-20-linux-release.md)。
 
 ### 方式二：从源码运行
 
@@ -128,7 +144,7 @@ npm ci
 
 首次进入后：
 1. 在 **工作台设置 → 模型与网关** 配置任一模型提供商（或登录内置 Shunt / 填写外部网关）。
-2. 点击 **选择文件夹…** 绑定本地项目，即可开始对话。
+2. 点击 **选择文件夹…** 绑定本地项目，即可开始协作。
 
 ## 配置与数据目录
 
@@ -146,11 +162,14 @@ npm ci
 
 | 快捷键（macOS 换 `Command`） | 功能 |
 | :--- | :--- |
-| `Ctrl+Shift+K` | 打开快捷指令面板 |
+| `Ctrl+Shift+K` | 打开快捷指令面板（模糊搜索面板、命令、定时任务等） |
 | `Ctrl+;` | 搜索并快速切换会话 |
-| `Ctrl+Shift+;` | 打开快捷导航（`H`/`L` 开关左右栏，`G`/`T`/`B` 切 Git/终端/浏览器，`I` 聚焦输入） |
+| `Ctrl+Shift+;` | 导航和弦（`H`/`L` 开关左右栏，`G`/`T`/`B` 切 Git/终端/浏览器，`I` 聚焦输入，`1`/`2` 切面板，`Z`/`X` 缩放） |
+| `Alt+Shift+G` | 聚焦右侧工具栏 Rail |
+| `Ctrl+Shift+\`` / `Ctrl+Shift+\` | 终端全屏 / 当前侧栏面板全屏 |
+| `Alt+Shift+W` | 关闭当前右侧工具面板 |
 
-所有快捷键均可在 **工作台设置 → 快捷操作** 自定义或停用。
+所有全局快捷键均可在 **工作台设置 → 快捷操作** 自定义或停用；代码工作台内还支持 Vim 模式下的 `Space` Leader 渐进式键位提示。
 
 ## 开发者与贡献指南
 
@@ -159,36 +178,42 @@ npm ci
 ### 常用开发与验证命令
 
 ```sh
-npm run format:check        # 检查 Prettier 代码格式（npm run format 一键整理）
-npm run check:headers       # 检查文件头维护注释
-npm run check               # 架构边界、依赖巡检、Query/i18n/UI 检查与全量 TypeScript 类型检查
-npm run desktop:build       # 构建桌面主进程、preload 与前端静态资源
-npm test                    # 运行后端与前端单元测试
-npm run test:cross-platform # 运行跨平台基础原语测试
+npm run format:check          # 使用 Oxfmt 检查代码格式（npm run format 一键整理）
+npm run check:headers         # 检查文件头维护注释
+npm run check                 # 架构边界、依赖环、Query/i18n/UI/AST/Knip 门禁与全量 TypeScript 检查
+npm run check:lint:type-aware # 运行类型感知 Oxlint 静态检查
+npm run build:plugins         # 构建全部官方插件（npm run check:plugins 校验类型与产物）
+npm run desktop:build         # 构建桌面主进程、preload 与前端静态资源
+npm test                      # 运行后端、前端与插件单元测试
+npm run test:cross-platform   # 运行跨平台基础原语测试
+npm run test:e2e:affected     # 仅运行受当前改动影响的 Playwright Web 端到端测试
 ```
+
+> 文档截图由可复用的 Playwright 脚本自动生成并压缩至 `docs/assets/showcase/`：在构建前端后运行 `npx tsx scripts/docs/capture-readme-screenshots.mts` 即可在「工坊经典」主题下复现整套实拍图。
 
 ### 打包与验收
 
-- **Linux x64 打包与冒烟验收**：`npm run package:linux` / `npm run smoke:linux -- --help`（依赖 `makepkg`、`zstd` 与固定版本 Node/Shunt，详见 [Linux 发行记录](docs/decisions/2026-11-20-linux-release.md)）
+- **Linux x64 打包与冒烟验收**：`npm run package:linux` / `npm run smoke:linux -- --help`（详见 [Linux 发行记录](docs/decisions/2026-11-20-linux-release.md)）
 - **Windows 源码构建与打包**：`npm run package:windows` / `npm run install:windows`（详见 [Windows 构建指南](docs/windows-source-build.md)）
-- **真实模型端到端验收**：需先启动独立验收服务，再运行 `npm run test:live -- --authorized`（会消耗真实模型额度）
+- **真实模型端到端验收**：启动独立验收服务后运行 `npm run test:live -- --authorized`（会消耗真实模型额度）
 
 ### 项目目录概览
 
 ```text
-desktop/                  Electron 主进程、preload、Typed RPC、内置浏览器与通道托管
+desktop/                  Electron 主进程、preload、Typed RPC、内置浏览器与 Telegram 通道
 frontend/src/             React 19 + Redux + TanStack Query/Router 工作台前端
 server/                   HTTP 路由、SQLite/Drizzle 持久化、Claude Agent SDK 编排、权限与各领域模块
-shared/                   前后端与桌面端共享的 Zod 契约与类型定义
+shared/                   前后端与桌面端共享的 Zod 契约、模型预设与快捷键定义
+examples/plugins/         8 个官方工作台插件源码与构建产物
 packages/markdown/        独立 Markdown 渲染工作区包
-scripts/                  架构/UI/i18n 检查、构建、打包与冒烟验收脚本
-tests/                    服务端与真实 SDK 集成测试
-docs/                     架构决策记录、对比分析与开发指南
+scripts/                  架构/UI/i18n/AST/Knip 门禁、构建、打包、冒烟与文档截图脚本
+tests/                    服务端、跨平台原语与 Playwright 端到端测试
+docs/                     模块图文指南（features/）、架构决策记录（decisions/）与开发手册
 ```
 
 ## 延伸文档
 
-- [桌面路线图](openspec/roadmaps/build-atelier-desktop/roadmap.md) · [本机首版完成记录](docs/local-release.md)
-- [统一执行与四档权限决策](docs/decisions/2026-12-06-unified-native-execution-and-approval.md) · [与 Claude Code 行为对比](docs/claude-code-comparison.md)
-- [Git 工作树与开发会话](docs/decisions/2026-11-24-git-development-sessions.md) · [面板扩展开发说明](docs/panel-development.md)
-- [OpenWiki 中文文档入口](openwiki/quickstart.md) · [OpenWiki MCP 同步适配说明](docs/decisions/2026-11-27-atelier-openwiki-mcp.md)
+- **模块图文指南**：[功能总览](docs/features/README.md) · [对话与权限](docs/features/agent-chat-and-permissions.md) · [代码工作台](docs/features/code-workbench-and-ide.md) · [Git 与并行分支](docs/features/git-and-parallel-branches.md) · [终端与浏览器](docs/features/terminal-and-browser.md) · [插件与扩展](docs/features/plugins-and-extensions.md) · [自动化与远程](docs/features/automation-and-remote.md)
+- **架构与核心决策**：[桌面路线图](openspec/roadmaps/build-atelier-desktop/roadmap.md) · [统一执行与四档权限决策](docs/decisions/2026-12-06-unified-native-execution-and-approval.md) · [与 Claude Code 行为对比](docs/claude-code-comparison.md) · [并行分支工作台设计](docs/parallel-branch-workbench-design.md)
+- **扩展与工程指南**：[插件开发指南](docs/plugin-development.md) · [面板扩展开发说明](docs/panel-development.md) · [Git 工作树与开发会话](docs/decisions/2026-11-24-git-development-sessions.md) · [本机首版完成记录](docs/local-release.md)
+- **OpenWiki**：[OpenWiki 中文文档入口](openwiki/quickstart.md) · [OpenWiki MCP 同步适配说明](docs/decisions/2026-11-27-atelier-openwiki-mcp.md)
