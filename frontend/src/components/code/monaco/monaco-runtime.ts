@@ -1,7 +1,7 @@
 /**
- * @file 裁剪后的 Monaco 离线运行时入口（排除未使用的 6.9MB ts.worker、monaco-lsp-client 与 diffEditor）。
- * @implementation 直接组合 monaco-editor/editor/editor.api、json/css/html 内置语言服务、80 个按需懒加载的 Monarch 词法定义与核心 IDE contrib，保留全部编辑/LSP/补全/跳转/折叠/吸顶能力并显著缩减首包与构建产物。
- * @updated 2026-12-28T15:04:00-08:00
+ * @file 裁剪后的 Monaco 离线运行时入口（启用 diffEditor，仍排除未使用的 6.9MB ts.worker 与 monaco-lsp-client）。
+ * @implementation 直接组合 monaco-editor/editor/editor.api、diffEditor.contribution、json/css/html 内置语言服务、80 个按需懒加载的 Monarch 词法定义与核心 IDE contrib，保留全部编辑/Diff/LSP/补全/跳转/折叠/吸顶能力并显著缩减首包与构建产物。
+ * @updated 2026-12-29T20:26:00-06:00
  */
 import type * as Monaco from 'monaco-editor';
 import * as editorApi from 'monaco-editor/editor/editor.api';
@@ -94,7 +94,7 @@ import 'monaco-editor/languages/definitions/yaml/register';
 
 // Core code editor widget, commands, styles, and active IDE contributions
 // Intentionally excluded: languages/features/typescript/register (6.9MB ts.worker),
-// external/monaco-lsp-client, diffEditor, diffEditorBreadcrumbs, structuralDiff,
+// external/monaco-lsp-client, diffEditorBreadcrumbs, structuralDiff,
 // gpuActions, iPadShowKeyboard, toggleHighContrast, inspectTokens, standaloneHelpQuickAccess.
 // Note: codicon-modifiers.css (spin/disabled states) is transitively loaded via
 // codeActionContributions, suggestController, and standaloneGotoSymbolQuickAccess;
@@ -102,6 +102,7 @@ import 'monaco-editor/languages/definitions/yaml/register';
 import 'monaco-editor/features/codicon/register';
 import 'monaco-editor/editor/browser/coreCommands';
 import 'monaco-editor/editor/browser/widget/codeEditor/codeEditorWidget';
+import 'monaco-editor/editor/browser/widget/diffEditor/diffEditor.contribution';
 import 'monaco-editor/editor/common/standaloneStrings';
 import 'monaco-editor/editor/contrib/anchorSelect/browser/anchorSelect';
 import 'monaco-editor/editor/contrib/bracketMatching/browser/bracketMatching';
