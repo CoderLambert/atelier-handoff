@@ -16,6 +16,7 @@ test('buildMonacoEditorOptions enables tabCompletion and prioritizes snippetSugg
   const opts = buildMonacoEditorOptions({ readOnly: false, wrapLines: true, minimap: false });
   assert.equal(opts.tabCompletion, 'on');
   assert.equal(opts.snippetSuggestions, 'top');
+  assert.equal(opts.suggest?.snippetsPreventQuickSuggestions, false);
 });
 
 test('registerEmmetTabAction delegates non-Emmet word-end prefix tokens to insertBestCompletion with tab fallback', () => {

@@ -196,8 +196,9 @@ interface RunAutoFixOnSaveOptions {
 }
 
 /**
- * Runs LSP Auto-Fix on Save (`source.addMissingImports` + `source.fixAll`, with preferred
- * `quickfix` fallback) within a strict timeout budget (default 1.5s). Never throws or blocks save.
+ * Runs LSP Auto-Fix on Save (`source.addMissingImports` + `source.fixAll`, without destructive
+ * `quickfix` fallback that could delete newly inserted unused declarations) within a strict
+ * timeout budget (default 1.5s). Never throws or blocks save.
  */
 async function runAutoFixOnSave(options: RunAutoFixOnSaveOptions): Promise<AutoFixAllResult> {
   const { editor, projectId, filePath, snapshot, monacoLanguage, deps } = options;
@@ -217,7 +218,7 @@ async function runAutoFixOnSave(options: RunAutoFixOnSaveOptions): Promise<AutoF
         editor,
         model,
         kinds: AUTO_FIX_ON_SAVE_KINDS,
-        includeQuickFixFallback: true,
+        includeQuickFixFallback: false,
         timeoutMs: options.timeoutMs ?? DEFAULT_AUTO_FIX_ON_SAVE_TIMEOUT_MS,
         editSource: 'atelier.autoFixOnSave',
       },
@@ -332,11 +333,23 @@ export async function runFormatOnSave(options: RunFormatOnSaveOptions): Promise<
   return model.isDisposed() ? contentBefore : model.getValue();
 }
 
+interface SnippetControllerLike {
+  isInSnippet?: () => boolean;
+  cancel?: (resetSelection?: boolean) => void;
+}
+
+function cancelActiveSnippetSession(editor: { getContribution?: (id: string) => unknown }): void {
+  const controller = editor.getContribution?.('snippetController2') as SnippetControllerLike | null;
+  if (controller?.isInSnippet?.()) {
+    controller.cancel?.(true);
+  }
+}
+
 export interface RunSavePipelineOptions {
   readonly editor: Pick<
     Monaco.editor.IStandaloneCodeEditor,
     'getModel' | 'getValue' | 'executeEdits' | 'pushUndoStop'
-  >;
+  > & { readonly getContribution?: (id: string) => unknown };
   readonly projectId: string;
   readonly filePath: string;
   readonly snapshot: EditorExtensionsSnapshot | null;
@@ -357,6 +370,10 @@ export interface RunSavePipelineOptions {
  */
 export async function runSavePipeline(options: RunSavePipelineOptions): Promise<string> {
   const { editor, projectId, filePath, snapshot, monacoLanguage, autoFixDeps } = options;
+
+  // Exit any active snippet tabstop session before save-pipeline edits run so executeEdits
+  // never leaves Monaco stranded in a zombie snippet mode that suppresses quick suggestions.
+  cancelActiveSnippetSession(editor);
 
   if (autoFixDeps) {
     await runAutoFixOnSave({

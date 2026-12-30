@@ -59,7 +59,12 @@ export function buildMonacoEditorOptions(params: {
     tabCompletion: 'on',
     snippetSuggestions: 'top',
     colorDecorators: true,
-    suggest: { showColors: true, preview: true, showStatusBar: true },
+    suggest: {
+      showColors: true,
+      preview: true,
+      showStatusBar: true,
+      snippetsPreventQuickSuggestions: false,
+    },
     wordBasedSuggestions: 'currentDocument',
     fixedOverflowWidgets: true,
     hover: { enabled: 'on', sticky: true, above: true, delay: 250 },
