@@ -82,7 +82,8 @@ export function normalizeCard(row) {
   const val = row?.value && typeof row.value === 'object' ? row.value : {};
   const column = COLUMNS.includes(val.column) ? val.column : 'backlog';
   const priority = PRIORITIES.includes(val.priority) ? val.priority : 'normal';
-  const title = typeof val.title === 'string' && val.title.trim() ? val.title.trim() : id || 'Untitled';
+  const title =
+    typeof val.title === 'string' && val.title.trim() ? val.title.trim() : id || 'Untitled';
   const notes = typeof val.notes === 'string' ? val.notes : '';
   const tags = normalizeTags(val.tags);
   const checklist = normalizeChecklist(val.checklist);
@@ -115,12 +116,7 @@ export function filterCards(cards, filters = {}) {
     if (priority === 'high' && card.priority === 'normal') return false;
     if (tag && !card.tags.includes(tag)) return false;
     if (!query) return true;
-    const haystack = [
-      card.title,
-      card.notes,
-      card.linkedTicketId,
-      ...card.tags.map((t) => `#${t}`),
-    ]
+    const haystack = [card.title, card.notes, card.linkedTicketId, ...card.tags.map((t) => `#${t}`)]
       .join(' ')
       .toLowerCase();
     return haystack.includes(query);

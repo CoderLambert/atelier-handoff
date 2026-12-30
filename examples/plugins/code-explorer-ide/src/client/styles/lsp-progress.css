@@ -63,8 +63,8 @@
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-lsp-progress--ready {
-  color: var(--ce-success, #16a34a);
-  background: color-mix(in srgb, var(--ce-success, #16a34a) 10%, transparent);
+  color: var(--ce-success);
+  background: color-mix(in srgb, var(--ce-success) 10%, transparent);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-lsp-spinner {

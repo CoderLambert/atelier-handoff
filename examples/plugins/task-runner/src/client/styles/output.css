@@ -41,12 +41,12 @@
 
 [data-plugin-id='community.task-runner'] .tr-muted-label {
   font-size: 12px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
 }
 
 [data-plugin-id='community.task-runner'] .tr-duration {
   font-size: 11px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
   flex-shrink: 0;
 }
@@ -66,7 +66,7 @@
 [data-plugin-id='community.task-runner'] .tr-command-line {
   font-size: 11px;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -83,9 +83,9 @@
   overflow: auto;
   flex: 1;
   min-height: 0;
-  color: var(--ui-foreground, #141518);
-  background: var(--ui-card, #ffffff);
-  border: 1px solid var(--ui-border, #e4e5e9);
+  color: var(--ui-foreground);
+  background: var(--ui-card);
+  border: 1px solid var(--ui-border);
   border-radius: var(--radius-sm, 6px);
 }
 
@@ -113,33 +113,33 @@
 }
 
 [data-plugin-id='community.task-runner'] .tr-tone-running {
-  color: var(--ui-info, #2563eb) !important;
-  background: color-mix(in srgb, var(--ui-info, #2563eb) 14%, transparent) !important;
-  border-color: color-mix(in srgb, var(--ui-info, #2563eb) 32%, transparent) !important;
+  color: var(--ui-info) !important;
+  background: color-mix(in srgb, var(--ui-info) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-info) 32%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-tone-passed {
-  color: var(--ui-success, #16a34a) !important;
-  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent) !important;
-  border-color: color-mix(in srgb, var(--ui-success, #16a34a) 32%, transparent) !important;
+  color: var(--ui-success) !important;
+  background: color-mix(in srgb, var(--ui-success) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-success) 32%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-tone-failed {
-  color: var(--ui-destructive, #dc2626) !important;
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 14%, transparent) !important;
-  border-color: color-mix(in srgb, var(--ui-destructive, #dc2626) 32%, transparent) !important;
+  color: var(--ui-destructive) !important;
+  background: color-mix(in srgb, var(--ui-destructive) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-destructive) 32%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-tone-stopped {
-  color: var(--ui-warning, #d97706) !important;
-  background: color-mix(in srgb, var(--ui-warning, #d97706) 14%, transparent) !important;
-  border-color: color-mix(in srgb, var(--ui-warning, #d97706) 32%, transparent) !important;
+  color: var(--ui-warning) !important;
+  background: color-mix(in srgb, var(--ui-warning) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-warning) 32%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-tone-idle {
-  color: var(--ui-muted-foreground, #595d66) !important;
-  background: var(--ui-muted, #eceef3) !important;
-  border-color: var(--ui-border, #e4e5e9) !important;
+  color: var(--ui-muted-foreground) !important;
+  background: var(--ui-muted) !important;
+  border-color: var(--ui-border) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-source-badge {
@@ -161,26 +161,26 @@
 }
 
 [data-plugin-id='community.task-runner'] .tr-src-npm {
-  color: var(--ui-destructive, #dc2626) !important;
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 13%, transparent) !important;
+  color: var(--ui-destructive) !important;
+  background: color-mix(in srgb, var(--ui-destructive) 13%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-src-make {
-  color: var(--ui-info, #2563eb) !important;
-  background: color-mix(in srgb, var(--ui-info, #2563eb) 13%, transparent) !important;
+  color: var(--ui-info) !important;
+  background: color-mix(in srgb, var(--ui-info) 13%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-src-python {
-  color: var(--ui-success, #059669) !important;
-  background: color-mix(in srgb, var(--ui-success, #059669) 13%, transparent) !important;
+  color: var(--ui-success) !important;
+  background: color-mix(in srgb, var(--ui-success) 13%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-src-cargo {
-  color: var(--ui-warning, #d97706) !important;
-  background: color-mix(in srgb, var(--ui-warning, #d97706) 13%, transparent) !important;
+  color: var(--ui-warning) !important;
+  background: color-mix(in srgb, var(--ui-warning) 13%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-src-custom {
-  color: var(--ui-primary, #18181b) !important;
-  background: color-mix(in srgb, var(--ui-primary, #18181b) 12%, transparent) !important;
+  color: var(--ui-primary) !important;
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent) !important;
 }
