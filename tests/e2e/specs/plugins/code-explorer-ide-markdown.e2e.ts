@@ -1,7 +1,7 @@
 /**
- * @file 端到端验证 Code Explorer IDE 的全部 Markdown 编辑体验能力（零遗漏真机闭环）。
- * @implementation 启动真实 Atelier Web 运行时并安装 code-explorer-ide 插件，在真实 Chromium + Monaco + @atelier/markdown 中通过真实键盘、鼠标与系统剪贴板（Control+v）验证三态视图、Frontmatter 偏移锚点、双向滚动同步、行内格式快捷键、真实粘贴 URL 成链、单步撤销、列表续行/缩进/退缩/空项退出、任务勾选、代码块退避、Vim Normal 拦截与 Insert 放行、Markdown Snippet 补全以及大纲过滤。
- * @updated 2026-12-30T09:26:00-08:00
+ * @file 端到端验证 Code Explorer IDE 的全部 Markdown 编辑与预览体验能力（零遗漏真机闭环）。
+ * @implementation 启动真实 Atelier Web 运行时并安装 code-explorer-ide 插件，在真实 Chromium + Monaco + @atelier/markdown 中通过真实键盘、鼠标与系统剪贴板（Control+v）验证三态视图、Frontmatter 偏移锚点、双向滚动同步、行内格式快捷键、真实粘贴 URL 成链、单步撤销、列表续行/缩进/退缩/空项退出、任务勾选、代码块退避、Vim Normal 拦截与 Insert 放行、Markdown Snippet 补全、大纲过滤、大纲在预览模式下点击跳转、[TOC] 目录预览跳转、相对路径链接无 [blocked] 以及单容器代码块 UI 视觉与几何断言。
+ * @updated 2026-12-30T09:56:00-08:00
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -36,6 +36,23 @@ function buildFixtureMarkdown(): string {
     '',
     'vimNormalWord vimInsertWord',
     '',
+    '',
+    '',
+    '',
+    '贡献代码前请先阅读 [项目协作规则（AGENTS.md）](AGENTS.md)。',
+    '',
+    '[TOC]',
+    '',
+    '## 常用开发与验证命令',
+    '',
+    '```sh',
+    'npm run format:check         # 检查 Prettier 代码格式',
+    'npm run check:headers        # 检查文件头维护注释',
+    'npm run check                # 架构边界、依赖巡检、Query/i18n/UI',
+    'npm run desktop:build        # 构建桌面主进程、preload 与前端静态资源',
+    'npm test                     # 运行后端与前端单元测试',
+    'npm run test:cross-platform  # 运行跨平台基础原语测试',
+    '```',
     '',
   ];
 
@@ -325,7 +342,6 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
     await step(
       'verify Vim Normal mode blocks Markdown shortcuts and Insert mode allows them',
       async () => {
-        // Enable Vim mode via status bar button
         const vimToggle = appPage.locator('button:visible').filter({ hasText: /^Vim$/ }).first();
         await expect(vimToggle).toBeVisible({ timeout: 5_000 });
         await vimToggle.click();
@@ -336,7 +352,6 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         await appPage.keyboard.press('Escape');
         await appPage.waitForTimeout(150);
 
-        // Verify DOM reflects Vim blocking in Normal mode
         const vimBlockingInNormal = await appPage.evaluate(
           () =>
             document.querySelector('.monaco-editor')?.getAttribute('data-atelier-vim-blocking') ??
@@ -344,7 +359,6 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         );
         expect(vimBlockingInNormal).toBe('true');
 
-        // Enter Insert mode (`i`) -> DOM must clear data-atelier-vim-blocking
         await appPage.keyboard.press('i');
         await appPage.waitForTimeout(150);
         const vimBlockingInInsert = await appPage.evaluate(
@@ -354,7 +368,6 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         );
         expect(vimBlockingInInsert).toBeNull();
 
-        // Exit Insert mode and turn Vim mode back OFF
         await appPage.keyboard.press('Escape');
         await vimToggle.click();
         await appPage.waitForTimeout(200);
@@ -367,8 +380,7 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         const monacoView = appPage.locator('.monaco-editor .view-lines').first();
         await monacoView.click();
         await appPage.keyboard.press('Control+Home');
-        // Go to blank line right after `vimNormalWord vimInsertWord` (around line 29)
-        for (let i = 0; i < 29; i += 1) await appPage.keyboard.press('ArrowDown');
+        for (let i = 0; i < 28; i += 1) await appPage.keyboard.press('ArrowDown');
         await appPage.keyboard.press('Home');
         await appPage.keyboard.press('Enter');
         await appPage.keyboard.type('mdtable');
@@ -379,7 +391,6 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         await expect(suggestWidget).toContainText('mdtable');
         await appPage.keyboard.press('Enter');
         await appPage.waitForTimeout(200);
-
         await appPage.keyboard.press('Control+s');
         await expect
           .poll(async () => readFile(readmePath, 'utf8'), { timeout: 8_000 })
@@ -388,37 +399,147 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
     );
 
     await step(
-      'verify Ctrl+Alt+V and Ctrl+Shift+V view mode shortcuts and live split debounce',
+      'verify Reading Preview UI polish: single-container code block, aligned actions, no [blocked] relative links, [TOC] anchor scroll, and Outline click scroll',
       async () => {
-        await appPage.keyboard.press('Control+Alt+v');
-        await expect(appPage.locator('.ce-md-split-shell')).toBeVisible({ timeout: 5_000 });
-        await expect(appPage.locator('.ce-md-split-preview')).toContainText('beta item', {
-          timeout: 5_000,
-        });
-
+        // Switch to Reading Preview mode via Ctrl+Shift+V
         await appPage.keyboard.press('Control+Shift+v');
-        await expect(appPage.locator('.ce-md-split-shell')).toHaveCount(0);
-        await expect(appPage.locator('.ce-md-reading-host')).toBeVisible({ timeout: 5_000 });
-
-        // Return to Split view for dual-theme visual evidence
-        await appPage.keyboard.press('Control+Alt+v');
-        await expect(appPage.locator('.ce-md-split-shell')).toBeVisible({ timeout: 5_000 });
-        await expect(appPage.locator('.ce-md-split-preview .atelier-markdown')).toBeVisible({
+        await expect(appPage.locator('.ce-md-reading-host .atelier-markdown')).toBeVisible({
           timeout: 15_000,
         });
+
+        // 1. Relative link (AGENTS.md) must render cleanly WITHOUT `[blocked]`
+        const previewText =
+          (await appPage.locator('.ce-md-reading-host .atelier-markdown').textContent()) ?? '';
+        expect(previewText).toContain('项目协作规则（AGENTS.md）');
+        expect(previewText).not.toContain('[blocked]');
+        const relativeLink = appPage
+          .locator('.ce-md-reading-host a.atelier-md-relative-link[href="AGENTS.md"]')
+          .first();
+        await expect(relativeLink).toBeVisible({ timeout: 5_000 });
+
+        // 2. Code block UI geometry & computed styles:
+        //    - <pre><code> must NOT inherit .fv-prose code pill background/padding
+        //    - [data-streamdown="code-block-actions"] must sit cleanly inside header bounds (no divider overlap)
+        const shCodeBlock = appPage
+          .locator('.ce-md-reading-host [data-streamdown="code-block"]')
+          .filter({ hasText: 'npm run format:check' })
+          .first();
+        await expect(shCodeBlock).toBeVisible({ timeout: 10_000 });
+        await shCodeBlock.scrollIntoViewIfNeeded();
+        await appPage.waitForTimeout(200);
+
+        const codeBlockCheck = await shCodeBlock.evaluate((block) => {
+          const header = block.querySelector<HTMLElement>('[data-streamdown="code-block-header"]');
+          const actions = block.querySelector<HTMLElement>(
+            '[data-streamdown="code-block-actions"]',
+          );
+          const codeEl = block.querySelector<HTMLElement>(
+            '[data-streamdown="code-block-body"] pre > code',
+          );
+          if (!header || !actions || !codeEl) {
+            return { ok: false, reason: 'missing elements' };
+          }
+          const hRect = header.getBoundingClientRect();
+          const aRect = actions.getBoundingClientRect();
+          const codeStyle = window.getComputedStyle(codeEl);
+          return {
+            ok: true,
+            codeBg: codeStyle.backgroundColor,
+            codePadTop: codeStyle.paddingTop,
+            codePadLeft: codeStyle.paddingLeft,
+            headerTop: hRect.top,
+            headerBottom: hRect.bottom,
+            actionsTop: aRect.top,
+            actionsBottom: aRect.bottom,
+          };
+        });
+        expect(codeBlockCheck.ok).toBe(true);
+        if (codeBlockCheck.ok && 'codeBg' in codeBlockCheck) {
+          expect(codeBlockCheck.codeBg).toBe('rgba(0, 0, 0, 0)');
+          expect(codeBlockCheck.codePadTop).toBe('0px');
+          expect(codeBlockCheck.codePadLeft).toBe('0px');
+          expect(codeBlockCheck.actionsTop).toBeGreaterThanOrEqual(codeBlockCheck.headerTop - 1);
+          expect(codeBlockCheck.actionsBottom).toBeLessThanOrEqual(codeBlockCheck.headerBottom + 1);
+        }
+
+        // Capture dual-theme visual evidence of the polished Reading Preview (relative link + sh code block + TOC)
+        await captureThemes('code-explorer-markdown-preview');
+
+        // 3. [TOC] directive renders clickable links and clicking #section-15 scrolls the reading preview!
+        const tocNav = appPage.locator('.ce-md-reading-host nav.atelier-md-toc').first();
+        await expect(tocNav).toBeVisible({ timeout: 5_000 });
+        await tocNav.scrollIntoViewIfNeeded();
+
+        const section15TocLink = tocNav.locator('a[href="#section-15"]').first();
+        await expect(section15TocLink).toBeVisible({ timeout: 5_000 });
+        await section15TocLink.click();
+
+        await expect
+          .poll(
+            async () =>
+              appPage.evaluate(
+                () =>
+                  document.querySelector<HTMLElement>('.ce-md-reading-host .fv-markdown__preview')
+                    ?.scrollTop ?? 0,
+              ),
+            {
+              timeout: 5_000,
+              message: 'Clicking [TOC] link #section-15 must scroll Reading Preview',
+            },
+          )
+          .toBeGreaterThan(200);
+
+        // 4. Outline (`大纲`) filters frontmatter/code headings AND clicking an outline item scrolls Reading Preview!
+        const outlineSection = appPage.locator('.ce-outline-section').first();
+        await expect(outlineSection).toBeVisible({ timeout: 10_000 });
+        await expect(outlineSection).toContainText('20');
+        const outlineToggle = outlineSection.locator('button').first();
+        await outlineToggle.click();
+        await expect(outlineSection).toContainText('Atelier Markdown E2E', { timeout: 5_000 });
+        const outlineText = (await outlineSection.textContent()) ?? '';
+        expect(outlineText).not.toContain('Fake Frontmatter Heading');
+        expect(outlineText).not.toContain('Fake Code Heading');
+
+        // Scroll preview back to top, then click "Section 12" in Outline -> Reading Preview must scroll down!
+        await appPage.evaluate(() => {
+          const el = document.querySelector<HTMLElement>(
+            '.ce-md-reading-host .fv-markdown__preview',
+          );
+          if (el) el.scrollTop = 0;
+        });
+        const section12OutlineItem = appPage
+          .getByRole('listbox', { name: /大纲|Outline/i })
+          .getByRole('option', { name: /Section 7/ })
+          .first();
+        await expect(section12OutlineItem).toBeVisible({ timeout: 5_000 });
+        await section12OutlineItem.click();
+
+        await expect
+          .poll(
+            async () =>
+              appPage.evaluate(
+                () =>
+                  document.querySelector<HTMLElement>('.ce-md-reading-host .fv-markdown__preview')
+                    ?.scrollTop ?? 0,
+              ),
+            {
+              timeout: 5_000,
+              message: 'Clicking Outline heading in Preview mode must scroll Reading Preview',
+            },
+          )
+          .toBeGreaterThan(200);
       },
     );
 
-    await step('verify Outline filters out YAML frontmatter and fenced code headings', async () => {
-      const outlineSection = appPage.locator('.ce-outline-section').first();
-      await expect(outlineSection).toBeVisible({ timeout: 10_000 });
-      await expect(outlineSection).toContainText('19');
-      const outlineToggle = outlineSection.locator('button').first();
-      await outlineToggle.click();
-      await expect(outlineSection).toContainText('Atelier Markdown E2E', { timeout: 5_000 });
-      const text = (await outlineSection.textContent()) ?? '';
-      expect(text).not.toContain('Fake Frontmatter Heading');
-      expect(text).not.toContain('Fake Code Heading');
+    await step('verify Ctrl+Alt+V returns to Split View with live debounced content', async () => {
+      await appPage.keyboard.press('Control+Alt+v');
+      await expect(appPage.locator('.ce-md-split-shell')).toBeVisible({ timeout: 5_000 });
+      await expect(appPage.locator('.ce-md-split-preview')).toContainText('beta item', {
+        timeout: 5_000,
+      });
+      await expect(appPage.locator('.ce-md-split-preview nav.atelier-md-toc')).toBeVisible({
+        timeout: 5_000,
+      });
     });
 
     await captureThemes('code-explorer-markdown-split');

@@ -1,7 +1,7 @@
 /**
  * @file 提供流式 Markdown 渲染和共享代码高亮加载器。
- * @implementation 组合 Streamdown、格式插件及 URL 过滤，允许调用方接管网页链接与代码块剪贴板写入。按需加载高亮器并缓存，失败后可重试。
- * @updated 2026-12-27T21:12:00-08:00
+ * @implementation 组合 Streamdown、格式插件、标题锚点与 [TOC] 目录展开及安全 URL 过滤，允许调用方接管网页链接与代码块剪贴板写入。按需加载高亮器并缓存，失败后可重试。
+ * @updated 2026-12-30T09:50:00-08:00
  */
 import {
   createContext,
@@ -32,6 +32,7 @@ import {
 import { MarkdownCodeBlock } from './code-block-controls.js';
 import { markdownMessages, type MarkdownLocale, type MarkdownMessages } from './messages.js';
 import { rehypeSourceLine } from './source-line.js';
+import { extractMarkdownHeadings, rehypeTocAndHeadingIds, safeUrlTransform } from './toc.js';
 
 export { markdownMessages } from './messages.js';
 export type { MarkdownLocale, MarkdownMessages } from './messages.js';
@@ -72,10 +73,12 @@ export interface MarkdownProps {
   onCopyText?: (text: string) => Promise<unknown>;
 }
 
-const safePlugins = Object.entries(defaultRehypePlugins)
-  .filter(([name]) => name !== 'raw')
+// 过滤掉 raw（禁止原始 HTML）与 harden（其空 defaultOrigin 会把 AGENTS.md 等相对链接与中文 #锚点误标为 [blocked]）；
+// 安全性由 skipHtml + rehype-sanitize + safeUrlTransform + ImageFallback 共同保障。
+const sanitizedPlugins = Object.entries(defaultRehypePlugins)
+  .filter(([name]) => name !== 'raw' && name !== 'harden')
   .map(([, plugin]) => plugin);
-const safePluginsWithSourceLine = [...safePlugins, rehypeSourceLine];
+const safePlugins = sanitizedPlugins;
 
 const DefaultCode = defaultComponents.code;
 const languagePattern = /language-([^\s]+)/;
@@ -147,17 +150,93 @@ function createCodeComponent(
   };
 }
 
+function scrollToMarkdownAnchor(anchorEl: HTMLAnchorElement, rawHash: string): void {
+  const rawId = rawHash.slice(1);
+  if (!rawId) return;
+  let decodedId = rawId;
+  try {
+    decodedId = decodeURIComponent(rawId);
+  } catch {
+    decodedId = rawId;
+  }
+  const scope = anchorEl.closest('.atelier-markdown');
+  let target: Element | null = null;
+  if (scope) {
+    const candidates = scope.querySelectorAll<HTMLElement>('[id]');
+    for (const candidate of candidates) {
+      if (candidate.id === decodedId || candidate.id === rawId) {
+        target = candidate;
+        break;
+      }
+    }
+  }
+  target ??= document.getElementById(decodedId) ?? document.getElementById(rawId);
+  if (target) {
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function createAnchorComponent(
+  onLinkClick?: (url: string, event: MouseEvent<HTMLAnchorElement>) => void,
+) {
+  return function MarkdownAnchor({ href, children }: ComponentProps<'a'> & ExtraProps) {
+    if (!href) return <span>{children}</span>;
+    if (href.startsWith('#')) {
+      return (
+        <a
+          href={href}
+          onClick={(event) => {
+            if (event.defaultPrevented || event.button > 1) return;
+            event.preventDefault();
+            scrollToMarkdownAnchor(event.currentTarget, href);
+          }}
+        >
+          {children}
+        </a>
+      );
+    }
+    const isExternal = /^(?:https?:\/\/|mailto:)/i.test(href);
+    if (!isExternal) {
+      return (
+        <a
+          href={href}
+          className="atelier-md-relative-link"
+          onClick={(event) => {
+            if (event.defaultPrevented || event.button > 1) return;
+            event.preventDefault();
+            onLinkClick?.(href, event);
+          }}
+        >
+          {children}
+        </a>
+      );
+    }
+    const activate =
+      onLinkClick && /^https?:\/\//i.test(href)
+        ? (event: MouseEvent<HTMLAnchorElement>) => {
+            if (event.defaultPrevented || event.button > 1) return;
+            event.preventDefault();
+            onLinkClick(href, event);
+          }
+        : undefined;
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={activate}
+        onAuxClick={activate}
+      >
+        {children}
+      </a>
+    );
+  };
+}
+
 const baseComponents: Components = {
   strong: ({ children }) => <strong>{children}</strong>,
   img: ({ alt }) => <ImageFallback alt={alt} />,
-  a: ({ href, children }) =>
-    href ? (
-      <a href={href} target="_blank" rel="noopener noreferrer">
-        {children}
-      </a>
-    ) : (
-      <span>{children}</span>
-    ),
+  a: createAnchorComponent(),
 };
 
 function createMermaid(messages: MarkdownMessages): DiagramPlugin {
@@ -200,7 +279,6 @@ const controls = {
   mermaid: { copy: true, download: false, fullscreen: true, panZoom: true },
 };
 const rawLanguages = ['mermaid'];
-const urlTransform = (url: string) => (/^(https?:\/\/|mailto:)/i.test(url) ? url : '');
 
 function DiagramError({ chart }: MermaidErrorComponentProps) {
   const messages = useContext(MessageContext);
@@ -256,27 +334,7 @@ export const Markdown = memo(function Markdown({
     return {
       ...baseComponents,
       code,
-      a: ({ href, children }) => {
-        if (!href) return <span>{children}</span>;
-        const activate = /^https?:\/\//i.test(href)
-          ? (event: MouseEvent<HTMLAnchorElement>) => {
-              if (event.defaultPrevented || event.button > 1) return;
-              event.preventDefault();
-              onLinkClick(href, event);
-            }
-          : undefined;
-        return (
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={activate}
-            onAuxClick={activate}
-          >
-            {children}
-          </a>
-        );
-      },
+      a: createAnchorComponent(onLinkClick),
     };
   }, [onLinkClick, onCopyText, renderers]);
   const [code, setCode] = useState<PluginConfig['code']>();
@@ -323,13 +381,15 @@ export const Markdown = memo(function Markdown({
     [code, math, streaming, renderers, mermaid],
   );
 
+  const docHeadings = useMemo(() => extractMarkdownHeadings(text), [text]);
   const rehypePlugins = useMemo(() => {
-    if (!sourceLineMap) return safePlugins;
+    const withToc = [...safePlugins, () => rehypeTocAndHeadingIds(docHeadings)];
+    if (!sourceLineMap) return withToc;
     if (sourceLineOffset > 0) {
-      return [...safePlugins, () => rehypeSourceLine(sourceLineOffset)];
+      return [...withToc, () => rehypeSourceLine(sourceLineOffset)];
     }
-    return safePluginsWithSourceLine;
-  }, [sourceLineMap, sourceLineOffset]);
+    return [...withToc, rehypeSourceLine];
+  }, [docHeadings, sourceLineMap, sourceLineOffset]);
 
   return (
     <MessageContext.Provider value={translations}>
@@ -341,7 +401,7 @@ export const Markdown = memo(function Markdown({
           skipHtml
           rehypePlugins={rehypePlugins}
           components={linkComponents}
-          urlTransform={urlTransform}
+          urlTransform={safeUrlTransform}
           controls={controls}
           translations={translations}
           mermaid={diagramOptions}

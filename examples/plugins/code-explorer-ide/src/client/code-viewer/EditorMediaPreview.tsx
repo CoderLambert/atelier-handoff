@@ -1,14 +1,15 @@
 /**
  * @file Code Explorer IDE 媒体与 Markdown 预览子组件（图片/音视频/PDF/二进制降级与 Markdown 渲染）。
- * @implementation 从 CodeViewerSurface 抽离的预览宿主组件，统一处理大文件限制、加载错误与源码切换降级。
- * @updated 2026-12-30T08:25:00-08:00
+ * @implementation 从 CodeViewerSurface 抽离的预览宿主组件，统一处理大文件限制、加载错误、源码切换降级以及阅读预览模式下的大纲行号跳转滚动。
+ * @updated 2026-12-30T09:54:00-08:00
  */
-import type { ComponentType } from 'react';
+import { useEffect, useRef, type ComponentType } from 'react';
 import type { AtelierHostFilePreviewProps } from '@atelier/plugin-sdk';
 import { AlertCircle, AlertTriangle } from 'lucide-react';
 import { MAX_INLINE_MEDIA_PREVIEW_BYTES, type ClassifiedEditorFile } from '../media-preview-utils';
 import { basename, formatBytes } from '../types';
 import type { PluginTranslator } from './EditorToolbar';
+import { collectSourceLineAnchors, interpolatePreviewScrollTop } from './markdown-scroll-sync';
 
 export interface EditorMediaPreviewProps {
   readonly mode: 'media' | 'markdown';
@@ -20,6 +21,8 @@ export interface EditorMediaPreviewProps {
   readonly error: string;
   readonly isDirty: boolean;
   readonly reloadNonce: number;
+  readonly revealLine?: number;
+  readonly revealSeq?: number;
   readonly mediaOversized: boolean;
   readonly mediaError: string;
   readonly mediaLoading: boolean;
@@ -33,6 +36,20 @@ export interface EditorMediaPreviewProps {
   readonly t: PluginTranslator;
 }
 
+function resolveMarkdownScrollContainer(shell: HTMLElement): HTMLElement {
+  const candidates = [
+    shell.querySelector<HTMLElement>('.fv-markdown__preview'),
+    shell.querySelector<HTMLElement>('.ce-md-reading-host'),
+    shell,
+  ];
+  for (const el of candidates) {
+    if (el && el.scrollHeight > el.clientHeight + 1) {
+      return el;
+    }
+  }
+  return candidates[0] ?? shell;
+}
+
 export function EditorMediaPreview({
   mode,
   projectId,
@@ -43,6 +60,8 @@ export function EditorMediaPreview({
   error,
   isDirty,
   reloadNonce,
+  revealLine,
+  revealSeq,
   mediaOversized,
   mediaError,
   mediaLoading,
@@ -55,6 +74,34 @@ export function EditorMediaPreview({
   onMediaError,
   t,
 }: EditorMediaPreviewProps) {
+  const shellRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (mode !== 'markdown') return;
+    if (typeof revealLine !== 'number' || revealLine < 1) return;
+
+    const scrollToRevealLine = (): boolean => {
+      const shell = shellRef.current;
+      if (!shell) return false;
+      const scrollContainer = resolveMarkdownScrollContainer(shell);
+      const anchors = collectSourceLineAnchors(scrollContainer);
+      if (anchors.length === 0) return false;
+      const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
+      const nextScrollTop = interpolatePreviewScrollTop(revealLine, anchors, maxScrollTop);
+      if (nextScrollTop === null) return false;
+      scrollContainer.scrollTo({ top: nextScrollTop, behavior: 'smooth' });
+      return true;
+    };
+
+    if (scrollToRevealLine()) return;
+    const rafId = requestAnimationFrame(() => {
+      scrollToRevealLine();
+    });
+    return () => {
+      cancelAnimationFrame(rafId);
+    };
+  }, [mode, revealLine, revealSeq, content]);
+
   if (mode === 'markdown') {
     if (error) {
       return <div className="ce-error-box">{error}</div>;
@@ -70,13 +117,14 @@ export function EditorMediaPreview({
       );
     }
     return (
-      <div className="ce-media-preview-shell">
+      <div ref={shellRef} className="ce-media-preview-shell">
         <FilePreview
           key={`md:${projectId ?? 'none'}:${filePath}:${reloadNonce}`}
           id={`md:${projectId ?? 'none'}:${filePath}:${reloadNonce}`}
           name={basename(filePath)}
           text={content}
           fileType="markdown"
+          sourceLineMap={true}
           hideViewModeToggle={true}
           className="ce-media-preview-host ce-md-reading-host"
         />

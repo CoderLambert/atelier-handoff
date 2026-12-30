@@ -1,7 +1,7 @@
 /**
- * @file Markdown Frontmatter 元数据与表格预览样式。
- * @implementation 从 markdown-and-docx.css 按单一职责拆分，保持原有级联顺序。
- * @updated 2026-12-26T18:35:00-08:00
+ * @file Markdown Frontmatter 元数据、预览区单容器代码块、表格与 [TOC] 目录样式。
+ * @implementation 统一 .fv-markdown__preview .atelier-markdown 内的 Streamdown 代码块与表格视觉契约，重置 .fv-prose code 背景串染，对齐右上角操作按钮，并为 [TOC] 目录提供层级缩进与双主题适配。
+ * @updated 2026-12-30T09:52:00-08:00
  */
 /* ── Markdown Frontmatter Metadata ──────────────────────────────────────── */
 
@@ -89,4 +89,342 @@
   font-size: var(--text-xs);
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+/* ── Markdown Preview: Single-Container Code Blocks, Tables & [TOC] ─────── */
+
+.fv-markdown__preview .atelier-markdown {
+  --md-block-radius: 8px;
+  --md-block-gap: 16px;
+  --md-block-border: var(--ui-border);
+  --md-block-divider: var(--ui-border-subtle);
+  --md-header-bg: color-mix(in srgb, var(--ui-muted) 72%, var(--ui-card));
+  --md-row-hover-bg: color-mix(in srgb, var(--ui-accent) 45%, transparent);
+  --md-header-height: 36px;
+  --md-cell-pad-y: 9px;
+  --md-cell-pad-x: 14px;
+  --md-code-pad-y: 12px;
+  --md-code-pad-x: 16px;
+  --md-code-font-size: 13px;
+  --md-header-font-size: var(--text-xs);
+  --md-table-font-size: var(--text-sm);
+  --md-table-header-font-size: var(--text-xs);
+  --md-table-code-font-size: var(--text-xs);
+}
+
+/* 1. 代码块：单容器零套娃，消除 .fv-prose code 背景串染与按钮跨线偏移 */
+.fv-markdown__preview .atelier-markdown [data-streamdown='code-block'] {
+  position: relative;
+  margin-block: var(--md-block-gap);
+  padding: 0;
+  gap: 0;
+  border: 1px solid var(--md-block-border);
+  border-radius: var(--md-block-radius);
+  overflow: hidden;
+  background: var(--ui-card);
+  box-shadow: none;
+}
+
+.fv-markdown__preview .atelier-markdown [data-streamdown='code-block-header'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--md-header-height);
+  min-height: var(--md-header-height);
+  margin: 0;
+  padding: 0 76px 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--md-block-divider);
+  border-radius: 0;
+  background: var(--md-header-bg);
+}
+
+.fv-markdown__preview .atelier-markdown [data-streamdown='code-block-header'] > span {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--md-header-font-size);
+  color: var(--ui-muted-foreground);
+  text-transform: lowercase;
+}
+
+.fv-markdown__preview
+  .atelier-markdown
+  [data-streamdown='code-block']
+  > div:has(> [data-streamdown='code-block-actions']) {
+  position: absolute;
+  top: 0;
+  right: 10px;
+  height: var(--md-header-height);
+  display: flex;
+  align-items: center;
+  z-index: 2;
+}
+
+.fv-markdown__preview .atelier-markdown [data-streamdown='code-block-actions'] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.fv-markdown__preview .atelier-markdown [data-streamdown='code-block-actions'] button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font-size: var(--md-header-font-size);
+  line-height: 1;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+
+.fv-markdown__preview
+  .atelier-markdown
+  [data-streamdown='code-block-actions']
+  button:hover:not(:disabled) {
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
+}
+
+.fv-markdown__preview
+  .atelier-markdown
+  [data-streamdown='code-block-actions']
+  button:focus-visible {
+  outline: 1.5px solid var(--ui-ring);
+  outline-offset: 1px;
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
+}
+
+.fv-markdown__preview
+  .atelier-markdown
+  [data-streamdown='code-block-actions']
+  button[data-active='true'] {
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
+}
+
+.fv-markdown__preview
+  .atelier-markdown
+  [data-streamdown='code-block-actions']
+  button[data-state='copied'] {
+  color: var(--ui-success);
+}
+
+.fv-markdown__preview
+  .atelier-markdown
+  [data-streamdown='code-block-actions']
+  button[data-state='error'] {
+  color: var(--ui-warning);
+}
+
+.fv-markdown__preview .atelier-markdown [data-streamdown='code-block-body'] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  overflow-x: auto;
+}
+
+.fv-markdown__preview .atelier-markdown [data-streamdown='code-block-body'] pre {
+  margin: 0;
+  padding: var(--md-code-pad-y) var(--md-code-pad-x);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--md-code-font-size);
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 关键修复：防止 @lamberl-lee/file-preview 的 .fv-prose code 规则给代码块内部 <code> 加上圆角底色碎片 */
+.fv-markdown__preview .fv-prose [data-streamdown='code-block-body'] code,
+.fv-markdown__preview .atelier-markdown [data-streamdown='code-block-body'] pre > code {
+  display: block;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+:root[data-theme='midnight']
+  .fv-markdown__preview
+  .atelier-markdown
+  [data-streamdown='code-block-body']
+  span[style*='--shiki-dark'] {
+  color: var(--shiki-dark, var(--ui-foreground));
+}
+
+.fv-markdown__preview .atelier-markdown [data-streamdown='code-block-body'] code > span::before {
+  min-width: 2.5ch;
+  width: auto;
+  margin-inline-end: 0;
+  padding-inline-end: 14px;
+  text-align: right;
+  color: var(--ui-muted-foreground);
+  opacity: 0.65;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.fv-markdown__preview .atelier-markdown [data-streamdown='code-block-body'][data-wrap='true'] pre,
+.fv-markdown__preview
+  .atelier-markdown
+  [data-streamdown='code-block-body'][data-wrap='true']
+  code
+  > span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 2. 表格：单容器零套娃 */
+.fv-markdown__preview .atelier-markdown [data-streamdown='table-wrapper'] {
+  margin-block: var(--md-block-gap);
+  padding: 0;
+  gap: 0;
+  border: 1px solid var(--md-block-border);
+  border-radius: var(--md-block-radius);
+  background: var(--ui-card);
+  overflow-x: auto;
+}
+
+.fv-markdown__preview .atelier-markdown [data-streamdown='table-wrapper'] > div {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow-x: auto;
+}
+
+.fv-markdown__preview .atelier-markdown [data-streamdown='table-wrapper'] table {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-collapse: collapse;
+  border-radius: 0;
+  font-size: var(--md-table-font-size);
+  line-height: 1.6;
+}
+
+.fv-markdown__preview .atelier-markdown [data-streamdown='table-wrapper'] thead th {
+  height: var(--md-header-height);
+  padding: 8px var(--md-cell-pad-x);
+  text-align: left;
+  font-size: var(--md-table-header-font-size);
+  font-weight: 600;
+  color: var(--ui-secondary-foreground);
+  background: var(--md-header-bg);
+  border: 0;
+  border-bottom: 1px solid var(--md-block-border);
+  white-space: nowrap;
+}
+
+.fv-markdown__preview .atelier-markdown [data-streamdown='table-wrapper'] tbody td {
+  padding: var(--md-cell-pad-y) var(--md-cell-pad-x);
+  vertical-align: top;
+  color: var(--ui-foreground);
+  border: 0;
+  border-bottom: 1px solid var(--md-block-divider);
+  transition: background-color var(--motion-fast) var(--ease-standard);
+}
+
+.fv-markdown__preview .atelier-markdown [data-streamdown='table-wrapper'] tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.fv-markdown__preview .atelier-markdown [data-streamdown='table-wrapper'] tbody tr:hover td {
+  background: var(--md-row-hover-bg);
+}
+
+/* 3. [TOC] 预览目录卡片 */
+.atelier-markdown .atelier-md-toc {
+  margin-block: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ui-muted) 45%, var(--ui-card));
+}
+
+.atelier-markdown .atelier-md-toc-list,
+.fv-markdown__preview .fv-prose .atelier-md-toc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.atelier-markdown .atelier-md-toc-item {
+  margin: 0;
+  padding: 0;
+  line-height: 1.5;
+}
+
+.atelier-markdown .atelier-md-toc-item[data-level='1'] {
+  padding-inline-start: 14px;
+}
+
+.atelier-markdown .atelier-md-toc-item[data-level='2'] {
+  padding-inline-start: 28px;
+}
+
+.atelier-markdown .atelier-md-toc-item[data-level='3'] {
+  padding-inline-start: 42px;
+}
+
+.atelier-markdown .atelier-md-toc-item[data-level='4'] {
+  padding-inline-start: 56px;
+}
+
+.atelier-markdown .atelier-md-toc-item[data-level='5'] {
+  padding-inline-start: 70px;
+}
+
+.atelier-markdown .atelier-md-toc-item > a,
+.fv-markdown__preview .fv-prose .atelier-md-toc-item > a {
+  display: inline-block;
+  color: var(--ui-foreground);
+  text-decoration: none;
+  font-size: var(--text-sm);
+  border-radius: 4px;
+  padding: 2px 6px;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+
+.atelier-markdown .atelier-md-toc-item > a:hover {
+  background: var(--ui-accent);
+  color: var(--ui-primary);
+  text-decoration: none;
+}
+
+.atelier-markdown .atelier-md-toc-item > a:focus-visible {
+  outline: 1.5px solid var(--ui-ring);
+  outline-offset: 1px;
+}
+
+.atelier-markdown :is(h1, h2, h3, h4, h5, h6)[id] {
+  scroll-margin-top: 16px;
 }
