@@ -19,7 +19,7 @@ import type { McpSessions } from '../infra/skills/extension-mcp.js';
 import type { ProjectExtensions } from '../infra/skills/extensions.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import type { CommitAnalysisSessions, DevelopmentWorktrees } from '#server/modules/git/index.js';
-import type { EditorExtensionService } from '#server/modules/editor-extensions/index.js';
+import type { EditorExtensionsHostServices } from '#server/modules/editor-extensions/index.js';
 import type { LspManager } from '#server/modules/lsp/index.js';
 import type { ProjectService } from '#server/modules/projects/index.js';
 import type { RunControls, StartRun } from '#server/modules/runs/index.js';
@@ -86,7 +86,7 @@ export function buildRuntimeRoutes(deps: {
   store: Store;
   projects: ProjectService;
   projectRoute: RouteHandler;
-  lsp: LspManager & { readonly editorExtensions?: EditorExtensionService };
+  lsp: LspManager & EditorExtensionsHostServices;
   gateway: GatewayService;
   csrfToken: string;
   streams: Set<ServerResponse>;
@@ -220,6 +220,7 @@ export function buildRuntimeRoutes(deps: {
       ? [
           createEditorExtensionsRoutes({
             service: deps.lsp.editorExtensions,
+            snippets: deps.lsp.snippets,
             isShuttingDown: deps.isShuttingDown,
           }),
         ]

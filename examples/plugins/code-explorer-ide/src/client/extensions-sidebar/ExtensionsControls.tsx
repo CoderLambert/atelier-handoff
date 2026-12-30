@@ -16,7 +16,9 @@ export interface ExtensionsControlsProps {
   readonly scope: EditorExtensionScope;
   readonly query: string;
   readonly filterTab: ExtensionFilterTab;
+  readonly canOpenSnippetStudio: boolean;
   readonly canAddCustomLsp: boolean;
+  readonly onOpenSnippetStudio: () => void;
   readonly onAddCustomLsp: () => void;
   readonly onRefresh: () => void;
   readonly onScopeChange: (scope: EditorExtensionScope) => void;
@@ -32,7 +34,9 @@ export function ExtensionsControls({
   scope,
   query,
   filterTab,
+  canOpenSnippetStudio,
   canAddCustomLsp,
+  onOpenSnippetStudio,
   onAddCustomLsp,
   onRefresh,
   onScopeChange,
@@ -63,6 +67,18 @@ export function ExtensionsControls({
           </span>
         </div>
         <div className="ce-ext-header-actions">
+          {canOpenSnippetStudio && (
+            <HostTooltip content={t('extensions.openSnippetStudio')}>
+              <button
+                type="button"
+                className="ce-btn ce-btn-outline ce-ext-add-btn"
+                aria-label={t('extensions.openSnippetStudio')}
+                onClick={onOpenSnippetStudio}
+              >
+                {t('extensions.snippetsBtn')}
+              </button>
+            </HostTooltip>
+          )}
           {canAddCustomLsp && (
             <HostTooltip content={t('extensions.addCustomLsp')}>
               <button

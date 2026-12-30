@@ -1,103 +1,28 @@
 /**
  * @file 定义外部插件 contributes.editorExtensions 的分级安全契约与 Zod 校验器。
- * @implementation 严格按 Tier 1 (sandboxed) 与 Tier 2 (trusted-host) 分级：sandboxed 仅允许静态 JSON 的 snippet-pack（含多前缀别名、分类、官方说明/注意事项/安全 docsUrl/示例）与离线 schema-catalog（零脚本、零外网 $ref URL、大小封顶）；trusted-host 额外允许 monaco-feature；全量禁止外部插件声明 lsp-server 或 formatter 子进程。
- * @updated 2026-12-29T21:15:00-08:00
+ * @implementation 严格按 Tier 1 (sandboxed) 与 Tier 2 (trusted-host) 分级：复用 snippet-schema.ts 的 v2 片段包契约（支持内联与 ./snippets/*.json 外部路径引用）与离线 schema-catalog；trusted-host 额外允许 monaco-feature；全量禁止 lsp-server 或 formatter 子进程。
+ * @updated 2026-12-30T14:25:00+08:00
  */
 import { z } from 'zod';
+import {
+  pluginSnippetItemSchema,
+  pluginSnippetPackContributionSchema,
+  SAFE_PACK_ID_REGEX,
+  type PluginSnippetItem,
+  type PluginSnippetPackContribution,
+} from './snippet-schema.js';
 
 export type EditorExtensionTrustLevel = 'sandboxed' | 'trusted-host';
 
+export { pluginSnippetItemSchema, pluginSnippetPackContributionSchema };
+export type { PluginSnippetItem, PluginSnippetPackContribution };
+
 const MAX_CONTRIBUTIONS_PER_PLUGIN = 16;
-const MAX_SNIPPETS_PER_PACK = 100;
-const MAX_SNIPPET_BODY_CHARS = 8192;
-const MAX_SNIPPET_BODY_LINES = 200;
-const MAX_SNIPPET_EXAMPLE_CHARS = 2048;
-const MAX_SNIPPET_EXAMPLE_LINES = 64;
-const MAX_SNIPPET_PREFIXES = 8;
-const MAX_SNIPPET_NOTES = 6;
 const MAX_SCHEMA_JSON_BYTES = 64 * 1024;
-const SAFE_ID_REGEX = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
-const SAFE_PREVIEW_LANG_REGEX = /^[a-z0-9][a-z0-9+#._-]{0,31}$/iu;
 const FORBIDDEN_REF_SCHEME_REGEX = /^(?:[a-z][a-z0-9+.-]*:|\/\/|\\\\)/iu;
-const CONTROL_CHAR_REGEX = /[\u0000-\u001f\u007f]/u;
-
-function isSafeHttpUrl(raw: string): boolean {
-  if (CONTROL_CHAR_REGEX.test(raw)) return false;
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
-
-const safeDocsUrlSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(512)
-  .refine(isSafeHttpUrl, { message: 'docsUrl must be a valid http(s) URL.' });
-
-const safePreviewLanguageSchema = z
-  .string()
-  .trim()
-  .regex(SAFE_PREVIEW_LANG_REGEX, { message: 'previewLanguage contains invalid characters.' });
-
-const snippetPrefixSchema = z.union([
-  z.string().trim().min(1).max(64),
-  z.array(z.string().trim().min(1).max(64)).min(1).max(MAX_SNIPPET_PREFIXES),
-]);
-
-const snippetBodySchema = z.union([
-  z.string().min(1).max(MAX_SNIPPET_BODY_CHARS),
-  z
-    .array(z.string().max(1024))
-    .min(1)
-    .max(MAX_SNIPPET_BODY_LINES)
-    .refine((lines) => lines.join('\n').length <= MAX_SNIPPET_BODY_CHARS, {
-      message: 'Snippet body exceeds maximum length.',
-    }),
-]);
-
-const snippetExampleSchema = z.union([
-  z.string().min(1).max(MAX_SNIPPET_EXAMPLE_CHARS),
-  z
-    .array(z.string().max(1024))
-    .min(1)
-    .max(MAX_SNIPPET_EXAMPLE_LINES)
-    .refine((lines) => lines.join('\n').length <= MAX_SNIPPET_EXAMPLE_CHARS, {
-      message: 'Snippet example exceeds maximum length.',
-    }),
-]);
-
-export const pluginSnippetItemSchema = z.object({
-  prefix: snippetPrefixSchema,
-  body: snippetBodySchema,
-  detail: z.string().trim().min(1).max(120).optional(),
-  description: z.string().trim().max(600).optional(),
-  category: z.string().trim().min(1).max(48).optional(),
-  notes: z.array(z.string().trim().min(1).max(200)).max(MAX_SNIPPET_NOTES).optional(),
-  docsUrl: safeDocsUrlSchema.optional(),
-  previewLanguage: safePreviewLanguageSchema.optional(),
-  scope: z.array(z.string().trim().min(1).max(32)).min(1).max(16).optional(),
-  example: snippetExampleSchema.optional(),
-});
-
-export type PluginSnippetItem = z.infer<typeof pluginSnippetItemSchema>;
-
-export const pluginSnippetPackContributionSchema = z.object({
-  id: z.string().regex(SAFE_ID_REGEX),
-  kind: z.literal('snippet-pack'),
-  name: z.string().trim().min(1).max(80),
-  description: z.string().trim().max(240).optional(),
-  previewLanguage: safePreviewLanguageSchema.optional(),
-  docsUrl: safeDocsUrlSchema.optional(),
-  languages: z.array(z.string().trim().min(1).max(32)).min(1).max(16),
-  snippets: z.array(pluginSnippetItemSchema).min(1).max(MAX_SNIPPETS_PER_PACK),
-});
 
 export const pluginSchemaCatalogContributionSchema = z.object({
-  id: z.string().regex(SAFE_ID_REGEX),
+  id: z.string().regex(SAFE_PACK_ID_REGEX),
   kind: z.literal('schema-catalog'),
   name: z.string().trim().min(1).max(80),
   description: z.string().trim().max(240).optional(),
@@ -106,7 +31,7 @@ export const pluginSchemaCatalogContributionSchema = z.object({
 });
 
 export const pluginMonacoFeatureContributionSchema = z.object({
-  id: z.string().regex(SAFE_ID_REGEX),
+  id: z.string().regex(SAFE_PACK_ID_REGEX),
   kind: z.literal('monaco-feature'),
   name: z.string().trim().min(1).max(80),
   description: z.string().trim().max(240).optional(),
@@ -119,7 +44,6 @@ export const pluginEditorExtensionContributionSchema = z.discriminatedUnion('kin
   pluginMonacoFeatureContributionSchema,
 ]);
 
-export type PluginSnippetPackContribution = z.infer<typeof pluginSnippetPackContributionSchema>;
 export type PluginSchemaCatalogContribution = z.infer<typeof pluginSchemaCatalogContributionSchema>;
 export type PluginMonacoFeatureContribution = z.infer<typeof pluginMonacoFeatureContributionSchema>;
 export type PluginEditorExtensionContribution = z.infer<
@@ -144,7 +68,6 @@ export interface PluginEditorExtensionValidationResult {
 }
 
 function containsExternalSchemaRef(value: unknown, depth = 0): boolean {
-  // Fail-closed when nesting exceeds max depth so attackers cannot hide external refs deep.
   if (depth > 24) return true;
   if (value === null || value === undefined) return false;
   if (Array.isArray(value)) {
@@ -174,7 +97,7 @@ export function validatePluginEditorExtensions(
   if (!Array.isArray(rawEntries)) {
     return { accepted: [], rejected: [] };
   }
-  if (!SAFE_ID_REGEX.test(pluginId)) {
+  if (!SAFE_PACK_ID_REGEX.test(pluginId)) {
     return {
       accepted: [],
       rejected: [

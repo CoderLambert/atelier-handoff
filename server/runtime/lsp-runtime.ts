@@ -10,7 +10,10 @@ import {
 } from '#shared/editor-extensions/index.js';
 import {
   createEditorExtensionService,
+  createSnippetService,
+  loadInstalledPluginSnippetPacks,
   type EditorExtensionService,
+  type SnippetService,
 } from '../modules/editor-extensions/index.js';
 import { tmpdir } from 'node:os';
 import {
@@ -24,6 +27,7 @@ import type { Store } from '../store.js';
 
 export interface LspRuntime extends LspManager {
   readonly editorExtensions: EditorExtensionService;
+  readonly snippets: SnippetService;
 }
 
 export function resolveStoreProjectRoot(
@@ -143,5 +147,21 @@ export function createLspRuntime(
     void lspManager.setCustomAdapters(buildCustomAdapters(initialCustom), []);
   }
 
-  return Object.assign(lspManager, { editorExtensions });
+  const snippets = createSnippetService({
+    dataDir: resolvedDataDir,
+    resolveProjectRoot,
+    listPluginSnippetPacks: () => loadInstalledPluginSnippetPacks(resolvedDataDir),
+    broadcast: (event) => {
+      try {
+        store.events.emit('ephemeral', {
+          type: 'editor-extensions.snippets-updated',
+          payload: event,
+        });
+      } catch {
+        // Ignore transient event broadcast errors during shutdown.
+      }
+    },
+  });
+
+  return Object.assign(lspManager, { editorExtensions, snippets });
 }

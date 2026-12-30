@@ -50,6 +50,7 @@ export interface ExtensionCardProps {
   readonly onRequestDeleteCustom: (extensionId: string | null) => void;
   readonly onConfirmDeleteCustom: (extensionId: string) => void;
   readonly onOpenLogs: (target: { readonly id: string; readonly name: string }) => void;
+  readonly onOpenSnippetStudio?: (packId?: string) => void;
   readonly onRestart: (extensionId: string) => void;
   readonly onRedetect: (extensionId: string, isLsp: boolean) => void;
   readonly onCopyInstallHint: (extensionId: string, cmd: string) => void;
@@ -85,6 +86,7 @@ export function ExtensionCard({
   onRequestDeleteCustom,
   onConfirmDeleteCustom,
   onOpenLogs,
+  onOpenSnippetStudio,
   onRestart,
   onRedetect,
   onCopyInstallHint,
@@ -224,6 +226,15 @@ export function ExtensionCard({
                 {t('extensions.uninstall')}
               </button>
             ))}
+          {item.manifest.kind === 'snippet-pack' && onOpenSnippetStudio && (
+            <button
+              type="button"
+              className="ce-btn ce-btn-outline ce-ext-restart-btn"
+              onClick={() => onOpenSnippetStudio(id)}
+            >
+              {t('extensions.manageSnippets')}
+            </button>
+          )}
           {hasSettings && (
             <button
               type="button"

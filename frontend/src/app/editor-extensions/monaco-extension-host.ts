@@ -16,7 +16,6 @@ import type {
 } from '@components/code/extensions/types';
 import { emmetExtension } from '@components/code/extensions/emmet';
 import { jsxAutoCloseExtension } from '@components/code/extensions/jsx-auto-close';
-import { reactSnippetsExtension } from '@components/code/extensions/react-snippets';
 import { pathIntellisenseExtension } from '@components/code/extensions/path-intellisense';
 import { tailwindCssExtension } from '@components/code/extensions/tailwindcss';
 import { todoHighlightExtension } from '@components/code/extensions/todo-highlight';
@@ -26,6 +25,10 @@ import { materializeContributedEditorExtension } from '@components/code/extensio
 import { syncMonacoBuiltinFormattingCoordination } from '@components/code/monaco-mode-coordinator';
 import { subscribeEditorExtensionsSnapshot } from './store';
 import { subscribeContributedEditorExtensions } from './contributed-store';
+import {
+  createDynamicSnippetsExtension,
+  DYNAMIC_SNIPPETS_EXTENSION_ID,
+} from './snippet-coordinator';
 
 type SettingsListener = (next: Readonly<Record<string, unknown>>) => void;
 type EditorMountCallback = (editor: Monaco.editor.IStandaloneCodeEditor) => Monaco.IDisposable;
@@ -43,7 +46,6 @@ interface ActiveExtensionRecord {
 const DEFAULT_CLIENT_EXTENSIONS: readonly MonacoClientExtension[] = [
   emmetExtension,
   jsxAutoCloseExtension,
-  reactSnippetsExtension,
   pathIntellisenseExtension,
   tailwindCssExtension,
   todoHighlightExtension,
@@ -76,6 +78,9 @@ export class MonacoExtensionHost {
   ) {
     for (const ext of extensions) {
       this.registry.set(ext.id, ext);
+    }
+    if (!this.registry.has(DYNAMIC_SNIPPETS_EXTENSION_ID)) {
+      this.registry.set(DYNAMIC_SNIPPETS_EXTENSION_ID, createDynamicSnippetsExtension());
     }
     this.getModelContextFn = getModelContextFn;
   }
@@ -110,6 +115,10 @@ export class MonacoExtensionHost {
   syncSnapshot(monaco: PrunedMonaco, snapshot: EditorExtensionsSnapshot): void {
     this.latestSnapshot = snapshot;
     syncMonacoBuiltinFormattingCoordination(monaco, snapshot);
+    if (!this.active.has(DYNAMIC_SNIPPETS_EXTENSION_ID)) {
+      const dyn = this.registry.get(DYNAMIC_SNIPPETS_EXTENSION_ID);
+      if (dyn) this.activate(monaco, dyn, {});
+    }
     const desiredMap = new Map<
       string,
       { readonly enabled: boolean; readonly settings: Readonly<Record<string, unknown>> }
@@ -129,7 +138,7 @@ export class MonacoExtensionHost {
 
     // Deactivate catalog extensions that are no longer enabled (preserve dynamic plugin:* contributions).
     for (const id of [...this.active.keys()]) {
-      if (this.contributedIds.has(id)) continue;
+      if (id === DYNAMIC_SNIPPETS_EXTENSION_ID || this.contributedIds.has(id)) continue;
       const desired = desiredMap.get(id);
       if (!desired || !desired.enabled) {
         this.deactivate(id);
@@ -271,13 +280,28 @@ export class MonacoExtensionHost {
         };
       },
       onDidMountEditor: (cb) => {
-        mountCallbacks.add(cb);
+        const owned = new Map<Monaco.editor.IStandaloneCodeEditor, Monaco.IDisposable>();
+        const wrapped: EditorMountCallback = (editor) => {
+          const d = cb(editor);
+          owned.set(editor, d);
+          return d;
+        };
+        mountCallbacks.add(wrapped);
         for (const editor of this.mountedEditors) {
-          this.attachEditorCallback(record, editor, cb);
+          this.attachEditorCallback(record, editor, wrapped);
         }
         return {
           dispose() {
-            mountCallbacks.delete(cb);
+            mountCallbacks.delete(wrapped);
+            for (const [editor, d] of owned.entries()) {
+              record.editorDisposables.get(editor)?.delete(d);
+              try {
+                d.dispose();
+              } catch {
+                // Ignore per-editor cleanup errors.
+              }
+            }
+            owned.clear();
           },
         };
       },

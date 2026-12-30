@@ -124,7 +124,9 @@ export function ExtensionsSidebar({ projectId, sdk }: ExtensionsSidebarProps) {
         scope={scope}
         query={query}
         filterTab={filterTab}
+        canOpenSnippetStudio={Boolean(extApi.openSnippetStudio)}
         canAddCustomLsp={Boolean(extApi.upsertCustomLsp)}
+        onOpenSnippetStudio={() => extApi.openSnippetStudio?.()}
         onAddCustomLsp={() => {
           setEditingCustomServer(null);
           setCustomModalOpen(true);

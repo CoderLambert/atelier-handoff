@@ -187,11 +187,12 @@ test('validatePluginEditorExtensions accepts rich snippet-pack metadata (aliases
   const contribution = result.accepted[0]?.contribution;
   assert.equal(contribution?.kind, 'snippet-pack');
   if (contribution?.kind === 'snippet-pack') {
-    assert.deepEqual(contribution.snippets[0]?.prefix, ['ngxproxy', 'nproxy']);
-    assert.equal(contribution.snippets[0]?.category, 'Reverse Proxy');
-    assert.equal(contribution.snippets[0]?.notes?.length, 2);
+    const first = contribution.snippets?.[0];
+    assert.deepEqual(first?.prefix, ['ngxproxy', 'nproxy']);
+    assert.equal(first?.category, 'Reverse Proxy');
+    assert.equal(first?.notes?.length, 2);
     assert.equal(
-      contribution.snippets[0]?.docsUrl,
+      first?.docsUrl,
       'https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_pass',
     );
   }

@@ -134,7 +134,8 @@ export type WorkbenchActionTarget =
     }[ActionablePanelId]
   | { kind: 'schedule-run'; taskId: string }
   | { kind: 'plugins-update-local' }
-  | { kind: 'view'; view: WorkbenchActionView };
+  | { kind: 'view'; view: WorkbenchActionView }
+  | { kind: 'snippet-studio'; packId?: string; language?: string };
 
 export type ActionExposure = 'ui' | 'llm';
 export type ActionRiskLevel = 'ui' | 'read' | 'mutate' | 'destructive';
@@ -233,6 +234,13 @@ export const uiActionTargetSchema = z
       .object({
         kind: z.literal('view'),
         view: z.enum(['chat', 'schedules', 'extensions', 'agents', 'settings']),
+      })
+      .strict(),
+    z
+      .object({
+        kind: z.literal('snippet-studio'),
+        packId: z.string().min(1).max(120).optional(),
+        language: z.string().min(1).max(60).optional(),
       })
       .strict(),
   ])

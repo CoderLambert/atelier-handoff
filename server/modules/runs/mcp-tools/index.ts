@@ -15,6 +15,7 @@ import { registerBuiltinTools, registerWeatherAndCommand } from './builtin-tools
 import { registerExtensionTools, registerSkillBindings } from './extension-tools.js';
 import { registerLspTools } from './lsp-tools.js';
 import { registerQuickCommandTools } from './quick-command-tools.js';
+import { registerSnippetTools } from './snippet-tools.js';
 import { registerTerminalTools } from './terminal-tools.js';
 import { registerScheduleTools } from './schedule-tools.js';
 import {
@@ -183,6 +184,7 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
   registerLspTools(host, registration);
   registerTerminalTools(host, registration);
   registerQuickCommandTools(host, registration);
+  registerSnippetTools(host, registration);
   registerUiTools(host, registration);
   registerWorkbenchActionTools(host, registration);
   registerExternalPluginStorageTools(host, registration);

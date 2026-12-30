@@ -14,6 +14,8 @@ import {
 import type { Bootstrap, Snapshot } from '@/api/types';
 import type { useWorkbenchPlugins } from '../use-plugins';
 import { useTrustedHostPluginSync } from '../host-sdk/use-trusted-plugin-sync';
+import { TooltipProvider } from '@components/ui/tooltip';
+import { GlobalTitleTooltipBridge } from '@components/ui/global-title-tooltip';
 import { useWorkbenchShellController } from './use-workbench-shell-controller';
 import { workbenchNavigationStore } from './workbench-navigation-store';
 
@@ -141,37 +143,41 @@ export function WorkbenchHostFrame({
   });
 
   return (
-    <WorkbenchOpenContext.Provider value={wbShell.openWorkbench}>
-      {wbShell.hasMountedWorkbench ? (
-        <Suspense fallback={fallback}>
-          <WorkbenchShell
-            visible={wbShell.isWorkbenchMode}
-            projectId={projectId}
-            projectName={projectName}
-            projects={bootstrap?.projects}
-            onSelectProject={
-              bootstrap && projectNavigation
-                ? (targetProjectId) => {
-                    const target = resolveWorkbenchProjectSwitchTarget(
-                      targetProjectId,
-                      bootstrap.sessions,
-                    );
-                    if (target.kind === 'session') projectNavigation.openSession(target.sessionId);
-                    else projectNavigation.openDraft(target.projectId);
-                  }
-                : undefined
-            }
-            onReturnToChat={wbShell.returnToChat}
-            hasAgentSidebar={Boolean(renderAgentSidebar)}
-            agentSidebar={
-              wbShell.isWorkbenchMode && wbShell.isAgentSidebarOpen && renderAgentSidebar
-                ? renderAgentSidebar()
-                : undefined
-            }
-          />
-        </Suspense>
-      ) : null}
-      <div className={wbShell.isWorkbenchMode ? 'hidden' : 'contents'}>{children}</div>
-    </WorkbenchOpenContext.Provider>
+    <TooltipProvider delayDuration={250} skipDelayDuration={120}>
+      <WorkbenchOpenContext.Provider value={wbShell.openWorkbench}>
+        {wbShell.hasMountedWorkbench ? (
+          <Suspense fallback={fallback}>
+            <WorkbenchShell
+              visible={wbShell.isWorkbenchMode}
+              projectId={projectId}
+              projectName={projectName}
+              projects={bootstrap?.projects}
+              onSelectProject={
+                bootstrap && projectNavigation
+                  ? (targetProjectId) => {
+                      const target = resolveWorkbenchProjectSwitchTarget(
+                        targetProjectId,
+                        bootstrap.sessions,
+                      );
+                      if (target.kind === 'session')
+                        projectNavigation.openSession(target.sessionId);
+                      else projectNavigation.openDraft(target.projectId);
+                    }
+                  : undefined
+              }
+              onReturnToChat={wbShell.returnToChat}
+              hasAgentSidebar={Boolean(renderAgentSidebar)}
+              agentSidebar={
+                wbShell.isWorkbenchMode && wbShell.isAgentSidebarOpen && renderAgentSidebar
+                  ? renderAgentSidebar()
+                  : undefined
+              }
+            />
+          </Suspense>
+        ) : null}
+        <div className={wbShell.isWorkbenchMode ? 'hidden' : 'contents'}>{children}</div>
+      </WorkbenchOpenContext.Provider>
+      <GlobalTitleTooltipBridge />
+    </TooltipProvider>
   );
 }

@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@components/ui/dialog';
 import { translateError, useUiTranslation } from '@/i18n';
+import { useSnippetStudioState } from '../editor-extensions/snippet-studio-store';
 import { ProjectsDialog } from '../projects';
 import {
   SessionManagementController,
@@ -25,6 +26,11 @@ import { WorkspaceSessionSwitcher } from './session-switcher';
 
 const SessionChanges = lazy(() =>
   import('@features/inspector').then(({ SessionChanges }) => ({ default: SessionChanges })),
+);
+const SnippetStudioDialog = lazy(() =>
+  import('@features/snippet-studio').then(({ SnippetStudioDialog }) => ({
+    default: SnippetStudioDialog,
+  })),
 );
 
 export interface WorkspaceOverlaysProps {
@@ -87,6 +93,7 @@ export function WorkspaceOverlays({
   getDeletionFallbackFocus,
 }: WorkspaceOverlaysProps) {
   const { t } = useUiTranslation('workbench');
+  const { open: snippetStudioOpen } = useSnippetStudioState();
 
   return (
     <>
@@ -165,6 +172,11 @@ export function WorkspaceOverlays({
         onClose={onCloseSessionAction}
         getDeletionFallbackFocus={getDeletionFallbackFocus}
       />
+      {snippetStudioOpen ? (
+        <Suspense fallback={null}>
+          <SnippetStudioDialog activeProjectId={snapshot?.project?.id ?? null} />
+        </Suspense>
+      ) : null}
     </>
   );
 }

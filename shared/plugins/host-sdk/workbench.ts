@@ -277,6 +277,7 @@ export interface AtelierHostWorkbenchEditorExtensionsApi {
     readonly scope: EditorExtensionScope;
     readonly projectId?: string | null;
   }): Promise<WorkbenchActionResult<Readonly<Record<string, string>>>>;
+  openSnippetStudio?(options?: { readonly packId?: string; readonly language?: string }): void;
   onDidChange(
     listener: (event: EditorExtensionsUpdatedEvent) => void,
     options?: { readonly projectId?: string | null },

@@ -19,6 +19,7 @@ import {
   EXTERNAL_PLUGIN_MANIFEST_FILE,
   gitBlobSha1,
   parseAndValidatePluginManifest,
+  validatePluginSnippetPackFiles,
   type ExternalPackageFileContent,
   type ExternalPackageFileEntry,
 } from './package-validator.js';
@@ -183,6 +184,7 @@ export async function loadLocalPluginPackage(
     manifestText,
     new Set(files.map((item) => item.path)),
   );
+  validatePluginSnippetPackFiles(manifest, contents);
   const packageDigest = computePackageDigest(files);
 
   return {
