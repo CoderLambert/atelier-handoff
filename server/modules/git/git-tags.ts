@@ -16,6 +16,7 @@ import {
   type GitTag,
 } from '#shared/git/git-workbench.js';
 import { gitError, type LocalGit } from './git-cli.js';
+import { resolveSinceArgument } from './git-reader.js';
 
 const GRAPH_HISTORY_FORMAT = '--format=%H%x1f%an%x1f%aI%x1f%s%x1f%P%x1f%D';
 
@@ -132,6 +133,9 @@ export async function readGitGraphHistory(
     firstParent?: boolean;
     pickaxe?: string;
     path?: string;
+    query?: string;
+    author?: string;
+    since?: string;
   },
   signal?: AbortSignal,
 ): Promise<GitHistory> {
@@ -143,6 +147,9 @@ export async function readGitGraphHistory(
     params.pickaxe !== undefined && params.pickaxe.length > 0
       ? gitPickaxeQuery.parse(params.pickaxe)
       : undefined;
+  const query = params.query?.trim() || undefined;
+  const author = params.author?.trim() || undefined;
+  const since = params.since?.trim() ? resolveSinceArgument(params.since.trim()) : undefined;
 
   const args = [
     'log',
@@ -154,6 +161,9 @@ export async function readGitGraphHistory(
     String(limit + 1),
     ...(params.firstParent ? ['--first-parent'] : []),
     ...(pickaxe ? [`-S${pickaxe}`] : []),
+    ...(query ? ['--regexp-ignore-case', `--grep=${query}`] : []),
+    ...(author ? [`--author=${author}`] : []),
+    ...(since ? [`--since=${since}`] : []),
     ref,
     ...(path ? ['--', path] : []),
   ];

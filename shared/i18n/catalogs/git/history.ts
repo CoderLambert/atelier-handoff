@@ -1,7 +1,7 @@
 /**
- * @file 定义 Git 提交历史双语词条。
- * @implementation 维护 history、compare、fileHistory、pr、tags 与 aiReview 词条。
- * @updated 2026-12-29T21:35:00-06:00
+ * @file 定义 Git 提交历史、对比、标签、AI 预审与工作区 Monaco 扩展双语词条。
+ * @implementation 维护 history、compare、fileHistory、pr、tags、aiReview 与 workbench 词条。
+ * @updated 2026-12-29T21:55:00-06:00
  */
 export const gitHistory = {
   'history.selectBranch': ['选择分支', 'Select branch'],
@@ -30,6 +30,8 @@ export const gitHistory = {
     '尝试调整关键词、作者或时间范围筛选条件',
     'Try adjusting keywords, author, or date range filters',
   ],
+  'history.firstParent': ['仅显示第一父提交', 'First parent only'],
+  'history.firstParentLabel': ['--first-parent', '--first-parent'],
   'compare.openButton': ['对比', 'Compare'],
   'compare.title': ['分支对比', 'Compare branches'],
   'compare.description': [
@@ -45,6 +47,7 @@ export const gitHistory = {
     'Select two different refs to compare.',
   ],
   'compare.withHead': ['与当前 HEAD 对比', 'Compare with HEAD'],
+  'compare.withDefaultBranch': ['与 {{branch}} 对比', 'Compare with {{branch}}'],
   'compare.tabFiles': ['变更文件 ({{count}})', 'Files changed ({{count}})'],
   'compare.tabCommits': ['提交记录 ({{count}})', 'Commits ({{count}})'],
   'compare.aheadBehind': [
@@ -100,6 +103,8 @@ export const gitHistory = {
   'tags.annotated': ['附注', 'Annotated'],
   'tags.delete': ['删除', 'Delete'],
   'tags.deleteAria': ['删除标签 {{name}}', 'Delete tag {{name}}'],
+  'tags.deleted': ['已删除标签 {{name}}', 'Deleted tag {{name}}'],
+  'tags.deleteFailed': ['删除标签失败', 'Failed to delete tag'],
   'aiReview.panelTitle': ['变更预审清单', 'Pre-review checklist'],
   'aiReview.summaryStats': [
     '{{baseRef}}…{{headRef}} · {{files}} 个文件 (+{{added}} / -{{removed}})',
@@ -116,4 +121,25 @@ export const gitHistory = {
   'aiReview.category.tests': ['测试覆盖', 'Tests'],
   'aiReview.category.scale': ['变更规模', 'Scale'],
   'aiReview.category.general': ['常规', 'General'],
+  'workbench.blame': ['行级 Blame', 'Blame'],
+  'workbench.monacoDiff': ['Monaco Diff', 'Monaco Diff'],
+  'workbench.stageHunk': ['暂存此块', 'Stage hunk'],
+  'workbench.unstageHunk': ['取消暂存此块', 'Unstage hunk'],
+  'workbench.discardHunk': ['丢弃此块', 'Discard hunk'],
+  'workbench.hunkStaged': ['已暂存变更块', 'Hunk staged'],
+  'workbench.hunkUnstaged': ['已取消暂存变更块', 'Hunk unstaged'],
+  'workbench.hunkDiscarded': ['已丢弃变更块', 'Hunk discarded'],
+  'workbench.hunkFailed': ['变更块操作失败', 'Hunk operation failed'],
+  'workbench.acceptCurrent': ['采用当前更改', 'Accept Current'],
+  'workbench.acceptIncoming': ['采用传入更改', 'Accept Incoming'],
+  'workbench.acceptBoth': ['保留双方更改', 'Accept Both'],
+  'workbench.compareConflict': ['对比冲突', 'Compare'],
+  'workbench.conflictResolved': ['冲突已安全写入', 'Conflict resolved'],
+  'workbench.conflictResolveFailed': ['写入冲突解决失败', 'Failed to resolve conflict'],
+  'workbench.askAi': ['向 AI 提问选区', 'Ask AI about selection'],
+  'workbench.askAiCopied': [
+    '已复制选区上下文，可直接粘贴到 AI 对话',
+    'Selection context copied for AI chat',
+  ],
+  'workbench.askAiCopyFailed': ['复制选区上下文失败', 'Failed to copy selection context'],
 } as const;

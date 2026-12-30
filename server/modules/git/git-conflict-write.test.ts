@@ -1,7 +1,7 @@
 /**
  * @file 验证 Git 冲突安全写回服务的原子写入、SHA-256 并发校验与路径安全防线。
- * @implementation 在真实临时 Git 仓库中覆盖写回并暂存、仅写回不暂存、过期 SHA-256 返回 409 GIT_CONFLICT_STALE、NUL 字节与符号链接/路径穿越拒绝。
- * @updated 2026-12-29T21:15:00-06:00
+ * @implementation 在真实临时 Git 仓库中覆盖写回并暂存、仅写回不暂存、过期 SHA-256 返回 409 GIT_CONFLICT_STALE、UTF-8 字节上限、未解决冲突标记拒绝暂存、NUL 字节与符号链接/路径穿越拒绝。
+ * @updated 2026-12-29T21:50:00-06:00
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -152,5 +152,58 @@ describe('writeGitConflictResolution', () => {
       },
     );
     assert.equal(await readFile(outsideFile, 'utf8'), 'outside-secret\n');
+  });
+
+  it('rejects multi-byte UTF-8 content exceeding 5 MB bytes even when under 5M UTF-16 chars', async () => {
+    const { dir, git } = await createTempRepo();
+    const filePath = join(dir, 'conflict.txt');
+    const before = await readFile(filePath, 'utf8');
+    // Each '中' is 1 UTF-16 code unit and 3 UTF-8 bytes: 1,700,000 chars = 5,100,000 bytes.
+    const oversized = '中'.repeat(1_700_000);
+    assert.ok(oversized.length < 5_000_000);
+    assert.ok(Buffer.byteLength(oversized, 'utf8') > 5_000_000);
+
+    await assert.rejects(
+      () =>
+        writeGitConflictResolution(git, {
+          path: 'conflict.txt',
+          content: oversized,
+          expectedSha256: sha256(before),
+          stageAfterWrite: false,
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof AppError);
+        assert.equal(error.code, 'GIT_FILE_TOO_LARGE');
+        assert.equal(error.status, 413);
+        return true;
+      },
+    );
+    assert.equal(await readFile(filePath, 'utf8'), before);
+  });
+
+  it('rejects stageAfterWrite when conflict markers remain without modifying or staging file', async () => {
+    const { dir, git } = await createTempRepo();
+    const filePath = join(dir, 'conflict.txt');
+    const before = await readFile(filePath, 'utf8');
+    const stillConflicted = 'header\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> feat\nfooter\n';
+
+    await assert.rejects(
+      () =>
+        writeGitConflictResolution(git, {
+          path: 'conflict.txt',
+          content: stillConflicted,
+          expectedSha256: sha256(before),
+          stageAfterWrite: true,
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof AppError);
+        assert.equal(error.code, 'GIT_CONFLICT_MARKERS_REMAIN');
+        assert.equal(error.status, 409);
+        return true;
+      },
+    );
+    assert.equal(await readFile(filePath, 'utf8'), before);
+    const cachedDiff = await git.text(['diff', '--cached', '--name-only']);
+    assert.equal(cachedDiff.trim(), '');
   });
 });

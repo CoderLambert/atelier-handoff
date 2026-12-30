@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Commit 详情模式下的文件卡片列表（流式或单文件卡片）。
  * @implementation 从 commit-detail-pane.tsx 拆出以保持单文件职责边界清晰，支持折叠、审阅勾选与滚动容器引用传递。
- * @updated 2026-12-29T20:55:00-06:00
+ * @updated 2026-12-29T21:50:00-06:00
  */
 import type { RefObject } from 'react';
 import { useUiTranslation } from '@/i18n';
@@ -22,6 +22,7 @@ export interface CommitDetailFilesListProps {
   displayedFiles: readonly IndexedCommitFile[];
   readingMode: CommitDetailReadingMode;
   split: boolean;
+  ignoreWhitespace?: boolean;
   activeFileKey: string | null;
   viewedKeys: ReadonlySet<string>;
   isKeyCollapsed: (key: string) => boolean;
@@ -40,6 +41,7 @@ export function CommitDetailFilesList({
   displayedFiles,
   readingMode,
   split,
+  ignoreWhitespace = false,
   activeFileKey,
   viewedKeys,
   isKeyCollapsed,
@@ -58,8 +60,17 @@ export function CommitDetailFilesList({
       className="git-diff-code"
       role="region"
       aria-label={t('diff.preview')}
+      data-ignore-whitespace={ignoreWhitespace ? 'true' : undefined}
       tabIndex={0}
     >
+      {ignoreWhitespace && (
+        <div
+          className="border-b border-border bg-muted/40 px-3 py-1 text-xs text-muted-foreground"
+          role="status"
+        >
+          {t('diff.ignoreWhitespace')}
+        </div>
+      )}
       <div className="git-commit-files-list">
         {displayedFiles.map(({ file, key }) => {
           const isSingle = readingMode === 'single' || displayedFiles.length === 1;

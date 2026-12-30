@@ -1,12 +1,13 @@
 /**
  * @file 提供带 SHA-256 并发校验与原子替换语义的 Git 冲突文件安全写回服务。
- * @implementation 校验共享请求契约与工作树内真实路径（拒绝路径穿越与符号链接），使用 O_NOFOLLOW 安全读取核对摘要后写入同目录临时文件并原子 rename，按需执行 git add。
- * @updated 2026-12-29T21:15:00-06:00
+ * @implementation 校验共享请求契约、UTF-8 字节上限与工作树内真实路径（拒绝路径穿越与符号链接），暂存前拒绝未解决的冲突标记，使用 O_NOFOLLOW 安全读取核对摘要后写入同目录临时文件并原子 rename，按需执行 git add。
+ * @updated 2026-12-29T21:50:00-06:00
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, realpath, rename, unlink } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { parseConflictDocument } from '#shared/git/conflict-parser.js';
 import {
   gitConflictWriteReceipt,
   gitConflictWriteRequest,
@@ -67,6 +68,12 @@ export async function writeGitConflictResolution(
   req: GitConflictWriteRequest,
 ): Promise<GitConflictWriteReceipt> {
   const parsed = gitConflictWriteRequest.parse(req);
+  if (Buffer.byteLength(parsed.content, 'utf8') > MAX_CONFLICT_FILE_BYTES) {
+    throw gitError('FILE_TOO_LARGE', '冲突文件内容超过 5 MB 字节上限。', 413);
+  }
+  if (parsed.stageAfterWrite && parseConflictDocument(parsed.content).hasConflicts) {
+    throw gitError('CONFLICT_MARKERS_REMAIN', '文件中仍存在未解决的冲突标记，无法暂存。', 409);
+  }
   const targetPath = await resolveSafeWorktreeFile(git.root, parsed.path);
 
   const current = await readRegularFileSafely(targetPath, {

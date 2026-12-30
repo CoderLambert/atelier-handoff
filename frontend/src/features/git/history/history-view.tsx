@@ -1,7 +1,7 @@
 /**
  * @file 组合 Git 分支侧栏、提交筛选工具栏、提交历史列表与差异详情。
  * @implementation 协调分支选择、提交列表右键菜单、新建分支与 Reset/Revert/Cherry-pick 对话框。
- * @updated 2026-12-24T18:30:00+08:00
+ * @updated 2026-12-29T21:50:00-06:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, GitBranch as BranchIcon, RotateCcw } from 'lucide-react';
@@ -83,6 +83,7 @@ export function GitHistoryView({
   const [isDetailFullscreen, setIsDetailFullscreen] = useState(false);
   const [compareTarget, setCompareTarget] = useState<GitCommitDetailCompareTarget | null>(null);
   const [comparePickerOpen, setComparePickerOpen] = useState(false);
+  const [firstParent, setFirstParent] = useState(false);
 
   // 快捷操作菜单与弹窗状态
   const [contextMenu, setContextMenu] = useState<{
@@ -145,7 +146,11 @@ export function GitHistoryView({
     if (commit) detailPane.current?.focus({ preventScroll: true });
   }, [commit]);
 
-  const history = useGitHistory(projectId, anchor, filters);
+  const historyFilters = useMemo(
+    () => (firstParent ? { ...filters, firstParent: true } : filters),
+    [filters, firstParent],
+  );
+  const history = useGitHistory(projectId, anchor, historyFilters);
   const dateFormat = useMemo(
     () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }),
     [locale],
@@ -269,6 +274,17 @@ export function GitHistoryView({
     },
     [tree.branch],
   );
+  const handleCompareWithDefault = useCallback((target: GitBranch, defaultBranchName: string) => {
+    if (target.name === defaultBranchName) return;
+    detailTrigger.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    selectCommit(undefined);
+    setRequestedCommitOid(undefined);
+    setCompareTarget({ baseRef: defaultBranchName, headRef: target.name });
+  }, []);
+  const handleSwapCompare = useCallback(() => {
+    setCompareTarget((prev) => (prev ? { baseRef: prev.headRef, headRef: prev.baseRef } : prev));
+  }, []);
   const handleConfirmCompare = useCallback((pair: GitCommitDetailCompareTarget) => {
     detailTrigger.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -352,6 +368,7 @@ export function GitHistoryView({
         onSelectHead={handleSelectHead}
         onSelectBranch={handleSelectBranch}
         onCompareBranch={handleCompareBranch}
+        onCompareWithDefault={handleCompareWithDefault}
         onRefreshAll={onRefreshAll}
         onBusy={onBusy}
         showToast={showToast}
@@ -385,6 +402,8 @@ export function GitHistoryView({
           onTimeFilterChange={setTimeFilter}
           hasActiveFilters={hasActiveFilters}
           onResetFilters={resetFilters}
+          firstParent={firstParent}
+          onToggleFirstParent={() => setFirstParent((prev) => !prev)}
           onOpenCompare={() => setComparePickerOpen(true)}
         />
 
@@ -421,6 +440,7 @@ export function GitHistoryView({
                 onOpenFile={onOpenFile}
                 commitOid={tree.head ?? ''}
                 compare={compareTarget}
+                onSwapCompare={handleSwapCompare}
                 isFullscreen={isDetailFullscreen}
                 onToggleFullscreen={() => setIsDetailFullscreen((prev) => !prev)}
                 onExitFullscreen={() => setIsDetailFullscreen(false)}

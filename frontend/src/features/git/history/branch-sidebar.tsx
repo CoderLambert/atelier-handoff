@@ -1,13 +1,15 @@
 /**
  * @file 展示 Git 工作树 HEAD 卡片与可筛选的分组分支侧栏。
  * @implementation 按本地和远端分组分支，支持按最近提交时间/名称排序、远端分支检出到本地及双向合并确认。
- * @updated 2026-12-29T04:10:00-08:00
+ * @updated 2026-12-29T21:50:00-06:00
  */
 import { useCallback, useMemo, useState } from 'react';
 import { ArrowDownAZ, Clock, GitCompareArrows, Plus } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
-import type { GitBranch, GitOverview, GitWorktree } from '@shared/git/git-workbench';
+import { useGitTagDelete } from '@/use-query/git/use-git-tag-delete';
+import { useGitTags } from '@/use-query/git/use-git-tags';
+import type { GitBranch, GitOverview, GitTag, GitWorktree } from '@shared/git/git-workbench';
 import type { GitMergeRequest, GitRepoStatus } from '@shared/desktop/git';
 import { resolveDesktopGitBridge as getDesktopGitBridge } from '@/desktop-rpc/git';
 import type { GitContextMenuItem } from '../context-menu';
@@ -20,6 +22,7 @@ import { GitBranchGroup } from './branch-group';
 import { buildBranchTree } from './branch-tree';
 import { GitBranchTreeNodes } from './branch-tree-nodes';
 import { GitHeadCard } from './head-card';
+import { TagListSection } from './tag-list-section';
 import { useHoverCard } from './use-hover-card';
 import {
   buildBranchContextMenuItems,
@@ -44,6 +47,7 @@ export interface GitBranchSidebarProps {
   onSelectHead: () => void;
   onSelectBranch: (branch: GitBranch) => void;
   onCompareBranch?: (branch: GitBranch) => void;
+  onCompareWithDefault?: (branch: GitBranch, defaultBranchName: string) => void;
   onBusy?: (busy: boolean) => void;
   onRefreshAll?: () => void;
   showToast?: (message: string, type?: 'success' | 'error', stderr?: string) => void;
@@ -61,6 +65,7 @@ export function GitBranchSidebar({
   onSelectHead,
   onSelectBranch,
   onCompareBranch,
+  onCompareWithDefault,
   onRefreshAll,
   onBusy,
   showToast,
@@ -71,11 +76,10 @@ export function GitBranchSidebar({
   const { t } = useUiTranslation('git');
   const [branchQuery, setBranchQuery] = useState('');
   const [sortMode, setSortMode] = useState<BranchSortMode>(readBranchSortMode);
-  const [collapsedGroups, setCollapsedGroups] = useState<{ local: boolean; remote: boolean }>({
-    local: false,
-    remote: false,
-  });
+  const [collapsedGroups, setCollapsedGroups] = useState({ local: false, remote: false });
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() => new Set());
+  const tagsQuery = useGitTags(projectId, tree.id);
+  const deleteTagMutation = useGitTagDelete(projectId, tree.id);
 
   // 分支操作弹窗状态
   const [contextMenu, setContextMenu] = useState<{
@@ -97,6 +101,33 @@ export function GitBranchSidebar({
   const [merging, setMerging] = useState(false);
 
   const bq = branchQuery.trim().toLowerCase();
+  const defaultBranchName = useMemo(
+    () =>
+      ['main', 'master'].find((c) =>
+        overview.branches.some((b) => b.kind === 'local' && b.name === c),
+      ),
+    [overview.branches],
+  );
+  const filteredTags = useMemo(
+    () => (tagsQuery.data ?? []).filter((tag) => !bq || tag.name.toLowerCase().includes(bq)),
+    [tagsQuery.data, bq],
+  );
+  const handleDeleteTag = useCallback(
+    (tag: GitTag) =>
+      deleteTagMutation.mutate(
+        { name: tag.name },
+        {
+          onSuccess: () => showToast?.(t('tags.deleted', { name: tag.name }), 'success'),
+          onError: (err) =>
+            showToast?.(
+              t('tags.deleteFailed'),
+              'error',
+              err instanceof Error ? err.message : String(err),
+            ),
+        },
+      ),
+    [deleteTagMutation, showToast, t],
+  );
 
   const localBranches = useMemo(
     () =>
@@ -108,7 +139,6 @@ export function GitBranchSidebar({
       ),
     [overview.branches, bq, sortMode],
   );
-
   const remoteBranches = useMemo(
     () =>
       sortBranches(
@@ -257,17 +287,32 @@ export function GitBranchSidebar({
           showToast,
         }) ?? [];
       const canCompare = Boolean(onCompareBranch && branch.name !== tree.branch);
-      const items: GitContextMenuItem[] = canCompare
-        ? [
-            {
-              label: t('compare.withHead'),
-              icon: GitCompareArrows,
-              onClick: () => onCompareBranch?.(branch),
-            },
-            ...(baseItems.length > 0 ? [{ divider: true, label: '' }] : []),
-            ...baseItems,
-          ]
-        : baseItems;
+      const canCompareDefault = Boolean(
+        onCompareWithDefault && defaultBranchName && branch.name !== defaultBranchName,
+      );
+      const compareItems: GitContextMenuItem[] = [];
+      if (canCompare) {
+        compareItems.push({
+          label: t('compare.withHead'),
+          icon: GitCompareArrows,
+          onClick: () => onCompareBranch?.(branch),
+        });
+      }
+      if (canCompareDefault && defaultBranchName) {
+        compareItems.push({
+          label: t('compare.withDefaultBranch', { branch: defaultBranchName }),
+          icon: GitCompareArrows,
+          onClick: () => onCompareWithDefault?.(branch, defaultBranchName),
+        });
+      }
+      const items: GitContextMenuItem[] =
+        compareItems.length > 0
+          ? [
+              ...compareItems,
+              ...(baseItems.length > 0 ? [{ divider: true, label: '' }] : []),
+              ...baseItems,
+            ]
+          : baseItems;
       if (items.length > 0) {
         setContextMenu({ x: e.clientX, y: e.clientY, items });
       }
@@ -280,6 +325,8 @@ export function GitBranchSidebar({
       handleCheckoutBranch,
       onJumpToWorktree,
       onCompareBranch,
+      onCompareWithDefault,
+      defaultBranchName,
       showToast,
     ],
   );
@@ -455,6 +502,17 @@ export function GitBranchSidebar({
                 </GitBranchGroup>
               </div>
             )}
+            {filteredTags.length > 0 || !bq ? (
+              <div className="mt-2 border-t border-border/60 pt-2">
+                <TagListSection
+                  tags={filteredTags}
+                  deletingTagName={
+                    deleteTagMutation.isPending ? deleteTagMutation.variables?.name : undefined
+                  }
+                  onDelete={handleDeleteTag}
+                />
+              </div>
+            ) : null}
           </>
         )}
       </div>

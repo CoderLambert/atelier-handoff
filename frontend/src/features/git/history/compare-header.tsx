@@ -1,22 +1,26 @@
 /**
  * @file 渲染分支对比模式顶部摘要栏、Commits 子视图与单文件统一 Monaco Diff 视图。
  * @implementation 展示 baseRef...headRef、ahead/behind 计数、总增删行数、Files changed/Commits 子页签，并在单文件模式直连 <CodeDiffEditor /> 原语。
- * @updated 2026-12-29T20:41:00-06:00
+ * @updated 2026-12-29T21:50:00-06:00
  */
 import { useMemo } from 'react';
 import {
+  ArrowLeftRight,
   FileDiff,
   GitCommitHorizontal,
   GitCompareArrows,
   Maximize2,
   Minimize2,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { CodeDiffEditor } from '@components/code/code-diff-editor';
 import { useUiTranslation } from '@/i18n';
 import { useGitCompareFilePair } from '@/use-query/git/use-git-compare-file-pair';
+import type { CompareAiReviewResponse } from '@/use-query/git/use-git-compare-ai-review';
 import type { GitCommit, GitCommitFileSummary } from '@shared/git/git-workbench';
+import { ComparePreReviewPanel } from '../ai-review/compare-pre-review-panel';
 
 export type CompareSubTab = 'files' | 'commits';
 
@@ -33,6 +37,10 @@ export interface CompareHeaderProps {
   activeTab: CompareSubTab;
   onChangeTab: (tab: CompareSubTab) => void;
   formatNumber: (value: number) => string;
+  onSwap?: () => void;
+  aiReviewOpen?: boolean;
+  aiReviewLoading?: boolean;
+  onToggleAiReview?: () => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
   onClose: () => void;
@@ -51,6 +59,10 @@ export function CompareHeader({
   activeTab,
   onChangeTab,
   formatNumber,
+  onSwap,
+  aiReviewOpen = false,
+  aiReviewLoading = false,
+  onToggleAiReview,
   isFullscreen = false,
   onToggleFullscreen,
   onClose,
@@ -65,15 +77,44 @@ export function CompareHeader({
           <span className="git-compare-ref-pill" title={baseRef}>
             {baseRef}
           </span>
-          <span className="text-xs text-muted-foreground" aria-hidden="true">
-            ...
-          </span>
+          {onSwap ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              data-hint-weight="110"
+              aria-label={t('compare.swapRefs')}
+              title={t('compare.swapRefs')}
+              onClick={onSwap}
+            >
+              <ArrowLeftRight className="size-3.5" aria-hidden="true" />
+            </Button>
+          ) : (
+            <span className="text-xs text-muted-foreground" aria-hidden="true">
+              ...
+            </span>
+          )}
           <span className="git-compare-ref-pill" title={headRef}>
             {headRef}
           </span>
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
+          {onToggleAiReview && (
+            <Button
+              type="button"
+              variant={aiReviewOpen ? 'secondary' : 'ghost'}
+              size="xs"
+              className="gap-1"
+              data-hint-weight="110"
+              aria-pressed={aiReviewOpen}
+              disabled={aiReviewLoading}
+              onClick={onToggleAiReview}
+            >
+              <Sparkles className="size-3.5" aria-hidden="true" />
+              <span>{t('aiReview.panelTitle')}</span>
+            </Button>
+          )}
           {onToggleFullscreen && (
             <Button
               type="button"
@@ -390,6 +431,38 @@ export function CompareStreamFallback({ onSwitchToSingle }: { onSwitchToSingle: 
       <Button type="button" variant="outline" size="sm" onClick={onSwitchToSingle}>
         {t('diff.readingModeSingle')}
       </Button>
+    </div>
+  );
+}
+
+export function CompareAiReviewSection({
+  data,
+  isPending,
+  error,
+  onRetry,
+}: {
+  data?: CompareAiReviewResponse;
+  isPending: boolean;
+  error: unknown;
+  onRetry: () => void;
+}) {
+  const { t } = useUiTranslation('git');
+  return (
+    <div className="max-h-64 overflow-y-auto border-b border-border bg-muted/20 p-3">
+      {isPending ? (
+        <div className="text-xs text-muted-foreground" role="status" aria-busy="true">
+          {t('board.loading')}
+        </div>
+      ) : error ? (
+        <div className="flex items-center justify-between gap-2 text-xs text-destructive">
+          <span className="truncate">{error instanceof Error ? error.message : String(error)}</span>
+          <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+            {t('board.retry')}
+          </Button>
+        </div>
+      ) : data ? (
+        <ComparePreReviewPanel data={data} />
+      ) : null}
     </div>
   );
 }

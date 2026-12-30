@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 提交历史顶部的关键词搜索与筛选工具栏。
  * @implementation 提供防抖搜索输入、作者与时间快捷下拉及当前分支统计状态展示。
- * @updated 2026-11-25T02:49:00+08:00
+ * @updated 2026-12-29T21:50:00-06:00
  */
 import { memo } from 'react';
 import { GitCompareArrows } from 'lucide-react';
@@ -22,6 +22,8 @@ export interface GitCommitToolbarProps {
   onTimeFilterChange: (time: string) => void;
   hasActiveFilters: boolean;
   onResetFilters: () => void;
+  firstParent?: boolean;
+  onToggleFirstParent?: () => void;
   onOpenCompare?: () => void;
 }
 
@@ -37,6 +39,8 @@ export const GitCommitToolbar = memo(function GitCommitToolbar({
   onTimeFilterChange,
   hasActiveFilters,
   onResetFilters,
+  firstParent = false,
+  onToggleFirstParent,
   onOpenCompare,
 }: GitCommitToolbarProps) {
   const { t } = useUiTranslation('git');
@@ -76,6 +80,22 @@ export const GitCommitToolbar = memo(function GitCommitToolbar({
           onValueChange={onTimeFilterChange}
         />
 
+        {onToggleFirstParent && (
+          <Button
+            type="button"
+            variant={firstParent ? 'secondary' : 'ghost'}
+            size="xs"
+            className="font-mono"
+            data-hint-weight="110"
+            aria-pressed={firstParent}
+            aria-label={t('history.firstParent')}
+            title={t('history.firstParent')}
+            onClick={onToggleFirstParent}
+          >
+            {t('history.firstParentLabel')}
+          </Button>
+        )}
+
         {/* 重置筛选按钮 */}
         {hasActiveFilters && (
           <button type="button" className="git-reset-filters-btn" onClick={onResetFilters}>
@@ -92,6 +112,7 @@ export const GitCommitToolbar = memo(function GitCommitToolbar({
             variant="outline"
             size="xs"
             className="gap-1.5"
+            data-hint-weight="110"
             onClick={onOpenCompare}
           >
             <GitCompareArrows className="size-3.5" aria-hidden="true" />

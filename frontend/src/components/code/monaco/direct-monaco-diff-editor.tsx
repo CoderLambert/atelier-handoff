@@ -1,13 +1,17 @@
 /**
  * @file 基于原版 Monaco createDiffEditor 的统一同步 Diff 编辑器容器组件与会话控制器。
  * @implementation 复用单个 IStandaloneDiffEditor 实例，按 filePath 安全构造独立 original/modified 模型 URI，同路径增量同步文本并在跨路径或卸载时销毁旧模型防泄漏；支持词级高亮（diffAlgorithm: 'advanced'）、Split/Inline、忽略空白、折叠未变更区域与 Atelier 主题实时同步。
- * @updated 2026-12-29T20:26:00-06:00
+ * @updated 2026-12-29T21:50:00-06:00
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type * as Monaco from 'monaco-editor';
 import { mapFilePathToMonacoLanguage } from '../monaco-lsp/state';
 import { normalizeAtelierUriFilePath } from '../monaco-uri';
 import type { PrunedMonaco } from './monaco-runtime';
+import {
+  useMonacoDiffGitExtensions,
+  type MonacoDiffGitExtensionsConfig,
+} from './use-monaco-diff-git-extensions';
 
 export const DEFAULT_HIDE_UNCHANGED_REGIONS = Object.freeze({
   enabled: true,
@@ -316,6 +320,8 @@ export interface DirectMonacoDiffEditorProps {
   readonly className?: string;
   readonly onChange?: (nextModifiedValue: string) => void;
   readonly onMount?: (editor: Monaco.editor.IStandaloneDiffEditor, monaco: PrunedMonaco) => void;
+  /** Optional Git workbench extensions (hunk actions, conflict CodeLens, blame gutter, Ask AI). */
+  readonly gitExtensions?: MonacoDiffGitExtensionsConfig;
   /** Optional pre-configured Monaco runtime passed by CodeDiffEditor to avoid extra async hops. */
   readonly monaco?: PrunedMonaco;
 }
@@ -334,12 +340,24 @@ export function DirectMonacoDiffEditor({
   className,
   onChange,
   onMount,
+  gitExtensions,
   monaco: monacoProp,
 }: DirectMonacoDiffEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sessionRef = useRef<DirectMonacoDiffSession<
     Monaco.editor.IStandaloneDiffEditor & DirectMonacoDiffEditorLike<Monaco.editor.ITextModel>
   > | null>(null);
+  const [mounted, setMounted] = useState<{
+    readonly editor: Monaco.editor.IStandaloneDiffEditor;
+    readonly monaco: PrunedMonaco;
+  } | null>(null);
+
+  useMonacoDiffGitExtensions(
+    mounted?.editor ?? null,
+    mounted?.monaco ?? null,
+    filePath,
+    gitExtensions,
+  );
 
   const latestSyncRef = useRef<DirectMonacoDiffSessionSyncParams>({
     filePath,
@@ -410,7 +428,10 @@ export function DirectMonacoDiffEditor({
         theme: themeName,
         options,
         onChange: (next) => onChangeRef.current?.(next),
-        onMount: (editor, m) => onMountRef.current?.(editor, m),
+        onMount: (editor, m) => {
+          setMounted({ editor, monaco: m });
+          onMountRef.current?.(editor, m);
+        },
       });
 
       sessionRef.current = session;
@@ -444,6 +465,7 @@ export function DirectMonacoDiffEditor({
 
     return () => {
       cancelled = true;
+      setMounted(null);
       sessionRef.current?.dispose();
       sessionRef.current = null;
       disposeThemeObserver?.();

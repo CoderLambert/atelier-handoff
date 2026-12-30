@@ -1,16 +1,19 @@
 /**
- * @file 展示 Git 差异详情面板及通用查询加载与错误反馈组件。
- * @implementation 渲染当前选中文件的单层/双层差异对比、分栏切换与打开/定位操作，并导出共用的 GitQueryFeedback。
- * @updated 2026-12-29T00:00:00-08:00
+ * @file 展示 Git 差异详情面板、工作台工具栏（Blame / 文件历史 / Monaco Diff）及通用查询反馈组件。
+ * @implementation 渲染当前选中文件的单层/双层差异对比、分栏切换、内联文件历史与按需挂载的 Monaco Diff 扩展（Hunk 操作、冲突 CodeLens、Blame 边栏、Ask AI）。
+ * @updated 2026-12-29T21:50:00-06:00
  */
+import { useState } from 'react';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { translateError, useUiTranslation } from '@/i18n';
+import { useGitFileBlame } from '@/use-query/git/use-git-file-blame';
 import { useGitFileDiff } from '@/use-query/git/use-git-file-diff';
 import type { GitDiff, GitDiffLayer, GitFile } from '@shared/git/git-workbench';
 import { GitDiffLayoutButton, GitPatch } from '../diff';
 import type { GitOpenFile } from '../open-file';
 import { GitFileActions } from './actions';
+import { FileWorkbenchBar, MonacoFileDiff } from './file-workbench-bar';
 import { GitFileLabel } from './label';
 
 export function GitQueryFeedback({ error, retry }: { error?: unknown; retry: () => void }) {
@@ -105,6 +108,34 @@ export function GitFileDetailPane({
   showToast?: (msg: string, type?: 'success' | 'error', stderr?: string) => void;
 }) {
   const { t } = useUiTranslation('git');
+  const [showBlame, setShowBlame] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [monacoOverride, setMonacoOverride] = useState<{ key: string; enabled: boolean } | null>(
+    null,
+  );
+
+  const isFileSelected = Boolean(current && activeFile && !current.path.endsWith('/'));
+  const isConflicted = current?.layer === 'conflict' || activeFile?.kind === 'conflict';
+  const fileKey = current ? `${current.layer}:${current.path}` : '';
+  const showMonacoDiff =
+    isFileSelected &&
+    (monacoOverride?.key === fileKey ? monacoOverride.enabled : Boolean(isConflicted));
+
+  const blameQuery = useGitFileBlame(
+    projectId,
+    treeId,
+    current?.path ?? '',
+    undefined,
+    Boolean(isFileSelected && showBlame),
+  );
+
+  const handleToggleBlame = () => {
+    const next = !showBlame;
+    setShowBlame(next);
+    if (next && !showMonacoDiff && fileKey) {
+      setMonacoOverride({ key: fileKey, enabled: true });
+    }
+  };
 
   return (
     <section
@@ -170,7 +201,40 @@ export function GitFileDetailPane({
               )}
             </div>
           </div>
-          {comparing ? (
+
+          {isFileSelected && (
+            <FileWorkbenchBar
+              projectId={projectId}
+              worktreeId={treeId}
+              filePath={current.path}
+              showBlame={showBlame}
+              onToggleBlame={handleToggleBlame}
+              blameLoading={blameQuery.isFetching}
+              showHistory={showHistory}
+              onToggleHistory={() => setShowHistory((prev) => !prev)}
+              showMonacoDiff={showMonacoDiff}
+              onToggleMonacoDiff={() =>
+                setMonacoOverride({ key: fileKey, enabled: !showMonacoDiff })
+              }
+              isConflicted={isConflicted}
+            />
+          )}
+
+          {showMonacoDiff ? (
+            <MonacoFileDiff
+              key={`monaco:${fileKey}`}
+              projectId={projectId}
+              treeId={treeId}
+              path={current.path}
+              layer={current.layer}
+              activeFile={activeFile}
+              split={split}
+              blameLines={showBlame ? blameQuery.data?.blocks : undefined}
+              isConflicted={Boolean(isConflicted)}
+              showToast={showToast}
+              renderFeedback={(error, retry) => <GitQueryFeedback error={error} retry={retry} />}
+            />
+          ) : comparing ? (
             <div className="git-diff-comparison">
               {(['staged', 'unstaged'] as const).map((layer) => (
                 <section

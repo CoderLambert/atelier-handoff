@@ -1,7 +1,7 @@
 /**
  * @file 渲染提交详情工具栏（文件树开关、双阅读模式切换、已审进度与差异视图操作）。
  * @implementation 从 GitCommitDetailPane 拆分出的单一职责工具栏组件，支持 roving tabIndex 方向键切换阅读模式。
- * @updated 2026-12-29T05:11:00-06:00
+ * @updated 2026-12-29T21:50:00-06:00
  */
 import { ChevronsDown, ChevronsUp, PanelLeft, RotateCcw } from 'lucide-react';
 import { Button } from '@components/ui/button';
@@ -59,6 +59,7 @@ export function CommitDetailToolbar({
           type="button"
           variant={showTree ? 'secondary' : 'ghost'}
           size="icon-xs"
+          data-hint-weight="110"
           aria-pressed={showTree}
           aria-label={t('diff.toggleFileTree')}
           title={t('diff.toggleFileTree')}
@@ -142,6 +143,7 @@ export function CommitDetailToolbar({
             variant={ignoreWhitespace ? 'secondary' : 'ghost'}
             size="xs"
             className="h-6 px-1.5 font-mono text-2xs"
+            data-hint-weight="110"
             aria-pressed={ignoreWhitespace}
             aria-label={t('diff.ignoreWhitespace')}
             title={t('diff.ignoreWhitespace')}
@@ -158,6 +160,7 @@ export function CommitDetailToolbar({
               type="button"
               variant="ghost"
               size="icon-xs"
+              data-hint-weight="110"
               aria-label={t('diff.expandAll')}
               title={t('diff.expandAll')}
               disabled={!hasCollapsedFiles}
@@ -169,6 +172,7 @@ export function CommitDetailToolbar({
               type="button"
               variant="ghost"
               size="icon-xs"
+              data-hint-weight="110"
               aria-label={t('diff.collapseAll')}
               title={t('diff.collapseAll')}
               disabled={!hasExpandedFiles}

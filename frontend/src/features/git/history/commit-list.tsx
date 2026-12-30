@@ -1,12 +1,13 @@
 /**
  * @file 展示 Git 提交记录时间线列表与无限滚动加载状态。
  * @implementation 使用 IntersectionObserver 哨兵元素实现自动分页，提供短 Hash 复制、右键菜单与骨架屏反馈。
- * @updated 2026-12-28T04:22:00-06:00
+ * @updated 2026-12-29T21:50:00-06:00
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RotateCcw, Search } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
 import type { GitCommit } from '@shared/git/git-workbench';
+import { computeCommitGraphLayout } from './commit-graph-layout';
 import { GitCommitRow } from './commit-row';
 import { GitCommitSkeleton } from './commit-skeleton';
 import { useHoverCard } from './use-hover-card';
@@ -50,6 +51,8 @@ export function GitCommitList({
 
   const { activeItem, handleMouseEnter, handleMouseLeave, handleScroll } =
     useHoverCard<GitCommit>(400);
+
+  const graphLayout = useMemo(() => computeCommitGraphLayout(commits), [commits]);
 
   // 监听底部 1px 哨兵，在距底部 240px 时触发下一页加载
   useEffect(() => {
@@ -120,7 +123,7 @@ export function GitCommitList({
   return (
     <div className="git-history-list" ref={scrollContainerRef} onScroll={handleScroll}>
       <ul>
-        {commits.map((item) => (
+        {commits.map((item, index) => (
           <GitCommitRow
             key={item.oid}
             commit={item}
@@ -128,6 +131,8 @@ export function GitCommitList({
             isCopied={copiedHash === item.oid}
             dateFormat={dateFormat}
             searchHighlightQuery={searchHighlightQuery}
+            graphRow={graphLayout.rows[index]}
+            graphMaxLanes={graphLayout.maxLanes}
             onSelect={onSelectCommit}
             onCopyHash={handleCopyHash}
             onContextMenu={onContextMenuCommit}

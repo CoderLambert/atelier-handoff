@@ -1,9 +1,9 @@
 /**
  * @file 提供 GitBoard 顶部文件标签栏、操作工具条与新建开发会话对话框。
  * @implementation 从 GitBoard 主文件拆分头部交互壳层与创建弹窗，保持 ARIA tablist 键盘行为与焦点回退完全一致。
- * @updated 2026-12-29T02:55:00-08:00
+ * @updated 2026-12-29T21:50:00-06:00
  */
-import type { RefObject } from 'react';
+import { useState, type RefObject } from 'react';
 import { Check, ChevronDown, FileCode2, GitBranch, Plus, RefreshCw, X } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import {
@@ -27,10 +27,13 @@ import {
   SelectValue,
 } from '@components/ui/select';
 import { useUiTranslation } from '@/i18n';
+import { useGitPrStatus } from '@/use-query/git/use-git-pr-status';
 import type { GitOverview, GitWorktree } from '@shared/git/git-workbench';
 import type { GitRepoStatus } from '@shared/desktop/git';
 import { CreateDevelopmentSession } from '../create-development-session';
 import { GitSyncButton } from '../sync-button';
+import { CreatePrDialog } from '../widgets/create-pr-dialog';
+import { PrStatusPill } from '../widgets/pr-status-pill';
 import type { GitOpenFile } from '../open-file';
 
 export type OpenFileTab = GitOpenFile & { key: string };
@@ -202,6 +205,13 @@ export function GitBoardActionsToolbar({
   showToast: (message: string, type?: 'success' | 'error', stderr?: string) => void;
 }) {
   const { t } = useUiTranslation('git');
+  const [createPrOpen, setCreatePrOpen] = useState(false);
+  const prStatusQuery = useGitPrStatus(
+    projectId,
+    tree?.id ?? '',
+    tree?.branch,
+    Boolean(tree && tab !== 'worktrees'),
+  );
 
   return (
     <div className="git-board-actions">
@@ -223,6 +233,9 @@ export function GitBoardActionsToolbar({
           </SelectContent>
         </Select>
       ) : null}
+      {tree && tab !== 'worktrees' && (
+        <PrStatusPill data={prStatusQuery.data} onCreatePr={() => setCreatePrOpen(true)} />
+      )}
       <GitSyncButton
         projectId={projectId}
         cwd={tree?.path}
@@ -252,6 +265,16 @@ export function GitBoardActionsToolbar({
         <Plus data-icon="inline-start" aria-hidden="true" />
         {t('create.title')}
       </Button>
+      {tree && (
+        <CreatePrDialog
+          open={createPrOpen}
+          onOpenChange={setCreatePrOpen}
+          projectId={projectId}
+          worktreeId={tree.id}
+          branches={data?.branches ?? []}
+          currentBranch={tree.branch}
+        />
+      )}
     </div>
   );
 }

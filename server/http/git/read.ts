@@ -1,7 +1,7 @@
 /**
  * @file 提供项目 Git 概览、工作树读取、历史、快速提交汇总和变更订阅接口。
- * @implementation 保留检出和路径授权顺序；为查询传递断开信号，将 SSE 响应纳入运行时关闭管理；概览与行级 blame 在非 Git 项目上静默返回 200。
- * @updated 2026-12-29T21:35:00-06:00
+ * @implementation 保留检出和路径授权顺序；为查询传递断开信号，将 SSE 响应纳入运行时关闭管理；概览与行级 blame 在非 Git 项目上静默返回 200；5 段对比/历史/blame/PR/标签/提交图路由在携带 worktreeId 时直接检出目标工作树。
+ * @updated 2026-12-29T21:50:00-06:00
  */
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
@@ -149,41 +149,38 @@ export function readProjectGit(
         isRepository: true,
       });
     }
-    // Fallback also probes the project repository before reporting an unknown Git path.
-    const git = await LocalGit.open(project.path, signal);
     if (
       parts.length === 5 &&
       (section === 'compare-summary' ||
         section === 'compare-file-pair' ||
-        section === 'compare-commits')
+        section === 'compare-commits' ||
+        section === 'file-blame' ||
+        section === 'file-history' ||
+        section === 'pr-status' ||
+        section === 'tags' ||
+        section === 'graph-history')
     ) {
       const worktreeIdParam = url.searchParams.get('worktreeId');
       const targetGit = worktreeIdParam
         ? (await worktrees.checkout(project, gitWorktreeIdParam.parse(worktreeIdParam), signal)).git
-        : git;
-      return readGitCompareRoute(targetGit, section, url, res, signal);
-    }
-    if (parts.length === 5 && (section === 'file-blame' || section === 'file-history')) {
-      const worktreeIdParam = url.searchParams.get('worktreeId');
-      const targetGit = worktreeIdParam
-        ? (await worktrees.checkout(project, gitWorktreeIdParam.parse(worktreeIdParam), signal)).git
-        : git;
-      return readGitFileHistoryRoute(targetGit, section, url, res, signal);
-    }
-    if (parts.length === 5 && section === 'pr-status') {
-      const worktreeIdParam = url.searchParams.get('worktreeId');
-      const targetGit = worktreeIdParam
-        ? (await worktrees.checkout(project, gitWorktreeIdParam.parse(worktreeIdParam), signal)).git
-        : git;
-      return readGitPrRoute(targetGit, url, res, signal);
-    }
-    if (parts.length === 5 && (section === 'tags' || section === 'graph-history')) {
-      const worktreeIdParam = url.searchParams.get('worktreeId');
-      const targetGit = worktreeIdParam
-        ? (await worktrees.checkout(project, gitWorktreeIdParam.parse(worktreeIdParam), signal)).git
-        : git;
+        : await LocalGit.open(project.path, signal);
+      if (
+        section === 'compare-summary' ||
+        section === 'compare-file-pair' ||
+        section === 'compare-commits'
+      ) {
+        return readGitCompareRoute(targetGit, section, url, res, signal);
+      }
+      if (section === 'file-blame' || section === 'file-history') {
+        return readGitFileHistoryRoute(targetGit, section, url, res, signal);
+      }
+      if (section === 'pr-status') {
+        return readGitPrRoute(targetGit, url, res, signal);
+      }
       return readGitTagsRoute(targetGit, section, url, res, signal);
     }
+    // Fallback also probes the project repository before reporting an unknown Git path.
+    const git = await LocalGit.open(project.path, signal);
     if (parts.length === 5 && section === 'history') {
       const oid = gitOid.parse(url.searchParams.get('oid'));
       const offset = z.coerce
