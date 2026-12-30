@@ -102,6 +102,7 @@ function buildFixtureMarkdown(): string {
   sections.push('');
   sections.push('- [核心功能](#section-1)');
   sections.push('  - [子项对齐](#section-2)');
+  sections.push('  - [深度章节跳转](#section-18)');
   sections.push('');
   sections.push('</div>');
   sections.push('');
@@ -643,16 +644,54 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         expect(layoutMetrics.firstCellHeight).toBeLessThanOrEqual(52);
         expect(layoutMetrics.tableBottomClipped).toBe(false);
 
-        const centeredListAlign = await appPage.evaluate(() => {
-          const ul = document.querySelector<HTMLElement>(".ce-md-reading-host [align='center'] ul");
+        const centeredTocMetrics = await appPage.evaluate(() => {
+          const manualToc = document.querySelector<HTMLElement>(
+            ".ce-md-reading-host [align='center'] nav.atelier-md-toc[data-toc-source='list']",
+          );
+          const ul = manualToc?.querySelector<HTMLElement>('ul') ?? null;
+          const firstLink = manualToc?.querySelector<HTMLAnchorElement>('a') ?? null;
+          const header = manualToc?.querySelector<HTMLElement>('.atelier-md-toc-header') ?? null;
           const toc = document.querySelector<HTMLElement>('.ce-md-reading-host nav.atelier-md-toc');
           return {
+            hasManualTocCard: Boolean(manualToc),
+            hasHeader: Boolean(header),
             ulAlign: ul ? getComputedStyle(ul).textAlign : '',
+            ulListStyle: ul ? getComputedStyle(ul).listStyleType : '',
+            linkDecoration: firstLink ? getComputedStyle(firstLink).textDecorationLine : '',
+            firstHref: firstLink?.getAttribute('href') ?? '',
             tocAlign: toc ? getComputedStyle(toc).textAlign : '',
           };
         });
-        expect(centeredListAlign.ulAlign).toBe('left');
-        expect(centeredListAlign.tocAlign).toBe('left');
+        expect(centeredTocMetrics.hasManualTocCard).toBe(true);
+        expect(centeredTocMetrics.hasHeader).toBe(true);
+        expect(centeredTocMetrics.ulAlign).toBe('left');
+        expect(centeredTocMetrics.ulListStyle).toBe('none');
+        expect(centeredTocMetrics.linkDecoration).toBe('none');
+        expect(centeredTocMetrics.firstHref).toBe('#section-1');
+        expect(centeredTocMetrics.tocAlign).toBe('left');
+
+        // Clicking a manual TOC anchor link must actually scroll to the target heading and flash highlight
+        const manualTocLink = appPage
+          .locator(
+            ".ce-md-reading-host [align='center'] nav.atelier-md-toc[data-toc-source='list'] a[href='#section-18']",
+          )
+          .first();
+        await manualTocLink.scrollIntoViewIfNeeded();
+        await manualTocLink.click();
+        await expect
+          .poll(
+            async () =>
+              appPage.evaluate(() => {
+                const heading = document.querySelector<HTMLElement>(
+                  '.ce-md-reading-host h2#section-18',
+                );
+                const hit = heading?.getAttribute('data-md-anchor-hit') === 'true';
+                const top = heading ? heading.getBoundingClientRect().top : 9999;
+                return { hit, inView: top >= -40 && top <= window.innerHeight };
+              }),
+            { timeout: 5_000, message: 'Clicking manual TOC link should jump to #section-18' },
+          )
+          .toEqual({ hit: true, inView: true });
 
         await captureThemes('code-explorer-markdown-readme-polish');
       },
@@ -695,7 +734,9 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         await expect(appPage.locator('.ce-md-split-preview')).toContainText('beta item', {
           timeout: 5_000,
         });
-        await expect(appPage.locator('.ce-md-split-preview nav.atelier-md-toc')).toBeVisible({
+        await expect(
+          appPage.locator('.ce-md-split-preview nav.atelier-md-toc').first(),
+        ).toBeVisible({
           timeout: 5_000,
         });
 

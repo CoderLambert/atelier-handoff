@@ -1,7 +1,7 @@
 /**
- * @file 提供 Markdown 标题锚点 Slug 生成、文档级标题提取、HAST 级 [TOC]/[[toc]] 目录展开插件以及安全 URL 白名单过滤器。
- * @implementation 支持从完整 Markdown 源文本预提取标题（跳过 YAML Frontmatter 与围栏代码块），使 rehypeTocAndHeadingIds 在静态整树与流式分块渲染下都能展开完整目录并保持源行号零漂移；安全 URL 过滤器放行 #锚点与安全相对路径，同时严格拦截危险协议。
- * @updated 2026-12-30T09:58:00-08:00
+ * @file 提供 Markdown 标题锚点 Slug 生成、文档级标题提取、HAST 级 [TOC] 与纯锚点目录列表卡片升级以及安全 URL 白名单过滤器。
+ * @implementation 修复 rehype-sanitize 给 #锚点注入 user-content- 前缀导致的点击跳转失效，支持 [TOC]/[[toc]] 与标准 Markdown 嵌套目录列表统一升级为语义化目录卡片，并保持源行号零漂移。
+ * @updated 2026-12-30T11:12:00-08:00
  */
 import type { HastNode } from './source-line.js';
 
@@ -20,6 +20,8 @@ const FENCE_RE = /^\s*(`{3,}|~{3,})/u;
 const ALLOWED_ABSOLUTE_RE = /^(?:https?:\/\/|mailto:)/iu;
 const SCHEME_PREFIX_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/u;
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/u;
+const SANITIZE_CLOBBER_PREFIX = 'user-content-';
+const MIN_MANUAL_TOC_LINKS = 3;
 
 export interface MarkdownHeadingItem {
   readonly level: number;
@@ -27,7 +29,7 @@ export interface MarkdownHeadingItem {
   readonly slug: string;
 }
 
-function slugifyHeading(text: string): string {
+export function slugifyHeading(text: string): string {
   const cleaned = text
     .trim()
     .toLowerCase()
@@ -36,6 +38,23 @@ function slugifyHeading(text: string): string {
     .replace(/-+/gu, '-')
     .replace(/^-|-$/gu, '');
   return cleaned || 'section';
+}
+
+/**
+ * 规范化页内锚点 ID：去除前导 `#`、安全解码 percent-encoding、并剥离 rehype-sanitize 注入的 `user-content-` 前缀。
+ */
+export function normalizeAnchorId(rawHashOrId: string): string {
+  const withoutHash = rawHashOrId.startsWith('#') ? rawHashOrId.slice(1) : rawHashOrId;
+  if (!withoutHash) return '';
+  let decoded = withoutHash;
+  try {
+    decoded = decodeURIComponent(withoutHash);
+  } catch {
+    decoded = withoutHash;
+  }
+  return decoded.startsWith(SANITIZE_CLOBBER_PREFIX)
+    ? decoded.slice(SANITIZE_CLOBBER_PREFIX.length)
+    : decoded;
 }
 
 function createSlugger(): (text: string) => string {
@@ -52,6 +71,10 @@ function extractNodeText(node: HastNode): string {
   if (typeof node.value === 'string') return node.value;
   if (!Array.isArray(node.children)) return '';
   return node.children.map(extractNodeText).join('');
+}
+
+function isWhitespaceTextNode(node: HastNode): boolean {
+  return node.type === 'text' && (typeof node.value !== 'string' || node.value.trim().length === 0);
 }
 
 /**
@@ -117,15 +140,91 @@ export function extractMarkdownHeadings(markdown: string): readonly MarkdownHead
   return headings;
 }
 
+/**
+ * 识别标准 Markdown 目录列表（如 Markdown All in One / doctoc / 手写目录）：
+ * 递归检查 <ul> 内所有 <li> 是否全部仅包含单个页内 #锚点 <a> 与可选子 <ul>，
+ * 避免误伤普通无序列表或含外链/说明文字的混合列表。
+ */
+function extractPureAnchorTocList(
+  ulNode: HastNode,
+  depth = 0,
+): readonly MarkdownHeadingItem[] | null {
+  if (ulNode.type !== 'element' || ulNode.tagName !== 'ul') return null;
+  if (!Array.isArray(ulNode.children) || ulNode.children.length === 0) return null;
+
+  const items: MarkdownHeadingItem[] = [];
+  for (const child of ulNode.children) {
+    if (!child || typeof child !== 'object') continue;
+    if (isWhitespaceTextNode(child)) continue;
+    if (child.type !== 'element' || child.tagName !== 'li') return null;
+    if (!Array.isArray(child.children) || child.children.length === 0) return null;
+
+    let anchorNode: HastNode | null = null;
+    const nestedLists: HastNode[] = [];
+
+    for (const liChild of child.children) {
+      if (!liChild || typeof liChild !== 'object') continue;
+      if (isWhitespaceTextNode(liChild)) continue;
+      if (liChild.type === 'element' && liChild.tagName === 'a' && !anchorNode) {
+        anchorNode = liChild;
+        continue;
+      }
+      if (liChild.type === 'element' && liChild.tagName === 'p' && !anchorNode) {
+        const significant = (liChild.children ?? []).filter(
+          (pChild) => pChild && typeof pChild === 'object' && !isWhitespaceTextNode(pChild),
+        );
+        if (
+          significant.length === 1 &&
+          significant[0]?.type === 'element' &&
+          significant[0].tagName === 'a'
+        ) {
+          anchorNode = significant[0];
+          continue;
+        }
+        return null;
+      }
+      if (liChild.type === 'element' && liChild.tagName === 'ul') {
+        nestedLists.push(liChild);
+        continue;
+      }
+      return null;
+    }
+
+    if (!anchorNode) return null;
+    const rawHref =
+      typeof anchorNode.properties?.['href'] === 'string'
+        ? anchorNode.properties['href'].trim()
+        : '';
+    if (!rawHref.startsWith('#') || rawHref.length <= 1) return null;
+
+    const text = extractNodeText(anchorNode).trim();
+    const slug = normalizeAnchorId(rawHref);
+    if (!text || !slug) return null;
+
+    items.push({ level: depth + 1, text, slug });
+
+    for (const subList of nestedLists) {
+      const subItems = extractPureAnchorTocList(subList, depth + 1);
+      if (!subItems) return null;
+      items.push(...subItems);
+    }
+  }
+
+  return items.length > 0 ? items : null;
+}
+
 function buildTocNavNode(
   headings: readonly MarkdownHeadingItem[],
   sourcePosition: HastNode['position'],
   existingSourceLine: unknown,
+  tocTitle: string,
+  sourceKind: 'directive' | 'list',
 ): HastNode {
   const minLevel = headings.reduce((min, item) => Math.min(min, item.level), 6);
   const properties: Record<string, unknown> = {
     className: ['atelier-md-toc'],
-    'aria-label': 'Table of Contents',
+    'aria-label': tocTitle,
+    'data-toc-source': sourceKind,
   };
   if (typeof existingSourceLine === 'string' && existingSourceLine.length > 0) {
     properties['data-source-line'] = existingSourceLine;
@@ -141,6 +240,25 @@ function buildTocNavNode(
         ? [
             {
               type: 'element',
+              tagName: 'div',
+              properties: { className: ['atelier-md-toc-header'] },
+              children: [
+                {
+                  type: 'element',
+                  tagName: 'span',
+                  properties: { className: ['atelier-md-toc-title'] },
+                  children: [{ type: 'text', value: tocTitle }],
+                },
+                {
+                  type: 'element',
+                  tagName: 'span',
+                  properties: { className: ['atelier-md-toc-count'] },
+                  children: [{ type: 'text', value: String(headings.length) }],
+                },
+              ],
+            },
+            {
+              type: 'element',
               tagName: 'ul',
               properties: { className: ['atelier-md-toc-list'] },
               children: headings.map((heading) => ({
@@ -148,7 +266,7 @@ function buildTocNavNode(
                 tagName: 'li',
                 properties: {
                   className: ['atelier-md-toc-item'],
-                  'data-level': String(Math.max(0, heading.level - minLevel)),
+                  'data-level': String(Math.min(5, Math.max(0, heading.level - minLevel))),
                 },
                 children: [
                   {
@@ -168,37 +286,48 @@ function buildTocNavNode(
 /**
  * Rehype 插件：
  * 1) 为所有 h1–h6 标题分配稳定的去重 id 锚点；
- * 2) 将独立段落 `[TOC]` / `[[toc]]` 原地替换为可点击的语义化目录 `<nav class="atelier-md-toc">`，
+ * 2) 剥离 rehype-sanitize 给页内 `<a href="#user-content-...">` 注入的 clobber 前缀，恢复页内锚点跳转；
+ * 3) 将独立段落 `[TOC]` / `[[toc]]` 与标准纯锚点目录列表 `<ul>` 统一升级为可点击的语义化目录卡片 `<nav class="atelier-md-toc">`；
  *    不改变源文本行号，确保双向滚动同步与大纲行号映射零漂移。
  */
-export function rehypeTocAndHeadingIds(precomputedHeadings?: readonly MarkdownHeadingItem[]) {
+export function rehypeTocAndHeadingIds(
+  precomputedHeadings?: readonly MarkdownHeadingItem[],
+  tocTitle = '目录',
+) {
   return (tree: HastNode): void => {
     if (!tree || typeof tree !== 'object') return;
 
     const nextSlug = createSlugger();
     const treeHeadings: MarkdownHeadingItem[] = [];
 
-    const collectHeadings = (node: HastNode): void => {
+    const collectHeadingsAndNormalizeAnchors = (node: HastNode): void => {
       if (node.type === 'element' && node.tagName) {
         const level = HEADING_LEVEL[node.tagName];
         if (level !== undefined) {
           const text = extractNodeText(node).trim();
           node.properties ??= {};
-          const existingId =
-            typeof node.properties['id'] === 'string' && node.properties['id'].trim().length > 0
-              ? node.properties['id'].trim()
-              : '';
+          const rawExistingId =
+            typeof node.properties['id'] === 'string' ? node.properties['id'].trim() : '';
+          const existingId = rawExistingId ? normalizeAnchorId(rawExistingId) : '';
           const slug = existingId || nextSlug(text);
           node.properties['id'] = slug;
           if (text) {
             treeHeadings.push({ level, text, slug });
+          }
+        } else if (node.tagName === 'a' && node.properties) {
+          const rawHref = node.properties['href'];
+          if (typeof rawHref === 'string' && rawHref.startsWith('#')) {
+            const normalizedId = normalizeAnchorId(rawHref);
+            if (normalizedId) {
+              node.properties['href'] = `#${normalizedId}`;
+            }
           }
         }
       }
       if (!Array.isArray(node.children)) return;
       for (const child of node.children) {
         if (child && typeof child === 'object') {
-          collectHeadings(child);
+          collectHeadingsAndNormalizeAnchors(child);
         }
       }
     };
@@ -206,7 +335,7 @@ export function rehypeTocAndHeadingIds(precomputedHeadings?: readonly MarkdownHe
     const tocHeadings =
       precomputedHeadings && precomputedHeadings.length > 0 ? precomputedHeadings : treeHeadings;
 
-    const replaceTocParagraphs = (node: HastNode): void => {
+    const upgradeTocNodes = (node: HastNode): void => {
       if (!Array.isArray(node.children)) return;
       for (let index = 0; index < node.children.length; index += 1) {
         const child = node.children[index];
@@ -218,16 +347,31 @@ export function rehypeTocAndHeadingIds(precomputedHeadings?: readonly MarkdownHe
               tocHeadings,
               child.position,
               child.properties?.['data-source-line'],
+              tocTitle,
+              'directive',
             );
             continue;
           }
         }
-        replaceTocParagraphs(child);
+        if (child.type === 'element' && child.tagName === 'ul') {
+          const manualTocItems = extractPureAnchorTocList(child);
+          if (manualTocItems && manualTocItems.length >= MIN_MANUAL_TOC_LINKS) {
+            node.children[index] = buildTocNavNode(
+              manualTocItems,
+              child.position,
+              child.properties?.['data-source-line'],
+              tocTitle,
+              'list',
+            );
+            continue;
+          }
+        }
+        upgradeTocNodes(child);
       }
     };
 
-    collectHeadings(tree);
-    replaceTocParagraphs(tree);
+    collectHeadingsAndNormalizeAnchors(tree);
+    upgradeTocNodes(tree);
   };
 }
 

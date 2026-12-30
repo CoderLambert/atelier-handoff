@@ -1,13 +1,13 @@
 /**
- * @file 验证 Markdown 标题锚点生成、[TOC] HAST 展开与安全 URL 过滤器的单元测试。
- * @implementation 覆盖中文/英文标题 Slug 去重、[TOC]/[[toc]] 替换、源行号保留以及危险协议拦截与相对路径放行。
- * @updated 2026-12-30T09:50:00-08:00
+ * @file 验证 Markdown 标题锚点生成、user-content- 前缀剥离、[TOC] 与纯锚点目录列表卡片升级以及安全 URL 过滤器的单元测试。
+ * @implementation 覆盖中文/英文标题 Slug 去重、[TOC]/[[toc]] 与手写/插件生成目录列表替换、普通列表不误伤、源行号保留以及危险协议拦截。
+ * @updated 2026-12-30T11:13:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import type { HastNode } from './source-line.js';
-import { rehypeTocAndHeadingIds, safeUrlTransform } from './toc.js';
+import { normalizeAnchorId, rehypeTocAndHeadingIds, safeUrlTransform } from './toc.js';
 
 test('rehypeTocAndHeadingIds assigns unique Unicode/ASCII heading ids and expands [TOC]', () => {
   const tree: HastNode = {
@@ -43,7 +43,7 @@ test('rehypeTocAndHeadingIds assigns unique Unicode/ASCII heading ids and expand
     ],
   };
 
-  rehypeTocAndHeadingIds()(tree);
+  rehypeTocAndHeadingIds(undefined, '目录')(tree);
 
   assert.equal(tree.children?.[0]?.properties?.['id'], '项目总览-overview');
   assert.equal(tree.children?.[2]?.properties?.['id'], '常用开发与验证命令');
@@ -54,8 +54,14 @@ test('rehypeTocAndHeadingIds assigns unique Unicode/ASCII heading ids and expand
   assert.equal(tocNode?.tagName, 'nav');
   assert.deepEqual(tocNode?.properties?.['className'], ['atelier-md-toc']);
   assert.equal(tocNode?.properties?.['data-source-line'], '3');
+  assert.equal(tocNode?.properties?.['data-toc-source'], 'directive');
 
-  const listItems = tocNode?.children?.[0]?.children ?? [];
+  const headerNode = tocNode?.children?.[0];
+  assert.deepEqual(headerNode?.properties?.['className'], ['atelier-md-toc-header']);
+  assert.equal(headerNode?.children?.[0]?.children?.[0]?.value, '目录');
+  assert.equal(headerNode?.children?.[1]?.children?.[0]?.value, '4');
+
+  const listItems = tocNode?.children?.[1]?.children ?? [];
   assert.equal(listItems.length, 4);
   assert.equal(listItems[0]?.properties?.['data-level'], '0');
   assert.equal(listItems[1]?.properties?.['data-level'], '1');
@@ -81,12 +87,116 @@ test('rehypeTocAndHeadingIds supports [[toc]] directive case-insensitively', () 
     ],
   };
 
-  rehypeTocAndHeadingIds()(tree);
+  rehypeTocAndHeadingIds(undefined, 'Contents')(tree);
   assert.equal(tree.children?.[0]?.tagName, 'nav');
   assert.equal(
-    tree.children?.[0]?.children?.[0]?.children?.[0]?.children?.[0]?.properties?.['href'],
+    tree.children?.[0]?.children?.[1]?.children?.[0]?.children?.[0]?.properties?.['href'],
     '#quick-start',
   );
+});
+
+test('rehypeTocAndHeadingIds strips user-content- prefix and upgrades pure-anchor TOC lists without touching normal lists', () => {
+  const tree: HastNode = {
+    type: 'root',
+    children: [
+      {
+        type: 'element',
+        tagName: 'ul',
+        children: [
+          {
+            type: 'element',
+            tagName: 'li',
+            children: [
+              {
+                type: 'element',
+                tagName: 'a',
+                properties: { href: '#user-content-atelier' },
+                children: [{ type: 'text', value: 'atelier.' }],
+              },
+              {
+                type: 'element',
+                tagName: 'ul',
+                children: [
+                  {
+                    type: 'element',
+                    tagName: 'li',
+                    children: [
+                      {
+                        type: 'element',
+                        tagName: 'a',
+                        properties: { href: '#user-content-%E6%A0%B8%E5%BF%83%E5%8A%9F%E8%83%BD' },
+                        children: [{ type: 'text', value: '核心功能' }],
+                      },
+                    ],
+                  },
+                  {
+                    type: 'element',
+                    tagName: 'li',
+                    children: [
+                      {
+                        type: 'element',
+                        tagName: 'a',
+                        properties: { href: '#user-content-%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B' },
+                        children: [{ type: 'text', value: '快速开始' }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'element',
+        tagName: 'ul',
+        children: [
+          {
+            type: 'element',
+            tagName: 'li',
+            children: [
+              { type: 'text', value: '说明：' },
+              {
+                type: 'element',
+                tagName: 'a',
+                properties: { href: '#user-content-%E6%A0%B8%E5%BF%83%E5%8A%9F%E8%83%BD' },
+                children: [{ type: 'text', value: '核心功能' }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  rehypeTocAndHeadingIds(undefined, '目录')(tree);
+
+  const upgraded = tree.children?.[0];
+  assert.equal(upgraded?.tagName, 'nav');
+  assert.equal(upgraded?.properties?.['data-toc-source'], 'list');
+  const items = upgraded?.children?.[1]?.children ?? [];
+  assert.equal(items.length, 3);
+  assert.equal(items[0]?.properties?.['data-level'], '0');
+  assert.equal(items[0]?.children?.[0]?.properties?.['href'], '#atelier');
+  assert.equal(items[1]?.properties?.['data-level'], '1');
+  assert.equal(items[1]?.children?.[0]?.properties?.['href'], '#核心功能');
+  assert.equal(items[2]?.children?.[0]?.properties?.['href'], '#快速开始');
+
+  // Normal mixed list stays <ul>, while its internal anchor link still gets user-content- stripped
+  const normalList = tree.children?.[1];
+  assert.equal(normalList?.tagName, 'ul');
+  assert.equal(normalList?.children?.[0]?.children?.[1]?.properties?.['href'], '#核心功能');
+});
+
+test('normalizeAnchorId decodes percent-encoded CJK and strips sanitize clobber prefix', () => {
+  assert.equal(
+    normalizeAnchorId(
+      '#user-content-%E6%96%B9%E5%BC%8F%E4%B8%80%E5%AE%89%E8%A3%85%E6%A1%8C%E9%9D%A2%E7%89%88linux-x64',
+    ),
+    '方式一安装桌面版linux-x64',
+  );
+  assert.equal(normalizeAnchorId('#section-1'), 'section-1');
+  assert.equal(normalizeAnchorId('#'), '');
 });
 
 test('safeUrlTransform allows https, mailto, Unicode #anchors, and safe relative links while blocking dangerous schemes', () => {
