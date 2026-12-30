@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 查询键与授权项目入口。
  * @implementation 按项目分离可失效的工作树查询和按提交固定的历史缓存，再按路径、变更层、重命名前路径、提交汇总及分析快照细分查询键。
- * @updated 2026-12-28T23:46:00-08:00
+ * @updated 2026-12-29T22:18:00-06:00
  */
 import type { GitDiffLayer, GitHistoryQuery } from '@shared/git/git-workbench';
 
@@ -25,6 +25,7 @@ export const gitKeys = {
       filters?.query ?? '',
       filters?.author ?? '',
       filters?.since ?? '',
+      Boolean(filters?.firstParent),
     ] as const,
   commit: (id: string, oid?: string) => [...project(id), 'commit', oid] as const,
   commitFiles: (id: string, oid?: string) => [...project(id), 'commit-files', oid] as const,

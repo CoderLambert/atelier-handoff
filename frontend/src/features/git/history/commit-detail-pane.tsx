@@ -225,12 +225,10 @@ export function GitCommitDetailPane({
   }, []);
 
   const handleToggleIgnoreWhitespace = useCallback(() => {
-    setIgnoreWhitespace((prev) => {
-      const next = !prev;
-      writeCommitDetailIgnoreWhitespace(next);
-      return next;
-    });
-  }, []);
+    const next = !ignoreWhitespace;
+    setIgnoreWhitespace(next);
+    writeCommitDetailIgnoreWhitespace(next);
+  }, [ignoreWhitespace]);
 
   const handleToggleSplit = useCallback(() => setSplit((prev) => !prev), []);
 

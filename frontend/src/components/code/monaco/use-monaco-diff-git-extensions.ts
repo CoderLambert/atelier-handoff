@@ -218,10 +218,16 @@ export function useMonacoDiffGitExtensions(
   const hasStage = Boolean(config?.hunkOps?.onStageHunk);
   const hasUnstage = Boolean(config?.hunkOps?.onUnstageHunk);
   const hasDiscard = Boolean(config?.hunkOps?.onDiscardHunk);
+  const hunkLabelsKey = config?.hunkOps?.labels
+    ? `${config.hunkOps.labels.stage ?? ''}|${config.hunkOps.labels.unstage ?? ''}|${config.hunkOps.labels.discard ?? ''}`
+    : '';
 
   const conflictRef = useRef(config?.conflictResolve);
   conflictRef.current = config?.conflictResolve;
   const hasConflict = Boolean(config?.conflictResolve);
+  const conflictLabelsKey = config?.conflictResolve?.labels
+    ? `${config.conflictResolve.labels.acceptCurrent ?? ''}|${config.conflictResolve.labels.acceptIncoming ?? ''}|${config.conflictResolve.labels.acceptBoth ?? ''}|${config.conflictResolve.labels.compare ?? ''}`
+    : '';
 
   const blameOptionsRef = useRef(config?.blameOptions);
   blameOptionsRef.current = config?.blameOptions;
@@ -249,7 +255,17 @@ export function useMonacoDiffGitExtensions(
     return () => {
       disposable.dispose();
     };
-  }, [diffEditor, monaco, effectivePath, hasHunkOps, hunkMode, hasStage, hasUnstage, hasDiscard]);
+  }, [
+    diffEditor,
+    monaco,
+    effectivePath,
+    hasHunkOps,
+    hunkMode,
+    hasStage,
+    hasUnstage,
+    hasDiscard,
+    hunkLabelsKey,
+  ]);
 
   useEffect(() => {
     if (!diffEditor || !monaco || !hasConflict) return;
@@ -267,7 +283,7 @@ export function useMonacoDiffGitExtensions(
     return () => {
       disposable.dispose();
     };
-  }, [diffEditor, monaco, effectivePath, hasConflict]);
+  }, [diffEditor, monaco, effectivePath, hasConflict, conflictLabelsKey]);
 
   useEffect(() => {
     if (!diffEditor || !blameLines) return;
