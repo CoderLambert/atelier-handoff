@@ -8,6 +8,7 @@ import { basename, extname } from 'node:path';
 import { AppError } from '#shared/errors.js';
 import { resolveProjectReadTarget } from '#server/infra/attachments/files.js';
 import { openReadOnly } from '#server/infra/platform/fs-safe.js';
+import { closeQuietly } from '#shared/utils/async.js';
 
 export const DEFAULT_MAX_RAW_FILE_BYTES = 500 * 1024 * 1024;
 
@@ -275,7 +276,7 @@ export async function streamProjectRawFile({
     return true;
   } finally {
     if (!streamStarted) {
-      await handle.close().catch(() => undefined);
+      await closeQuietly(handle);
     }
   }
 }

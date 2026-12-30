@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { chmod, mkdir, open, rename, unlink } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { closeQuietly, catchMissingFile } from '#shared/utils/async.js';
 import {
   customLspFileSchema,
   customLspServerSchema,
@@ -60,9 +61,9 @@ async function writeJsonAtomically(filePath: string, payload: unknown): Promise<
     await rename(tmpPath, filePath);
   } catch (error) {
     if (handle) {
-      await handle.close().catch(() => undefined);
+      await closeQuietly(handle);
     }
-    await unlink(tmpPath).catch(() => undefined);
+    await unlink(tmpPath).catch(catchMissingFile(undefined));
     throw error;
   }
 }

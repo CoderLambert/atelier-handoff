@@ -33,6 +33,7 @@ import {
   type ResolvedProjectReadTarget,
 } from './project-read.js';
 import { findProjectFiles, listProjectFiles, searchProject } from './project-search.js';
+import { closeQuietly, catchMissingFile } from '#shared/utils/async.js';
 
 export {
   MAX_TEXT,
@@ -118,8 +119,8 @@ export async function applyText(
     } else await renameWithRetry(temporary, target);
     return fingerprint(after);
   } finally {
-    await handle.close().catch(() => {});
-    await unlink(temporary).catch(() => {});
+    await closeQuietly(handle);
+    await unlink(temporary).catch(catchMissingFile(undefined));
   }
 }
 export function textDiff(path: string, before: string | null, after: string | null): string {

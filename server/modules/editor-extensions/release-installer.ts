@@ -91,13 +91,13 @@ export async function acquireExtensionInstallLock(
         const age = Date.now() - (typeof existing.startedAt === 'number' ? existing.startedAt : 0);
         const ownerDead = typeof existing.pid === 'number' && !isProcessAlive(existing.pid);
         if ((age > STALE_LOCK_MS || ownerDead) && attempt === 0) {
-          await unlink(lockPath).catch(() => undefined);
+          await unlink(lockPath).catch(catchMissingFile(undefined));
           continue;
         }
       } catch {
         const info = await stat(lockPath).catch(catchMissingFile(null));
         if (info && Date.now() - info.mtimeMs > STALE_LOCK_MS && attempt === 0) {
-          await unlink(lockPath).catch(() => undefined);
+          await unlink(lockPath).catch(catchMissingFile(undefined));
           continue;
         }
       }
@@ -142,7 +142,7 @@ export async function installNativeReleaseArtifact(
       stripComponents: artifact.stripComponents ?? 0,
       singleFileName: artifact.binaryRelativePath,
     });
-    await unlink(tempArchivePath).catch(() => undefined);
+    await unlink(tempArchivePath).catch(catchMissingFile(undefined));
 
     const entryAbsPath = resolve(stagingDir, artifact.binaryRelativePath);
     if (!isPathInside(stagingDir, entryAbsPath)) {
@@ -200,9 +200,9 @@ export async function installNativeReleaseArtifact(
 
     return receipt;
   } finally {
-    await unlink(tempArchivePath).catch(() => undefined);
+    await unlink(tempArchivePath).catch(catchMissingFile(undefined));
     await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined);
     await rm(backupDir, { recursive: true, force: true }).catch(() => undefined);
-    await unlink(lockPath).catch(() => undefined);
+    await unlink(lockPath).catch(catchMissingFile(undefined));
   }
 }

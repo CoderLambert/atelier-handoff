@@ -16,7 +16,7 @@ import {
   resolvePluginDataRoot,
 } from '../external/plugin-data-paths.js';
 import type { PluginDataDirEntry, PluginDataInfo, PluginHostPluginDataPort } from './types.js';
-import { catchMissingFile } from '#shared/utils/async.js';
+import { catchMissingFile, closeQuietly } from '#shared/utils/async.js';
 
 const MAX_PLUGIN_DATA_SINGLE_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_WALK_ENTRIES = 10_000;
@@ -143,8 +143,8 @@ async function atomicWritePluginDataFile(
     await chmod(tmpPath, 0o600).catch(() => undefined);
     await renameWithRetry(tmpPath, targetPath);
   } catch (error) {
-    await handle.close().catch(() => undefined);
-    await unlink(tmpPath).catch(() => undefined);
+    await closeQuietly(handle);
+    await unlink(tmpPath).catch(catchMissingFile(undefined));
     throw error;
   }
 }
@@ -219,7 +219,7 @@ export function createPluginHostPluginDataAdapter(options: {
         }
         return await handle.readFile({ encoding: 'utf8' });
       } finally {
-        await handle.close().catch(() => undefined);
+        await closeQuietly(handle);
       }
     },
 

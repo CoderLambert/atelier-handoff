@@ -13,6 +13,7 @@ import type {
 } from '#shared/branch-orchestration/index.js';
 import { LocalGit } from '#server/modules/git/index.js';
 import { isValidGitRefName } from '../git/ref.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 import {
   assertIsolatedWorktreeRoot,
   fetchRemoteBranch,
@@ -201,7 +202,7 @@ export async function dryRunMergeWave(input: DryRunMergeWaveInput): Promise<DryR
     }
   } finally {
     if (linkedNodeModulesPath) {
-      await unlink(linkedNodeModulesPath).catch(() => undefined);
+      await unlink(linkedNodeModulesPath).catch(catchMissingFile(undefined));
     }
     if (worktreeAdded) {
       await git.run(['worktree', 'remove', '--force', worktreePath]).catch(() => undefined);

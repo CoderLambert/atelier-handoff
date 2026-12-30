@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { catchMissingFile } from '#shared/utils/async.js';
 
 export interface CommandRunResult {
   code: number;
@@ -131,7 +132,7 @@ export function createRemoteRebuildController(options: RemoteRebuildOptions) {
     if (!receiptFile) return;
     try {
       const raw = await readFile(receiptFile, 'utf8');
-      await unlink(receiptFile).catch(() => {});
+      await unlink(receiptFile).catch(catchMissingFile(undefined));
       const parsed = JSON.parse(raw) as { chatId?: string; refLabel?: string; createdAt?: number };
       if (
         typeof parsed.chatId === 'string' &&

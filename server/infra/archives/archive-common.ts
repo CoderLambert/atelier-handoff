@@ -9,6 +9,7 @@ import yauzl, { type Entry as ZipEntry, type ZipFile } from 'yauzl';
 import { AppError } from '#shared/errors.js';
 import { openReadOnly } from '#server/infra/platform/fs-safe.js';
 import { resolveProjectReadTarget } from '#server/infra/attachments/files.js';
+import { closeQuietly } from '#shared/utils/async.js';
 
 export const MAX_ARCHIVE_ENTRIES = 2_000;
 export const MAX_ARCHIVE_ENTRY_BYTES = 20 * 1024 * 1024;
@@ -149,7 +150,7 @@ export async function openVerifiedArchiveFile(directory: string, relativePath: s
     }
     return { handle, stat, normalizedRelative, openPath, isReadOnlyDep };
   } catch (err) {
-    await handle.close().catch(() => {});
+    await closeQuietly(handle);
     throw err;
   }
 }

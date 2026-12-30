@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   cancelQuietly,
+  closeQuietly,
   catchIfErrorCode,
   catchMissingFile,
   extractSseData,
@@ -117,6 +118,10 @@ test('cancelQuietly and settleForQueue swallow cancellations without leaking rej
   await cancelQuietly(null);
   await cancelQuietly(undefined);
   await cancelQuietly({ cancel: () => Promise.reject(new Error('already closed')) });
+
+  await closeQuietly(null);
+  await closeQuietly(undefined);
+  await closeQuietly({ close: () => Promise.reject(new Error('already closed')) });
 
   await settleForQueue(Promise.resolve(42));
   await settleForQueue(Promise.reject(new Error('queue step failed')));

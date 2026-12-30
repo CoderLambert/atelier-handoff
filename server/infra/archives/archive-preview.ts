@@ -22,6 +22,7 @@ import {
   type ArchiveListingResult,
 } from './archive-common.js';
 import { createBoundedTarInput, listTarEntries, scanTarStream } from './archive-tar.js';
+import { closeQuietly } from '#shared/utils/async.js';
 
 export {
   detectArchiveFormat,
@@ -118,7 +119,7 @@ export async function listProjectArchiveEntries({
     const stream = handle.createReadStream({ start: 0, autoClose: false });
     return await listTarEntries(stream, format, stat.size);
   } finally {
-    await handle.close().catch(() => {});
+    await closeQuietly(handle);
   }
 }
 
@@ -218,6 +219,6 @@ export async function readProjectArchiveEntry({
 
     return { safeEntry, content };
   } finally {
-    await handle.close().catch(() => {});
+    await closeQuietly(handle);
   }
 }

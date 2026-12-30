@@ -120,6 +120,19 @@ export function cancelQuietly(
 }
 
 /**
+ * Closes a file handle, socket, or disposable resource best-effort without leaking unhandled rejections.
+ */
+export function closeQuietly(
+  resource: { close(): Promise<unknown> } | null | undefined,
+): Promise<void> {
+  if (!resource) return Promise.resolve();
+  return resource.close().then(
+    () => undefined,
+    () => undefined,
+  );
+}
+
+/**
  * Keeps a serialized promise queue tail settled while callers still await the original promise.
  */
 export function settleForQueue(promise: Promise<unknown>): Promise<void> {
