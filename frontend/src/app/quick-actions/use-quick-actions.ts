@@ -13,6 +13,7 @@ import {
 import { isHighRiskScheduleScript } from '@shared/schedules';
 import { requestScheduleHistoryFocus } from '@/use-query/schedules/live-output-store';
 import type { Project } from '@shared/types';
+import { openSnippetStudio } from '../editor-extensions/snippet-studio-store';
 import { translateError, translateUiMessage, useUiTranslation } from '@/i18n';
 import { useGitRepoStatus } from '@/use-query/git/use-git-repo-status';
 import { useUpdateAllLocalPlugins } from '@/use-query/plugins/use-update-all-local-plugins';
@@ -412,6 +413,15 @@ export function useQuickActions({
           showFeedback({ kind: 'error', text: message }, 5000);
           return false;
         }
+      }
+
+      if (action.target.kind === 'snippet-studio') {
+        openSnippetStudio({
+          projectId: currentProjectId,
+          initialLanguage: action.target.language,
+          initialPackId: action.target.packId,
+        });
+        return true;
       }
 
       if (action.target.kind === 'view') {

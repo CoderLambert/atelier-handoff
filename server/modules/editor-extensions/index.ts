@@ -3,6 +3,8 @@
  * @implementation 聚合双层配置存储、项目特征推荐探测器、安全入口解析器、零 npm Tarball 与 L2 工具链直装引擎及编辑器扩展生命周期协调服务。
  * @updated 2026-12-28T10:58:00-08:00
  */
+import type { EditorExtensionService } from './service.js';
+import type { SnippetService } from './snippets/index.js';
 export {
   clearCliProbeCache,
   extractCliVersion,
@@ -59,3 +61,29 @@ export {
   type CustomLspStore,
 } from './custom-lsp-store.js';
 export { testCustomLspServer } from './custom-lsp-tester.js';
+export {
+  assertSafeAncestorDirsNoSymlink,
+  assertValidPackFilename,
+  computeSha256,
+  createSnippetService,
+  deleteSnippetPackFileSafe,
+  ensureSafeSnippetsDir,
+  listSafeSnippetFiles,
+  mergeSnippetPacksForLanguage,
+  readSnippetPackFileSafe,
+  resolveProjectSnippetsDir,
+  resolveUserSnippetsDir,
+  SNIPPET_PACK_FILE_EXT,
+  SNIPPET_PACK_MAX_FILE_BYTES,
+  withPackWriteLock,
+  writeSnippetPackFileSafe,
+  type LoadedSnippetPackRecord,
+  type SnippetService,
+  type SnippetServiceOptions,
+  type SnippetUpdatedEvent,
+} from './snippets/index.js';
+
+export interface EditorExtensionsHostServices {
+  readonly editorExtensions?: EditorExtensionService;
+  readonly snippets?: SnippetService;
+}

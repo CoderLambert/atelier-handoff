@@ -80,6 +80,7 @@ test('deriveStaticQuickActions derives Git sub-views from panel manifest, exclud
       'browser.reload',
       'sideChat.new',
       'plugins.updateAllLocal',
+      'workbench.openSnippetStudio',
     ],
   );
   assert.deepEqual(

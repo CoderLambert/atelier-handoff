@@ -3,15 +3,12 @@
  * @implementation 提供项目根目录解析、非根路径与 .claude 顶层保护断言、资源作用域匹配以及 O_NOFOLLOW 临时文件原子写入，供 plugin-host 各子适配器复用。
  * @updated 2026-12-26T07:25:00-06:00
  */
-import { randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
-import { chmod, open, realpath, unlink } from 'node:fs/promises';
-import { dirname, join, relative, sep } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { relative, sep } from 'node:path';
 import { AppError } from '#shared/errors.js';
 import type { Project } from '#shared/types.js';
-import { renameWithRetry } from '#server/infra/platform/fs-safe.js';
+import { atomicWriteRegularFileNoFollow } from '#server/infra/platform/fs-safe.js';
 import type { PluginResourceScope } from './types.js';
-import { closeQuietly, catchMissingFile } from '#shared/utils/async.js';
 
 export interface PluginHostProjectLookup {
   getProject(projectId: string): Project | undefined;
@@ -64,22 +61,8 @@ export function assertNotTopLevelClaudeDir(relPath: string): void {
 }
 
 export async function atomicWriteNoFollow(targetPath: string, payload: Buffer): Promise<void> {
-  const dir = dirname(targetPath);
-  const tmpPath = join(dir, `.atelier-plugin-tmp-${process.pid}-${randomUUID()}`);
-  const flags =
-    constants.O_CREAT |
-    constants.O_EXCL |
-    constants.O_WRONLY |
-    (typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0);
-  const handle = await open(tmpPath, flags, 0o600);
-  try {
-    await handle.writeFile(payload);
-    await handle.close();
-    await chmod(tmpPath, 0o600).catch(() => undefined);
-    await renameWithRetry(tmpPath, targetPath);
-  } catch (error) {
-    await closeQuietly(handle);
-    await unlink(tmpPath).catch(catchMissingFile(undefined));
-    throw error;
-  }
+  await atomicWriteRegularFileNoFollow(targetPath, payload, {
+    mode: 0o600,
+    tempPrefix: '.atelier-plugin-tmp',
+  });
 }

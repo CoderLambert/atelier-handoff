@@ -4,6 +4,7 @@
  * @updated 2026-12-28T12:52:00-08:00
  */
 import { accessSync, chmodSync, constants, createReadStream, openSync, statSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import {
   chmod,
   lstat,
@@ -13,11 +14,12 @@ import {
   rename,
   rm,
   rmdir,
+  unlink,
   type FileHandle,
 } from 'node:fs/promises';
-import { extname } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { isErrnoException } from '#shared/errors.js';
-import { closeQuietly } from '#shared/utils/async.js';
+import { catchMissingFile, closeQuietly } from '#shared/utils/async.js';
 
 const DEFAULT_RETRY_DELAYS_MS = [30, 80, 200, 500] as const;
 const WINDOWS_RETRYABLE_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
@@ -258,4 +260,44 @@ export async function statFileEntry(targetPath: string) {
 
 export function openFileReadStream(targetPath: string) {
   return createReadStream(targetPath);
+}
+
+export interface AtomicWriteOptions {
+  readonly mode?: number;
+  readonly tempPrefix?: string;
+  readonly platform?: NodeJS.Platform;
+}
+
+/**
+ * Atomically writes a regular file using O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW
+ * on a sibling temp file, then renames over targetPath without following symlinks.
+ */
+export async function atomicWriteRegularFileNoFollow(
+  targetPath: string,
+  payload: Buffer,
+  options?: AtomicWriteOptions,
+): Promise<void> {
+  const mode = options?.mode ?? 0o600;
+  const prefix = options?.tempPrefix ?? '.atelier-tmp';
+  const platform = options?.platform ?? process.platform;
+  const dir = dirname(targetPath);
+  const tmpPath = join(dir, `${prefix}-${process.pid}-${randomUUID()}`);
+  const flags =
+    constants.O_CREAT |
+    constants.O_EXCL |
+    constants.O_WRONLY |
+    (typeof constants.O_NOFOLLOW === 'number' ? constants.O_NOFOLLOW : 0);
+  const handle = await open(tmpPath, flags, mode);
+  try {
+    await handle.writeFile(payload);
+    await handle.close();
+    if (platform !== 'win32') {
+      await chmod(tmpPath, mode).catch(() => undefined);
+    }
+    await renameWithRetry(tmpPath, targetPath, { platform });
+  } catch (error) {
+    await closeQuietly(handle);
+    await unlink(tmpPath).catch(catchMissingFile(undefined));
+    throw error;
+  }
 }

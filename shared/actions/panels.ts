@@ -51,4 +51,40 @@ export const panelActions = [
     target: { kind: 'panel', panelId: 'atelier.git', tab: 'files' },
     resolveTarget: ({ surface }) => mapSurfaceToTarget(surface),
   }),
+  defineAction({
+    id: 'workbench.openSnippetStudio',
+    group: 'tools',
+    titleKey: 'workbench:snippetStudio.openAction',
+    descriptionKey: 'workbench:snippetStudio.openActionDesc',
+    icon: 'sparkles',
+    order: 110,
+    exposure: ['ui', 'llm'],
+    surfaces: ['quick-actions'],
+    llmToolName: 'open_snippet_studio',
+    llmDescription:
+      'Open the interactive Snippet Studio dialog in the active workbench window so the user can inspect, author, preview, or import/export multi-language code snippet packs.',
+    riskLevel: 'ui',
+    inputShape: {
+      language: z
+        .string()
+        .trim()
+        .min(1)
+        .max(32)
+        .optional()
+        .describe('Optional Monaco language ID to filter or prefill in Snippet Studio.'),
+      packId: z
+        .string()
+        .trim()
+        .min(1)
+        .max(64)
+        .optional()
+        .describe('Optional snippet pack ID to focus when opening Snippet Studio.'),
+    },
+    target: { kind: 'snippet-studio' },
+    resolveTarget: ({ language, packId }) => ({
+      kind: 'snippet-studio',
+      ...(language ? { language } : {}),
+      ...(packId ? { packId } : {}),
+    }),
+  }),
 ] as const;

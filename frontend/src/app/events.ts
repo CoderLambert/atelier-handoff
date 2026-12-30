@@ -4,7 +4,11 @@
  * @updated 2026-12-29T04:05:00-08:00
  */
 import { useEffect, useEffectEvent } from 'react';
-import { publishEditorExtensionsUpdatedEvent } from './editor-extensions/events-bus';
+import {
+  publishEditorExtensionsUpdatedEvent,
+  publishSnippetsUpdatedEvent,
+} from './editor-extensions/events-bus';
+import { snippetKeys } from '@/use-query/snippets';
 import { refreshAllSubscribedEditorExtensions } from './editor-extensions/store';
 import { publishLspDiagnosticsEvent, publishLspProgressEvent } from './lsp/events-bus';
 import {
@@ -329,6 +333,17 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
         }
       } catch {
         // Ignore malformed ephemeral editor-extensions frames.
+      }
+    });
+    source.addEventListener('editor-extensions.snippets-updated', (event) => {
+      try {
+        const parsed: unknown = JSON.parse((event as MessageEvent).data);
+        if (typeof parsed === 'object' && parsed !== null && 'payload' in parsed) {
+          publishSnippetsUpdatedEvent((parsed as { payload?: unknown }).payload);
+        }
+        void client.invalidateQueries({ queryKey: snippetKeys.all });
+      } catch {
+        // Ignore malformed ephemeral snippet-update frames.
       }
     });
     source.onmessage = (message) => {

@@ -1,8 +1,10 @@
 /**
- * @file 导出可复用代码片段包引擎（预览渲染、官方文档格式化、CompletionItemProvider 工厂）。
- * @implementation 显式命名重导出 snippet-pack 模块公共 API，供内置片段扩展与外部插件贡献统一复用。
- * @updated 2026-12-29T21:15:00-08:00
+ * @file 导出通用代码片段包引擎（Provider 工厂、展开预览渲染、官方富文档构造与 Surround With 动作）。
+ * @implementation 作为 snippet-pack 子域唯一对外入口，避免外部模块直接耦合内部子文件。
+ * @updated 2026-12-30T14:42:00+08:00
  */
 export { buildSafeCodeFence, renderSnippetPreview } from './preview';
 export { buildSnippetDocumentation } from './documentation';
-export { createSnippetPackExtension } from './provider';
+export { createSnippetPackExtension, resolveSnippetPrefixToken } from './provider';
+export { insertSnippetViaController, registerSnippetSurroundCodeActions } from './surround-action';
+export type { SurroundSnippetEntry } from './surround-action';

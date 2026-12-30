@@ -11,7 +11,9 @@ import {
   buildSafeCodeFence,
   buildSnippetDocumentation,
   createSnippetPackExtension,
+  insertSnippetViaController,
   renderSnippetPreview,
+  resolveSnippetPrefixToken,
 } from './index';
 import { reactSnippetsExtension } from '../react-snippets';
 
@@ -134,7 +136,7 @@ test('buildSnippetDocumentation renders category, description, rendered code pre
     ],
   };
 
-  const firstSnippet = pack.snippets[0];
+  const firstSnippet = pack.snippets?.[0];
   assert.ok(firstSnippet);
   const doc = buildSnippetDocumentation(firstSnippet, pack, 'typescript');
   assert.equal(doc.isTrusted, undefined);
@@ -331,7 +333,7 @@ test('buildSnippetDocumentation neutralizes Markdown injection in description/no
     ],
   };
 
-  const snippet = maliciousPack.snippets[0];
+  const snippet = maliciousPack.snippets?.[0];
   assert.ok(snippet);
   const doc = buildSnippetDocumentation(snippet, maliciousPack, 'typescript');
   assert.equal(doc.isTrusted, undefined);
@@ -426,4 +428,222 @@ test('createSnippetPackExtension isolates dispose errors, skips empty-scoped lan
     getActiveModelContext: () => undefined,
   });
   assert.doesNotThrow(() => noopSub.dispose());
+});
+
+test('resolveSnippetPrefixToken replaces hyphenated and symbol prefixes without truncation', () => {
+  const model = {
+    getLanguageId: () => 'typescriptreact',
+    getLineContent: () => '  rfc-arrow',
+    getLineCount: () => 1,
+    getWordUntilPosition: () => ({ word: 'arrow', startColumn: 7, endColumn: 12 }),
+  } as unknown as Monaco.editor.ITextModel;
+
+  const { token, range } = resolveSnippetPrefixToken(model, {
+    lineNumber: 1,
+    column: 12,
+  } as Monaco.Position);
+  assert.equal(token, 'rfc-arrow');
+  assert.equal(range.startColumn, 3);
+  assert.equal(range.endColumn, 12);
+
+  const symbolModel = {
+    getLanguageId: () => 'python',
+    getLineContent: () => '  @api.get',
+    getLineCount: () => 1,
+    getWordUntilPosition: () => ({ word: 'get', startColumn: 8, endColumn: 11 }),
+  } as unknown as Monaco.editor.ITextModel;
+  const sym = resolveSnippetPrefixToken(symbolModel, {
+    lineNumber: 1,
+    column: 11,
+  } as Monaco.Position);
+  assert.equal(sym.token, '@api.get');
+  assert.equal(sym.range.startColumn, 3);
+  assert.equal(sym.range.endColumn, 11);
+});
+
+test('isFileTemplate boosts ranking in short/empty files and suppresses on empty query in long files', () => {
+  const { monaco, providers } = createMockMonaco();
+  const pack: PluginSnippetPackContribution = {
+    id: 'tpl-pack',
+    kind: 'snippet-pack',
+    name: 'Template Pack',
+    languages: ['typescript'],
+    snippets: [
+      {
+        id: 'tpl-item',
+        prefix: 'filetpl',
+        detail: 'File Template',
+        isFileTemplate: true,
+        body: 'export const app = 1;',
+      },
+      {
+        id: 'normal-item',
+        prefix: 'normal',
+        detail: 'Normal Snippet',
+        body: 'const x = 1;',
+      },
+    ],
+  };
+
+  const ext = createSnippetPackExtension('builtin:tpl', pack);
+  const sub = ext.activate({
+    monaco,
+    getSettings: () => ({}),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: () => ({ dispose() {} }),
+    getActiveModelContext: () => undefined,
+  });
+
+  const tsProvider = providers.find((p) => p.language === 'typescript');
+  assert.ok(tsProvider);
+
+  const shortModel = {
+    getLanguageId: () => 'typescript',
+    getLineCount: () => 1,
+    getLineContent: () => '',
+    getWordUntilPosition: () => ({ word: '', startColumn: 1, endColumn: 1 }),
+  } as unknown as Monaco.editor.ITextModel;
+  const shortRes = tsProvider.provider.provideCompletionItems(
+    shortModel,
+    { lineNumber: 1, column: 1 } as Monaco.Position,
+    {} as Monaco.languages.CompletionContext,
+    {} as Monaco.CancellationToken,
+  ) as Monaco.languages.CompletionList | null;
+  assert.ok(shortRes);
+  const shortTpl = shortRes.suggestions.find((s) => s.label === 'filetpl');
+  const shortNormal = shortRes.suggestions.find((s) => s.label === 'normal');
+  assert.ok(shortTpl && shortNormal);
+  assert.ok((shortTpl.sortText ?? '') < (shortNormal.sortText ?? ''));
+
+  const longLines = Array.from({ length: 10 }, (_, idx) => `const line${idx} = ${idx};`);
+  const longModel = {
+    getLanguageId: () => 'typescript',
+    getLineCount: () => longLines.length + 1,
+    getLineContent: (ln: number) => longLines[ln - 1] ?? '',
+    getWordUntilPosition: () => ({ word: '', startColumn: 1, endColumn: 1 }),
+  } as unknown as Monaco.editor.ITextModel;
+  const longEmptyRes = tsProvider.provider.provideCompletionItems(
+    longModel,
+    { lineNumber: 11, column: 1 } as Monaco.Position,
+    {} as Monaco.languages.CompletionContext,
+    {} as Monaco.CancellationToken,
+  ) as Monaco.languages.CompletionList | null;
+  assert.ok(longEmptyRes);
+  assert.equal(
+    longEmptyRes.suggestions.some((s) => s.label === 'filetpl'),
+    false,
+    'file template should be suppressed on empty query in non-empty file',
+  );
+
+  sub.dispose();
+});
+
+test('supportsSurround registers refactor.surround CodeAction and delegates to snippetController2.insert', () => {
+  const codeActionProviders: Monaco.languages.CodeActionProvider[] = [];
+  const commands = new Map<string, (_accessor: unknown, ...args: unknown[]) => void>();
+  const mountedCallbacks: Array<
+    (editor: Monaco.editor.IStandaloneCodeEditor) => Monaco.IDisposable | void
+  > = [];
+
+  const monaco = {
+    languages: {
+      CompletionItemKind: { Snippet: 27 },
+      CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
+      registerCompletionItemProvider: () => ({ dispose() {} }),
+      registerCodeActionProvider: (
+        _lang: string,
+        provider: Monaco.languages.CodeActionProvider,
+      ) => {
+        codeActionProviders.push(provider);
+        return { dispose() {} };
+      },
+    },
+    editor: {
+      registerCommand: (id: string, handler: (_accessor: unknown, ...args: unknown[]) => void) => {
+        commands.set(id, handler);
+        return { dispose() {} };
+      },
+    },
+  } as unknown as typeof Monaco;
+
+  const pack: PluginSnippetPackContribution = {
+    id: 'surround-pack',
+    kind: 'snippet-pack',
+    name: 'Surround Pack',
+    languages: ['typescript'],
+    snippets: [
+      {
+        id: 'try-wrap',
+        prefix: 'tryc',
+        detail: 'Try/Catch Wrapper',
+        supportsSurround: true,
+        body: ['try {', '  $TM_SELECTED_TEXT', '} catch (error) {', '  $0', '}'],
+      },
+    ],
+  };
+
+  const ext = createSnippetPackExtension('builtin:surround', pack);
+  const sub = ext.activate({
+    monaco,
+    getSettings: () => ({}),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: (cb) => {
+      mountedCallbacks.push(cb);
+      return { dispose() {} };
+    },
+    getActiveModelContext: () => undefined,
+  });
+
+  assert.equal(codeActionProviders.length, 1);
+  const provider = codeActionProviders[0];
+  assert.ok(provider);
+
+  const emptyResult = provider.provideCodeActions(
+    createMockModel('const x = 1;', 'typescript'),
+    { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 } as Monaco.Range,
+    {} as Monaco.languages.CodeActionContext,
+    {} as Monaco.CancellationToken,
+  ) as Monaco.languages.CodeActionList;
+  assert.equal(emptyResult.actions.length, 0);
+
+  const nonEmptyResult = provider.provideCodeActions(
+    createMockModel('const x = 1;', 'typescript'),
+    { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 12 } as Monaco.Range,
+    {} as Monaco.languages.CodeActionContext,
+    {} as Monaco.CancellationToken,
+  ) as Monaco.languages.CodeActionList;
+  assert.equal(nonEmptyResult.actions.length, 1);
+  const action = nonEmptyResult.actions[0];
+  assert.ok(action?.command);
+  assert.equal(action.kind, 'refactor.surround');
+
+  const inserted: string[] = [];
+  const fakeEditor = {
+    getContribution: (id: string) =>
+      id === 'snippetController2'
+        ? {
+            insert(text: string) {
+              inserted.push(text);
+            },
+          }
+        : null,
+  } as unknown as Monaco.editor.IStandaloneCodeEditor;
+  mountedCallbacks[0]?.(fakeEditor);
+
+  const handler = commands.get(action.command.id);
+  assert.ok(handler);
+  handler(null, ...(action.command.arguments ?? []));
+  assert.equal(inserted.length, 1);
+  assert.match(inserted[0] ?? '', /\$TM_SELECTED_TEXT/);
+
+  // Missing snippetController2 degrades safely
+  assert.equal(
+    insertSnippetViaController(
+      { getContribution: () => null } as unknown as Monaco.editor.ICodeEditor,
+      'x',
+    ),
+    false,
+  );
+
+  sub.dispose();
 });

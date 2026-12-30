@@ -9,6 +9,7 @@ import { isCloudMetadataIpOrHost, isLoopbackOrLocalhostHost } from '#shared/secu
 import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, posix } from 'node:path';
 import { AppError } from '#shared/errors.js';
+import { snippetPackFileSchema } from '#shared/editor-extensions/index.js';
 import {
   ATELIER_HOST_VERSION,
   checkAtelierEngineCompatibility,
@@ -328,6 +329,21 @@ export function parseAndValidatePluginManifest(
     }
   }
 
+  if (manifest.contributes.editorExtensions) {
+    for (const ext of manifest.contributes.editorExtensions) {
+      if (ext.kind === 'snippet-pack' && typeof ext.path === 'string') {
+        const snippetPath = normalizeManifestEntryPath(ext.path);
+        if (!filePaths.has(snippetPath)) {
+          throw new AppError(
+            'PLUGIN_MANIFEST_MISSING_ENTRY',
+            `插件声明的代码片段包路径「${snippetPath}」不存在于插件包内。`,
+            422,
+          );
+        }
+      }
+    }
+  }
+
   return {
     ...manifest,
     uiEntry,
@@ -405,5 +421,56 @@ export async function writePluginPackageAtomically(
   } catch (error) {
     await rm(stageDir, { recursive: true, force: true }).catch(() => undefined);
     throw error;
+  }
+}
+
+const MAX_PLUGIN_SNIPPET_PACK_BYTES = 256 * 1024;
+
+export function validatePluginSnippetPackFiles(
+  manifest: ExternalPluginManifestFile,
+  files: readonly ExternalPackageFileContent[],
+): void {
+  const extensions = manifest.contributes.editorExtensions;
+  if (!extensions || extensions.length === 0) return;
+
+  const byPath = new Map(files.map((f) => [f.path, f.bytes]));
+  for (const ext of extensions) {
+    if (ext.kind !== 'snippet-pack' || typeof ext.path !== 'string') continue;
+    const normalized = normalizeManifestEntryPath(ext.path);
+    const bytes = byPath.get(normalized);
+    if (!bytes) {
+      throw new AppError(
+        'PLUGIN_MANIFEST_MISSING_ENTRY',
+        `插件声明的代码片段包路径「${normalized}」不存在于插件包内。`,
+        422,
+      );
+    }
+    if (bytes.byteLength > MAX_PLUGIN_SNIPPET_PACK_BYTES) {
+      throw new AppError(
+        'PLUGIN_SNIPPET_PACK_INVALID',
+        `插件代码片段包「${normalized}」超过 256 KiB 大小限制。`,
+        422,
+      );
+    }
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(bytes.toString('utf8'));
+    } catch {
+      throw new AppError(
+        'PLUGIN_SNIPPET_PACK_INVALID',
+        `插件代码片段包「${normalized}」不是合法的 JSON 文件。`,
+        422,
+      );
+    }
+    const checked = snippetPackFileSchema.safeParse(parsedJson);
+    if (!checked.success) {
+      const first = checked.error.issues[0];
+      const detail = first ? `${first.path.join('.') || 'pack'}: ${first.message}` : '校验失败';
+      throw new AppError(
+        'PLUGIN_SNIPPET_PACK_INVALID',
+        `插件代码片段包「${normalized}」Schema v2 校验失败（${detail}）。`,
+        422,
+      );
+    }
   }
 }

@@ -6,6 +6,7 @@
 import { useEffect, useEffectEvent } from 'react';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
 import type { Project } from '@shared/types';
+import { openSnippetStudio } from '../editor-extensions/snippet-studio-store';
 import { buildPanelIntentPayload } from '../quick-actions/panel-action-runtime';
 import { actions, useAppDispatch, useWorkspace, type View } from '../store';
 import type { GitPanelFileTarget } from './git-board-request';
@@ -44,6 +45,14 @@ export function useWorkspacePanelIntent({
     dispatch(actions.acknowledgeUiAction(pending.requestId));
     if (pending.sessionId !== sessionId) return;
     const { target } = pending;
+    if (target.kind === 'snippet-studio') {
+      openSnippetStudio({
+        projectId: pending.projectId ?? currentProject?.id ?? null,
+        initialLanguage: target.language,
+        initialPackId: target.packId,
+      });
+      return;
+    }
     if (target.kind === 'view') {
       if (
         target.view === 'schedules' &&

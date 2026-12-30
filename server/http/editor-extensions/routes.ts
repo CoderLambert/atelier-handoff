@@ -16,13 +16,16 @@ import {
 import {
   testCustomLspServer,
   type EditorExtensionService,
+  type SnippetService,
 } from '#server/modules/editor-extensions/index.js';
+import { createSnippetRoutes } from './snippet-routes.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
 
 export interface EditorExtensionsRoutesDependencies {
   readonly service: EditorExtensionService;
+  readonly snippets?: SnippetService;
   readonly resolveProjectRoot?: (projectId: string) => string | null;
   readonly isShuttingDown: () => boolean;
 }
@@ -31,9 +34,16 @@ export function createEditorExtensionsRoutes(
   deps: EditorExtensionsRoutesDependencies,
 ): RouteHandler {
   const { service, isShuttingDown } = deps;
+  const snippetHandler = deps.snippets
+    ? createSnippetRoutes({ service: deps.snippets, isShuttingDown })
+    : null;
 
-  return async ({ req, res, url, parts, method }) => {
+  return async (ctx) => {
+    const { req, res, url, parts, method } = ctx;
     if (parts[0] !== 'api' || parts[1] !== 'editor-extensions') return false;
+    if (parts[2] === 'snippets' && snippetHandler) {
+      return snippetHandler(ctx);
+    }
 
     if (parts.length === 2 && method === 'GET') {
       const projectId = url.searchParams.get('projectId');
