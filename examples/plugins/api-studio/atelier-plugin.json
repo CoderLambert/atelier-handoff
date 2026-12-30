@@ -7,10 +7,7 @@
   "engines": {
     "atelier": ">=0.2.0"
   },
-  "activationEvents": [
-    "onSurface:api-studio",
-    "onCommand:open-studio"
-  ],
+  "activationEvents": ["onSurface:api-studio", "onCommand:open-studio"],
   "trustLevel": "trusted-host",
   "icon": "webhook",
   "defaultEnabled": true,
@@ -94,15 +91,7 @@
           "method": {
             "type": "string",
             "description": "Optional HTTP method filter.",
-            "enum": [
-              "GET",
-              "POST",
-              "PUT",
-              "PATCH",
-              "DELETE",
-              "HEAD",
-              "OPTIONS"
-            ],
+            "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
             "required": false
           }
         }
@@ -134,15 +123,7 @@
           "method": {
             "type": "string",
             "description": "HTTP method when sending an ad-hoc request or overriding an endpoint.",
-            "enum": [
-              "GET",
-              "POST",
-              "PUT",
-              "PATCH",
-              "DELETE",
-              "HEAD",
-              "OPTIONS"
-            ],
+            "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
             "required": false
           },
           "url": {
@@ -257,11 +238,7 @@
           "format": {
             "type": "string",
             "description": "Optional output format: json-schema (default), typescript, or zod.",
-            "enum": [
-              "json-schema",
-              "typescript",
-              "zod"
-            ],
+            "enum": ["json-schema", "typescript", "zod"],
             "required": false
           }
         }

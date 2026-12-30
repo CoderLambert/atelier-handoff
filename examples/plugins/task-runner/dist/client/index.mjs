@@ -7,7 +7,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 
 [data-plugin-id='community.task-runner'].tr-scope,
 [data-plugin-id='community.task-runner'] .tr-scope {
-  color: var(--ui-foreground, #141518);
+  color: var(--ui-foreground);
   font-family: var(--font-body, system-ui, -apple-system, sans-serif);
   font-size: 12px;
   line-height: 1.4;
@@ -34,7 +34,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   min-width: 0;
   padding: 12px 14px;
   box-sizing: border-box;
-  background: var(--ui-background, #f4f5f8);
+  background: var(--ui-background);
 }
 
 [data-plugin-id='community.task-runner'] .tr-console-topbar {
@@ -55,9 +55,9 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 
 [data-plugin-id='community.task-runner'] .tr-error-banner {
   font-size: 11.5px;
-  color: var(--ui-destructive, #b91c1c);
-  background: color-mix(in srgb, var(--ui-destructive, #b91c1c) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ui-destructive, #b91c1c) 28%, transparent);
+  color: var(--ui-destructive);
+  background: color-mix(in srgb, var(--ui-destructive) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ui-destructive) 28%, transparent);
   border-radius: var(--radius-sm, 6px);
   padding: 6px 8px;
 }
@@ -70,7 +70,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   gap: 5px;
   border: none;
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   border-radius: var(--radius-sm, 6px);
   padding: 2px 7px;
   font-size: 11px;
@@ -83,26 +83,26 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-status-btn:hover {
-  background: var(--ui-accent, #e9ebef);
+  background: var(--ui-accent);
 }
 
 [data-plugin-id='community.task-runner'] .tr-status-btn[data-tone='running'] {
-  color: var(--ui-info, #2563eb);
+  color: var(--ui-info);
   font-weight: 500;
 }
 
 [data-plugin-id='community.task-runner'] .tr-status-btn[data-tone='passed'] {
-  color: var(--ui-success, #16a34a);
+  color: var(--ui-success);
   font-weight: 500;
 }
 
 [data-plugin-id='community.task-runner'] .tr-status-btn[data-tone='failed'] {
-  color: var(--ui-destructive, #dc2626);
+  color: var(--ui-destructive);
   font-weight: 500;
 }
 
 [data-plugin-id='community.task-runner'] .tr-status-btn[data-tone='stopped'] {
-  color: var(--ui-warning, #d97706);
+  color: var(--ui-warning);
   font-weight: 500;
 }
 
@@ -166,8 +166,8 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   gap: 2px;
   padding: 2px;
   border-radius: var(--radius-sm, 6px);
-  background: var(--ui-muted, #eceef3);
-  border: 1px solid var(--ui-border, #e4e5e9);
+  background: var(--ui-muted);
+  border: 1px solid var(--ui-border);
 }
 
 [data-plugin-id='community.task-runner'] .tr-tab-btn {
@@ -178,7 +178,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   border: 1px solid transparent;
   border-radius: calc(var(--radius-sm, 6px) - 2px);
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
@@ -190,14 +190,14 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-tab-btn:hover {
-  color: var(--ui-foreground, #141518);
-  background: var(--ui-accent, #e9ebef);
+  color: var(--ui-foreground);
+  background: var(--ui-accent);
 }
 
 [data-plugin-id='community.task-runner'] .tr-tab-btn[data-active='true'] {
-  background: var(--ui-card, #ffffff);
-  color: var(--ui-foreground, #141518);
-  border-color: var(--ui-border, #e4e5e9);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  border-color: var(--ui-border);
   box-shadow: 0 1px 2px var(--ui-shadow, rgb(0 0 0 / 0.06));
 }
 
@@ -209,7 +209,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   flex-direction: column;
   gap: 6px;
   min-height: 0;
-  border-right: 1px solid var(--ui-border, #e4e5e9);
+  border-right: 1px solid var(--ui-border);
   padding-right: 10px;
 }
 
@@ -270,7 +270,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   border-radius: var(--radius-sm, 6px);
   border: 1px solid transparent;
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-size: 10.5px;
   line-height: 1.5;
   cursor: pointer;
@@ -282,14 +282,14 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-filter-chip:hover {
-  background: var(--ui-accent, #e9ebef);
-  color: var(--ui-foreground, #141518);
+  background: var(--ui-accent);
+  color: var(--ui-foreground);
 }
 
 [data-plugin-id='community.task-runner'] .tr-filter-chip[data-active='true'] {
-  background: var(--ui-selected, #e2e4ea);
-  color: var(--ui-foreground, #141518);
-  border-color: color-mix(in srgb, var(--ui-primary, #18181b) 28%, transparent);
+  background: var(--ui-selected);
+  color: var(--ui-foreground);
+  border-color: color-mix(in srgb, var(--ui-primary) 28%, transparent);
   font-weight: 500;
 }
 
@@ -304,7 +304,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 
 [data-plugin-id='community.task-runner'] .tr-empty-hint {
   font-size: 11.5px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   padding: 8px 4px;
 }
 
@@ -326,11 +326,11 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-task-row:hover {
-  background: var(--ui-accent, #e9ebef);
+  background: var(--ui-accent);
 }
 
 [data-plugin-id='community.task-runner'] .tr-task-row:focus-visible {
-  outline: 1.5px solid var(--ui-primary, #18181b);
+  outline: 1.5px solid var(--ui-primary);
   outline-offset: -1px;
 }
 
@@ -352,7 +352,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   border: none;
   border-radius: calc(var(--radius-sm, 6px) - 1px);
   background: transparent;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   cursor: pointer;
   padding: 0;
   flex-shrink: 0;
@@ -362,12 +362,12 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-row-icon-btn:hover {
-  background: var(--ui-selected, #e2e4ea);
-  color: var(--ui-foreground, #141518);
+  background: var(--ui-selected);
+  color: var(--ui-foreground);
 }
 
 [data-plugin-id='community.task-runner'] .tr-play-btn {
-  color: var(--ui-primary, #18181b);
+  color: var(--ui-primary);
 }
 
 [data-plugin-id='community.task-runner'] .tr-history-row {
@@ -390,12 +390,12 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-history-row:hover {
-  background: var(--ui-accent, #e9ebef);
+  background: var(--ui-accent);
 }
 
 [data-plugin-id='community.task-runner'] .tr-history-row[data-active='true'] {
-  background: var(--ui-selected, #e2e4ea);
-  border-color: var(--ui-border, #e4e5e9);
+  background: var(--ui-selected);
+  border-color: var(--ui-border);
 }
 
 [data-plugin-id='community.task-runner'] .tr-history-row-top {
@@ -415,7 +415,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   justify-content: space-between;
   gap: 6px;
   font-size: 10.5px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
 }
 `;var output_default=`/**
@@ -461,12 +461,12 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 
 [data-plugin-id='community.task-runner'] .tr-muted-label {
   font-size: 12px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
 }
 
 [data-plugin-id='community.task-runner'] .tr-duration {
   font-size: 11px;
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
   flex-shrink: 0;
 }
@@ -486,7 +486,7 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 [data-plugin-id='community.task-runner'] .tr-command-line {
   font-size: 11px;
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
-  color: var(--ui-muted-foreground, #595d66);
+  color: var(--ui-muted-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -503,9 +503,9 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
   overflow: auto;
   flex: 1;
   min-height: 0;
-  color: var(--ui-foreground, #141518);
-  background: var(--ui-card, #ffffff);
-  border: 1px solid var(--ui-border, #e4e5e9);
+  color: var(--ui-foreground);
+  background: var(--ui-card);
+  border: 1px solid var(--ui-border);
   border-radius: var(--radius-sm, 6px);
 }
 
@@ -533,33 +533,33 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-tone-running {
-  color: var(--ui-info, #2563eb) !important;
-  background: color-mix(in srgb, var(--ui-info, #2563eb) 14%, transparent) !important;
-  border-color: color-mix(in srgb, var(--ui-info, #2563eb) 32%, transparent) !important;
+  color: var(--ui-info) !important;
+  background: color-mix(in srgb, var(--ui-info) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-info) 32%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-tone-passed {
-  color: var(--ui-success, #16a34a) !important;
-  background: color-mix(in srgb, var(--ui-success, #16a34a) 14%, transparent) !important;
-  border-color: color-mix(in srgb, var(--ui-success, #16a34a) 32%, transparent) !important;
+  color: var(--ui-success) !important;
+  background: color-mix(in srgb, var(--ui-success) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-success) 32%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-tone-failed {
-  color: var(--ui-destructive, #dc2626) !important;
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 14%, transparent) !important;
-  border-color: color-mix(in srgb, var(--ui-destructive, #dc2626) 32%, transparent) !important;
+  color: var(--ui-destructive) !important;
+  background: color-mix(in srgb, var(--ui-destructive) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-destructive) 32%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-tone-stopped {
-  color: var(--ui-warning, #d97706) !important;
-  background: color-mix(in srgb, var(--ui-warning, #d97706) 14%, transparent) !important;
-  border-color: color-mix(in srgb, var(--ui-warning, #d97706) 32%, transparent) !important;
+  color: var(--ui-warning) !important;
+  background: color-mix(in srgb, var(--ui-warning) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ui-warning) 32%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-tone-idle {
-  color: var(--ui-muted-foreground, #595d66) !important;
-  background: var(--ui-muted, #eceef3) !important;
-  border-color: var(--ui-border, #e4e5e9) !important;
+  color: var(--ui-muted-foreground) !important;
+  background: var(--ui-muted) !important;
+  border-color: var(--ui-border) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-source-badge {
@@ -581,28 +581,28 @@ import{useState as useState4}from"react";import{forwardRef as forwardRef2,create
 }
 
 [data-plugin-id='community.task-runner'] .tr-src-npm {
-  color: var(--ui-destructive, #dc2626) !important;
-  background: color-mix(in srgb, var(--ui-destructive, #dc2626) 13%, transparent) !important;
+  color: var(--ui-destructive) !important;
+  background: color-mix(in srgb, var(--ui-destructive) 13%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-src-make {
-  color: var(--ui-info, #2563eb) !important;
-  background: color-mix(in srgb, var(--ui-info, #2563eb) 13%, transparent) !important;
+  color: var(--ui-info) !important;
+  background: color-mix(in srgb, var(--ui-info) 13%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-src-python {
-  color: var(--ui-success, #059669) !important;
-  background: color-mix(in srgb, var(--ui-success, #059669) 13%, transparent) !important;
+  color: var(--ui-success) !important;
+  background: color-mix(in srgb, var(--ui-success) 13%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-src-cargo {
-  color: var(--ui-warning, #d97706) !important;
-  background: color-mix(in srgb, var(--ui-warning, #d97706) 13%, transparent) !important;
+  color: var(--ui-warning) !important;
+  background: color-mix(in srgb, var(--ui-warning) 13%, transparent) !important;
 }
 
 [data-plugin-id='community.task-runner'] .tr-src-custom {
-  color: var(--ui-primary, #18181b) !important;
-  background: color-mix(in srgb, var(--ui-primary, #18181b) 12%, transparent) !important;
+  color: var(--ui-primary) !important;
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent) !important;
 }
 `;var reduced_motion_default=`/**
  * @file Task Runner \u51CF\u5F31\u52A8\u6001\u6548\u679C\u8986\u76D6\u6837\u5F0F\uFF08\u5FC5\u987B\u4F4D\u4E8E\u6240\u6709\u7EC4\u4EF6\u6837\u5F0F\u4E4B\u540E\u4EE5\u4FDD\u8BC1\u5C42\u53E0\u4F18\u5148\u7EA7\uFF09\u3002

@@ -25,13 +25,7 @@
     "examples/plugins/code-explorer-ide/src/client/file-tree/FileTreeList.tsx": 619,
     "examples/plugins/code-explorer-ide/src/client/keyboard-navigation.ts": 605
   },
-  "hardcodedHexColors": {
-    "code-explorer-ide": 59,
-    "git-release-pilot": 15,
-    "notify-hub": 15,
-    "project-memory": 15,
-    "task-runner": 68
-  },
+  "hardcodedHexColors": {},
   "rawCheckbox": {},
   "rawTextarea": {},
   "nonNullAssertions": {

@@ -6,13 +6,13 @@
 
 /* ── Phase 2B-3: Multi-tab Editor Bar, Dirty Close Confirm, References & Tree Diagnostics ── */
 [data-plugin-id='community.code-explorer-ide'] .ce-file-icon--go {
-  color: #0284c7;
+  color: var(--ui-info);
 }
 
 :is(.dark, [data-theme='dark'], [data-theme='midnight'])
   [data-plugin-id='community.code-explorer-ide']
   .ce-file-icon--go {
-  color: #38bdf8;
+  color: var(--ui-info);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-editor-tabs-bar {
@@ -128,13 +128,13 @@
 [data-plugin-id='community.code-explorer-ide'] .ce-tab-diag--error,
 [data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge--error {
   background: color-mix(in srgb, var(--ce-destructive) 14%, transparent);
-  color: #b91c1c;
+  color: var(--ui-destructive);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-tab-diag--warning,
 [data-plugin-id='community.code-explorer-ide'] .ce-tree-diag-badge--warning {
   background: color-mix(in srgb, var(--ce-warning) 16%, transparent);
-  color: #92400e;
+  color: var(--ui-warning);
 }
 
 :is(.dark, [data-theme='dark'], [data-theme='midnight'])
@@ -143,7 +143,7 @@
 :is(.dark, [data-theme='dark'], [data-theme='midnight'])
   [data-plugin-id='community.code-explorer-ide']
   .ce-tree-diag-badge--error {
-  color: #fca5a5;
+  color: var(--ui-destructive);
 }
 
 :is(.dark, [data-theme='dark'], [data-theme='midnight'])
@@ -152,7 +152,7 @@
 :is(.dark, [data-theme='dark'], [data-theme='midnight'])
   [data-plugin-id='community.code-explorer-ide']
   .ce-tree-diag-badge--warning {
-  color: #fcd34d;
+  color: var(--ui-warning);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-editor-tab-close {

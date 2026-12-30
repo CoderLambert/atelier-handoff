@@ -121,8 +121,8 @@
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--method {
-  color: color-mix(in srgb, #5b5fc7 82%, var(--ce-fg));
-  background: color-mix(in srgb, #5b5fc7 14%, transparent);
+  color: color-mix(in srgb, var(--ui-primary) 82%, var(--ce-fg));
+  background: color-mix(in srgb, var(--ui-primary) 14%, transparent);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-outline-kind--cls {

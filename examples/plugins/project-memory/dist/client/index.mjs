@@ -9,21 +9,21 @@ import{useCallback as useCallback2,useEffect as useEffect2,useMemo as useMemo3,u
 
 [data-plugin-id='community.project-memory'] {
   --pm-radius: var(--radius-sm, 6px);
-  --pm-bg: var(--ui-background, #f4f5f8);
-  --pm-fg: var(--ui-foreground, #141518);
-  --pm-card: var(--ui-card, #ffffff);
-  --pm-sidebar: var(--ui-sidebar, #f8f9fb);
-  --pm-surface: var(--ui-muted, #eceef3);
-  --pm-muted: var(--ui-muted-foreground, #595d66);
-  --pm-hover: var(--ui-accent, #e9ebef);
-  --pm-active: var(--ui-selected, #e2e4ea);
-  --pm-primary: var(--ui-primary, #18181b);
-  --pm-primary-fg: var(--ui-primary-foreground, #ffffff);
-  --pm-border: var(--ui-border, #e4e5e9);
-  --pm-success: var(--ui-success, #16a34a);
-  --pm-warning: var(--ui-warning, #d97706);
-  --pm-danger: var(--ui-destructive, #dc2626);
-  --pm-info: var(--ui-info, #2563eb);
+  --pm-bg: var(--ui-background);
+  --pm-fg: var(--ui-foreground);
+  --pm-card: var(--ui-card);
+  --pm-sidebar: var(--ui-sidebar);
+  --pm-surface: var(--ui-muted);
+  --pm-muted: var(--ui-muted-foreground);
+  --pm-hover: var(--ui-accent);
+  --pm-active: var(--ui-selected);
+  --pm-primary: var(--ui-primary);
+  --pm-primary-fg: var(--ui-primary-foreground);
+  --pm-border: var(--ui-border);
+  --pm-success: var(--ui-success);
+  --pm-warning: var(--ui-warning);
+  --pm-danger: var(--ui-destructive);
+  --pm-info: var(--ui-info);
 
   color: var(--pm-fg);
   font-family: var(--font-body, system-ui, -apple-system, sans-serif);
