@@ -600,6 +600,10 @@ test('checkFrontendTestPlacement enforces colocated __tests__/ directories under
       name: 'diff.test.ts',
     },
     {
+      relPath: 'frontend\\src\\features\\git\\win-flat.test.ts',
+      name: 'win-flat.test.ts',
+    },
+    {
       relPath: 'frontend/src/features/git/files/quick-commit.browser.test.ts',
       name: 'quick-commit.browser.test.ts',
     },
@@ -621,8 +625,9 @@ test('checkFrontendTestPlacement enforces colocated __tests__/ directories under
     },
   ]);
 
-  assert.equal(errors.length, 4, errors.join('\n'));
+  assert.equal(errors.length, 5, errors.join('\n'));
   assert.ok(errors.some((e) => e.startsWith('frontend/src/features/git/diff.test.ts:')));
+  assert.ok(errors.some((e) => e.startsWith('frontend/src/features/git/win-flat.test.ts:')));
   assert.ok(
     errors.some((e) =>
       e.startsWith('frontend/src/features/git/files/quick-commit.browser.test.ts:'),

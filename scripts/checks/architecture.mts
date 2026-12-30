@@ -383,14 +383,15 @@ export function checkFrontendTestPlacement(
 ): string[] {
   const errors: string[] = [];
   for (const entry of entries) {
-    if (!entry.relPath.startsWith('frontend/src/') || !FRONTEND_TEST_FILE_RE.test(entry.name)) {
+    const relPath = entry.relPath.replaceAll('\\', '/');
+    if (!relPath.startsWith('frontend/src/') || !FRONTEND_TEST_FILE_RE.test(entry.name)) {
       continue;
     }
-    const isNestedTestsDir = entry.relPath.includes('/__tests__/__tests__/');
-    if (isNestedTestsDir || !FRONTEND_COLOCATED_TEST_DIR_RE.test(entry.relPath)) {
-      const parentDir = dirname(entry.relPath).replaceAll('\\', '/');
+    const isNestedTestsDir = relPath.includes('/__tests__/__tests__/');
+    if (isNestedTestsDir || !FRONTEND_COLOCATED_TEST_DIR_RE.test(relPath)) {
+      const parentDir = dirname(relPath).replaceAll('\\', '/');
       errors.push(
-        `${entry.relPath}: frontend test files must live directly inside a colocated __tests__/ directory (e.g. ${parentDir}/__tests__/${entry.name}).`,
+        `${relPath}: frontend test files must live directly inside a colocated __tests__/ directory (e.g. ${parentDir}/__tests__/${entry.name}).`,
       );
     }
   }
