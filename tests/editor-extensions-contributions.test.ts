@@ -1,7 +1,7 @@
 /**
  * @file 验证外部插件 contributes.editorExtensions 分级安全校验规则。
- * @implementation 覆盖 Tier 1 sandboxed 与 Tier 2 trusted-host 权限边界、子进程提权拦截、外网 Schema $ref 拦截、大小限制与 ID 命名空间隔离。
- * @updated 2026-12-21T06:58:00-08:00
+ * @implementation 覆盖 Tier 1 sandboxed 与 Tier 2 trusted-host 权限边界、子进程提权拦截、外网 Schema $ref 拦截、富代码片段包（多前缀/分类/说明/官方链接/示例）校验、大小限制与 ID 命名空间隔离。
+ * @updated 2026-12-29T21:12:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -145,4 +145,101 @@ test('validatePluginEditorExtensions blocks protocol-relative URLs, deep nesting
   assert.equal(badPid.accepted.length, 0);
   assert.equal(badPid.rejected.length, 1);
   assert.match(badPid.rejected[0]?.reason ?? '', /Invalid pluginId/i);
+});
+
+test('validatePluginEditorExtensions accepts rich snippet-pack metadata (aliases, notes, docsUrl, category, scope, example)', () => {
+  const result = validatePluginEditorExtensions('demo.nginx', 'sandboxed', [
+    {
+      id: 'nginx-proxy',
+      kind: 'snippet-pack',
+      name: 'Nginx Snippets',
+      previewLanguage: 'nginx',
+      docsUrl: 'https://nginx.org/en/docs/',
+      languages: ['nginx', 'plaintext'],
+      snippets: [
+        {
+          prefix: ['ngxproxy', 'nproxy'],
+          detail: 'Nginx Reverse Proxy Location',
+          category: 'Reverse Proxy',
+          description:
+            'Forward incoming HTTP requests to an upstream service with forwarded headers.',
+          notes: [
+            'Set proxy_http_version 1.1 for keepalive and WebSocket upgrades.',
+            'Preserve Host and X-Forwarded-For headers for backend logging.',
+          ],
+          docsUrl: 'https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_pass',
+          previewLanguage: 'nginx',
+          scope: ['nginx'],
+          body: [
+            'location ${1:/api/} {',
+            '  proxy_pass http://${2:127.0.0.1:3000};',
+            '  proxy_set_header Host $host;',
+            '}',
+          ],
+          example: ['location /api/ {', '  proxy_pass http://127.0.0.1:3000;', '}'],
+        },
+      ],
+    },
+  ]);
+
+  assert.equal(result.rejected.length, 0);
+  assert.equal(result.accepted.length, 1);
+  const contribution = result.accepted[0]?.contribution;
+  assert.equal(contribution?.kind, 'snippet-pack');
+  if (contribution?.kind === 'snippet-pack') {
+    assert.deepEqual(contribution.snippets[0]?.prefix, ['ngxproxy', 'nproxy']);
+    assert.equal(contribution.snippets[0]?.category, 'Reverse Proxy');
+    assert.equal(contribution.snippets[0]?.notes?.length, 2);
+    assert.equal(
+      contribution.snippets[0]?.docsUrl,
+      'https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_pass',
+    );
+  }
+});
+
+test('validatePluginEditorExtensions rejects unsafe docsUrl schemes and invalid previewLanguage tokens in snippet-pack', () => {
+  const badUrl = validatePluginEditorExtensions('demo.unsafe', 'sandboxed', [
+    {
+      id: 'js-url',
+      kind: 'snippet-pack',
+      name: 'Unsafe Docs',
+      languages: ['typescript'],
+      snippets: [
+        {
+          prefix: 'bad',
+          body: 'const x = 1;',
+          docsUrl: 'javascript:alert(1)',
+        },
+      ],
+    },
+    {
+      id: 'cmd-url',
+      kind: 'snippet-pack',
+      name: 'Unsafe Command Docs',
+      languages: ['typescript'],
+      snippets: [
+        {
+          prefix: 'badcmd',
+          body: 'const x = 1;',
+          docsUrl: 'command:workbench.action.terminal.new',
+        },
+      ],
+    },
+    {
+      id: 'bad-lang',
+      kind: 'snippet-pack',
+      name: 'Fence Injection',
+      languages: ['typescript'],
+      snippets: [
+        {
+          prefix: 'inject',
+          body: 'const x = 1;',
+          previewLanguage: 'ts\n```\n[click](command:evil)',
+        },
+      ],
+    },
+  ]);
+
+  assert.equal(badUrl.accepted.length, 0);
+  assert.equal(badUrl.rejected.length, 3);
 });
