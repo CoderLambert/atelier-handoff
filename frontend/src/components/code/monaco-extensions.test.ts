@@ -3411,4 +3411,75 @@ test('Auto-Fix on Save: shouldAutoFixOnSave honors fixOnSave toggle and runSaveP
     }),
   });
   assert.equal(savedAfterTimeout, 'const y = 2;\n');
+
+  // 3. Auto-Fix on Save must NOT fall back to destructive quickfix actions (e.g. removing unused newly inserted snippets)
+  //    and must cancel any active snippetController2 session before mutating the buffer.
+  buffer = "import { useState } from 'react';\nconst [state, setState] = useState(0);\n";
+  version = 20;
+  let snippetSessionActive = true;
+  let snippetCancelCount = 0;
+  const requestedActionKinds: Array<readonly string[] | undefined> = [];
+  const editorWithSnippetSession = {
+    ...fakeEditor,
+    getContribution: (id: string) =>
+      id === 'snippetController2'
+        ? {
+            isInSnippet: () => snippetSessionActive,
+            cancel: () => {
+              snippetSessionActive = false;
+              snippetCancelCount += 1;
+            },
+          }
+        : null,
+  };
+
+  const savedWithoutDeletion = await runSavePipeline({
+    editor: editorWithSnippetSession,
+    projectId: 'proj-save',
+    filePath: 'src/App.tsx',
+    snapshot: makeCombinedSnapshot(true, false),
+    monacoLanguage: 'typescript',
+    autoFixDeps: {
+      flushSyncNow: async () => undefined,
+      getModelMarkers: () => [
+        { startLineNumber: 2, startColumn: 8, endLineNumber: 2, endColumn: 13 },
+      ],
+      getCodeActions: async (_pid, req) => {
+        requestedActionKinds.push(req.only);
+        if (req.only?.includes('quickfix')) {
+          return [
+            {
+              title: "Remove unused declaration for: 'state'",
+              kind: 'quickfix',
+              isPreferred: true,
+              edit: {
+                changes: [
+                  {
+                    path: 'src/App.tsx',
+                    edits: [
+                      {
+                        range: { line: 2, column: 1, endLine: 3, endColumn: 1 },
+                        newText: '',
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          ];
+        }
+        return [];
+      },
+      applyClosedEdits: async () => undefined,
+      executeCommand: async () => undefined,
+    },
+  });
+
+  assert.equal(snippetCancelCount, 1);
+  assert.equal(snippetSessionActive, false);
+  assert.deepEqual(requestedActionKinds, [['source.addMissingImports', 'source.fixAll']]);
+  assert.equal(
+    savedWithoutDeletion,
+    "import { useState } from 'react';\nconst [state, setState] = useState(0);\n",
+  );
 });
