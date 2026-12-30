@@ -11066,7 +11066,7 @@ var require_websocket_server = __commonJS({
   }
 });
 
-// examples/plugins/api-studio/src/shared/types.ts
+// examples/plugins/api-studio/src/shared/types/base.ts
 var PLUGIN_ID = "community.api-studio";
 var MAX_HISTORY_ENTRIES = 50;
 var MAX_RESPONSE_BYTES = 512 * 1024;
@@ -11082,6 +11082,8 @@ var MAX_RPC_HTTP_TIMEOUT_MS = 9e3;
 var REDACTED_VALUE = "***REDACTED***";
 var HTTP_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 var PARAM_VALUE_TYPES = ["string", "integer", "number", "boolean", "array"];
+
+// examples/plugins/api-studio/src/shared/types/runtime.ts
 function createEmptyEndpoint(overrides) {
   const now = (/* @__PURE__ */ new Date()).toISOString();
   return {
@@ -11681,7 +11683,7 @@ function oauth2TokenCredentialKey(projectId, scopeKind, scopeId, tokenKind) {
 // examples/plugins/api-studio/src/worker/runtime-state.ts
 import { join } from "node:path";
 
-// examples/plugins/api-studio/src/shared/schema-engine.ts
+// examples/plugins/api-studio/src/shared/schema-engine/ref-resolver.ts
 function asSchemaObject(val) {
   return val && typeof val === "object" && !Array.isArray(val) ? val : null;
 }
@@ -11776,6 +11778,8 @@ function mergeAllOf(schemas, rootDoc, depth = 0) {
   merged.required = [...mergedReq];
   return merged;
 }
+
+// examples/plugins/api-studio/src/shared/schema-engine/example-generator.ts
 function sampleStringForFormat(format, fieldHint) {
   const hint = (fieldHint ?? "").toLowerCase();
   switch (format) {
@@ -11862,6 +11866,15 @@ function generateExampleFromSchema(rawSchema, rootDoc, depth = 0, fieldHint) {
       );
   }
 }
+
+// examples/plugins/api-studio/src/shared/schema-engine/infer.ts
+var ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
+var ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
+var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+var URI_RE = /^https?:\/\/[^\s]+$/iu;
+
+// examples/plugins/api-studio/src/shared/schema-engine/validator.ts
 function getRuntimeType(val) {
   if (val === null) return "null";
   if (Array.isArray(val)) return "array";
@@ -12264,13 +12277,8 @@ function validateResponseAgainstSchema(data, rawSchema, rootDoc, options) {
     checkedAt
   };
 }
-var ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u;
-var ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
-var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
-var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
-var URI_RE = /^https?:\/\/[^\s]+$/iu;
 
-// examples/plugins/api-studio/src/shared/data-models.ts
+// examples/plugins/api-studio/src/shared/data-models/refs.ts
 var SCHEMA_REF_PREFIX = "#/components/schemas/";
 var SWAGGER_DEF_REF_PREFIX = "#/definitions/";
 var MAX_TRAVERSAL_DEPTH = 24;
@@ -12510,7 +12518,11 @@ function resolveSchemaDeep(rawSchema, rootDoc, maxDepth = 6, seenRefs = /* @__PU
   }
   return out;
 }
+
+// examples/plugins/api-studio/src/shared/data-models/jsonc.ts
 var MAX_JSONC_INPUT_CHARS = 2 * 1024 * 1024;
+
+// examples/plugins/api-studio/src/shared/data-models/codegen.ts
 function createUniqueIdentifierResolver() {
   const rawToId = /* @__PURE__ */ new Map();
   const usedIds = /* @__PURE__ */ new Set();
@@ -14188,6 +14200,128 @@ function redactSecretsInString(text, secretValues) {
   return clean;
 }
 
+// examples/plugins/api-studio/src/shared/redaction/core.ts
+function shellQuote(value) {
+  return `'${value.replace(/'/gu, `'\\''`)}'`;
+}
+function isSensitiveBodyKey(key) {
+  return isSensitiveHeaderName(key) || isSensitiveQueryKey(key) || isSensitiveEnvKey(key);
+}
+function redactKeyValuePairs(segment, useBodyKeyRules = false) {
+  const checkSensitive = useBodyKeyRules ? isSensitiveBodyKey : isSensitiveQueryKey;
+  return segment.split("&").map((part) => {
+    const eq = part.indexOf("=");
+    if (eq <= 0) return part;
+    const k = part.slice(0, eq);
+    const v = part.slice(eq + 1);
+    if (/^\{\{[^{}]+\}\}$/.test(v.trim())) return part;
+    let decodedKey = k;
+    try {
+      decodedKey = decodeURIComponent(k);
+    } catch {
+    }
+    if (checkSensitive(decodedKey) || checkSensitive(k)) {
+      return `${k}=${REDACTED_VALUE}`;
+    }
+    return part;
+  }).join("&");
+}
+function redactUrl(rawUrl, secretValues = []) {
+  let result = redactSecretsInString(rawUrl, secretValues);
+  try {
+    const parsed = new URL(result);
+    let mutated = false;
+    for (const [k, v] of parsed.searchParams.entries()) {
+      if (isSensitiveQueryKey(k) && !/^\{\{[^{}]+\}\}$/.test(v.trim())) {
+        parsed.searchParams.set(k, REDACTED_VALUE);
+        mutated = true;
+      }
+    }
+    if (parsed.password) {
+      parsed.password = REDACTED_VALUE;
+      mutated = true;
+    } else if (parsed.username && !/^\{\{[^{}]+\}\}$/.test(parsed.username)) {
+      parsed.username = REDACTED_VALUE;
+      mutated = true;
+    }
+    if (parsed.hash && parsed.hash.length > 1) {
+      const rawHash = parsed.hash.slice(1);
+      const safeHash = redactKeyValuePairs(rawHash);
+      if (safeHash !== rawHash) {
+        parsed.hash = `#${safeHash}`;
+        mutated = true;
+      }
+    }
+    if (mutated) {
+      result = parsed.toString();
+    }
+  } catch {
+    let fallback = result.replace(
+      /(^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/|^\/\/)([^\/?#@]+)@/,
+      (_m, scheme, userinfo) => {
+        const colonIdx = userinfo.indexOf(":");
+        if (colonIdx >= 0) {
+          const user = userinfo.slice(0, colonIdx);
+          return `${scheme}${user}:${REDACTED_VALUE}@`;
+        }
+        if (/^\{\{[^{}]+\}\}$/.test(userinfo.trim())) {
+          return `${scheme}${userinfo}@`;
+        }
+        return `${scheme}${REDACTED_VALUE}@`;
+      }
+    );
+    const hashIdx = fallback.indexOf("#");
+    let hashPart = "";
+    if (hashIdx >= 0) {
+      hashPart = "#" + redactKeyValuePairs(fallback.slice(hashIdx + 1));
+      fallback = fallback.slice(0, hashIdx);
+    }
+    const queryIdx = fallback.indexOf("?");
+    if (queryIdx >= 0) {
+      const queryPart = redactKeyValuePairs(fallback.slice(queryIdx + 1));
+      fallback = `${fallback.slice(0, queryIdx)}?${queryPart}`;
+    }
+    result = `${fallback}${hashPart}`;
+  }
+  return result;
+}
+function redactHeadersRecord(headers, secretValues = []) {
+  const out = {};
+  for (const [key, val] of Object.entries(headers)) {
+    if (isSensitiveHeaderName(key)) {
+      out[key] = REDACTED_VALUE;
+    } else {
+      out[key] = redactSecretsInString(val, secretValues);
+    }
+  }
+  return out;
+}
+function redactKeyValueRows(rows, mode, secretValues = []) {
+  return rows.map((row) => {
+    const sensitive = mode === "header" ? isSensitiveHeaderName(row.key) : isSensitiveQueryKey(row.key);
+    return {
+      ...row,
+      value: sensitive ? REDACTED_VALUE : redactSecretsInString(row.value, secretValues)
+    };
+  });
+}
+function redactAssertions(assertions, secretValues = []) {
+  return assertions.map((a) => ({
+    ...a,
+    expected: redactSecretsInString(a.expected, secretValues),
+    actual: redactSecretsInString(a.actual, secretValues),
+    message: redactSecretsInString(a.message, secretValues)
+  }));
+}
+function redactSchemaViolations(violations, secretValues = []) {
+  return violations.map((v) => ({
+    ...v,
+    expected: redactSecretsInString(v.expected, secretValues),
+    actual: redactSecretsInString(v.actual, secretValues),
+    message: redactSecretsInString(v.message, secretValues)
+  }));
+}
+
 // examples/plugins/api-studio/src/shared/graphql/payload.ts
 var GRAPHQL_INTROSPECTION_QUERY = `query IntrospectionQuery {
   __schema {
@@ -14646,260 +14780,7 @@ function parseGraphqlIntrospection(input) {
   };
 }
 
-// examples/plugins/api-studio/src/shared/redaction.ts
-function shellQuote(value) {
-  return `'${value.replace(/'/gu, `'\\''`)}'`;
-}
-function redactKeyValuePairs(segment, useBodyKeyRules = false) {
-  const checkSensitive = useBodyKeyRules ? isSensitiveBodyKey : isSensitiveQueryKey;
-  return segment.split("&").map((part) => {
-    const eq = part.indexOf("=");
-    if (eq <= 0) return part;
-    const k = part.slice(0, eq);
-    const v = part.slice(eq + 1);
-    if (/^\{\{[^{}]+\}\}$/.test(v.trim())) return part;
-    let decodedKey = k;
-    try {
-      decodedKey = decodeURIComponent(k);
-    } catch {
-    }
-    if (checkSensitive(decodedKey) || checkSensitive(k)) {
-      return `${k}=${REDACTED_VALUE}`;
-    }
-    return part;
-  }).join("&");
-}
-function redactUrl(rawUrl, secretValues = []) {
-  let result = redactSecretsInString(rawUrl, secretValues);
-  try {
-    const parsed = new URL(result);
-    let mutated = false;
-    for (const [k, v] of parsed.searchParams.entries()) {
-      if (isSensitiveQueryKey(k) && !/^\{\{[^{}]+\}\}$/.test(v.trim())) {
-        parsed.searchParams.set(k, REDACTED_VALUE);
-        mutated = true;
-      }
-    }
-    if (parsed.password) {
-      parsed.password = REDACTED_VALUE;
-      mutated = true;
-    } else if (parsed.username && !/^\{\{[^{}]+\}\}$/.test(parsed.username)) {
-      parsed.username = REDACTED_VALUE;
-      mutated = true;
-    }
-    if (parsed.hash && parsed.hash.length > 1) {
-      const rawHash = parsed.hash.slice(1);
-      const safeHash = redactKeyValuePairs(rawHash);
-      if (safeHash !== rawHash) {
-        parsed.hash = `#${safeHash}`;
-        mutated = true;
-      }
-    }
-    if (mutated) {
-      result = parsed.toString();
-    }
-  } catch {
-    let fallback = result.replace(
-      /(^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/|^\/\/)([^\/?#@]+)@/,
-      (_m, scheme, userinfo) => {
-        const colonIdx = userinfo.indexOf(":");
-        if (colonIdx >= 0) {
-          const user = userinfo.slice(0, colonIdx);
-          return `${scheme}${user}:${REDACTED_VALUE}@`;
-        }
-        if (/^\{\{[^{}]+\}\}$/.test(userinfo.trim())) {
-          return `${scheme}${userinfo}@`;
-        }
-        return `${scheme}${REDACTED_VALUE}@`;
-      }
-    );
-    const hashIdx = fallback.indexOf("#");
-    let hashPart = "";
-    if (hashIdx >= 0) {
-      hashPart = "#" + redactKeyValuePairs(fallback.slice(hashIdx + 1));
-      fallback = fallback.slice(0, hashIdx);
-    }
-    const queryIdx = fallback.indexOf("?");
-    if (queryIdx >= 0) {
-      const queryPart = redactKeyValuePairs(fallback.slice(queryIdx + 1));
-      fallback = `${fallback.slice(0, queryIdx)}?${queryPart}`;
-    }
-    result = `${fallback}${hashPart}`;
-  }
-  return result;
-}
-function redactHeadersRecord(headers, secretValues = []) {
-  const out = {};
-  for (const [key, val] of Object.entries(headers)) {
-    if (isSensitiveHeaderName(key)) {
-      out[key] = REDACTED_VALUE;
-    } else {
-      out[key] = redactSecretsInString(val, secretValues);
-    }
-  }
-  return out;
-}
-function redactKeyValueRows(rows, mode, secretValues = []) {
-  return rows.map((row) => {
-    const sensitive = mode === "header" ? isSensitiveHeaderName(row.key) : isSensitiveQueryKey(row.key);
-    return {
-      ...row,
-      value: sensitive ? REDACTED_VALUE : redactSecretsInString(row.value, secretValues)
-    };
-  });
-}
-function redactAssertions(assertions, secretValues = []) {
-  return assertions.map((a) => ({
-    ...a,
-    expected: redactSecretsInString(a.expected, secretValues),
-    actual: redactSecretsInString(a.actual, secretValues),
-    message: redactSecretsInString(a.message, secretValues)
-  }));
-}
-function redactSchemaViolations(violations, secretValues = []) {
-  return violations.map((v) => ({
-    ...v,
-    expected: redactSecretsInString(v.expected, secretValues),
-    actual: redactSecretsInString(v.actual, secretValues),
-    message: redactSecretsInString(v.message, secretValues)
-  }));
-}
-function redactExecutionResponse(response, secretValues = []) {
-  return {
-    ...response,
-    resolvedUrl: redactUrl(response.resolvedUrl, secretValues),
-    redactedCurl: response.redactedCurl ? redactSecretsInString(response.redactedCurl, secretValues) : void 0,
-    headers: redactHeadersRecord(response.headers, secretValues),
-    body: redactSecretsInString(response.body, secretValues),
-    error: response.error ? redactSecretsInString(response.error, secretValues) : void 0,
-    assertions: redactAssertions(response.assertions, secretValues),
-    schemaValidation: response.schemaValidation ? {
-      ...response.schemaValidation,
-      violations: redactSchemaViolations(response.schemaValidation.violations, secretValues)
-    } : void 0,
-    actualRequest: response.actualRequest ? redactActualRequestSnapshot(response.actualRequest, secretValues) : void 0
-  };
-}
-function redactEndpointForExternal(endpoint, secretValues = []) {
-  const auth = endpoint.auth.type === "bearer" ? {
-    type: "bearer",
-    token: endpoint.auth.token || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
-  } : endpoint.auth.type === "basic" ? {
-    type: "basic",
-    username: endpoint.auth.username,
-    password: endpoint.auth.password || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
-  } : endpoint.auth.type === "apikey" ? {
-    ...endpoint.auth,
-    value: endpoint.auth.value || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
-  } : endpoint.auth.type === "oauth2" ? {
-    ...endpoint.auth,
-    clientSecret: endpoint.auth.clientSecret || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
-  } : endpoint.auth.type === "inherit" ? { type: "inherit" } : { type: "none" };
-  return {
-    ...endpoint,
-    url: redactUrl(endpoint.url, secretValues),
-    ...endpoint.pathParams ? { pathParams: redactKeyValueRows(endpoint.pathParams, "query", secretValues) } : {},
-    params: redactKeyValueRows(endpoint.params, "query", secretValues),
-    headers: redactKeyValueRows(endpoint.headers, "header", secretValues),
-    auth,
-    body: {
-      ...endpoint.body,
-      content: redactBodyContent(
-        endpoint.body.content,
-        endpoint.body.mode === "form-urlencoded" ? "application/x-www-form-urlencoded" : endpoint.body.contentType,
-        secretValues
-      ),
-      formRows: endpoint.body.formRows ? redactKeyValueRows(endpoint.body.formRows, "query", secretValues) : void 0,
-      formDataRows: endpoint.body.formDataRows ? endpoint.body.formDataRows.map((row) => ({
-        ...row,
-        value: row.fieldType === "text" ? isSensitiveBodyKey(row.key) ? REDACTED_VALUE : redactSecretsInString(row.value, secretValues) : "",
-        base64Data: void 0
-      })) : void 0,
-      binary: endpoint.body.binary ? {
-        fileName: endpoint.body.binary.fileName,
-        mimeType: endpoint.body.binary.mimeType,
-        sizeBytes: endpoint.body.binary.sizeBytes
-      } : void 0,
-      graphql: endpoint.body.graphql ? redactGraphqlBodyConfig(endpoint.body.graphql, secretValues) : void 0
-    }
-  };
-}
-function buildRedactedCurl(endpoint, resolvedUrl, secretValues = []) {
-  const safeUrl = redactUrl(resolvedUrl || endpoint.url, secretValues);
-  const parts = ["curl", "-X", endpoint.method, shellQuote(safeUrl)];
-  const headerMap = /* @__PURE__ */ new Map();
-  for (const h of endpoint.headers) {
-    if (!h.enabled || !h.key.trim()) continue;
-    headerMap.set(
-      h.key.trim(),
-      isSensitiveHeaderName(h.key) ? REDACTED_VALUE : redactSecretsInString(h.value, secretValues)
-    );
-  }
-  if (endpoint.auth.type === "bearer" && (endpoint.auth.token || endpoint.auth.hasStoredSecret)) {
-    headerMap.set("Authorization", REDACTED_VALUE);
-  } else if (endpoint.auth.type === "basic" && (endpoint.auth.username || endpoint.auth.password || endpoint.auth.hasStoredSecret)) {
-    headerMap.set("Authorization", REDACTED_VALUE);
-  } else if (endpoint.auth.type === "apikey" && endpoint.auth.in === "header" && endpoint.auth.key) {
-    headerMap.set(endpoint.auth.key, REDACTED_VALUE);
-  } else if (endpoint.auth.type === "oauth2" && (endpoint.auth.hasAccessToken || endpoint.auth.clientId)) {
-    headerMap.set("Authorization", REDACTED_VALUE);
-  }
-  for (const [key, val] of headerMap.entries()) {
-    parts.push("-H", shellQuote(`${key}: ${val}`));
-  }
-  if (endpoint.body.mode === "graphql") {
-    const safeGql = buildRedactedGraphqlPayload(
-      endpoint.body.graphql,
-      endpoint.body.content,
-      secretValues
-    );
-    if (![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
-      parts.push("-H", shellQuote("Content-Type: application/json"));
-    }
-    parts.push("--data-raw", shellQuote(safeGql));
-  } else if (endpoint.body.mode === "json" || endpoint.body.mode === "text" || endpoint.body.mode === "raw") {
-    if (endpoint.body.content) {
-      if (endpoint.body.mode === "json" && ![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
-        parts.push("-H", shellQuote("Content-Type: application/json"));
-      }
-      const safeBody = redactBodyContent(
-        endpoint.body.content,
-        endpoint.body.mode === "json" ? "application/json" : endpoint.body.contentType,
-        secretValues
-      );
-      parts.push("--data-raw", shellQuote(safeBody));
-    }
-  } else if (endpoint.body.mode === "form-urlencoded" && endpoint.body.formRows?.length) {
-    const enabled = endpoint.body.formRows.filter((r) => r.enabled && r.key.trim());
-    if (enabled.length > 0) {
-      const encoded = enabled.map(
-        (r) => `${encodeURIComponent(r.key)}=${encodeURIComponent(
-          isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues)
-        )}`
-      ).join("&");
-      parts.push("-H", shellQuote("Content-Type: application/x-www-form-urlencoded"));
-      parts.push("--data-raw", shellQuote(encoded));
-    }
-  } else if (endpoint.body.mode === "form-data" && endpoint.body.formDataRows?.length) {
-    const enabled = endpoint.body.formDataRows.filter((r) => r.enabled && r.key.trim());
-    for (const r of enabled) {
-      if (r.fieldType === "file") {
-        const fname = (r.fileName || "file.bin").replace(/[\r\n"';]/gu, "_");
-        parts.push("-F", shellQuote(`${r.key.trim()}=@${fname}`));
-      } else {
-        const val = isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues);
-        parts.push("-F", shellQuote(`${r.key.trim()}=${val}`));
-      }
-    }
-  } else if (endpoint.body.mode === "binary" && endpoint.body.binary?.fileName) {
-    if (endpoint.body.binary.mimeType && ![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
-      parts.push("-H", shellQuote(`Content-Type: ${endpoint.body.binary.mimeType}`));
-    }
-    const fname = endpoint.body.binary.fileName.replace(/[\r\n"';]/gu, "_");
-    parts.push("--data-binary", shellQuote(`@${fname}`));
-  }
-  return parts.join(" ");
-}
+// examples/plugins/api-studio/src/shared/redaction/actual-request.ts
 var MAX_ACTUAL_REQUEST_BODY_CHARS = 64 * 1024;
 function parseOutboundCookieHeader(cookieHeader) {
   if (!cookieHeader || !cookieHeader.trim()) return [];
@@ -14916,9 +14797,6 @@ function parseOutboundCookieHeader(cookieHeader) {
     });
   }
   return cookies;
-}
-function isSensitiveBodyKey(key) {
-  return isSensitiveHeaderName(key) || isSensitiveQueryKey(key) || isSensitiveEnvKey(key);
 }
 function redactOutboundJsonValue(value, depth = 0) {
   if (value === null || typeof value !== "object") return value;
@@ -15015,6 +14893,144 @@ function redactActualRequestSnapshot(snapshot, secretValues = []) {
     ...redactedBody.body !== void 0 ? { body: redactedBody.body } : {},
     ...snapshot.bodyTruncated || redactedBody.bodyTruncated ? { bodyTruncated: true } : {}
   };
+}
+function redactExecutionResponse(response, secretValues = []) {
+  return {
+    ...response,
+    resolvedUrl: redactUrl(response.resolvedUrl, secretValues),
+    redactedCurl: response.redactedCurl ? redactSecretsInString(response.redactedCurl, secretValues) : void 0,
+    headers: redactHeadersRecord(response.headers, secretValues),
+    body: redactSecretsInString(response.body, secretValues),
+    error: response.error ? redactSecretsInString(response.error, secretValues) : void 0,
+    assertions: redactAssertions(response.assertions, secretValues),
+    schemaValidation: response.schemaValidation ? {
+      ...response.schemaValidation,
+      violations: redactSchemaViolations(response.schemaValidation.violations, secretValues)
+    } : void 0,
+    actualRequest: response.actualRequest ? redactActualRequestSnapshot(response.actualRequest, secretValues) : void 0
+  };
+}
+function redactEndpointForExternal(endpoint, secretValues = []) {
+  const auth = endpoint.auth.type === "bearer" ? {
+    type: "bearer",
+    token: endpoint.auth.token || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
+  } : endpoint.auth.type === "basic" ? {
+    type: "basic",
+    username: endpoint.auth.username,
+    password: endpoint.auth.password || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
+  } : endpoint.auth.type === "apikey" ? {
+    ...endpoint.auth,
+    value: endpoint.auth.value || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
+  } : endpoint.auth.type === "oauth2" ? {
+    ...endpoint.auth,
+    clientSecret: endpoint.auth.clientSecret || endpoint.auth.hasStoredSecret ? REDACTED_VALUE : ""
+  } : endpoint.auth.type === "inherit" ? { type: "inherit" } : { type: "none" };
+  return {
+    ...endpoint,
+    url: redactUrl(endpoint.url, secretValues),
+    ...endpoint.pathParams ? { pathParams: redactKeyValueRows(endpoint.pathParams, "query", secretValues) } : {},
+    params: redactKeyValueRows(endpoint.params, "query", secretValues),
+    headers: redactKeyValueRows(endpoint.headers, "header", secretValues),
+    auth,
+    body: {
+      ...endpoint.body,
+      content: redactBodyContent(
+        endpoint.body.content,
+        endpoint.body.mode === "form-urlencoded" ? "application/x-www-form-urlencoded" : endpoint.body.contentType,
+        secretValues
+      ),
+      formRows: endpoint.body.formRows ? redactKeyValueRows(endpoint.body.formRows, "query", secretValues) : void 0,
+      formDataRows: endpoint.body.formDataRows ? endpoint.body.formDataRows.map((row) => ({
+        ...row,
+        value: row.fieldType === "text" ? isSensitiveBodyKey(row.key) ? REDACTED_VALUE : redactSecretsInString(row.value, secretValues) : "",
+        base64Data: void 0
+      })) : void 0,
+      binary: endpoint.body.binary ? {
+        fileName: endpoint.body.binary.fileName,
+        mimeType: endpoint.body.binary.mimeType,
+        sizeBytes: endpoint.body.binary.sizeBytes
+      } : void 0,
+      graphql: endpoint.body.graphql ? redactGraphqlBodyConfig(endpoint.body.graphql, secretValues) : void 0
+    }
+  };
+}
+
+// examples/plugins/api-studio/src/shared/redaction/curl.ts
+function buildRedactedCurl(endpoint, resolvedUrl, secretValues = []) {
+  const safeUrl = redactUrl(resolvedUrl || endpoint.url, secretValues);
+  const parts = ["curl", "-X", endpoint.method, shellQuote(safeUrl)];
+  const headerMap = /* @__PURE__ */ new Map();
+  for (const h of endpoint.headers) {
+    if (!h.enabled || !h.key.trim()) continue;
+    headerMap.set(
+      h.key.trim(),
+      isSensitiveHeaderName(h.key) ? REDACTED_VALUE : redactSecretsInString(h.value, secretValues)
+    );
+  }
+  if (endpoint.auth.type === "bearer" && (endpoint.auth.token || endpoint.auth.hasStoredSecret)) {
+    headerMap.set("Authorization", REDACTED_VALUE);
+  } else if (endpoint.auth.type === "basic" && (endpoint.auth.username || endpoint.auth.password || endpoint.auth.hasStoredSecret)) {
+    headerMap.set("Authorization", REDACTED_VALUE);
+  } else if (endpoint.auth.type === "apikey" && endpoint.auth.in === "header" && endpoint.auth.key) {
+    headerMap.set(endpoint.auth.key, REDACTED_VALUE);
+  } else if (endpoint.auth.type === "oauth2" && (endpoint.auth.hasAccessToken || endpoint.auth.clientId)) {
+    headerMap.set("Authorization", REDACTED_VALUE);
+  }
+  for (const [key, val] of headerMap.entries()) {
+    parts.push("-H", shellQuote(`${key}: ${val}`));
+  }
+  if (endpoint.body.mode === "graphql") {
+    const safeGql = buildRedactedGraphqlPayload(
+      endpoint.body.graphql,
+      endpoint.body.content,
+      secretValues
+    );
+    if (![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
+      parts.push("-H", shellQuote("Content-Type: application/json"));
+    }
+    parts.push("--data-raw", shellQuote(safeGql));
+  } else if (endpoint.body.mode === "json" || endpoint.body.mode === "text" || endpoint.body.mode === "raw") {
+    if (endpoint.body.content) {
+      if (endpoint.body.mode === "json" && ![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
+        parts.push("-H", shellQuote("Content-Type: application/json"));
+      }
+      const safeBody = redactBodyContent(
+        endpoint.body.content,
+        endpoint.body.mode === "json" ? "application/json" : endpoint.body.contentType,
+        secretValues
+      );
+      parts.push("--data-raw", shellQuote(safeBody));
+    }
+  } else if (endpoint.body.mode === "form-urlencoded" && endpoint.body.formRows?.length) {
+    const enabled = endpoint.body.formRows.filter((r) => r.enabled && r.key.trim());
+    if (enabled.length > 0) {
+      const encoded = enabled.map(
+        (r) => `${encodeURIComponent(r.key)}=${encodeURIComponent(
+          isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues)
+        )}`
+      ).join("&");
+      parts.push("-H", shellQuote("Content-Type: application/x-www-form-urlencoded"));
+      parts.push("--data-raw", shellQuote(encoded));
+    }
+  } else if (endpoint.body.mode === "form-data" && endpoint.body.formDataRows?.length) {
+    const enabled = endpoint.body.formDataRows.filter((r) => r.enabled && r.key.trim());
+    for (const r of enabled) {
+      if (r.fieldType === "file") {
+        const fname = (r.fileName || "file.bin").replace(/[\r\n"';]/gu, "_");
+        parts.push("-F", shellQuote(`${r.key.trim()}=@${fname}`));
+      } else {
+        const val = isSensitiveBodyKey(r.key) ? REDACTED_VALUE : redactSecretsInString(r.value, secretValues);
+        parts.push("-F", shellQuote(`${r.key.trim()}=${val}`));
+      }
+    }
+  } else if (endpoint.body.mode === "binary" && endpoint.body.binary?.fileName) {
+    if (endpoint.body.binary.mimeType && ![...headerMap.keys()].some((k) => k.toLowerCase() === "content-type")) {
+      parts.push("-H", shellQuote(`Content-Type: ${endpoint.body.binary.mimeType}`));
+    }
+    const fname = endpoint.body.binary.fileName.replace(/[\r\n"';]/gu, "_");
+    parts.push("--data-binary", shellQuote(`@${fname}`));
+  }
+  return parts.join(" ");
 }
 
 // examples/plugins/api-studio/src/shared/importers/merge-diff.ts
