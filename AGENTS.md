@@ -44,6 +44,7 @@
 - **严格 TypeScript（门禁职责划分）**：产品与发行工具可执行源码统一用 `.ts`/`.tsx`/`.mts`/`.cts`（开启 `strict`、`noUncheckedIndexedAccess`）；新边界从 `unknown` 解析并做运行时校验，**Schema-first `z.infer` SSOT**（契约与 DTO 统一由 Zod Schema 单源推导，禁止手写重复接口）。
   - `check:architecture`（`scripts/checks/import-boundaries.mts`）零容忍拦截：`any`、`as any`、`@ts-ignore`、`@ts-expect-error`、`@ts-nocheck`。
   - `check:type-safety`（`scripts/checks/type-safety-legacy.json`）棘轮管控：`nonNullAssertions`（`!`）与 `apiLegacy` 已清零锁死，`asNever` 严禁新增，并禁止新增 `doubleAssertions`（`as unknown as`，全仓仅保留 2 处已登记的第三方 `.d.ts` 边界）。
+  - `check:knip`（`scripts/checks/knip-ratchet.json`）死代码防误删约定：本轮改动自己制造的断线文件/导出须立即修复引用或删除；触及既有基线文件时**严禁为过门禁擅自删除**，需先确认属废弃残骸再单独提交清理；有意保留的高价值未接线模块优先补最小单测（自然进入依赖图并保鲜）或登记到 `knip.json` `entry`，`npm run check:knip:update` 默认只允许收紧（禁止无故使用 `--allow-increase`）。
 - **通用 UI 组件库优先（宿主与插件复用）**：凡属跨功能或插件共用的 UI 渲染与交互能力（如代码/JSON 格式化与高亮、结构树、Diff、基础控件等），一律优先在 `frontend/src/components/` 实现或升级并通过 `sdk.ui.components` 透出，禁止在业务功能或单个插件内重复手写粗糙渲染（详见 `.claude/rules/component-ui.md` 与 `docs/plugin-development.md` 第 7 节）。
 - **Tooltip 统一规范（机械门禁拦截）**：所有悬浮提示一律使用 `@components/ui/tooltip`（`AppTooltip` / `Tooltip`），严禁手写 CSS `content: attr(aria-label|title|data-tooltip)` 伪元素提示、手写 `role="tooltip"` 或新增原生 HTML `title=`（`<iframe>` 除外）；由 `npm run check:ui` 与 `scripts/checks/ui-tooltip-ratchet.json` 零容忍拦截新增与重复双层提示。
 - **双语 i18n**：新增自有界面文案、无障碍名称与原生对话框须同步补齐中英文类型化词条（`check:i18n` 强制校验），验收时在双语下核对提示与错误态。

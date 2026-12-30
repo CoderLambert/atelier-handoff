@@ -1,10 +1,11 @@
 /**
  * @file 机械拦截全仓死代码（未引用文件、未用导出、未用类型与重复导出）的零噪声棘轮门禁。
- * @implementation 调用本地 knip 二进制以 JSON 报告模式扫描宿主代码（knip.json），经 Zod 校验后与 scripts/checks/knip-ratchet.json 逐文件比对：任何新增孤儿文件或计数上升立即红灯，债务下降时要求通过 --update-ratchet 同步收紧基线；支持 AbortSignal 与 SIGINT/SIGTERM 级联终止子进程，并内置 --self-test 回归自测。
- * @updated 2026-12-30T00:23:00-08:00
+ * @implementation 调用本地 knip 二进制以 JSON 报告模式扫描宿主代码（knip.json），经 Zod 校验后与 scripts/checks/knip-ratchet.json 逐文件比对：任何新增孤儿文件或计数上升立即红灯，债务下降时要求通过 --update-ratchet 同步收紧基线；--update-ratchet 默认拒绝基线上升（需显式 --allow-increase 放行），支持 AbortSignal 与 SIGINT/SIGTERM 级联终止子进程，并内置 --self-test 回归自测。
+ * @updated 2026-12-30T00:46:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,8 +43,15 @@ export interface KnipEvaluation {
   readonly summary: string;
 }
 
+export interface KnipRatchetDiff {
+  readonly increases: readonly string[];
+  readonly decreases: readonly string[];
+  readonly summary: string;
+}
+
 export interface RunKnipCheckOptions {
   readonly updateRatchet?: boolean;
+  readonly allowIncrease?: boolean;
   readonly signal?: AbortSignal;
   readonly executeKnip?: (repoRoot: string, signal?: AbortSignal) => Promise<string>;
 }
@@ -74,6 +82,19 @@ function normalizeRecordPaths(input: Record<string, number>): Record<string, num
     normalized[normKey] = (normalized[normKey] ?? 0) + val;
   }
   return sortRecord(normalized);
+}
+
+function sumValues(record: Record<string, number>): number {
+  return Object.values(record).reduce((a, b) => a + b, 0);
+}
+
+function formatSnapshotSummary(snapshot: KnipSnapshot): string {
+  return (
+    `unusedFiles=${snapshot.unusedFiles.length}, ` +
+    `unusedExports=${sumValues(snapshot.unusedExports)}, ` +
+    `unusedTypes=${sumValues(snapshot.unusedTypes)}, ` +
+    `duplicates=${sumValues(snapshot.duplicates)}`
+  );
 }
 
 function readExecField(error: unknown, key: string): unknown {
@@ -176,6 +197,48 @@ export function parseKnipRatchet(rawJson: string): KnipRatchet {
   };
 }
 
+export function diffKnipRatchets(previous: KnipRatchet, next: KnipRatchet): KnipRatchetDiff {
+  const increases: string[] = [];
+  const decreases: string[] = [];
+
+  const prevFiles = new Set(previous.unusedFiles);
+  const nextFiles = new Set(next.unusedFiles);
+
+  for (const file of next.unusedFiles) {
+    if (!prevFiles.has(file)) {
+      increases.push(`[knip:unusedFiles] + ${file}`);
+    }
+  }
+  for (const file of previous.unusedFiles) {
+    if (!nextFiles.has(file)) {
+      decreases.push(`[knip:unusedFiles] - ${file}`);
+    }
+  }
+
+  for (const category of COUNT_CATEGORIES) {
+    const prevMap = previous[category];
+    const nextMap = next[category];
+    const allFiles = new Set([...Object.keys(prevMap), ...Object.keys(nextMap)]);
+    for (const file of [...allFiles].sort()) {
+      const prevCount = prevMap[file] ?? 0;
+      const nextCount = nextMap[file] ?? 0;
+      if (nextCount > prevCount) {
+        increases.push(`[knip:${category}] ${file}: ${prevCount} -> ${nextCount}`);
+      } else if (nextCount < prevCount) {
+        decreases.push(`[knip:${category}] ${file}: ${prevCount} -> ${nextCount}`);
+      }
+    }
+  }
+
+  const summary =
+    `unusedFiles ${previous.unusedFiles.length}->${next.unusedFiles.length}, ` +
+    `unusedExports ${sumValues(previous.unusedExports)}->${sumValues(next.unusedExports)}, ` +
+    `unusedTypes ${sumValues(previous.unusedTypes)}->${sumValues(next.unusedTypes)}, ` +
+    `duplicates ${sumValues(previous.duplicates)}->${sumValues(next.duplicates)}`;
+
+  return { increases, decreases, summary };
+}
+
 export function evaluateKnipRatchet(actual: KnipSnapshot, ratchet: KnipRatchet): KnipEvaluation {
   const errors: string[] = [];
 
@@ -214,13 +277,9 @@ export function evaluateKnipRatchet(actual: KnipSnapshot, ratchet: KnipRatchet):
     }
   }
 
-  const exportTotal = Object.values(actual.unusedExports).reduce((a, b) => a + b, 0);
-  const typeTotal = Object.values(actual.unusedTypes).reduce((a, b) => a + b, 0);
-  const dupTotal = Object.values(actual.duplicates).reduce((a, b) => a + b, 0);
-
   return {
     errors,
-    summary: `unusedFiles=${actual.unusedFiles.length}, unusedExports=${exportTotal}, unusedTypes=${typeTotal}, duplicates=${dupTotal}`,
+    summary: formatSnapshotSummary(actual),
   };
 }
 
@@ -259,10 +318,26 @@ export async function runKnipCheck(
   const ratchetPath = join(repoRoot, KNIP_RATCHET_REL);
 
   if (options?.updateRatchet) {
+    let deltaSummary = formatSnapshotSummary(actual);
+    if (existsSync(ratchetPath)) {
+      const prevRaw = await readFile(ratchetPath, 'utf8');
+      const previous = parseKnipRatchet(prevRaw);
+      const diff = diffKnipRatchets(previous, actual);
+      deltaSummary = diff.summary;
+      if (diff.increases.length > 0 && !options.allowIncrease) {
+        return {
+          errors: [
+            ...diff.increases,
+            `Refusing to increase ${KNIP_RATCHET_REL} (${diff.increases.length} increase(s)). Fix the new dead code or pass --allow-increase if an un-wired asset is intentionally retained.`,
+          ],
+          summary: deltaSummary,
+        };
+      }
+    }
     await writeFile(ratchetPath, `${JSON.stringify(actual, null, 2)}\n`, 'utf8');
     return {
       errors: [],
-      summary: `Updated ${KNIP_RATCHET_REL} (${evaluateKnipRatchet(actual, actual).summary})`,
+      summary: `Updated ${KNIP_RATCHET_REL} (${deltaSummary})`,
     };
   }
 
@@ -315,6 +390,15 @@ export function runKnipSelfTest(): void {
   );
   assert.equal(tightened.errors.length, 2);
 
+  const diff = diffKnipRatchets(parsed, {
+    unusedFiles: [],
+    unusedExports: { 'server/dead.ts': 2 },
+    unusedTypes: { 'server/dead.ts': 1 },
+    duplicates: {},
+  });
+  assert.equal(diff.increases.length, 1);
+  assert.equal(diff.decreases.length, 1);
+
   assert.throws(() => parseKnipJsonReport('{bad-json'), /Invalid knip JSON/i);
   assert.throws(
     () => extractKnipExecStdout({ code: 2, stdout: '{"issues":[]}', stderr: 'config error' }),
@@ -337,8 +421,10 @@ if (import.meta.main) {
     process.on('SIGTERM', onSignal);
     try {
       const updateRatchet = argv.includes('--update-ratchet');
+      const allowIncrease = argv.includes('--allow-increase');
       const result = await runKnipCheck(defaultRepoRoot, {
         updateRatchet,
+        allowIncrease,
         signal: controller.signal,
       });
       if (result.errors.length === 0) {
