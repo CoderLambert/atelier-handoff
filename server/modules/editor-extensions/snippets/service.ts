@@ -56,7 +56,7 @@ export interface SnippetServiceOptions {
   readonly broadcast?: (event: SnippetUpdatedEvent) => void;
 }
 
-export interface SnippetListPacksOptions {
+interface SnippetListPacksOptions {
   readonly includeFirstDetail?: boolean;
   readonly initialLayer?: SnippetPackSourceLayer;
   readonly initialPackId?: string;

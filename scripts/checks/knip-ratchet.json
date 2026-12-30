@@ -498,7 +498,6 @@
     "frontend/src/features/shortcuts/use-key-scope.tsx": 2,
     "frontend/src/features/sidebar/index.ts": 1,
     "frontend/src/features/sidebar/sidebar-preferences.ts": 1,
-    "frontend/src/features/snippet-studio/index.ts": 1,
     "frontend/src/features/terminal/quick-commands/command-list-view.tsx": 1,
     "frontend/src/features/terminal/terminal-ui-state.ts": 6,
     "frontend/src/features/voice-tts/index.ts": 11,

@@ -486,14 +486,15 @@ test('built-in advisor catalog meets quality, token budget, and source manifest 
   };
 
   assert.equal(catalog.issues.length, 0);
-  assert.equal(catalog.items.length, 24);
-  assert.equal(manifest.advisors.length, 24);
+  assert.equal(catalog.items.length, 25);
+  assert.equal(manifest.advisors.length, 25);
   const ids = new Set(catalog.items.map((item) => item.id));
   for (const expectedId of [
     'frontend-design-director',
     'impeccable-ui-craft',
     'web-interface-guidelines',
     'project-acceptance-advisor',
+    'snippet-architect',
   ]) {
     assert.ok(ids.has(expectedId), `missing expected builtin advisor: ${expectedId}`);
   }

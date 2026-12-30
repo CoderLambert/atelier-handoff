@@ -282,6 +282,14 @@
       "notes": "提炼 STRIDE 威胁建模、信任边界默认拒绝、密钥/加密红线与 OWASP/API 越权审计。"
     },
     {
+      "id": "snippet-architect",
+      "domain": "engineering",
+      "mode": "execution",
+      "builtinPath": "server/modules/advisors/builtins/snippet-architect.md",
+      "upstream": [],
+      "notes": "内置代码片段工坊专家：专职通过 Snippet MCP 工具创建、增量 patch 与校验 Schema v2 代码片段包并控制 Token 成本。"
+    },
+    {
       "id": "sre-reliability-advisor",
       "domain": "engineering",
       "mode": "advisory",
