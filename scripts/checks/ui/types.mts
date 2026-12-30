@@ -1,11 +1,17 @@
 /**
  * @file 定义 UI 静态检查器的类型契约、插件棘轮 Schema 与预算校验纯函数。
  * @implementation 维护 Violation、PluginControlRatchetBucket、pluginRatchetSchema 及行数、十六进制颜色与插件原生控件（rawCheckbox/rawTextarea）只减不增棘轮比对逻辑。
- * @updated 2026-12-28T04:24:00-06:00
+ * @updated 2026-12-29T21:45:00-08:00
  */
 import { z } from 'zod';
 
 export type PluginControlRatchetBucket = 'rawCheckbox' | 'rawTextarea';
+export type TooltipRatchetBucket = 'hostNativeTitle' | 'pluginNativeTitle';
+
+export const TOOLTIP_RATCHET_BUCKETS: readonly TooltipRatchetBucket[] = [
+  'hostNativeTitle',
+  'pluginNativeTitle',
+];
 
 export const PLUGIN_CONTROL_RATCHET_BUCKETS: readonly PluginControlRatchetBucket[] = [
   'rawCheckbox',
@@ -23,10 +29,13 @@ export interface Violation {
     | 'raw-control'
     | 'raw-font-size'
     | 'legacy-token'
-    | 'button-type';
+    | 'button-type'
+    | 'custom-tooltip'
+    | 'native-title';
   detail: string;
   line: number;
   pluginRatchetBucket?: PluginControlRatchetBucket;
+  tooltipRatchetBucket?: TooltipRatchetBucket;
 }
 
 export const pluginRatchetSchema = z.object({
@@ -37,6 +46,13 @@ export const pluginRatchetSchema = z.object({
 });
 
 export type PluginRatchetBudget = z.infer<typeof pluginRatchetSchema>;
+
+export const tooltipRatchetSchema = z.object({
+  hostNativeTitle: z.record(z.string(), z.number().int().positive()).default({}),
+  pluginNativeTitle: z.record(z.string(), z.number().int().positive()).default({}),
+});
+
+export type TooltipRatchetBudget = z.infer<typeof tooltipRatchetSchema>;
 
 export const PLUGIN_LARGE_FILE_LIMIT = 600;
 export const PLUGIN_RATCHET_TIGHTEN_DELTA = 10;
@@ -155,4 +171,46 @@ export function sortPluginRatchet(ratchet: PluginRatchetBudget): PluginRatchetBu
     if (val !== undefined && val > 0) rawTextarea[key] = val;
   }
   return { largeFiles, hardcodedHexColors, rawCheckbox, rawTextarea };
+}
+
+export function checkTooltipRatchet(
+  actual: TooltipRatchetBudget,
+  budget: TooltipRatchetBudget,
+): string[] {
+  const errors: string[] = [];
+  for (const bucket of TOOLTIP_RATCHET_BUCKETS) {
+    const actualMap = actual[bucket];
+    const budgetMap = budget[bucket];
+    for (const [file, count] of Object.entries(actualMap)) {
+      const allowed = budgetMap[file] ?? 0;
+      if (count > allowed) {
+        errors.push(
+          `${file}: ${bucket} grew from ${allowed} to ${count}; native title tooltips are banned — use @components/ui/tooltip (AppTooltip / Tooltip) instead.`,
+        );
+      }
+    }
+    for (const [file, allowed] of Object.entries(budgetMap)) {
+      const count = actualMap[file] ?? 0;
+      if (count < allowed) {
+        errors.push(
+          `${file}: ${bucket} shrank from ${allowed} to ${count}; tighten scripts/checks/ui-tooltip-ratchet.json (run with --tooltip-inventory).`,
+        );
+      }
+    }
+  }
+  return errors;
+}
+
+export function sortTooltipRatchet(ratchet: TooltipRatchetBudget): TooltipRatchetBudget {
+  const hostNativeTitle: Record<string, number> = {};
+  for (const key of Object.keys(ratchet.hostNativeTitle).sort()) {
+    const val = ratchet.hostNativeTitle[key];
+    if (val !== undefined && val > 0) hostNativeTitle[key] = val;
+  }
+  const pluginNativeTitle: Record<string, number> = {};
+  for (const key of Object.keys(ratchet.pluginNativeTitle).sort()) {
+    const val = ratchet.pluginNativeTitle[key];
+    if (val !== undefined && val > 0) pluginNativeTitle[key] = val;
+  }
+  return { hostNativeTitle, pluginNativeTitle };
 }

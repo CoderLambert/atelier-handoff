@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主与示例插件 TSX 的静态 UI 语义检查。
  * @implementation 使用 Babel 解析或复用共享只读 AST 节点，检测硬编码色板、旧控件类、Tailwind 任意像素字号、缺少显式 type 的原生 button、无标签图标按钮及裸原生表单控件；插件中 <select>/<input type="radio">/可见 <input type="file"> 直接报错，<input type="checkbox"> 与 <textarea> 归入独立插件棘轮桶。
- * @updated 2026-12-28T04:24:00-06:00
+ * @updated 2026-12-29T21:45:00-08:00
  */
 import { parse } from '@babel/parser';
 import * as t from '@babel/types';
@@ -14,6 +14,12 @@ const oldControlClass = /^(?:btn(?:-(?:primary|secondary|ghost|danger))?|icon-bu
 const hiddenFileClassToken = /^(?:hidden|sr-only|[a-z0-9-]+-sr-only)$/;
 const classJoinHelpers = new Set(['cn', 'clsx', 'classNames']);
 const arbitraryFontSizeClass = /\btext-\[\d+(?:\.\d+)?px\]/;
+const ALLOWED_TOOLTIP_ROLE_FILES = new Set([
+  'components/ui/tooltip.tsx',
+  'features/git/history/branch-hover-card.tsx',
+  'features/git/history/commit-hover-card.tsx',
+]);
+const isNativeHtmlTag = (name: string): boolean => /^[a-z]/.test(name);
 
 const literal = (value: t.Node | null | undefined) =>
   t.isStringLiteral(value) ? value.value : undefined;
@@ -231,6 +237,32 @@ export function checkTsxTree(tree: t.File, file = ''): Violation[] {
     ) {
       violations.push({ rule: 'icon-label', detail: `${node.name.name}:${size}`, line });
     }
+    const normalizedFile = file.replaceAll('\\', '/');
+    if (
+      literal(attributes.get('role')) === 'tooltip' &&
+      !ALLOWED_TOOLTIP_ROLE_FILES.has(normalizedFile)
+    ) {
+      violations.push({
+        rule: 'custom-tooltip',
+        detail:
+          'hand-rolled role="tooltip" is banned; use @components/ui/tooltip (AppTooltip / Tooltip)',
+        line,
+      });
+    }
+    if (
+      !normalizedFile.startsWith('components/ui/') &&
+      t.isJSXIdentifier(node.name) &&
+      attributes.has('title') &&
+      ((isNativeHtmlTag(node.name.name) && node.name.name !== 'iframe') ||
+        buttons.has(node.name.name))
+    ) {
+      violations.push({
+        rule: 'native-title',
+        detail: `<${node.name.name} title=...>`,
+        line,
+        tooltipRatchetBucket: 'hostNativeTitle',
+      });
+    }
   });
   return violations;
 }
@@ -291,6 +323,21 @@ export function checkPluginControlsTree(tree: t.File): Violation[] {
           line,
         });
       }
+    }
+    if (literal(attributes.get('role')) === 'tooltip') {
+      violations.push({
+        rule: 'custom-tooltip',
+        detail: 'hand-rolled role="tooltip" is banned; use shared Tooltip instead',
+        line,
+      });
+    }
+    if (attributes.has('title') && isNativeHtmlTag(tag) && tag !== 'iframe') {
+      violations.push({
+        rule: 'native-title',
+        detail: `<${tag} title=...>`,
+        line,
+        tooltipRatchetBucket: 'pluginNativeTitle',
+      });
     }
   });
   return violations;

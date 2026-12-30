@@ -1,7 +1,7 @@
 ---
 paths:
-  - "frontend/**/*"
-  - "packages/markdown/**/*"
+  - 'frontend/**/*'
+  - 'packages/markdown/**/*'
 ---
 
 # 前端
@@ -15,6 +15,6 @@ paths:
 - 右侧工作区面板（Git、终端、浏览器及后续面板）中面向用户的高频工具栏按钮须采用 **Command-First**：先在 `shared/actions/<domain>.ts` 与 `PanelActionMap` 注册动作，再通过 `usePanelActionHandlers`（`frontend/src/app/quick-actions/panel-action-runtime.ts`）绑定执行器并由按钮 `onClick` 调用 `run('<action>')`，禁止绕过动作注册直接内联实现。`ready` 必须等待必要数据就绪（如 `status !== null`）；若父面板因错误或空态早返回导致子组件未挂载（如非 Git 仓库），父面板须为相关 `panelAction` 注册兜底处理器显式消费意图并给出提示，防止 `panelIntent` 滞留 Redux。
 - 长对话、运行轨迹与大型列表的统计或派生视图采用单遍投影并做好记忆化，避免渲染期间重复多轮扫描；业务文案由消费组件直接读取 i18n 词条，不通过巨型 `messages` 对象逐层透传。
 - 以交互行为测试重要路径。共享组件提取应至少有明确的消费者和稳定输入。
-- 视觉角色及控件状态以[前端设计规范](../../frontend/DESIGN.md)为准。共享控件持有视觉变体，功能样式持有页面布局。使用 `npm run check:ui` 检查硬编码颜色、遗留控件类、无名称图标按钮和全量 Motion 入口。
+- 视觉角色及控件状态以[前端设计规范](../../frontend/DESIGN.md)为准。共享控件持有视觉变体，功能样式持有页面布局。使用 `npm run check:ui` 检查硬编码颜色、遗留控件类、无名称图标按钮、全量 Motion 入口以及 Tooltip 规范（禁止新增原生 `title=`、CSS `content: attr(...)` 伪元素提示与手写 `role="tooltip"`，统一使用 `@components/ui/tooltip`）。
 - 所有应用控制的可见文案和无障碍名称从类型化词条读取。每次变更同步更新简体中文与英文，变量和复数用整句词条，日期、数字与单位按当前界面语言格式化。模块级选项保存词条键，组件渲染时翻译。用户和外部内容按原文显示。产品状态和错误通过稳定标识映射到界面。运行 `npm run check:i18n` 检查常见文案入口与字典完整性。详见[界面国际化决策](../../docs/decisions/2026-11-22-ui-i18n.md)。
 - 遵循当前 `package.json` 中的 React 19 与 React Compiler（Vite 8 `oxc-transform-react`）范式，以 `npm run check:lint`（含 `react/exhaustive-deps` 与 Rules of React `error` 门禁）为硬标准，禁止添加无原因说明的 `oxlint-disable`；使用新 API 前优先结合官方文档或 Context7 核对当前安装版本的用法，不硬编码易过时的假设写法。
