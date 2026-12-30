@@ -1,11 +1,11 @@
 ---
 paths:
-  - "frontend/src/**/*.tsx"
-  - "frontend/src/**/*.css"
-  - "frontend/src/components/**/*"
-  - "frontend/components.json"
-  - "packages/markdown/src/**/*.tsx"
-  - "packages/markdown/src/**/*.css"
+  - 'frontend/src/**/*.tsx'
+  - 'frontend/src/**/*.css'
+  - 'frontend/src/components/**/*'
+  - 'frontend/components.json'
+  - 'packages/markdown/src/**/*.tsx'
+  - 'packages/markdown/src/**/*.css'
 ---
 
 # UI 组件设计与验收
@@ -16,12 +16,12 @@ paths:
 
 ## 组件放在哪里
 
-| 范围 | 所有者与接口 |
-|---|---|
-| `components/ui/` | 基础控件。沿用 shadcn、Radix、已有 `Button` 和 `Dialog`。以 `variant`、`size`、`disabled`、`aria-*` 等标准 props 表达状态。保持对业务、路由、Redux、API 和 Electron 的独立。 |
-| `components/` | 跨功能组合。已有消费者的文件预览等在此维护。通过类型化 props、slots 和动作回调复用。可控值与初始值二选一。 |
-| `features/<领域>/` | 业务组件。接收展示数据和 `onOpen`、`onRemove`、`onApprove` 等语义动作。多步交互由同域的 `hooks/use-<用例>.ts` 管，网络操作由 `use-query/<领域>/` 提供。 |
-| `app/` | 页面、窗口及工作区组合。负责布局、导航与焦点归还，通过业务 hook 连接数据。 |
+| 范围               | 所有者与接口                                                                                                                                                                 |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/ui/`   | 基础控件。沿用 shadcn、Radix、已有 `Button` 和 `Dialog`。以 `variant`、`size`、`disabled`、`aria-*` 等标准 props 表达状态。保持对业务、路由、Redux、API 和 Electron 的独立。 |
+| `components/`      | 跨功能组合。已有消费者的文件预览等在此维护。通过类型化 props、slots 和动作回调复用。可控值与初始值二选一。                                                                   |
+| `features/<领域>/` | 业务组件。接收展示数据和 `onOpen`、`onRemove`、`onApprove` 等语义动作。多步交互由同域的 `hooks/use-<用例>.ts` 管，网络操作由 `use-query/<领域>/` 提供。                      |
+| `app/`             | 页面、窗口及工作区组合。负责布局、导航与焦点归还，通过业务 hook 连接数据。                                                                                                   |
 
 设计新组件时先查现有封装及实际使用点。把业务语义变化的部分留作 props 或 children。多个互斥布尔值用联合类型或单一 `variant` 表达。公共组件保持稳定的可访问名称和事件语义。
 
@@ -36,6 +36,7 @@ paths:
 ## 交互组件的约定
 
 - 弹窗组合 `DialogContent`、`DialogTitle`、`DialogDescription`、正文与操作区，优先使用现有触发/关闭组件。长内容在正文滚动，保存、取消和关闭可达。验证初始焦点、Tab 顺序、Esc、关闭后焦点返回；未保存和提交中行为要明确。
+- **禁止使用原生 HTML `title` 悬浮提示**：所有工具提示、截断文本全文预览与图标按钮说明统一使用 `@components/ui/tooltip`（`AppTooltip` / `Tooltip`），禁止在新代码中新增原生 `title=` 属性；既有历史代码与第三方插件的原生 `title=` 由工作区根部的 `GlobalTitleTooltipBridge` 统一接管渲染为 shadcn Tooltip。
 - 点击附件名称打开预览，移除通过独立按钮。图标按钮使用 `type="button"` 和 `aria-label`。输入框保留 IME、粘贴和键盘提交；异步过程中防止重复提交并保全输入。
 - 每个有远端数据的视图可演示加载、成功、空、失败重试及禁用状态。查询层拥有请求状态；组件从 hook 接收 `isPending`、错误、数据与重试动作。用 effect 同步两个状态副本前，先判断能否直接派生值。
 - Electron 的原生网页层由宿主挂载。弹窗覆盖、窗口缩放、标签切换和隐藏时同步 BrowserSlot。需要人手接管的网站必须能实际输入和滚动。
