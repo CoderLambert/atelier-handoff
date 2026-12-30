@@ -4,7 +4,7 @@
  * @updated 2026-12-29T04:10:00-08:00
  */
 import { useCallback, useMemo, useState } from 'react';
-import { ArrowDownAZ, Clock, Plus } from 'lucide-react';
+import { ArrowDownAZ, Clock, GitCompareArrows, Plus } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { GitBranch, GitOverview, GitWorktree } from '@shared/git/git-workbench';
@@ -43,6 +43,7 @@ export interface GitBranchSidebarProps {
   repoStatus?: GitRepoStatus | null;
   onSelectHead: () => void;
   onSelectBranch: (branch: GitBranch) => void;
+  onCompareBranch?: (branch: GitBranch) => void;
   onBusy?: (busy: boolean) => void;
   onRefreshAll?: () => void;
   showToast?: (message: string, type?: 'success' | 'error', stderr?: string) => void;
@@ -59,6 +60,7 @@ export function GitBranchSidebar({
   repoStatus,
   onSelectHead,
   onSelectBranch,
+  onCompareBranch,
   onRefreshAll,
   onBusy,
   showToast,
@@ -239,25 +241,47 @@ export function GitBranchSidebar({
   // 右键弹出分支操作菜单
   const handleContextMenuBranch = useCallback(
     (branch: GitBranch, e: React.MouseEvent) => {
-      const items = buildBranchContextMenuItems({
-        branch,
-        tree,
-        projectId,
-        worktreeMap,
-        t,
-        onCheckoutBranch: handleCheckoutBranch,
-        onRequestMerge: setMergeRequest,
-        onRequestRename: setRenameBranch,
-        onRequestDelete: setDeleteBranch,
-        onRequestRemoveWorktree: setRemoveWorktreeTarget,
-        onJumpToWorktree,
-        showToast,
-      });
-      if (items && items.length > 0) {
+      const baseItems =
+        buildBranchContextMenuItems({
+          branch,
+          tree,
+          projectId,
+          worktreeMap,
+          t,
+          onCheckoutBranch: handleCheckoutBranch,
+          onRequestMerge: setMergeRequest,
+          onRequestRename: setRenameBranch,
+          onRequestDelete: setDeleteBranch,
+          onRequestRemoveWorktree: setRemoveWorktreeTarget,
+          onJumpToWorktree,
+          showToast,
+        }) ?? [];
+      const canCompare = Boolean(onCompareBranch && branch.name !== tree.branch);
+      const items: GitContextMenuItem[] = canCompare
+        ? [
+            {
+              label: t('compare.withHead'),
+              icon: GitCompareArrows,
+              onClick: () => onCompareBranch?.(branch),
+            },
+            ...(baseItems.length > 0 ? [{ divider: true, label: '' }] : []),
+            ...baseItems,
+          ]
+        : baseItems;
+      if (items.length > 0) {
         setContextMenu({ x: e.clientX, y: e.clientY, items });
       }
     },
-    [projectId, tree, worktreeMap, t, handleCheckoutBranch, onJumpToWorktree, showToast],
+    [
+      projectId,
+      tree,
+      worktreeMap,
+      t,
+      handleCheckoutBranch,
+      onJumpToWorktree,
+      onCompareBranch,
+      showToast,
+    ],
   );
 
   const mergeTargetName = mergeRequest?.targetBranch ?? t('worktree.detached');

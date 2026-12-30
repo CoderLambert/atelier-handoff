@@ -6,9 +6,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  COMMIT_DETAIL_IGNORE_WHITESPACE_KEY,
   COMMIT_DETAIL_READING_MODE_KEY,
+  readCommitDetailIgnoreWhitespace,
   readCommitDetailReadingMode,
   toggleCommitFileViewed,
+  writeCommitDetailIgnoreWhitespace,
   writeCommitDetailReadingMode,
   type StorageLike,
 } from './commit-detail-preferences';
@@ -68,4 +71,35 @@ test('toggleCommitFileViewed isolates viewed sets by commitOid and toggles keys 
   const nextCommit = toggleCommitFileViewed(removed, 'bbb222', '0:c.ts');
   assert.equal(nextCommit.oid, 'bbb222');
   assert.deepEqual([...nextCommit.viewed], ['0:c.ts']);
+});
+
+test('reads, writes, and safely falls back for ignoreWhitespace preference', () => {
+  assert.equal(readCommitDetailIgnoreWhitespace(null), false);
+  const storage = createMemoryStorage();
+  assert.equal(readCommitDetailIgnoreWhitespace(storage), false);
+
+  writeCommitDetailIgnoreWhitespace(true, storage);
+  assert.equal(storage.getItem(COMMIT_DETAIL_IGNORE_WHITESPACE_KEY), 'true');
+  assert.equal(readCommitDetailIgnoreWhitespace(storage), true);
+
+  writeCommitDetailIgnoreWhitespace(false, storage);
+  assert.equal(storage.getItem(COMMIT_DETAIL_IGNORE_WHITESPACE_KEY), 'false');
+  assert.equal(readCommitDetailIgnoreWhitespace(storage), false);
+
+  assert.equal(
+    readCommitDetailIgnoreWhitespace(
+      createMemoryStorage({ [COMMIT_DETAIL_IGNORE_WHITESPACE_KEY]: 'invalid' }),
+    ),
+    false,
+  );
+  const throwingStorage: StorageLike = {
+    getItem: () => {
+      throw new Error('blocked');
+    },
+    setItem: () => {
+      throw new Error('quota');
+    },
+  };
+  assert.equal(readCommitDetailIgnoreWhitespace(throwingStorage), false);
+  assert.doesNotThrow(() => writeCommitDetailIgnoreWhitespace(true, throwingStorage));
 });

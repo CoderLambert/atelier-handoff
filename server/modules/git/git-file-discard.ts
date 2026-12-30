@@ -1,7 +1,7 @@
 /**
  * @file 丢弃所选 Git 文件层的改动。
- * @implementation 写入前复核变更范围，分别从索引或 HEAD 恢复，或者删除未跟踪文件。
- * @updated 2026-11-25T16:31:33+08:00
+ * @implementation 写入前复核变更范围，支持按层（working/staged/untracked/all）精确恢复或兼容默认整层丢弃。
+ * @updated 2026-12-29T20:40:00-06:00
  */
 import { lstat, realpath, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -23,14 +23,34 @@ export async function discardGitFiles(git: LocalGit, { targets }: GitFileDiscard
     byPath.set(file.path, entries);
   }
 
-  const staged = new Set<string>();
+  const stagedOnly = new Set<string>();
+  const stagedAll = new Set<string>();
   const unstaged = new Set<string>();
   const untracked = new Set<string>();
-  for (const { path, layer } of targets) {
-    const file = byPath.get(path)?.find((entry) => diffLayer(entry, layer));
+  for (const { path, layer, discardLayer } of targets) {
+    const effectiveLayer: 'staged' | 'unstaged' | 'untracked' =
+      discardLayer === 'staged'
+        ? 'staged'
+        : discardLayer === 'working'
+          ? 'unstaged'
+          : discardLayer === 'untracked'
+            ? 'untracked'
+            : layer;
+    const file = byPath.get(path)?.find((entry) => diffLayer(entry, effectiveLayer));
     if (!file) throw fileChanged();
-    const code = layer === 'staged' ? file.index : file.worktree;
-    const destination = layer === 'staged' ? staged : layer === 'unstaged' ? unstaged : untracked;
+    const code = effectiveLayer === 'staged' ? file.index : file.worktree;
+    const destination =
+      discardLayer === 'staged'
+        ? stagedOnly
+        : discardLayer === 'working'
+          ? unstaged
+          : discardLayer === 'untracked'
+            ? untracked
+            : layer === 'staged'
+              ? stagedAll
+              : layer === 'unstaged'
+                ? unstaged
+                : untracked;
     destination.add(path);
     if (code === 'R' && file.previousPath) destination.add(file.previousPath);
   }
@@ -39,7 +59,7 @@ export async function discardGitFiles(git: LocalGit, { targets }: GitFileDiscard
     ...ignored,
     ...files.filter(({ kind }) => kind !== 'tracked').map(({ path }) => path.replace(/\/$/u, '')),
   ];
-  for (const path of [...staged, ...unstaged]) {
+  for (const path of [...stagedOnly, ...stagedAll, ...unstaged]) {
     if (
       protectedPaths.some(
         (other) => other === path || other.startsWith(path + '/') || path.startsWith(other + '/'),
@@ -71,12 +91,17 @@ export async function discardGitFiles(git: LocalGit, { targets }: GitFileDiscard
     git.run(['restore', ...options, '--pathspec-from-file=-', '--pathspec-file-nul'], {
       input: Buffer.from([...paths].join('\0') + '\0'),
     });
-  if (staged.size) {
+  if (stagedOnly.size || stagedAll.size) {
     const source =
       (await git.oid('HEAD')) ?? (await git.text(['hash-object', '-t', 'tree', '--stdin'])).trim();
-    await restore(['--source=' + source, '--staged', '--worktree'], staged);
+    if (stagedOnly.size) {
+      await restore(['--source=' + source, '--staged'], stagedOnly);
+    }
+    if (stagedAll.size) {
+      await restore(['--source=' + source, '--staged', '--worktree'], stagedAll);
+    }
   }
-  for (const path of staged) unstaged.delete(path);
+  for (const path of stagedAll) unstaged.delete(path);
   if (unstaged.size) await restore(['--worktree'], unstaged);
   for (const path of untracked) {
     const absolute = await checkedUntrackedPath(path);

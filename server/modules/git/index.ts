@@ -59,6 +59,7 @@ export {
   commitWorktreeIndex,
   discardWorktreeFiles,
   draftWorktreeCommit,
+  applyWorktreeHunk,
   updateWorktreeIndex,
 } from './worktree/writes.js';
 export { readWorktreeRootSettings, updateWorktreeRootSettings } from './worktree/managed-root.js';
@@ -84,3 +85,9 @@ export {
   type GitCommitReviewsService,
   type GitCommitReviewsStore,
 } from './commit-reviews.js';
+export { applyGitHunk, buildUnifiedHunkPatch } from './git-hunk-ops.js';
+export {
+  readGitCompareCommits,
+  readGitCompareFilePair,
+  readGitCompareSummary,
+} from './git-compare.js';

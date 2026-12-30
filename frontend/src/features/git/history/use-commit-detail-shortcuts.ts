@@ -1,7 +1,7 @@
 /**
  * @file 封装提交详情面板的键盘导航快捷键分发与监听 hook。
- * @implementation 导出纯函数 dispatchCommitDetailShortcut（便于无 DOM 单元测试）与 useCommitDetailShortcuts hook，统一复用 IME 与可编辑元素守卫，支持 /、 [、J/K、V、Esc。
- * @updated 2026-12-29T05:10:00-06:00
+ * @implementation 导出纯函数 dispatchCommitDetailShortcut（便于无 DOM 单元测试）与 useCommitDetailShortcuts hook，统一复用 IME 与可编辑元素守卫，支持 /、[、J/K、V、W、S、F、Esc。
+ * @updated 2026-12-29T20:40:00-06:00
  */
 import { useMemo, type RefObject } from 'react';
 import {
@@ -42,6 +42,8 @@ export interface CommitDetailShortcutContext {
   readonly onToggleTree: () => void;
   readonly onSelectFile: (entry: CommitFileTreeEntry) => void;
   readonly onToggleViewed: (key: string) => void;
+  readonly onToggleIgnoreWhitespace?: () => void;
+  readonly onToggleSplit?: () => void;
 }
 
 export type CommitDetailShortcutAction =
@@ -52,6 +54,8 @@ export type CommitDetailShortcutAction =
   | 'toggleTree'
   | 'selectFile'
   | 'toggleViewed'
+  | 'toggleWhitespace'
+  | 'toggleSplit'
   | 'none';
 
 export function dispatchCommitDetailShortcut(
@@ -117,6 +121,18 @@ export function dispatchCommitDetailShortcut(
     return 'toggleViewed';
   }
 
+  if (lowerKey === 'w' && context.onToggleIgnoreWhitespace) {
+    event.preventDefault();
+    context.onToggleIgnoreWhitespace();
+    return 'toggleWhitespace';
+  }
+
+  if (lowerKey === 's' && context.onToggleSplit) {
+    event.preventDefault();
+    context.onToggleSplit();
+    return 'toggleSplit';
+  }
+
   return 'none';
 }
 
@@ -134,6 +150,8 @@ export interface UseCommitDetailShortcutsOptions {
   readonly onToggleTree: () => void;
   readonly onSelectFile: (entry: CommitFileTreeEntry) => void;
   readonly onToggleViewed: (key: string) => void;
+  readonly onToggleIgnoreWhitespace?: () => void;
+  readonly onToggleSplit?: () => void;
 }
 
 const COMMIT_DETAIL_SCOPE_PRIORITY = 40;
@@ -152,6 +170,8 @@ export function useCommitDetailShortcuts({
   onToggleTree,
   onSelectFile,
   onToggleViewed,
+  onToggleIgnoreWhitespace,
+  onToggleSplit,
 }: UseCommitDetailShortcutsOptions): void {
   const bindings = useMemo(() => {
     const dispatch = (event: KeyScopeEventLike): boolean =>
@@ -173,6 +193,8 @@ export function useCommitDetailShortcuts({
         onToggleTree,
         onSelectFile,
         onToggleViewed,
+        onToggleIgnoreWhitespace,
+        onToggleSplit,
       }) !== 'none';
 
     return {
@@ -187,6 +209,10 @@ export function useCommitDetailShortcuts({
       K: dispatch,
       v: dispatch,
       V: dispatch,
+      w: dispatch,
+      W: dispatch,
+      s: dispatch,
+      S: dispatch,
     };
   }, [
     activeFileKey,
@@ -198,6 +224,8 @@ export function useCommitDetailShortcuts({
     onOpenTree,
     onSelectFile,
     onToggleFullscreen,
+    onToggleIgnoreWhitespace,
+    onToggleSplit,
     onToggleTree,
     onToggleViewed,
     orderedFiles,

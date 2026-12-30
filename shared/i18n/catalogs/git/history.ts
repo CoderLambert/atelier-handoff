@@ -30,4 +30,37 @@ export const gitHistory = {
     '尝试调整关键词、作者或时间范围筛选条件',
     'Try adjusting keywords, author, or date range filters',
   ],
+  'compare.openButton': ['对比', 'Compare'],
+  'compare.title': ['分支对比', 'Compare branches'],
+  'compare.description': [
+    '选择基线分支和目标分支以审查累计变更与提交。',
+    'Choose base and head refs to review aggregate changes and commits.',
+  ],
+  'compare.baseRef': ['基线分支 (Base)', 'Base ref'],
+  'compare.headRef': ['目标分支 (Head)', 'Head ref'],
+  'compare.swapRefs': ['交换 Base 与 Head', 'Swap base and head'],
+  'compare.submit': ['开始对比', 'Compare'],
+  'compare.sameRefHint': [
+    '请选择两个不同的引用进行对比。',
+    'Select two different refs to compare.',
+  ],
+  'compare.withHead': ['与当前 HEAD 对比', 'Compare with HEAD'],
+  'compare.tabFiles': ['变更文件 ({{count}})', 'Files changed ({{count}})'],
+  'compare.tabCommits': ['提交记录 ({{count}})', 'Commits ({{count}})'],
+  'compare.aheadBehind': [
+    '领先 {{ahead}} · 落后 {{behind}}',
+    '{{ahead}} ahead · {{behind}} behind',
+  ],
+  'compare.emptyCommits': ['这两个引用之间没有差异提交。', 'No commits differ between these refs.'],
+  'compare.truncatedNotice': [
+    '文件过大，差异预览已截断。',
+    'File is large; diff preview was truncated.',
+  ],
+  'compare.close': ['关闭分支对比', 'Close branch compare'],
+  'diff.ignoreWhitespace': ['忽略空白 (-w)', 'Hide whitespace (-w)'],
+  'diff.ignoreWhitespaceShort': ['-w', '-w'],
+  'diff.streamCompareFallback': [
+    '切换到单文件模式以使用 Monaco 词级 Diff。',
+    'Switch to single-file mode for Monaco word-level diff.',
+  ],
 } as const;

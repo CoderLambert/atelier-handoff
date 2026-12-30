@@ -3,8 +3,10 @@
  * @implementation 提供防抖搜索输入、作者与时间快捷下拉及当前分支统计状态展示。
  * @updated 2026-11-25T02:49:00+08:00
  */
-import { OptionsSelect } from '@components/options-select';
 import { memo } from 'react';
+import { GitCompareArrows } from 'lucide-react';
+import { OptionsSelect } from '@components/options-select';
+import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { GitCollapsibleSearch } from './collapsible-search';
 
@@ -20,6 +22,7 @@ export interface GitCommitToolbarProps {
   onTimeFilterChange: (time: string) => void;
   hasActiveFilters: boolean;
   onResetFilters: () => void;
+  onOpenCompare?: () => void;
 }
 
 export const GitCommitToolbar = memo(function GitCommitToolbar({
@@ -34,6 +37,7 @@ export const GitCommitToolbar = memo(function GitCommitToolbar({
   onTimeFilterChange,
   hasActiveFilters,
   onResetFilters,
+  onOpenCompare,
 }: GitCommitToolbarProps) {
   const { t } = useUiTranslation('git');
 
@@ -82,6 +86,18 @@ export const GitCommitToolbar = memo(function GitCommitToolbar({
 
       {/* 右侧统计区 */}
       <div className="git-commit-toolbar-stats">
+        {onOpenCompare && (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="gap-1.5"
+            onClick={onOpenCompare}
+          >
+            <GitCompareArrows className="size-3.5" aria-hidden="true" />
+            <span>{t('compare.openButton')}</span>
+          </Button>
+        )}
         <span className="git-active-branch-pill">{currentBranchName}</span>
         <span className="git-commit-count-label">
           {t('history.commitCount', { count: totalCount })}

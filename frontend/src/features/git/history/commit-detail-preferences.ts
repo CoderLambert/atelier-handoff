@@ -16,6 +16,7 @@ export interface CommitViewedState {
 }
 
 export const COMMIT_DETAIL_READING_MODE_KEY = 'atelier.git.commitDetailReadingMode';
+export const COMMIT_DETAIL_IGNORE_WHITESPACE_KEY = 'atelier.git.commitDetailIgnoreWhitespace';
 
 function defaultStorage(): StorageLike | null {
   try {
@@ -44,6 +45,29 @@ export function writeCommitDetailReadingMode(
   if (!storage) return;
   try {
     storage.setItem(COMMIT_DETAIL_READING_MODE_KEY, mode);
+  } catch {
+    // Ignore storage quota / privacy mode failures.
+  }
+}
+
+export function readCommitDetailIgnoreWhitespace(
+  storage: StorageLike | null | undefined = defaultStorage(),
+): boolean {
+  if (!storage) return false;
+  try {
+    return storage.getItem(COMMIT_DETAIL_IGNORE_WHITESPACE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function writeCommitDetailIgnoreWhitespace(
+  ignoreWhitespace: boolean,
+  storage: StorageLike | null | undefined = defaultStorage(),
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(COMMIT_DETAIL_IGNORE_WHITESPACE_KEY, ignoreWhitespace ? 'true' : 'false');
   } catch {
     // Ignore storage quota / privacy mode failures.
   }

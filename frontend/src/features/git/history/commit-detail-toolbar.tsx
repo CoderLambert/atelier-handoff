@@ -22,6 +22,8 @@ export interface CommitDetailToolbarProps {
   hasTextDiff: boolean;
   split: boolean;
   onToggleSplit: () => void;
+  ignoreWhitespace?: boolean;
+  onToggleIgnoreWhitespace?: () => void;
   hasCollapsedFiles: boolean;
   hasExpandedFiles: boolean;
   onExpandAll: () => void;
@@ -41,6 +43,8 @@ export function CommitDetailToolbar({
   hasTextDiff,
   split,
   onToggleSplit,
+  ignoreWhitespace = false,
+  onToggleIgnoreWhitespace,
   hasCollapsedFiles,
   hasExpandedFiles,
   onExpandAll,
@@ -132,6 +136,20 @@ export function CommitDetailToolbar({
       </div>
 
       <div className="git-file-actions ms-auto">
+        {hasTextDiff && onToggleIgnoreWhitespace && (
+          <Button
+            type="button"
+            variant={ignoreWhitespace ? 'secondary' : 'ghost'}
+            size="xs"
+            className="h-6 px-1.5 font-mono text-2xs"
+            aria-pressed={ignoreWhitespace}
+            aria-label={t('diff.ignoreWhitespace')}
+            title={t('diff.ignoreWhitespace')}
+            onClick={onToggleIgnoreWhitespace}
+          >
+            {t('diff.ignoreWhitespaceShort')}
+          </Button>
+        )}
         {hasTextDiff && <GitDiffLayoutButton split={split} onToggle={onToggleSplit} />}
         {readingMode === 'stream' && fileCount > 1 && (
           <>

@@ -9,6 +9,7 @@ import {
   gitCommitRequest,
   gitFileDiscardRequest,
   gitFileIndexRequest,
+  gitHunkApplyRequest,
   gitReclaimRequest,
   gitRemoveWorktreeRequest,
 } from '#shared/git/git-workbench.js';
@@ -19,6 +20,7 @@ import {
   commitWorktreeIndex,
   discardWorktreeFiles,
   draftWorktreeCommit,
+  applyWorktreeHunk,
   updateWorktreeIndex,
 } from '#server/modules/git/index.js';
 import { body } from '../body.js';
@@ -48,6 +50,10 @@ export async function postWorktreeWrite(
     case 'file-index': {
       const input = gitFileIndexRequest.parse(await body(req));
       return json(res, await updateWorktreeIndex(worktrees, project, id, input));
+    }
+    case 'hunk-apply': {
+      const input = gitHunkApplyRequest.parse(await body(req));
+      return json(res, await applyWorktreeHunk(worktrees, project, id, input));
     }
     case 'commit-draft': {
       const input = gitCommitDraftRequest.parse(await body(req));

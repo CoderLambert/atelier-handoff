@@ -9,6 +9,7 @@ import type {
   GitCommitRequest,
   GitFileDiscardRequest,
   GitFileIndexRequest,
+  GitHunkApplyRequest,
 } from '#shared/git/git-workbench.js';
 import type { Project } from '#shared/types.js';
 import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
@@ -17,6 +18,7 @@ import { suggestCommitMessage } from '../commit-suggestion.js';
 import type { DevelopmentWorktrees } from '../development-worktrees.js';
 import { discardGitFiles } from '../git-file-discard.js';
 import { updateGitFileIndex } from '../git-file-index.js';
+import { applyGitHunk } from '../git-hunk-ops.js';
 import { commitStagedChanges, readStagedChanges } from '../staged-commit.js';
 
 export async function draftWorktreeCommit(
@@ -67,4 +69,13 @@ export function commitWorktreeIndex(
   input: GitCommitRequest,
 ) {
   return worktrees.writeCheckout(project, id, (git) => commitStagedChanges(git, input));
+}
+
+export function applyWorktreeHunk(
+  worktrees: Pick<DevelopmentWorktrees, 'writeCheckout'>,
+  project: Project,
+  id: string,
+  input: GitHunkApplyRequest,
+) {
+  return worktrees.writeCheckout(project, id, (git) => applyGitHunk(git, input));
 }
