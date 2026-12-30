@@ -33,8 +33,9 @@
 **三级行数治理与拆分红线**：
 
 - 业务模块目标 **≤ 350–400 行**，受 `import-boundaries.mts` 三级行数治理约束（可用 `tsx scripts/checks/import-boundaries.mts --report` 查看明细）：
-  - **Info 软提示（`> 550` 行，`scripts/checks/*.mts` 为 `> 800` 行）**：提示按职责审视拆分（跳过 `FILE_LINE_LIMITS` 已管控文件、测试与声明式豁免）。
-  - **零豁免棘轮（`> 800` 行）**：历史大文件配额表已清零移除，全仓禁止新增或留存超过 800 行的非管控业务模块，超过直接阻断。
+  - **业务软棘轮（`> 550` 行，`SOFT_LINE_RATCHET`）**：新增非测试业务源码超过 550 行直接阻断；已登记存量文件（上限均 `<= 600`）仅允许保持或缩减并输出 info 提示。
+  - **业务零豁免红线（`> 600` 行，`RATCHET_LINE_LIMIT`）**：全仓禁止新增或留存超过 600 行的非管控业务模块，超过直接阻断。
+  - **脚本棘轮（`> 800` 行，`SCRIPTS_RATCHET_LIMIT` / `SCRIPTS_LINE_RATCHET`）**：`scripts/` 下新增构建、打包、冒烟与评估脚本超过 800 行直接阻断；存量超限脚本只降不升（`scripts/checks/*.mts` 保持 `> 800` 软提示）。
   - **强制上限（`> 1200` 行）**：未登记的新文件超过 1200 行直接阻断；列入 `FILE_LINE_LIMITS` 的热点文件按各自上限强制报错。
 - **单文件单一职责（SRP）硬红线**：
   - **禁止 `-and-` 复合命名**：任何非测试源码文件（含核心源码、`shared/i18n/catalogs/`、`examples/plugins/*/src/`）严禁使用 `*-and-*.{ts,tsx,mts,cts}` 命名，由 `import-boundaries.mts`（`evaluateSrpFileName`）机械拦截；出现“A 和 B”即说明职责混杂，必须拆分为独立文件。
@@ -53,4 +54,21 @@
 
 - 大规模整理分两步提交：**Phase A（纯 `git mv` + 改路径）** 保留重命名历史，门禁通过后再做 **Phase B（逻辑拆解）**。
 - 移动/重命名文件前全局排查 `tsc` 覆盖不到的路径：`scripts/checks/import-boundaries.mts`、`scripts/checks/architecture.mts`、`scripts/checks/i18n-exceptions.json`、`.claude/rules/*.md`、`AGENTS.md`、`package.json`、`frontend/src/styles.css`、`scripts/smoke/*.mts` 及 `tests/` 中的字符串入口。
-- 拆分后用 `npm run check:headers -- --base <基线提交>` 校验文件头、`tsc --noUnusedLocals --noEmit` 清理残留导入，并仅对实际改动文件跑 `npx prettier --check`；若改动 `examples/plugins/*/src/`，必须同步执行 `npm run build:plugins && npm run check:plugins`；若改动 `scripts/checks/import-boundaries.mts`，必须补齐 `--self-test` 与 `tests/architecture-boundaries.test.ts` 回归用例。
+- 拆分后用 `npm run check:headers -- --base <基线提交>` 校验文件头、`tsc --noUnusedLocals --noEmit` 清理残留导入，并仅对实际改动文件跑 `npx oxfmt --check`；若改动 `examples/plugins/*/src/`，必须同步执行 `npm run build:plugins && npm run check:plugins`；若改动 `scripts/checks/import-boundaries.mts`，必须补齐 `--self-test` 与 `tests/architecture-boundaries.test.ts` 回归用例。
+
+## 五、构建与测试脚本（`scripts/`）拆分原则与门禁
+
+构建、发行、冒烟与评估脚本是**线性编排器**，不应像业务代码那样按行号机械切碎，但也禁止长期堆成 1000–2000 行巨石。所有 `scripts/` 改动遵循以下 4 条原则，并由 `import-boundaries.mts`（`SCRIPTS_RATCHET_LIMIT = 800` + `SCRIPTS_LINE_RATCHET`）机械兜底：
+
+1. **薄 CLI 入口 + 契约稳定（入口目标 `<= 300` 行）**：
+   - 保留 `package.json`、CI 与文档引用的原入口路径与 CLI 参数契约不变，入口只负责参数解析、装配依赖、按阶段顺序编排、打印汇总与 `finally` 资源清理（参照 `scripts/linux/update-local.mts` + `local-update/`、`scripts/checks/ui.mts` + `ui/`）。
+2. **按脚本形态采用固定目录骨架**：
+   - **构建/发行流水线**（如 `scripts/linux/package/`）：按流水线阶段拆为 `inputs.mts`（参数/版本/哈希校验）、`stage-*.mts`（运行时与产物装配）、`verify.mts`（探针与身份断言）、`emit.mts`（清单与归档输出）。
+   - **冒烟/E2E/Eval 驱动**（如 `scripts/p1-smoke/`、`scripts/evals/`、`scripts/smoke/<name>/`）：按三层拆为 `harness.mts`（进程启停、隔离临时 `HOME`/数据根、HTTP/Browser 封装）、`fixtures.mts` / `contracts.mts`（纯数据夹具与 Schema/断言，**严禁模块顶层执行 `spawn`/`fs`/`fetch`**）、`scenarios/<topic>.mts`（按用户旅程独立拆分的场景函数）。
+   - **静态检查器**（`scripts/checks/`）：超过 800 行时拆为薄入口 `<name>.mts` + `<name>/{rules,evaluators,self-test}.mts`，且必须附带 `--self-test`。
+3. **公共原语复用与环境隔离**：
+   - 统一复用 `#shared/utils/async.js`（`sleepAbortable`、`parseSseBlocks`、`catchMissingFile`、`closeQuietly`、`cancelQuietly`、`ignoreAbortError`）与 `scripts/node-version.mts`（`readPinnedNodeVersion`），禁止跨脚本复制粘贴轮询、SSE 切分、Node 版本号或裸 `.catch(() => {})`。
+   - 凡启动子进程、临时服务、浏览器或 Electron 的脚本，必须在 `try / finally` 释放临时目录、文件锁与精确子进程 PID，不得依赖宿主 `~/.bashrc`、`BASH_ENV`/`ENV` 或写死固定端口。
+4. **拆分必须等价保活 & 棘轮同步收紧**：
+   - 结构拆分 PR 只做等价搬运，不混入行为改动；拆完必须通过 `npm run check`、`npm run check:headers` 及 `--self-test` / `--help` / 受影响测试。
+   - 凡 `SCRIPTS_LINE_RATCHET` 中脚本缩减后须同步下调上限；降至 `<= 800` 行时立即从表中移除。

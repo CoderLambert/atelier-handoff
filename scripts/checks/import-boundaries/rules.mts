@@ -44,6 +44,22 @@ export const RATCHET_LINE_LIMIT = 600;
 /** Dedicated soft warning threshold for scripts/checks/*.mts check scripts. */
 export const SCRIPTS_CHECKS_SOFT_LIMIT = 800;
 
+/** Ratchet limit for build, packaging, smoke, and eval scripts under scripts/. */
+export const SCRIPTS_RATCHET_LIMIT = 800;
+
+/**
+ * Only-down-never-up ratchet ceiling for existing >800-line scripts under scripts/.
+ * New scripts >800 lines are rejected; listed scripts must shrink or split by stage/scenario.
+ */
+export const SCRIPTS_LINE_RATCHET: Readonly<Record<string, number>> = {
+  'scripts/p1-smoke/driver.mts': 2387,
+  'scripts/linux/package.mts': 1581,
+  'scripts/evals/harness.mts': 1270,
+  'scripts/create-plugin.mts': 1185,
+  'scripts/smoke/compact-layout.mts': 938,
+  'scripts/p1-smoke/fixtures.mts': 815,
+};
+
 /** Tier 3 (hard cap): strict upper bound for unbaselined source files. */
 export const HARD_LINE_LIMIT = 1200;
 

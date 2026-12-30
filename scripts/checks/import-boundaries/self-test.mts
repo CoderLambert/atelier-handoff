@@ -17,6 +17,8 @@ import {
 import {
   DECLARATIVE_LINE_LIMIT_EXEMPTIONS,
   RATCHET_LINE_LIMIT,
+  SCRIPTS_LINE_RATCHET,
+  SCRIPTS_RATCHET_LIMIT,
   SOFT_LINE_RATCHET,
 } from './rules.mjs';
 
@@ -80,6 +82,32 @@ export function runImportBoundariesSelfTest(): void {
   assert.equal(checkScriptSoft.error, undefined);
   assert.ok(checkScriptSoft.softWarning?.includes('850'));
   assert.equal(checkScriptSoft.tier, 'info');
+
+  // Every SCRIPTS_LINE_RATCHET entry must be under scripts/ and > SCRIPTS_RATCHET_LIMIT
+  for (const [file, ceiling] of Object.entries(SCRIPTS_LINE_RATCHET)) {
+    assert.ok(
+      file.startsWith('scripts/'),
+      `SCRIPTS_LINE_RATCHET[${file}] must live under scripts/`,
+    );
+    assert.ok(
+      ceiling > SCRIPTS_RATCHET_LIMIT,
+      `SCRIPTS_LINE_RATCHET[${file}] (${ceiling}) should be removed once <= ${SCRIPTS_RATCHET_LIMIT}`,
+    );
+  }
+
+  // New >800-line scripts under scripts/ are blocked by SCRIPTS_RATCHET_LIMIT
+  const newScriptOver = evaluateLineLimit('scripts/smoke/new-giant.mts', 801);
+  assert.ok(newScriptOver.error?.includes('800-line scripts ratchet'));
+  assert.equal(newScriptOver.tier, 'ratchet');
+
+  // Baselined script stays info at ceiling and fails when growing
+  const baselinedScriptOk = evaluateLineLimit('scripts/linux/package.mts', 1581);
+  assert.equal(baselinedScriptOk.error, undefined);
+  assert.equal(baselinedScriptOk.tier, 'info');
+
+  const baselinedScriptOver = evaluateLineLimit('scripts/linux/package.mts', 1582);
+  assert.ok(baselinedScriptOver.error?.includes('scripts ratchet ceiling (1581)'));
+  assert.equal(baselinedScriptOver.tier, 'ratchet');
 
   // Tier 2 (>600 unbaselined error)
   const ratchetEval = evaluateLineLimit('server/modules/demo/service.ts', 650);
