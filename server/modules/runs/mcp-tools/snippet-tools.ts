@@ -323,6 +323,19 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
           );
         }
 
+        const existingBeforeApproval = await service.getPack(scope, packId, projectId ?? undefined);
+        if (!existingBeforeApproval) {
+          throw new AppError('SNIPPET_NOT_FOUND', `未找到代码片段包 ${scope}/${packId}。`, 404);
+        }
+        const baseSha256 = existingBeforeApproval.sha256;
+        if (expectedSha256 !== undefined && expectedSha256 !== baseSha256) {
+          throw new AppError(
+            'SNIPPET_CONFLICT',
+            '代码片段包已被其他会话修改，请重新读取后再删除。',
+            409,
+          );
+        }
+
         const targetPath =
           scope === 'project'
             ? `.atelier/snippets/${packId}.json`
@@ -350,7 +363,7 @@ export function registerSnippetTools(host: SnippetToolHost, registration: ToolRe
             scope,
             ...(projectId ? { projectId } : {}),
             packId,
-            ...(expectedSha256 !== undefined ? { expectedSha256 } : {}),
+            expectedSha256: baseSha256,
           });
         });
 

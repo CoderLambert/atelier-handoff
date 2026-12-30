@@ -42,6 +42,7 @@ export function VscodeImportDialog({
   const [languagesText, setLanguagesText] = useState('typescript, typescriptreact');
   const [jsonc, setJsonc] = useState('');
 
+  const effectiveScope: WritableSnippetLayer = projectId ? scope : 'user';
   const scopeOptions = projectId
     ? ([
         { value: 'project', label: t('snippetStudio.layer.project') },
@@ -57,8 +58,8 @@ export function VscodeImportDialog({
     if (!packId.trim() || !packName.trim() || languages.length === 0 || !jsonc.trim()) return;
     try {
       const saved = await importMutation.mutateAsync({
-        scope,
-        ...(scope === 'project' && projectId ? { projectId } : {}),
+        scope: effectiveScope,
+        ...(effectiveScope === 'project' && projectId ? { projectId } : {}),
         packId: packId.trim(),
         packName: packName.trim(),
         languages,
@@ -68,7 +69,7 @@ export function VscodeImportDialog({
         message: t('snippetStudio.toast.imported'),
         tone: 'success',
       });
-      onImported(scope, saved.pack.id);
+      onImported(effectiveScope, saved.pack.id);
       onOpenChange(false);
     } catch (error) {
       hostToastStore.show({
@@ -91,7 +92,7 @@ export function VscodeImportDialog({
             <span className="text-xs font-medium">{t('snippetStudio.field.scope')}</span>
             <SegmentedRadioGroup
               ariaLabel={t('snippetStudio.field.scope')}
-              value={scope}
+              value={effectiveScope}
               options={scopeOptions}
               onChange={setScope}
             />

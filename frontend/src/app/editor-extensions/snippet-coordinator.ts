@@ -95,16 +95,25 @@ export function createSnippetCoordinator(
     await loadSlot(slot);
   }
 
-  async function refreshLoadedLanguages(projectId?: string | null): Promise<void> {
+  async function refreshLoadedLanguages(
+    projectId?: string | null,
+    languages?: readonly string[],
+  ): Promise<void> {
     if (disposed) return;
-    const targets = [...slots.values()].filter(
-      (slot) => !projectId || slot.projectId === null || slot.projectId === projectId,
-    );
+    const langSet =
+      languages && languages.length > 0
+        ? new Set(languages.map((lang) => lang.trim().toLowerCase()).filter(Boolean))
+        : null;
+    const targets = [...slots.values()].filter((slot) => {
+      if (projectId && slot.projectId !== null && slot.projectId !== projectId) return false;
+      if (langSet && langSet.size > 0 && !langSet.has(slot.language)) return false;
+      return true;
+    });
     await Promise.all(targets.map((slot) => loadSlot(slot)));
   }
 
   const unsubscribeSse = subscribeSnippetsUpdated((event) => {
-    void refreshLoadedLanguages(event.projectId ?? null);
+    void refreshLoadedLanguages(event.projectId ?? null, event.languages);
   });
 
   return {

@@ -157,8 +157,15 @@ export function createSnippetPackExtension(
         disposables.push(
           ctx.onDidMountEditor((editor) => {
             activeEditor = editor;
+            const focusDisposable =
+              typeof editor.onDidFocusEditorText === 'function'
+                ? editor.onDidFocusEditorText(() => {
+                    activeEditor = editor;
+                  })
+                : null;
             return {
               dispose() {
+                focusDisposable?.dispose();
                 if (activeEditor === editor) activeEditor = null;
               },
             };
