@@ -1,12 +1,17 @@
 /**
  * @file 宿主共享统一 Monaco Diff 编辑器原语（React.lazy 动态懒加载外壳与单飞空闲预加载入口）。
  * @implementation 隔离 Monaco DiffEditor 体积，确保冷启动主包零静态引入；提供幂等的 preloadCodeDiffEditorMonaco() 与 scheduleCodeDiffEditorMonacoIdlePreload() 供 Git 工作台与代码编辑工作台按需预热。
- * @updated 2026-12-29T20:26:00-06:00
+ * @updated 2026-12-29T21:50:00-06:00
  */
 import { lazy, Suspense } from 'react';
 import { useUiTranslation } from '@/i18n';
 import type { DirectMonacoDiffEditorProps } from './monaco/direct-monaco-diff-editor';
 import { createSingleFlightPreloader } from './monaco/direct-monaco-session';
+
+export type {
+  MonacoDiffGitExtensionsConfig,
+  MonacoDiffGitHunkOpsConfig,
+} from './monaco/use-monaco-diff-git-extensions';
 
 export type CodeDiffEditorProps = Omit<DirectMonacoDiffEditorProps, 'monaco'>;
 

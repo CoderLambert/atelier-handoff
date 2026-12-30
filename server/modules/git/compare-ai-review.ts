@@ -1,7 +1,7 @@
 /**
  * @file 提供分支对比（base...head）的确定性 AI 预审清单与上下文摘要生成。
- * @implementation 复用 readGitCompareSummary 读取变更统计，按安全、契约/依赖、缺测试与变更规模规则生成检查项，并将 promptContext 严格控制在 12,000 字符内。
- * @updated 2026-12-29T21:35:00-06:00
+ * @implementation 复用 readGitCompareSummary 读取变更统计，按安全（含写命令敏感模块）、契约/依赖、缺测试与变更规模规则生成检查项，并以代理对安全方式将 promptContext 严格控制在 12,000 字符内。
+ * @updated 2026-12-29T21:50:00-06:00
  */
 import { z } from 'zod';
 import { gitSafeRef, type GitCompareFileSummary } from '#shared/git/git-workbench.js';
@@ -57,7 +57,7 @@ export const compareAiReviewResponse = z.strictObject({
 export type CompareAiReviewResponse = z.infer<typeof compareAiReviewResponse>;
 
 const SECURITY_PATH_PATTERN =
-  /(^|\/)(auth|token|crypto|security|permission|permissions|middleware|rbac|oauth|session|secret|credential)([^/]*)\b|(^|\/)server\/http\//iu;
+  /(^|\/)(auth|token|crypto|security|permission|permissions|middleware|rbac|oauth|session|secret|credential|git-hunk-ops|git-conflict-write|git-tags|exec|spawn)([^/]*)\b|(^|\/)server\/http\//iu;
 const SCHEMA_PATH_PATTERN =
   /(^|\/)(shared\/|migrations?\/|schema\/|prisma\/|drizzle\/|package\.json$|package-lock\.json$|pnpm-lock\.yaml$|yarn\.lock$|bun\.lockb?$)|(\.sql$|\.prisma$)/iu;
 const CONFIG_PATH_PATTERN =
@@ -160,6 +160,20 @@ function buildChecklist(
   return checklist;
 }
 
+function truncateUtf16Safe(value: string, maxCodeUnits: number): string {
+  if (value.length <= maxCodeUnits) {
+    return value;
+  }
+  let end = maxCodeUnits;
+  if (end > 0) {
+    const code = value.charCodeAt(end - 1);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      end -= 1;
+    }
+  }
+  return value.slice(0, end);
+}
+
 function buildPromptContext(params: {
   baseRef: string;
   headRef: string;
@@ -207,7 +221,8 @@ function buildPromptContext(params: {
 
   const truncationSuffix = '\n\n... [truncated]';
   return (
-    full.slice(0, MAX_COMPARE_PROMPT_CONTEXT_CHARS - truncationSuffix.length) + truncationSuffix
+    truncateUtf16Safe(full, MAX_COMPARE_PROMPT_CONTEXT_CHARS - truncationSuffix.length) +
+    truncationSuffix
   );
 }
 

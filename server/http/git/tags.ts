@@ -54,6 +54,9 @@ export async function readGitTagsRoute(
       rawPickaxe && rawPickaxe.length > 0 ? pickaxeParam.parse(rawPickaxe) : undefined;
     const rawPath = url.searchParams.get('path');
     const path = rawPath ? gitPath.parse(rawPath) : undefined;
+    const query = url.searchParams.get('query')?.trim() || undefined;
+    const author = url.searchParams.get('author')?.trim() || undefined;
+    const since = url.searchParams.get('since')?.trim() || undefined;
     return json(
       response,
       await readGitGraphHistory(
@@ -65,6 +68,9 @@ export async function readGitTagsRoute(
           ...(firstParent ? { firstParent: true } : {}),
           ...(pickaxe ? { pickaxe } : {}),
           ...(path ? { path } : {}),
+          ...(query ? { query } : {}),
+          ...(author ? { author } : {}),
+          ...(since ? { since } : {}),
         },
         signal,
       ),
