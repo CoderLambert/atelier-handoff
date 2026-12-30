@@ -1,7 +1,7 @@
 /**
  * @file 渲染分支任务卡片与监控网格共用的远端 Git 状态徽章及云会话跳转徽章。
  * @implementation 从 branch-wave-dialog.tsx 抽离纯展示子组件，统一卡片视图与实时监控网格中的徽章语义。
- * @updated 2026-12-26T02:45:00-06:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { ExternalLink, GitBranch } from 'lucide-react';
 import { Badge } from '@components/ui/badge';
@@ -9,6 +9,7 @@ import { Button } from '@components/ui/button';
 import type { BranchTaskCard } from '@shared/branch-orchestration';
 import { extractCloudSessionShortId } from '@shared/desktop/browser';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function RemoteGitBadge({ task }: { task: BranchTaskCard }) {
   const { t } = useUiTranslation('browser');
@@ -68,16 +69,17 @@ export function SessionJumpBadge({
   const shortId = extractCloudSessionShortId(sessionUrl);
   if (!sessionUrl || !shortId) return null;
   return (
-    <Button
-      type="button"
-      size="xs"
-      variant="outline"
-      className="h-5 px-1.5 font-mono text-2xs whitespace-nowrap shrink-0"
-      title={sessionUrl}
-      onClick={onOpen}
-    >
-      <ExternalLink className="h-2.5 w-2.5 mr-1" aria-hidden="true" />
-      {t('branchWaves.sessionBadge', { id: shortId })}
-    </Button>
+    <AppTooltip content={sessionUrl}>
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        className="h-5 px-1.5 font-mono text-2xs whitespace-nowrap shrink-0"
+        onClick={onOpen}
+      >
+        <ExternalLink className="h-2.5 w-2.5 mr-1" aria-hidden="true" />
+        {t('branchWaves.sessionBadge', { id: shortId })}
+      </Button>
+    </AppTooltip>
   );
 }

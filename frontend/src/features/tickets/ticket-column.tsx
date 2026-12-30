@@ -1,7 +1,7 @@
 /**
  * @file 渲染项目工单看板的单个状态列，支持语境化空态卡片、列头快捷新建、筛选无匹配重置与「已完成」列折叠。
  * @implementation 按状态渲染语义图标与 tabular-nums 计数胶囊，区分真无数据与筛选无匹配态，保持折叠竖条可接收拖拽。
- * @updated 2026-12-29T07:45:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import type { DragEvent } from 'react';
 import {
@@ -21,6 +21,7 @@ import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import type { TicketActionName } from '@/use-query/tickets/use-ticket-action';
 import { TicketCard } from './ticket-card';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface TicketColumnProps {
   status: Exclude<TicketStatus, 'canceled'>;
@@ -117,17 +118,18 @@ export function TicketColumn({
         onDragLeave={onDragLeave}
         onDrop={onDrop}
       >
-        <button
-          type="button"
-          className="tickets-column-rail-btn"
-          aria-label={t('board.expandDone', { count: items.length })}
-          title={t('board.expandDone', { count: items.length })}
-          onClick={onToggleCollapse}
-        >
-          <ChevronLeft size={14} aria-hidden="true" />
-          <span className={cn('tickets-column-dot', dotClass)} aria-hidden="true" />
-          <span className="tickets-column-rail-label tabular-nums">{`${label} · ${items.length}`}</span>
-        </button>
+        <AppTooltip content={t('board.expandDone', { count: items.length })}>
+          <button
+            type="button"
+            className="tickets-column-rail-btn"
+            aria-label={t('board.expandDone', { count: items.length })}
+            onClick={onToggleCollapse}
+          >
+            <ChevronLeft size={14} aria-hidden="true" />
+            <span className={cn('tickets-column-dot', dotClass)} aria-hidden="true" />
+            <span className="tickets-column-rail-label tabular-nums">{`${label} · ${items.length}`}</span>
+          </button>
+        </AppTooltip>
       </div>
     );
   }
@@ -149,26 +151,28 @@ export function TicketColumn({
         </div>
         <div className="tickets-column-header-actions">
           {status === 'backlog' && onNewTicket ? (
-            <button
-              type="button"
-              className="tickets-column-add-btn"
-              aria-label={t('board.quickAddBacklog')}
-              title={t('board.quickAddBacklog')}
-              onClick={onNewTicket}
-            >
-              <Plus size={14} aria-hidden="true" />
-            </button>
+            <AppTooltip content={t('board.quickAddBacklog')}>
+              <button
+                type="button"
+                className="tickets-column-add-btn"
+                aria-label={t('board.quickAddBacklog')}
+                onClick={onNewTicket}
+              >
+                <Plus size={14} aria-hidden="true" />
+              </button>
+            </AppTooltip>
           ) : null}
           {collapsible && onToggleCollapse ? (
-            <button
-              type="button"
-              className="tickets-column-collapse-btn"
-              aria-label={t('board.collapseDone')}
-              title={t('board.collapseDone')}
-              onClick={onToggleCollapse}
-            >
-              <ChevronsRight size={14} aria-hidden="true" />
-            </button>
+            <AppTooltip content={t('board.collapseDone')}>
+              <button
+                type="button"
+                className="tickets-column-collapse-btn"
+                aria-label={t('board.collapseDone')}
+                onClick={onToggleCollapse}
+              >
+                <ChevronsRight size={14} aria-hidden="true" />
+              </button>
+            </AppTooltip>
           ) : null}
         </div>
       </div>

@@ -1,7 +1,7 @@
 /**
  * @file 高优先级专业图片与 SVG 预览适配器，替代 FileVista 基础图片预览。
  * @implementation 支持非被动滚轮按光标锚点缩放、指针拖拽平移、旋转/水平垂直翻转、棋盘格/深/浅画布背景切换、自动像素对齐与原始尺寸显示，URL 来源直接渲染避免整文件拉入内存。
- * @updated 2026-12-22T19:08:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import {
   useCallback,
@@ -30,6 +30,7 @@ import {
   normalizeRotation,
   shouldUsePixelatedRendering,
 } from './pro-image-math';
+import { AppTooltip } from '@components/ui/tooltip';
 
 interface ProImagePreviewProps {
   readonly file: FileInfo;
@@ -279,100 +280,109 @@ export default function ProImagePreview({ file, reportError }: ProImagePreviewPr
     <div className="atelier-pro-image fv-image">
       <div className="atelier-pro-image__toolbar">
         <div className="atelier-pro-image__group">
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            aria-label={t('preview.zoomOut')}
-            title={t('preview.zoomOut')}
-            onClick={() => setZoom((z) => clampImageZoom(z / 1.25))}
-          >
-            <ZoomOut size={14} aria-hidden="true" />
-          </button>
+          <AppTooltip content={t('preview.zoomOut')}>
+            <button
+              type="button"
+              className="atelier-pro-btn"
+              aria-label={t('preview.zoomOut')}
+              onClick={() => setZoom((z) => clampImageZoom(z / 1.25))}
+            >
+              <ZoomOut size={14} aria-hidden="true" />
+            </button>
+          </AppTooltip>
           <span className="atelier-pro-image__zoom-readout">{Math.round(zoom * 100)}%</span>
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            aria-label={t('preview.zoomIn')}
-            title={t('preview.zoomIn')}
-            onClick={() => setZoom((z) => clampImageZoom(z * 1.25))}
-          >
-            <ZoomIn size={14} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="atelier-pro-btn atelier-pro-btn--text"
-            title={t('preview.actualSize')}
-            onClick={() => setZoom(1)}
-          >
-            1:1
-          </button>
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            aria-label={t('preview.fitViewport')}
-            title={t('preview.fitViewport')}
-            onClick={applyFit}
-          >
-            <Maximize2 size={13} aria-hidden="true" />
-          </button>
+          <AppTooltip content={t('preview.zoomIn')}>
+            <button
+              type="button"
+              className="atelier-pro-btn"
+              aria-label={t('preview.zoomIn')}
+              onClick={() => setZoom((z) => clampImageZoom(z * 1.25))}
+            >
+              <ZoomIn size={14} aria-hidden="true" />
+            </button>
+          </AppTooltip>
+          <AppTooltip content={t('preview.actualSize')}>
+            <button
+              type="button"
+              className="atelier-pro-btn atelier-pro-btn--text"
+              onClick={() => setZoom(1)}
+            >
+              1:1
+            </button>
+          </AppTooltip>
+          <AppTooltip content={t('preview.fitViewport')}>
+            <button
+              type="button"
+              className="atelier-pro-btn"
+              aria-label={t('preview.fitViewport')}
+              onClick={applyFit}
+            >
+              <Maximize2 size={13} aria-hidden="true" />
+            </button>
+          </AppTooltip>
 
           <span className="atelier-pro-divider" aria-hidden="true" />
 
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            aria-label={t('preview.rotateLeft')}
-            title={t('preview.rotateLeft')}
-            onClick={() => setRotation((r) => normalizeRotation(r - 90))}
-          >
-            <RotateCcw size={14} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            aria-label={t('preview.rotateRight')}
-            title={t('preview.rotateRight')}
-            onClick={() => setRotation((r) => normalizeRotation(r + 90))}
-          >
-            <RotateCw size={14} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            data-active={flipH ? 'true' : undefined}
-            aria-pressed={flipH}
-            aria-label={t('preview.flipHorizontal')}
-            title={t('preview.flipHorizontal')}
-            onClick={() => setFlipH((v) => !v)}
-          >
-            <FlipHorizontal2 size={14} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="atelier-pro-btn"
-            data-active={flipV ? 'true' : undefined}
-            aria-pressed={flipV}
-            aria-label={t('preview.flipVertical')}
-            title={t('preview.flipVertical')}
-            onClick={() => setFlipV((v) => !v)}
-          >
-            <FlipVertical2 size={14} aria-hidden="true" />
-          </button>
+          <AppTooltip content={t('preview.rotateLeft')}>
+            <button
+              type="button"
+              className="atelier-pro-btn"
+              aria-label={t('preview.rotateLeft')}
+              onClick={() => setRotation((r) => normalizeRotation(r - 90))}
+            >
+              <RotateCcw size={14} aria-hidden="true" />
+            </button>
+          </AppTooltip>
+          <AppTooltip content={t('preview.rotateRight')}>
+            <button
+              type="button"
+              className="atelier-pro-btn"
+              aria-label={t('preview.rotateRight')}
+              onClick={() => setRotation((r) => normalizeRotation(r + 90))}
+            >
+              <RotateCw size={14} aria-hidden="true" />
+            </button>
+          </AppTooltip>
+          <AppTooltip content={t('preview.flipHorizontal')}>
+            <button
+              type="button"
+              className="atelier-pro-btn"
+              data-active={flipH ? 'true' : undefined}
+              aria-pressed={flipH}
+              aria-label={t('preview.flipHorizontal')}
+              onClick={() => setFlipH((v) => !v)}
+            >
+              <FlipHorizontal2 size={14} aria-hidden="true" />
+            </button>
+          </AppTooltip>
+          <AppTooltip content={t('preview.flipVertical')}>
+            <button
+              type="button"
+              className="atelier-pro-btn"
+              data-active={flipV ? 'true' : undefined}
+              aria-pressed={flipV}
+              aria-label={t('preview.flipVertical')}
+              onClick={() => setFlipV((v) => !v)}
+            >
+              <FlipVertical2 size={14} aria-hidden="true" />
+            </button>
+          </AppTooltip>
 
           <span className="atelier-pro-divider" aria-hidden="true" />
 
-          <button
-            type="button"
-            className="atelier-pro-btn atelier-pro-btn--text"
-            title={t('preview.cycleBackdrop')}
-            onClick={cycleBackdrop}
-          >
-            {backdrop === 'checker'
-              ? t('preview.backdropChecker')
-              : backdrop === 'dark'
-                ? t('preview.backdropDark')
-                : t('preview.backdropLight')}
-          </button>
+          <AppTooltip content={t('preview.cycleBackdrop')}>
+            <button
+              type="button"
+              className="atelier-pro-btn atelier-pro-btn--text"
+              onClick={cycleBackdrop}
+            >
+              {backdrop === 'checker'
+                ? t('preview.backdropChecker')
+                : backdrop === 'dark'
+                  ? t('preview.backdropDark')
+                  : t('preview.backdropLight')}
+            </button>
+          </AppTooltip>
           <button
             type="button"
             className="atelier-pro-btn atelier-pro-btn--text"

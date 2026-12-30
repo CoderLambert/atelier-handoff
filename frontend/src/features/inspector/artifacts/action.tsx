@@ -1,7 +1,7 @@
 /**
  * @file 展示交付物卡片及其预览和文件操作入口。
  * @implementation 根据交付物可用状态显示信息，按需加载预览弹窗，并在卡片和弹窗之间共享保存与定位状态。
- * @updated 2026-11-20T03:34:05+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { lazy, Suspense, useState } from 'react';
@@ -12,6 +12,7 @@ import type { Artifact } from '@shared/types';
 import { useArtifactFileActions } from '@/use-query/artifacts/use-artifact-file-actions';
 import { ArtifactFileActions } from './file-actions';
 import { Loading, formatBytes } from '../shared';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const ArtifactDialog = lazy(() => import('./dialog'));
 export type ArtifactActionProps = {
@@ -67,12 +68,11 @@ export function ArtifactAction({
             <FileText aria-hidden="true" className={compact ? 'size-4' : 'size-5'} />
           </span>
           <span className="min-w-0 flex-1">
-            <span
-              className={cn('block truncate font-medium', compact ? 'text-sm' : 'text-xs')}
-              title={artifact.name}
-            >
-              {artifact.name}
-            </span>
+            <AppTooltip content={artifact.name}>
+              <span className={cn('block truncate font-medium', compact ? 'text-sm' : 'text-xs')}>
+                {artifact.name}
+              </span>
+            </AppTooltip>
             <span
               className={cn(
                 'block truncate text-muted-foreground',

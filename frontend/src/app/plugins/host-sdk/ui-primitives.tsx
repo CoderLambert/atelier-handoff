@@ -1,7 +1,7 @@
 /**
  * @file 为 Tier 2 受信宿主扩展提供类型安全的原生 Atelier UI 原语适配器集合。
  * @implementation 将宿主共享的 DiffBlock、CodeViewer、CodeEditor、SchemaViewer、FilePreview、Button、Badge、Input、Switch 包装为满足 AtelierHostUiPrimitives 契约的冻结对象，避免双重类型断言并保持 shared 层零 React 依赖。
- * @updated 2026-12-29T22:25:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { Fragment, lazy, Suspense, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
@@ -28,6 +28,7 @@ import { Input } from '@components/ui/input';
 import { Checkbox } from '@components/ui/checkbox';
 import { Switch } from '@components/ui/switch';
 import { Textarea } from '@components/ui/textarea';
+import { AppTooltip } from '@components/ui/tooltip';
 import { useUiTranslation } from '@/i18n';
 
 const LazyFilePreview = lazy(() => import('@components/preview/file'));
@@ -91,20 +92,20 @@ function HostPluginButton({
   onClick,
   children,
 }: AtelierHostButtonProps) {
-  return (
+  const button = (
     <Button
       variant={variant}
       size={size}
       type={type}
       disabled={disabled}
       className={className}
-      title={title}
       aria-label={ariaLabel}
       onClick={onClick ? (event) => onClick(event) : undefined}
     >
       {children as ReactNode}
     </Button>
   );
+  return title ? <AppTooltip content={title}>{button}</AppTooltip> : button;
 }
 
 function HostPluginBadge({ variant, className, children }: AtelierHostBadgeProps) {

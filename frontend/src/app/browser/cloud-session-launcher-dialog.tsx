@@ -1,7 +1,7 @@
 /**
  * @file 提供内置浏览器面板中的云端会话（Gemini Web）联调启动对话框。
  * @implementation 支持双语 i18n、WAI-ARIA radiogroup 分段选择、预填/自动发送模式与多分支任务列表，自动释放人工控制并调用后端一键批量启动接口。
- * @updated 2026-12-28T12:52:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useState } from 'react';
 import { Copy, ExternalLink, Plus, Sparkles, Trash2 } from 'lucide-react';
@@ -22,6 +22,7 @@ import { useUiTranslation } from '@/i18n';
 import { useLaunchCloudSessions } from '@/use-query/browser/use-launch-cloud-sessions';
 import { CLOUD_SESSION_STATUS_I18N_KEY } from './multi-slot-control-bar';
 import { SegmentedRadioGroup } from './segmented-radio-group';
+import { AppTooltip } from '@components/ui/tooltip';
 
 interface DraftTask {
   readonly id: string;
@@ -153,16 +154,17 @@ export function CloudSessionLauncherDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          className="desktop-browser-icon"
-          aria-label={t('cloudSessions.trigger')}
-          title={t('cloudSessions.trigger')}
-        >
-          <Sparkles data-icon="inline-start" aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('cloudSessions.trigger')}>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            className="desktop-browser-icon"
+            aria-label={t('cloudSessions.trigger')}
+          >
+            <Sparkles data-icon="inline-start" aria-hidden="true" />
+          </Button>
+        </AppTooltip>
       </DialogTrigger>
       <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>

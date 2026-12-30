@@ -1,12 +1,13 @@
 /**
  * @file 渲染定时任务详情页顶部的四格核心状态摘要条。
  * @implementation 展示触发周期、下次执行倒计时、最近一次运行结果（退出码/耗时）与通知策略摘要。
- * @updated 2026-12-29T02:55:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import type { ScheduledTaskRun, ScheduledTask } from '@shared/types';
 import { translateDynamic, useUiTranslation } from '@/i18n';
 import { formatScheduleSummary } from './card';
 import { formatCompactCadence, formatRelativeCountdown } from './schedule-helpers';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface ScheduleMetaStripProps {
   task: ScheduledTask;
@@ -27,24 +28,24 @@ export function ScheduleMetaStrip({
     <div className="schedules-meta-strip">
       <div className="schedules-meta-cell">
         <span className="schedules-meta-cell-label">{t('meta.cadenceLabel')}</span>
-        <span
-          className="schedules-meta-cell-value"
-          title={formatScheduleSummary(task, (key) => translateDynamic('schedules', key))}
+        <AppTooltip
+          content={formatScheduleSummary(task, (key) => translateDynamic('schedules', key))}
         >
-          {formatCompactCadence(task, (key) => translateDynamic('schedules', key))} ·{' '}
-          {task.timeZone}
-        </span>
+          <span className="schedules-meta-cell-value">
+            {formatCompactCadence(task, (key) => translateDynamic('schedules', key))} ·{' '}
+            {task.timeZone}
+          </span>
+        </AppTooltip>
       </div>
       <div className="schedules-meta-cell">
         <span className="schedules-meta-cell-label">{t('meta.nextRunLabel')}</span>
-        <span
-          className="schedules-meta-cell-value"
-          title={task.nextRunAt ? formatDateTime(task.nextRunAt) : undefined}
-        >
-          {task.nextRunAt
-            ? `${formatRelativeCountdown(task.nextRunAt, locale)} (${formatDateTime(task.nextRunAt)})`
-            : t('meta.noNextRun')}
-        </span>
+        <AppTooltip content={task.nextRunAt ? formatDateTime(task.nextRunAt) : undefined}>
+          <span className="schedules-meta-cell-value">
+            {task.nextRunAt
+              ? `${formatRelativeCountdown(task.nextRunAt, locale)} (${formatDateTime(task.nextRunAt)})`
+              : t('meta.noNextRun')}
+          </span>
+        </AppTooltip>
       </div>
       <div className="schedules-meta-cell">
         <span className="schedules-meta-cell-label">{t('meta.lastResultLabel')}</span>

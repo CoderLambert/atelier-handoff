@@ -1,7 +1,7 @@
 /**
  * @file 渲染项目工单看板顶部栏（品牌标识、项目选择器、可清除搜索、待介入筛选与操作区）。
  * @implementation 从主看板入口拆分出独立顶栏组件，严格复用共享 Select/Input/Button 与 --ui-* 令牌。
- * @updated 2026-12-29T07:49:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import type { RefObject } from 'react';
 import { KanbanSquare, Plus, Search, X } from 'lucide-react';
@@ -17,6 +17,7 @@ import {
 } from '@components/ui/select';
 import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface TicketsTopbarProps {
   projects: readonly Project[];
@@ -101,18 +102,19 @@ export function TicketsTopbar({
             }}
           />
           {search ? (
-            <button
-              type="button"
-              className="tickets-search-clear"
-              aria-label={t('board.clearSearch')}
-              title={t('board.clearSearch')}
-              onClick={() => {
-                onSearchChange('');
-                searchInputRef.current?.focus();
-              }}
-            >
-              <X size={13} aria-hidden="true" />
-            </button>
+            <AppTooltip content={t('board.clearSearch')}>
+              <button
+                type="button"
+                className="tickets-search-clear"
+                aria-label={t('board.clearSearch')}
+                onClick={() => {
+                  onSearchChange('');
+                  searchInputRef.current?.focus();
+                }}
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            </AppTooltip>
           ) : null}
         </div>
         {attentionCount > 0 ? (

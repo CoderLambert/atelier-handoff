@@ -1,7 +1,7 @@
 /**
  * @file 终端面板顶栏（标签页/分屏组切换、新建与 Profile 菜单、分屏/清屏/复制/快捷命令/SSH/全屏操作栏）。
  * @implementation 保持标签滚轮横向滚动与按钮无障碍标签，组合子菜单与插件工具栏插槽。
- * @updated 2026-12-26T06:44:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { Fragment, type WheelEvent } from 'react';
 import {
@@ -30,6 +30,7 @@ import type { TerminalClientSession } from '../terminal-client';
 import { terminalStateKeys } from '../terminal-errors';
 import type { TerminalSplitOrientation } from '../terminal-ui-state';
 import { TerminalConnectionStatus } from '../terminal-viewport';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface TerminalHeaderProps {
   readonly panelLayout: PanelViewProps<PanelInstance<'atelier.terminal', SessionPanelTarget>>;
@@ -107,29 +108,33 @@ export function TerminalHeader({
         className="terminal-tab"
         data-selected={isSelected || undefined}
       >
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-pressed={isSelected}
-          title={`${t('tab', { number: index + 1 })} · ${t(terminalStateKeys[terminal.state])}`}
-          onClick={() => onChoose(terminal)}
+        <AppTooltip
+          content={`${t('tab', { number: index + 1 })} · ${t(terminalStateKeys[terminal.state])}`}
         >
-          <TerminalSquare data-icon="inline-start" aria-hidden="true" />
-          {terminal.title || terminal.shellName || t('tab', { number: index + 1 })}
-          {terminal.state !== 'running' && (
-            <span className="terminal-tab-state">{t(terminalStateKeys[terminal.state])}</span>
-          )}
-        </Button>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          aria-label={t('closeTab', { number: index + 1 })}
-          title={t('closeTab', { number: index + 1 })}
-          disabled={busy}
-          onClick={() => onCloseTerminal(terminal)}
-        >
-          <X aria-hidden="true" />
-        </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-pressed={isSelected}
+            onClick={() => onChoose(terminal)}
+          >
+            <TerminalSquare data-icon="inline-start" aria-hidden="true" />
+            {terminal.title || terminal.shellName || t('tab', { number: index + 1 })}
+            {terminal.state !== 'running' && (
+              <span className="terminal-tab-state">{t(terminalStateKeys[terminal.state])}</span>
+            )}
+          </Button>
+        </AppTooltip>
+        <AppTooltip content={t('closeTab', { number: index + 1 })}>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label={t('closeTab', { number: index + 1 })}
+            disabled={busy}
+            onClick={() => onCloseTerminal(terminal)}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </AppTooltip>
       </span>
     );
   };
@@ -175,16 +180,17 @@ export function TerminalHeader({
                 </div>
               );
             })}
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t('new')}
-              title={t('new')}
-              disabled={!canCreateNow}
-              onClick={() => onRunAction('new')}
-            >
-              <Plus aria-hidden="true" />
-            </Button>
+            <AppTooltip content={t('new')}>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t('new')}
+                disabled={!canCreateNow}
+                onClick={() => onRunAction('new')}
+              >
+                <Plus aria-hidden="true" />
+              </Button>
+            </AppTooltip>
             <TerminalProfileMenu
               profiles={profiles}
               defaultProfileId={defaultProfileId}
@@ -203,56 +209,60 @@ export function TerminalHeader({
       <div className="terminal-actions">
         {selected && (
           <>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t('splitRight')}
-              title={t('splitRight')}
-              disabled={!canSplitNow}
-              onClick={() => onSplitTerminal('horizontal')}
-            >
-              <Columns2 className="size-3.5" aria-hidden="true" />
-            </Button>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t('splitDown')}
-              title={t('splitDown')}
-              disabled={!canSplitNow}
-              onClick={() => onSplitTerminal('vertical')}
-            >
-              <Rows2 className="size-3.5" aria-hidden="true" />
-            </Button>
+            <AppTooltip content={t('splitRight')}>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t('splitRight')}
+                disabled={!canSplitNow}
+                onClick={() => onSplitTerminal('horizontal')}
+              >
+                <Columns2 className="size-3.5" aria-hidden="true" />
+              </Button>
+            </AppTooltip>
+            <AppTooltip content={t('splitDown')}>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t('splitDown')}
+                disabled={!canSplitNow}
+                onClick={() => onSplitTerminal('vertical')}
+              >
+                <Rows2 className="size-3.5" aria-hidden="true" />
+              </Button>
+            </AppTooltip>
           </>
         )}
         {client && (
           <>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t('clear')}
-              title={t('clear')}
-              onClick={() => onRunAction('clear')}
-            >
-              <Eraser aria-hidden="true" />
-            </Button>
+            <AppTooltip content={t('clear')}>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t('clear')}
+                onClick={() => onRunAction('clear')}
+              >
+                <Eraser aria-hidden="true" />
+              </Button>
+            </AppTooltip>
             <TerminalConnectionStatus
               key={`${selected?.runtimeId}:${selected?.terminalId}`}
               client={client}
             />
           </>
         )}
-        <Button
-          type="button"
-          size="icon-sm"
-          variant={copyOnSelect ? 'secondary' : 'ghost'}
-          aria-pressed={copyOnSelect}
-          aria-label={copyOnSelect ? t('copyOnSelectOn') : t('copyOnSelectOff')}
-          title={copyOnSelect ? t('copyOnSelectOn') : t('copyOnSelectOff')}
-          onClick={onToggleCopyOnSelect}
-        >
-          <CopyCheck className="size-3.5" aria-hidden="true" />
-        </Button>
+        <AppTooltip content={copyOnSelect ? t('copyOnSelectOn') : t('copyOnSelectOff')}>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant={copyOnSelect ? 'secondary' : 'ghost'}
+            aria-pressed={copyOnSelect}
+            aria-label={copyOnSelect ? t('copyOnSelectOn') : t('copyOnSelectOff')}
+            onClick={onToggleCopyOnSelect}
+          >
+            <CopyCheck className="size-3.5" aria-hidden="true" />
+          </Button>
+        </AppTooltip>
         <QuickCommandsMenu
           sessionId={sessionId}
           projectId={projectId}
@@ -262,20 +272,21 @@ export function TerminalHeader({
         />
         <SshHostsMenu sessionId={sessionId} projectId={projectId} disabled={!canCreateNow} />
         <LazyPluginSlotHost slotId="terminal-toolbar" projectId={projectId} />
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label={fullscreenLabel}
-          title={fullscreenLabel}
-          onClick={onToggleFullscreen}
-        >
-          {fullscreen ? (
-            <Minimize2 className="size-3.5" aria-hidden="true" />
-          ) : (
-            <Maximize2 className="size-3.5" aria-hidden="true" />
-          )}
-        </Button>
+        <AppTooltip content={fullscreenLabel}>
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={fullscreenLabel}
+            onClick={onToggleFullscreen}
+          >
+            {fullscreen ? (
+              <Minimize2 className="size-3.5" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="size-3.5" aria-hidden="true" />
+            )}
+          </Button>
+        </AppTooltip>
         {showCollapseButton !== false && (
           <PanelLayoutButtons
             layout={{ ...panelLayout, expandable: false }}

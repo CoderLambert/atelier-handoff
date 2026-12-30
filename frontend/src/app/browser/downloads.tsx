@@ -1,7 +1,7 @@
 /**
  * @file 提供项目浏览器下载列表和文件操作入口。
  * @implementation 在 Dialog 中呈现进度和保存位置，通过类型化桥接读取预览、用系统应用打开或定位文件，并管理反馈与焦点。
- * @updated 2026-11-20T20:17:41+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowLeft, Check, CircleAlert, Download, File, FolderOpen } from 'lucide-react';
@@ -36,16 +36,19 @@ import {
   type DownloadAction,
   type DownloadNotice,
 } from './downloads-helpers';
+import { AppTooltip } from '@components/ui/tooltip';
 
 function DownloadPath({ path }: { path: string }) {
   const { t } = useUiTranslation('browser');
   const label = path || t('downloads.pathPending');
   return (
     <details className="min-w-0 text-xs text-muted-foreground">
-      <summary className="cursor-pointer truncate" title={label}>
-        {t('downloads.pathLabel')}
-        <bdi>{label}</bdi>
-      </summary>
+      <AppTooltip content={label}>
+        <summary className="cursor-pointer truncate">
+          {t('downloads.pathLabel')}
+          <bdi>{label}</bdi>
+        </summary>
+      </AppTooltip>
       <p className="mt-1 select-text wrap-anywhere" dir="auto">
         {label}
       </p>
@@ -215,28 +218,29 @@ export function BrowserDownloads({
     <>
       <Dialog open={open} onOpenChange={changeOpen}>
         <DialogTrigger asChild>
-          <Button
-            type="button"
-            size="xs"
-            variant={activeCount ? 'secondary' : 'ghost'}
-            className="desktop-browser-download-trigger"
-            aria-label={t('downloads.label')}
-            aria-describedby={summaryId}
-            title={t('downloads.triggerTitle', { summary })}
-          >
-            <Download data-icon="inline-start" aria-hidden="true" />
-            {activeCount ? (
-              <span aria-hidden="true">
-                {activeCount > 99
-                  ? t('downloads.badgeOverflow', { limit: (99).toLocaleString(locale) })
-                  : activeCount.toLocaleString(locale)}
-              </span>
-            ) : error || lastResult === 'interrupted' ? (
-              <CircleAlert data-icon="inline-end" aria-hidden="true" />
-            ) : lastResult === 'completed' ? (
-              <Check data-icon="inline-end" aria-hidden="true" />
-            ) : null}
-          </Button>
+          <AppTooltip content={t('downloads.triggerTitle', { summary })}>
+            <Button
+              type="button"
+              size="xs"
+              variant={activeCount ? 'secondary' : 'ghost'}
+              className="desktop-browser-download-trigger"
+              aria-label={t('downloads.label')}
+              aria-describedby={summaryId}
+            >
+              <Download data-icon="inline-start" aria-hidden="true" />
+              {activeCount ? (
+                <span aria-hidden="true">
+                  {activeCount > 99
+                    ? t('downloads.badgeOverflow', { limit: (99).toLocaleString(locale) })
+                    : activeCount.toLocaleString(locale)}
+                </span>
+              ) : error || lastResult === 'interrupted' ? (
+                <CircleAlert data-icon="inline-end" aria-hidden="true" />
+              ) : lastResult === 'completed' ? (
+                <Check data-icon="inline-end" aria-hidden="true" />
+              ) : null}
+            </Button>
+          </AppTooltip>
         </DialogTrigger>
         <DialogContent
           className={cn(
@@ -295,14 +299,12 @@ export function BrowserDownloads({
           >
             <section className="min-w-0 shrink-0" aria-label={t('downloads.locationLabel')}>
               <h3 className="text-xs font-medium">{t('downloads.directory')}</h3>
-              <p
-                className="mt-1 truncate text-xs text-muted-foreground"
-                title={state?.downloadDirectory}
-                dir="auto"
-              >
-                {state?.downloadDirectory ||
-                  t(state ? 'downloads.directoryUnavailable' : 'downloads.readingLocation')}
-              </p>
+              <AppTooltip content={state?.downloadDirectory}>
+                <p className="mt-1 truncate text-xs text-muted-foreground" dir="auto">
+                  {state?.downloadDirectory ||
+                    t(state ? 'downloads.directoryUnavailable' : 'downloads.readingLocation')}
+                </p>
+              </AppTooltip>
             </section>
             <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
               {!state ? (
@@ -324,9 +326,11 @@ export function BrowserDownloads({
                         </div>
                         <div className="flex min-w-0 flex-1 flex-col gap-2">
                           <div className="flex min-w-0 flex-col gap-1">
-                            <h3 className="truncate text-sm font-semibold" title={name}>
-                              <bdi>{name}</bdi>
-                            </h3>
+                            <AppTooltip content={name}>
+                              <h3 className="truncate text-sm font-semibold">
+                                <bdi>{name}</bdi>
+                              </h3>
+                            </AppTooltip>
                             <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-muted-foreground">
                               <span
                                 className={cn(

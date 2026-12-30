@@ -1,7 +1,7 @@
 /**
  * @file 在插件设置卡片中渲染单个外部插件的只读运行态诊断条。
  * @implementation 订阅 TrustedHostPluginLoader 渲染侧冷启/激活状态，并合并 engines.atelier 兼容性校验与后端 Worker RPC/P95/崩溃/熔断倒计时统计，以紧凑只读徽章呈现。
- * @updated 2026-12-21T05:06:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useCallback, useSyncExternalStore } from 'react';
 import { Activity, AlertTriangle, Clock } from 'lucide-react';
@@ -14,6 +14,7 @@ import {
 import { Badge } from '@components/ui/badge';
 import { trustedPluginLoader } from '@/app/plugins/host-sdk/trusted-loader';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface PluginDiagnosticsAlerts {
   readonly engineIncompatible: {
@@ -179,9 +180,9 @@ export function PluginDiagnosticsStrip({
         </Badge>
       ) : null}
       {inactiveHint && !unapprovedDigest ? (
-        <span className="text-muted-foreground" title={inactiveHint}>
-          {inactiveHint}
-        </span>
+        <AppTooltip content={inactiveHint}>
+          <span className="text-muted-foreground">{inactiveHint}</span>
+        </AppTooltip>
       ) : null}
       {clientDiag && clientDiag.coldActivationMs !== null ? (
         <span className="font-mono">
@@ -220,14 +221,15 @@ export function PluginDiagnosticsStrip({
         </span>
       ) : null}
       {errorDetail ? (
-        <span
-          className="text-destructive inline-flex max-w-full items-center gap-1 truncate"
-          title={errorDetail}
-          aria-label={errorDetail}
-        >
-          <AlertTriangle size={11} className="shrink-0" aria-hidden="true" />
-          <span className="truncate">{errorDetail}</span>
-        </span>
+        <AppTooltip content={errorDetail}>
+          <span
+            className="text-destructive inline-flex max-w-full items-center gap-1 truncate"
+            aria-label={errorDetail}
+          >
+            <AlertTriangle size={11} className="shrink-0" aria-hidden="true" />
+            <span className="truncate">{errorDetail}</span>
+          </span>
+        </AppTooltip>
       ) : null}
     </div>
   );

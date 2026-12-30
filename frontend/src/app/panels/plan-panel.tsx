@@ -1,7 +1,7 @@
 /**
  * @file 在工作区右侧以只读方式预览固定的方案修订。
  * @implementation 按会话、运行与修订读取正文，复用 Markdown 和面板布局；自动停靠时不抢焦点。
- * @updated 2026-11-30T10:25:47+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useEffect, useRef } from 'react';
 import { ClipboardList, X } from 'lucide-react';
@@ -16,6 +16,7 @@ import {
   type SessionPanelTarget,
 } from '@/panel-sdk';
 import { usePlanRevision } from '@/use-query/sessions/use-plan-revision';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface PlanPanelProps extends PanelViewProps<
   PanelInstance<typeof BUILTIN_PANEL_IDS.plan, SessionPanelTarget>
@@ -72,16 +73,17 @@ export default function PlanPanel({
             dockLabel={t('commands.previewDock')}
             collapseLabel={t('commands.previewCollapse')}
           />
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            onClick={onClose}
-            aria-label={t('commands.previewClose')}
-            title={t('commands.previewClose')}
-          >
-            <X aria-hidden="true" />
-          </Button>
+          <AppTooltip content={t('commands.previewClose')}>
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              onClick={onClose}
+              aria-label={t('commands.previewClose')}
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         </div>
       </header>
       <div

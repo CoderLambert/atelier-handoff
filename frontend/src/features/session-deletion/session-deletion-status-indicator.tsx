@@ -1,7 +1,7 @@
 /**
  * @file 提供后台会话删除与清理进度的状态指示器组件。
  * @implementation 监听会话删除状态并在清理中或重试失败时向用户展示轻量提示。
- * @updated 2026-12-04T09:28:00Z
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useRef } from 'react';
 import { Trash2 } from 'lucide-react';
@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover'
 import { useSessionDeletionStatuses } from '@/use-query/session-deletions/use-session-deletion-status';
 import { dismissSessionDeletion, useTrackedSessionDeletions } from './operations';
 import { useSessionDeletionText } from './text';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function SessionDeletionStatusIndicator() {
   const { text } = useSessionDeletionText();
@@ -43,19 +44,20 @@ export function SessionDeletionStatusIndicator() {
         {latestText}
       </span>
       <PopoverTrigger asChild>
-        <Button
-          ref={trigger}
-          variant="ghost"
-          size="sm"
-          aria-label={text('cleanup')}
-          aria-description={latestText}
-          title={latestText}
-        >
-          <Trash2 data-icon="inline-start" aria-hidden="true" />
-          <span aria-hidden="true" className="hidden xl:inline">
-            {summary}
-          </span>
-        </Button>
+        <AppTooltip content={latestText}>
+          <Button
+            ref={trigger}
+            variant="ghost"
+            size="sm"
+            aria-label={text('cleanup')}
+            aria-description={latestText}
+          >
+            <Trash2 data-icon="inline-start" aria-hidden="true" />
+            <span aria-hidden="true" className="hidden xl:inline">
+              {summary}
+            </span>
+          </Button>
+        </AppTooltip>
       </PopoverTrigger>
       <PopoverContent align="end" side="bottom" aria-label={text('cleanup')} className="w-80">
         <h2 className="mb-2 font-semibold">{text('cleanup')}</h2>

@@ -1,7 +1,7 @@
 /**
  * @file 已安装外部插件的行内操作条与卸载确认弹窗。
  * @implementation 提供来源标识（commit SHA 或本地徽章）、检查更新以及可选清除插件数据的卸载确认弹窗。
- * @updated 2026-12-26T06:30:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useState } from 'react';
 import { RefreshCw, Trash2 } from 'lucide-react';
@@ -21,6 +21,7 @@ import { useUiTranslation } from '@/i18n';
 import { useCheckExternalPluginUpdate } from '@/use-query/plugins/use-check-external-plugin-update';
 import { useUninstallExternalPlugin } from '@/use-query/plugins/use-uninstall-external-plugin';
 import { formatExternalPluginError } from './catalog';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface ExternalPluginRowActionsProps {
   installed: InstalledExternalPlugin;
@@ -80,12 +81,11 @@ export function ExternalPluginRowActions({
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {installed.source.kind === 'github' ? (
-        <code
-          title={installed.source.commitSha}
-          className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-2xs"
-        >
-          {installed.source.commitSha.slice(0, 10)}
-        </code>
+        <AppTooltip content={installed.source.commitSha}>
+          <code className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-2xs">
+            {installed.source.commitSha.slice(0, 10)}
+          </code>
+        </AppTooltip>
       ) : (
         <Badge variant="outline" className="text-2xs">
           {t('external.localSource')}

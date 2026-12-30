@@ -1,7 +1,7 @@
 /**
  * @file 渲染项目工单看板卡片（两层信息结构、hover 拖拽手柄、拖拽态、三段进度条与紧凑快捷动作）。
  * @implementation 合并项目/编号眉标与分支/Worktree 紧凑胶囊，强化卡片阴影层级、tabular-nums 时间戳与 xs 快捷按钮。
- * @updated 2026-12-29T07:45:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import type { DragEvent } from 'react';
 import { GitBranch, GripVertical } from 'lucide-react';
@@ -10,6 +10,7 @@ import { Button } from '@components/ui/button';
 import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import type { TicketActionName } from '@/use-query/tickets/use-ticket-action';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface TicketCardProps {
   ticket: TicketDetail;
@@ -132,9 +133,9 @@ export function TicketCard({
       <div className="ticket-card-top">
         <div className="ticket-card-eyebrow-group">
           <GripVertical className="ticket-card-grip" size={14} aria-hidden="true" />
-          <span className="ticket-card-eyebrow" title={eyebrow}>
-            {eyebrow}
-          </span>
+          <AppTooltip content={eyebrow}>
+            <span className="ticket-card-eyebrow">{eyebrow}</span>
+          </AppTooltip>
         </div>
         {attentionText ? (
           <span className="ticket-tag is-warning">{attentionText}</span>
@@ -146,16 +147,17 @@ export function TicketCard({
       <div className="ticket-card-title">{ticket.title}</div>
 
       <div className="ticket-card-tags">
-        <span
-          className="ticket-meta-pill"
-          title={`${ticket.branch} · ${ticket.useWorktree ? t('card.worktree') : t('card.inPlace')}`}
+        <AppTooltip
+          content={`${ticket.branch} · ${ticket.useWorktree ? t('card.worktree') : t('card.inPlace')}`}
         >
-          <GitBranch size={12} aria-hidden="true" />
-          <span className="truncate">{ticket.branch}</span>
-          {ticket.useWorktree ? (
-            <span className="ticket-wt-badge">{t('card.worktreeShort')}</span>
-          ) : null}
-        </span>
+          <span className="ticket-meta-pill">
+            <GitBranch size={12} aria-hidden="true" />
+            <span className="truncate">{ticket.branch}</span>
+            {ticket.useWorktree ? (
+              <span className="ticket-wt-badge">{t('card.worktreeShort')}</span>
+            ) : null}
+          </span>
+        </AppTooltip>
         {fixCount > 0 ? (
           <span className="ticket-tag is-warning">{t('card.fixCount', { count: fixCount })}</span>
         ) : null}
@@ -175,9 +177,9 @@ export function TicketCard({
 
       {updatedLabel || quickAction ? (
         <div className="ticket-card-footer">
-          <span className="ticket-card-time tabular-nums" title={ticket.updatedAt}>
-            {updatedLabel}
-          </span>
+          <AppTooltip content={ticket.updatedAt}>
+            <span className="ticket-card-time tabular-nums">{updatedLabel}</span>
+          </AppTooltip>
           {quickAction ? (
             <Button
               type="button"

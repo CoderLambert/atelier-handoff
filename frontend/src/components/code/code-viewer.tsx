@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主与插件共享的通用只读代码与 JSON 查看器（CodeViewer）原语组件。
  * @implementation 位于 frontend/src/components/code/，内置轻量语法高亮（JSON/HTTP Headers/YAML/HTML/XML/JS/TS）、JSON 自动格式化（Pretty/Raw 切换）、可折叠结构树视图（Tree/Code 切换）、自动换行开关、行号与一键复制，零重型依赖以守住 workspace chunk 体积预算。
- * @updated 2026-12-28T12:40:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Braces, Check, Code2, Copy, ListTree, WrapText } from 'lucide-react';
@@ -16,6 +16,7 @@ import {
   tryParseJson,
 } from './code-highlighter';
 import { JsonTreeView } from './json-tree-view';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface CodeViewerProps {
   readonly code: string;
@@ -210,17 +211,18 @@ export function CodeViewer({
           ) : null}
 
           {effectiveViewMode === 'code' ? (
-            <Button
-              type="button"
-              size="xs"
-              variant={wrapEnabled ? 'secondary' : 'ghost'}
-              aria-pressed={wrapEnabled}
-              aria-label={t('code.wrap')}
-              title={t('code.wrap')}
-              onClick={() => setWrapOverride({ base: wrapLines, value: !wrapEnabled })}
-            >
-              <WrapText className="h-3 w-3" aria-hidden="true" />
-            </Button>
+            <AppTooltip content={t('code.wrap')}>
+              <Button
+                type="button"
+                size="xs"
+                variant={wrapEnabled ? 'secondary' : 'ghost'}
+                aria-pressed={wrapEnabled}
+                aria-label={t('code.wrap')}
+                onClick={() => setWrapOverride({ base: wrapLines, value: !wrapEnabled })}
+              >
+                <WrapText className="h-3 w-3" aria-hidden="true" />
+              </Button>
+            </AppTooltip>
           ) : null}
 
           <Button type="button" size="xs" variant="ghost" onClick={handleCopy}>

@@ -1,7 +1,7 @@
 /**
  * @file 外部插件分区视图（诊断刷新、本地批量更新、已安装列表与官方示例目录）。
  * @implementation 将外部插件工具栏、批量更新结果提示、空态及官方示例插件卡片从主设置面板中拆出。
- * @updated 2026-12-28T00:00:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import type { ReactNode } from 'react';
 import { CircleArrowUp, Download, Plus, Puzzle, RefreshCw, Sparkles, X } from 'lucide-react';
@@ -14,6 +14,7 @@ import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { ResolvedWorkbenchPlugin } from '@/app/plugins';
 import { OFFICIAL_PLUGIN_EXAMPLES } from '../external-plugin-manager';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface ExternalPluginsSectionProps {
   externalPlugins: ResolvedWorkbenchPlugin[];
@@ -56,22 +57,23 @@ export function ExternalPluginsSection({
         </h3>
         <div className="flex items-center gap-1.5">
           {installedCount > 0 ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              data-refresh-plugin-diagnostics="true"
-              aria-label={t('diagnostics.refresh')}
-              title={t('diagnostics.refresh')}
-              disabled={diagnosticsFetching}
-              onClick={onRefreshDiagnostics}
-            >
-              <RefreshCw
-                size={13}
-                className={diagnosticsFetching ? 'animate-spin' : undefined}
-                aria-hidden="true"
-              />
-            </Button>
+            <AppTooltip content={t('diagnostics.refresh')}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                data-refresh-plugin-diagnostics="true"
+                aria-label={t('diagnostics.refresh')}
+                disabled={diagnosticsFetching}
+                onClick={onRefreshDiagnostics}
+              >
+                <RefreshCw
+                  size={13}
+                  className={diagnosticsFetching ? 'animate-spin' : undefined}
+                  aria-hidden="true"
+                />
+              </Button>
+            </AppTooltip>
           ) : null}
           {localInstalledCount > 0 ? (
             <Button

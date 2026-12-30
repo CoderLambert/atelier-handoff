@@ -1,7 +1,7 @@
 /**
  * @file 提供音色工作台左栏的已保存 IndexTTS 预设列表。
  * @implementation 每行展示名称、当前使用徽标与单一主操作「设为当前」，试听底声、IndexTTS 实测与删除收敛到行尾更多菜单。
- * @updated 2026-12-16T12:00:00+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { MoreHorizontal, Play, Square, Trash2, Volume2 } from 'lucide-react';
 import type { VoiceTtsDiscoveryVoice } from '@shared/types';
@@ -18,6 +18,7 @@ import {
 import { useUiTranslation } from '@/i18n';
 import { FeedbackBanner } from '../voice-feedback';
 import type { VoiceFeedback } from '../types';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface StudioPresetListProps {
   presets: readonly VoiceTtsDiscoveryVoice[];
@@ -69,9 +70,9 @@ export function StudioPresetList({
             return (
               <div key={preset.id} className="voice-preset-row">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="voice-preset-name" title={preset.name}>
-                    {preset.name}
-                  </span>
+                  <AppTooltip content={preset.name}>
+                    <span className="voice-preset-name">{preset.name}</span>
+                  </AppTooltip>
                   {isActive ? (
                     <Badge variant="secondary">{t('settings.voiceStudioActivePreset')}</Badge>
                   ) : null}

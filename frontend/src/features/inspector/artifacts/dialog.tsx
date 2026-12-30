@@ -1,7 +1,7 @@
 /**
  * @file 展示交付物预览弹窗和文件操作。
  * @implementation 按交付物 ID 查询内容，选择 HTML 沙箱、图片、PDF 或文本视图，并提供预览状态、重试和共享的文件操作。
- * @updated 2026-11-20T03:34:05+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { Maximize, Minimize, X } from 'lucide-react';
@@ -20,6 +20,7 @@ import { useArtifactContent } from '@/use-query/artifacts/use-artifact-content';
 import type { ArtifactFileActionsState } from '@/use-query/artifacts/use-artifact-file-actions';
 import { ArtifactFileActions } from './file-actions';
 import { ErrorNotice, Loading, errorMessage, formatBytes, formatDate } from '../shared';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const FilePreview = lazy(() => import('@components/preview/file'));
 
@@ -94,34 +95,36 @@ export default function ArtifactDialog({
           ) : null}
           <div className="flex shrink-0 items-center gap-1">
             {canExpand ? (
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={fullscreenLabel}
-                title={fullscreenLabel}
-                onClick={() => setFullscreen((current) => !current)}
-              >
-                {expanded ? (
-                  <Minimize data-icon="inline-start" aria-hidden="true" />
-                ) : (
-                  <Maximize data-icon="inline-start" aria-hidden="true" />
-                )}
-              </Button>
+              <AppTooltip content={fullscreenLabel}>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={fullscreenLabel}
+                  onClick={() => setFullscreen((current) => !current)}
+                >
+                  {expanded ? (
+                    <Minimize data-icon="inline-start" aria-hidden="true" />
+                  ) : (
+                    <Maximize data-icon="inline-start" aria-hidden="true" />
+                  )}
+                </Button>
+              </AppTooltip>
             ) : null}
             {content.data && !content.error ? (
               <ArtifactFileActions artifact={item} actions={fileActions} />
             ) : null}
-            <Button
-              asChild
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t('artifact.closePreview')}
-              title={t('artifact.closePreview')}
-            >
-              <DialogClose>
-                <X data-icon="inline-start" aria-hidden="true" />
-              </DialogClose>
-            </Button>
+            <AppTooltip content={t('artifact.closePreview')}>
+              <Button
+                asChild
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t('artifact.closePreview')}
+              >
+                <DialogClose>
+                  <X data-icon="inline-start" aria-hidden="true" />
+                </DialogClose>
+              </Button>
+            </AppTooltip>
           </div>
         </header>
         {fileActions.error ? (

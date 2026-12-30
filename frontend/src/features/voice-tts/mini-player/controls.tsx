@@ -1,7 +1,7 @@
 /**
  * @file 渲染语音播报迷你控制条右侧的进度数字、倍速菜单与恢复动作。
  * @implementation 合成中不显示段号且只给取消按钮；错误态按可重试/配置相关元数据组合操作；播放/暂停态提供倍速菜单与停止。
- * @updated 2026-12-16T01:15:00+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import type { Ref } from 'react';
 import { RotateCcw, Settings, Square, X } from 'lucide-react';
@@ -10,6 +10,7 @@ import { useUiTranslation } from '@/i18n';
 import type { TtsErrorDescriptor } from '../tts-error';
 import { TtsSpeedMenu } from '../tts-speed-menu';
 import type { TtsMiniBarMode } from './types';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function MiniBarControls({
   mode,
@@ -42,17 +43,18 @@ export function MiniBarControls({
   if (mode === 'loading') {
     return (
       <div className="tts-mini-bar__controls">
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          aria-label={t('voiceTts.cancelSynthesis')}
-          title={t('voiceTts.cancelSynthesis')}
-          onClick={onStop}
-        >
-          <X data-icon="inline-start" aria-hidden="true" />
-          {t('voiceTts.cancelSynthesis')}
-        </Button>
+        <AppTooltip content={t('voiceTts.cancelSynthesis')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-label={t('voiceTts.cancelSynthesis')}
+            onClick={onStop}
+          >
+            <X data-icon="inline-start" aria-hidden="true" />
+            {t('voiceTts.cancelSynthesis')}
+          </Button>
+        </AppTooltip>
       </div>
     );
   }
@@ -63,40 +65,38 @@ export function MiniBarControls({
     return (
       <div className="tts-mini-bar__controls">
         {showSettings ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={onOpenVoiceSettings}
-            title={t('voiceTts.openSettings')}
-          >
-            <Settings data-icon="inline-start" aria-hidden="true" />
-            {t('voiceTts.openSettings')}
-          </Button>
+          <AppTooltip content={t('voiceTts.openSettings')}>
+            <Button type="button" variant="outline" size="xs" onClick={onOpenVoiceSettings}>
+              <Settings data-icon="inline-start" aria-hidden="true" />
+              {t('voiceTts.openSettings')}
+            </Button>
+          </AppTooltip>
         ) : null}
         {showRetry ? (
-          <Button
-            ref={retryButtonRef}
-            type="button"
-            variant={showSettings ? 'ghost' : 'outline'}
-            size="xs"
-            onClick={onRetry}
-            title={t('voiceTts.retry')}
-          >
-            <RotateCcw data-icon="inline-start" aria-hidden="true" />
-            {t('voiceTts.retry')}
-          </Button>
+          <AppTooltip content={t('voiceTts.retry')}>
+            <Button
+              ref={retryButtonRef}
+              type="button"
+              variant={showSettings ? 'ghost' : 'outline'}
+              size="xs"
+              onClick={onRetry}
+            >
+              <RotateCcw data-icon="inline-start" aria-hidden="true" />
+              {t('voiceTts.retry')}
+            </Button>
+          </AppTooltip>
         ) : null}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          aria-label={t('voiceTts.dismiss')}
-          title={t('voiceTts.dismiss')}
-          onClick={onStop}
-        >
-          <X aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('voiceTts.dismiss')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t('voiceTts.dismiss')}
+            onClick={onStop}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </AppTooltip>
       </div>
     );
   }
@@ -109,17 +109,18 @@ export function MiniBarControls({
             {t('voiceTts.chunkProgress', { current: currentChunk, total: totalChunks })}
           </span>
         ) : null}
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          aria-label={t('voiceTts.stop')}
-          title={t('voiceTts.stop')}
-          onClick={onStop}
-        >
-          <Square data-icon="inline-start" aria-hidden="true" />
-          {t('voiceTts.stop')}
-        </Button>
+        <AppTooltip content={t('voiceTts.stop')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-label={t('voiceTts.stop')}
+            onClick={onStop}
+          >
+            <Square data-icon="inline-start" aria-hidden="true" />
+            {t('voiceTts.stop')}
+          </Button>
+        </AppTooltip>
       </div>
     );
   }
@@ -132,17 +133,18 @@ export function MiniBarControls({
         </span>
       ) : null}
       <TtsSpeedMenu speed={speed} onSelectSpeed={onSelectSpeed} />
-      <Button
-        type="button"
-        variant="ghost"
-        size="xs"
-        aria-label={t('voiceTts.stop')}
-        title={t('voiceTts.stop')}
-        onClick={onStop}
-      >
-        <Square data-icon="inline-start" aria-hidden="true" />
-        {t('voiceTts.stop')}
-      </Button>
+      <AppTooltip content={t('voiceTts.stop')}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          aria-label={t('voiceTts.stop')}
+          onClick={onStop}
+        >
+          <Square data-icon="inline-start" aria-hidden="true" />
+          {t('voiceTts.stop')}
+        </Button>
+      </AppTooltip>
     </div>
   );
 }

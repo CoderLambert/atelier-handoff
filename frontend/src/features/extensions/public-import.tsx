@@ -1,7 +1,7 @@
 /**
  * @file 提供公开来源扩展的查询、预览、导入和更新界面。
  * @implementation 查询 GitHub 候选及固定提交详情，翻译安装兼容性提示并管理安装、更新及对话选用。
- * @updated 2026-12-11T07:25:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useState, type FormEvent } from 'react';
@@ -33,7 +33,7 @@ import {
   type StartInstalledSkill,
 } from './api';
 import { Input } from '@components/ui/input';
-
+import { AppTooltip } from '@components/ui/tooltip';
 const RECOMMENDED_GITHUB_SKILL_REPOS = [
   {
     repo: 'obra/superpowers',
@@ -533,9 +533,9 @@ function GithubSkillPreview({
       <header>
         <h3>{entry.name}</h3>
         {version ? (
-          <code title={version.commit}>
-            {t('publicImport.githubCommit', { commit: version.commit.slice(0, 12) })}
-          </code>
+          <AppTooltip content={version.commit}>
+            <code>{t('publicImport.githubCommit', { commit: version.commit.slice(0, 12) })}</code>
+          </AppTooltip>
         ) : null}
       </header>
       {entry.description ? <p>{entry.description}</p> : null}

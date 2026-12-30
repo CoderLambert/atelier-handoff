@@ -1,7 +1,7 @@
 /**
  * @file 渲染定时任务页面左侧的紧凑健康度任务列表侧栏。
  * @implementation 展示任务数量、空状态引导、健康度圆点、状态徽章、紧凑周期与悬停快跑按钮。
- * @updated 2026-12-29T02:55:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { Bot, Play, Plus, Terminal } from 'lucide-react';
 import type { ScheduledTask, ScheduleExecutorKind } from '@shared/types';
@@ -15,6 +15,7 @@ import {
   formatRelativeCountdown,
   statusBadgeVariant,
 } from './schedule-helpers';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface ScheduleListPaneProps {
   tasks: readonly ScheduledTask[];
@@ -115,30 +116,32 @@ export function ScheduleListPane({
                     </Badge>
                   </div>
                   <div className="schedules-task-row-meta schedules-task-row-meta-compact">
-                    <span className="schedules-task-project" title={fullSummary}>
-                      {compactCadence} · {projectNames.get(task.projectId) ?? task.projectId}
-                    </span>
-                    <span
-                      className="schedules-task-next"
-                      title={task.nextRunAt ? formatDateTime(task.nextRunAt) : undefined}
+                    <AppTooltip content={fullSummary}>
+                      <span className="schedules-task-project">
+                        {compactCadence} · {projectNames.get(task.projectId) ?? task.projectId}
+                      </span>
+                    </AppTooltip>
+                    <AppTooltip
+                      content={task.nextRunAt ? formatDateTime(task.nextRunAt) : undefined}
                     >
-                      {nextRunLabel}
-                    </span>
+                      <span className="schedules-task-next">{nextRunLabel}</span>
+                    </AppTooltip>
                   </div>
                 </button>
-                <button
-                  type="button"
-                  className="schedules-quick-run"
-                  title={t('actions.runNow')}
-                  aria-label={`${t('actions.runNow')}: ${task.title}`}
-                  disabled={runNowPending}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onQuickRun(task.id);
-                  }}
-                >
-                  <Play className="size-3" aria-hidden="true" />
-                </button>
+                <AppTooltip content={t('actions.runNow')}>
+                  <button
+                    type="button"
+                    className="schedules-quick-run"
+                    aria-label={`${t('actions.runNow')}: ${task.title}`}
+                    disabled={runNowPending}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onQuickRun(task.id);
+                    }}
+                  >
+                    <Play className="size-3" aria-hidden="true" />
+                  </button>
+                </AppTooltip>
               </li>
             );
           })}

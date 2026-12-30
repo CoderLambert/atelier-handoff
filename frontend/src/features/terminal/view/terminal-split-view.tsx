@@ -1,7 +1,7 @@
 /**
  * @file 终端面板内容区（递归横纵分屏树、单窗格视口与空态/加载/报错/配额提示）。
  * @implementation 通过 react-resizable-panels 渲染嵌套分屏树并为每个存活 PTY 挂载独立 TerminalViewport。
- * @updated 2026-12-26T06:44:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { Fragment, type ReactNode } from 'react';
 import { Plus, X } from 'lucide-react';
@@ -14,6 +14,7 @@ import type { TerminalClientSession } from '../terminal-client';
 import { terminalErrorMessage, terminalStateKeys } from '../terminal-errors';
 import type { TerminalSplitNode } from '../terminal-ui-state';
 import { TerminalViewport } from '../terminal-viewport';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface TerminalSplitViewProps {
   readonly visible: boolean;
@@ -78,18 +79,19 @@ export function TerminalSplitView({
         data-terminal-pane-id={record.terminalId}
       >
         {isMultiPane && (
-          <Button
-            type="button"
-            size="icon-xs"
-            variant="ghost"
-            className="terminal-split-pane-close"
-            aria-label={t('closePane')}
-            title={t('closePane')}
-            disabled={busy}
-            onClick={() => onCloseRecord(record)}
-          >
-            <X className="size-3" aria-hidden="true" />
-          </Button>
+          <AppTooltip content={t('closePane')}>
+            <Button
+              type="button"
+              size="icon-xs"
+              variant="ghost"
+              className="terminal-split-pane-close"
+              aria-label={t('closePane')}
+              disabled={busy}
+              onClick={() => onCloseRecord(record)}
+            >
+              <X className="size-3" aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         )}
         {record.state === 'exited' && (
           <p className="terminal-notice" role="status">
