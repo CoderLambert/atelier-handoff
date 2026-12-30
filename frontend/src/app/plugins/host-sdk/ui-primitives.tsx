@@ -1,7 +1,7 @@
 /**
  * @file 为 Tier 2 受信宿主扩展提供类型安全的原生 Atelier UI 原语适配器集合。
  * @implementation 将宿主共享的 DiffBlock、CodeViewer、CodeEditor、SchemaViewer、FilePreview、Button、Badge、Input、Switch 包装为满足 AtelierHostUiPrimitives 契约的冻结对象，避免双重类型断言并保持 shared 层零 React 依赖。
- * @updated 2026-12-29T22:45:00-08:00
+ * @updated 2026-12-29T23:10:00-08:00
  */
 import {
   Fragment,
@@ -182,17 +182,17 @@ function HostPluginCheckbox({
   'aria-label': ariaLabel,
   onCheckedChange,
 }: AtelierHostCheckboxProps) {
-  return (
+  const checkbox = (
     <Checkbox
       checked={checked}
       indeterminate={indeterminate}
       disabled={disabled}
       className={className}
-      title={title}
       aria-label={ariaLabel}
       onCheckedChange={onCheckedChange ?? NOOP_CHECKED_CHANGE}
     />
   );
+  return title ? <AppTooltip content={title}>{checkbox}</AppTooltip> : checkbox;
 }
 
 function HostPluginTextarea({
