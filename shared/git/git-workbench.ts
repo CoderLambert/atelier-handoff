@@ -1,17 +1,40 @@
 /**
- * @file 定义 Git 看板、开发会话和暂存提交的共享契约。
- * @implementation 校验本机引用、工作树、文件层级与内容来源、索引操作、丢弃请求、快速提交汇总和提交回执。
- * @updated 2026-12-22T12:15:00-08:00
+ * @file 定义 Git 看板、开发会话、暂存提交、分支对比、Hunk、冲突写回、Blame 与 PR 的共享契约。
+ * @implementation 校验本机引用、工作树、文件层级与内容来源、索引与分层丢弃、分支对比、Hunk 补丁、冲突写回、Blame/历史、PR/CI 与提交图标签。
+ * @updated 2026-12-29T20:26:00-06:00
  */
 import { z } from 'zod';
 import { uiLocaleSchema } from '../i18n/locale.js';
 
 export const gitOid = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u);
+export const gitSha256 = z.string().regex(/^[a-f0-9]{64}$/u);
 export const gitBranchName = z
   .string()
   .min(1)
   .max(240)
   .regex(/^[^\x00-\x20\x7f~-][^\x00-\x20\x7f]*$/u);
+const GIT_FORBIDDEN_REF_CHARS = /[\x00-\x20\x7f~^:?*[\\]/u;
+export const gitSafeRef = z.union([
+  gitOid,
+  gitBranchName.refine((ref) => {
+    if (
+      ref === '@' ||
+      ref.startsWith('/') ||
+      ref.endsWith('/') ||
+      ref.endsWith('.') ||
+      ref.endsWith('.lock') ||
+      ref.includes('..') ||
+      ref.includes('//') ||
+      ref.includes('@{') ||
+      ref.includes('/.') ||
+      ref.startsWith('.') ||
+      GIT_FORBIDDEN_REF_CHARS.test(ref)
+    ) {
+      return false;
+    }
+    return ref.split('/').every((part) => part.length > 0 && !part.endsWith('.lock'));
+  }),
+]);
 export const gitPath = z
   .string()
   .min(1)
@@ -26,6 +49,8 @@ export const gitPath = z
         ),
   );
 export const gitDiffLayer = z.enum(['staged', 'unstaged', 'untracked', 'conflict']);
+export const gitDiscardLayer = z.enum(['working', 'staged', 'untracked', 'all']);
+export type GitDiscardLayer = z.infer<typeof gitDiscardLayer>;
 export const gitWorkingFileSource = z.enum(['worktree', 'index', 'head']);
 export const gitCommitFileSource = z.enum(['commit', 'parent']);
 export const gitFileContentResponse = z.strictObject({ text: z.string() });
@@ -37,8 +62,12 @@ export const gitFileIndexRequest = z.strictObject({
 });
 export type GitFileIndexRequest = z.infer<typeof gitFileIndexRequest>;
 export const gitFileIndexReceipt = z.strictObject({ updated: z.literal(true) });
+export const gitFileDiscardTarget = gitFileIndexRequest.extend({
+  discardLayer: gitDiscardLayer.optional(),
+});
+export type GitFileDiscardTarget = z.infer<typeof gitFileDiscardTarget>;
 export const gitFileDiscardRequest = z.strictObject({
-  targets: z.array(gitFileIndexRequest).min(1),
+  targets: z.array(gitFileDiscardTarget).min(1),
 });
 export type GitFileDiscardRequest = z.infer<typeof gitFileDiscardRequest>;
 export const gitCheckoutMode = z.enum(['linked', 'in_place']);
@@ -173,11 +202,19 @@ export const gitDiffSchema = z.object({
 });
 export type GitDiff = z.infer<typeof gitDiffSchema>;
 
+export const gitCommitRef = z.strictObject({
+  kind: z.enum(['head', 'local', 'remote', 'tag']),
+  name: z.string().min(1),
+});
+export type GitCommitRef = z.infer<typeof gitCommitRef>;
+
 export const gitCommitSchema = z.object({
   oid: z.string(),
   author: z.string(),
   date: z.string(),
   subject: z.string(),
+  parents: z.array(z.string()).optional(),
+  refs: z.array(gitCommitRef).optional(),
 });
 export type GitCommit = z.infer<typeof gitCommitSchema>;
 
@@ -185,6 +222,9 @@ export interface GitHistoryQuery {
   query?: string;
   author?: string;
   since?: string;
+  firstParent?: boolean;
+  path?: string;
+  pickaxe?: string;
 }
 
 export const gitHistorySchema = z.object({
@@ -295,3 +335,144 @@ export const gitCommitDetailSummarySchema = z.strictObject({
   totalRemoved: z.number().int().nonnegative(),
 });
 export type GitCommitDetailSummary = z.infer<typeof gitCommitDetailSummarySchema>;
+
+export const gitCompareRequest = z.strictObject({
+  baseRef: gitSafeRef,
+  headRef: gitSafeRef,
+  ignoreWhitespace: z.boolean().optional(),
+});
+export type GitCompareRequest = z.infer<typeof gitCompareRequest>;
+
+export const gitCompareFileSummary = gitCommitFileSummarySchema;
+export type GitCompareFileSummary = z.infer<typeof gitCompareFileSummary>;
+
+export const gitCompareSummary = z.strictObject({
+  baseRef: gitSafeRef,
+  headRef: gitSafeRef,
+  baseOid: gitOid,
+  headOid: gitOid,
+  mergeBaseOid: gitOid.nullable(),
+  ahead: z.number().int().nonnegative(),
+  behind: z.number().int().nonnegative(),
+  files: z.array(gitCompareFileSummary),
+  totalAdded: z.number().int().nonnegative(),
+  totalRemoved: z.number().int().nonnegative(),
+});
+export type GitCompareSummary = z.infer<typeof gitCompareSummary>;
+
+export const gitCompareFilePairResponse = z.strictObject({
+  originalText: z.string(),
+  modifiedText: z.string(),
+  binary: z.boolean(),
+  truncated: z.boolean().optional(),
+});
+export type GitCompareFilePairResponse = z.infer<typeof gitCompareFilePairResponse>;
+
+export const gitHunkAction = z.enum(['stage', 'unstage', 'discard']);
+export type GitHunkAction = z.infer<typeof gitHunkAction>;
+
+export const gitHunkApplyRequest = z.strictObject({
+  path: gitPath,
+  action: gitHunkAction,
+  patch: z.string().min(1).max(2_000_000),
+});
+export type GitHunkApplyRequest = z.infer<typeof gitHunkApplyRequest>;
+
+export const gitConflictWriteRequest = z.strictObject({
+  path: gitPath,
+  content: z
+    .string()
+    .max(5_000_000)
+    .refine((text) => !text.includes('\0')),
+  expectedSha256: gitSha256,
+  stageAfterWrite: z.boolean().optional(),
+});
+export type GitConflictWriteRequest = z.infer<typeof gitConflictWriteRequest>;
+
+export const gitConflictWriteReceipt = z.strictObject({
+  updated: z.literal(true),
+  staged: z.boolean(),
+  sha256: gitSha256,
+});
+export type GitConflictWriteReceipt = z.infer<typeof gitConflictWriteReceipt>;
+
+export const gitFileBlameBlock = z
+  .strictObject({
+    startLine: z.number().int().positive(),
+    endLine: z.number().int().positive(),
+    oid: gitOid,
+    author: z.string(),
+    authorTimeMs: z.number().int().nonnegative(),
+    summary: z.string(),
+  })
+  .refine((block) => block.endLine >= block.startLine, {
+    message: 'endLine must be greater than or equal to startLine',
+  });
+export type GitFileBlameBlock = z.infer<typeof gitFileBlameBlock>;
+
+export const gitFileBlameResponse = z.strictObject({
+  path: gitPath,
+  blocks: z.array(gitFileBlameBlock),
+  truncated: z.boolean().optional(),
+});
+export type GitFileBlameResponse = z.infer<typeof gitFileBlameResponse>;
+
+export const gitFileHistoryResponse = z.strictObject({
+  path: gitPath,
+  items: z.array(gitCommitSchema),
+  nextOffset: z.number().int().nonnegative().nullable(),
+});
+export type GitFileHistoryResponse = z.infer<typeof gitFileHistoryResponse>;
+
+export const gitPrCheckItem = z.strictObject({
+  name: z.string(),
+  status: z.string(),
+  conclusion: z.string().nullable(),
+  url: z.string().optional(),
+});
+export type GitPrCheckItem = z.infer<typeof gitPrCheckItem>;
+
+export const gitPrStatus = z.strictObject({
+  number: z.number().int().positive(),
+  title: z.string(),
+  state: z.enum(['OPEN', 'CLOSED', 'MERGED']),
+  url: z.string(),
+  isDraft: z.boolean(),
+  headRefName: z.string(),
+  baseRefName: z.string(),
+  reviewDecision: z.string().nullable().optional(),
+  checks: z.array(gitPrCheckItem),
+});
+export type GitPrStatus = z.infer<typeof gitPrStatus>;
+
+export const gitPrCurrentResponse = z.strictObject({
+  available: z.boolean(),
+  reason: z.string().optional(),
+  pr: gitPrStatus.nullable(),
+});
+export type GitPrCurrentResponse = z.infer<typeof gitPrCurrentResponse>;
+
+export const gitPrCreateRequest = z.strictObject({
+  title: gitCommitTitle,
+  body: gitCommitBody.default(''),
+  baseRef: gitSafeRef.optional(),
+  headRef: gitSafeRef.optional(),
+  draft: z.boolean().default(false),
+});
+export type GitPrCreateRequest = z.input<typeof gitPrCreateRequest>;
+
+export const gitPrCreateResponse = z.strictObject({
+  number: z.number().int().positive(),
+  url: z.string(),
+});
+export type GitPrCreateResponse = z.infer<typeof gitPrCreateResponse>;
+
+export const gitTagSchema = z.strictObject({
+  name: z.string().min(1),
+  oid: gitOid,
+  targetOid: gitOid.optional(),
+  annotated: z.boolean(),
+  message: z.string().optional(),
+  createdAt: z.string().optional(),
+});
+export type GitTag = z.infer<typeof gitTagSchema>;
