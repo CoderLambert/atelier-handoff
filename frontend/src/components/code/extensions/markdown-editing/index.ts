@@ -1,7 +1,7 @@
 /**
  * @file 提供内置 Markdown 编辑体验增强 Monaco 扩展（列表续写、缩进、格式快捷键、任务切换与智能粘贴 URL）。
  * @implementation 通过 MonacoExtensionHost 热启停，严格遵守 Vim 仅 Insert 模式放行策略与原子 executeEdits 撤销栈保护，代码块与 Frontmatter 内自动退避。
- * @updated 2026-12-30T09:15:00-08:00
+ * @updated 2026-12-30T09:28:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PrunedMonaco } from '@components/code/monaco/monaco-runtime';
@@ -21,6 +21,7 @@ export const MARKDOWN_EDITING_EXTENSION_ID = 'builtin.markdown-editing';
 const MARKDOWN_ACTION_PRECONDITION = '(editorLangId == markdown || editorLangId == mdx)';
 export const MARKDOWN_SHORTCUT_KEYBINDING_CONTEXT =
   'editorTextFocus && (editorLangId == markdown || editorLangId == mdx) && (!atelierVimActive || atelierVimInsertMode)';
+const PROGRAMMATIC_PASTE_WINDOW_MS = 1000;
 
 const EDIT_SOURCE = 'atelier.markdown-editing';
 
@@ -241,9 +242,44 @@ function registerMarkdownEditorInstance(
     }),
   );
 
-  // Intercept DOM paste in capture phase BEFORE Monaco overwrites the selection,
-  // so both Ctrl/Cmd+V and context-menu Paste reliably turn selected text + URL into [text](url)
-  // in a single atomic undo step without racing onDidChangeCursorSelection / onDidPaste.
+  // Track the most recent non-empty single-line selection WITHOUT wiping it on the
+  // paste-induced cursor collapse, so Monaco programmatic pastes (right-click context menu
+  // or clipboardPasteAction via navigator.clipboard.readText) also convert selected text + URL.
+  let lastNonEmptySelection: {
+    readonly text: string;
+    readonly lineNumber: number;
+    readonly startColumn: number;
+    readonly updatedAt: number;
+  } | null = null;
+
+  if (typeof editor.onDidChangeCursorSelection === 'function') {
+    disposables.push(
+      editor.onDidChangeCursorSelection((event) => {
+        const model = editor.getModel();
+        if (!isMarkdownModel(model)) {
+          lastNonEmptySelection = null;
+          return;
+        }
+        const sel = event.selection;
+        if (!sel.isEmpty() && sel.startLineNumber === sel.endLineNumber) {
+          lastNonEmptySelection = {
+            text: model.getValueInRange(sel),
+            lineNumber: sel.startLineNumber,
+            startColumn: sel.startColumn,
+            updatedAt: Date.now(),
+          };
+        } else if (
+          lastNonEmptySelection &&
+          event.reason !== monaco.editor.CursorChangeReason.NotSet
+        ) {
+          // Only clear on explicit user cursor moves (click/arrow), NOT on programmatic paste edit (NotSet).
+          lastNonEmptySelection = null;
+        }
+      }),
+    );
+  }
+
+  // Path 1: Intercept native DOM paste in capture phase BEFORE Monaco overwrites the selection.
   const editorDomNode = typeof editor.getDomNode === 'function' ? editor.getDomNode() : null;
   if (editorDomNode && typeof editorDomNode.addEventListener === 'function') {
     const onDomPasteCapture = (domEvent: ClipboardEvent) => {
@@ -268,6 +304,7 @@ function registerMarkdownEditorInstance(
 
       domEvent.preventDefault();
       domEvent.stopPropagation();
+      lastNonEmptySelection = null;
 
       const endCol = selection.startColumn + linked.length;
       editor.pushUndoStop();
@@ -303,6 +340,60 @@ function registerMarkdownEditorInstance(
         editorDomNode.removeEventListener('paste', onDomPasteCapture, true);
       },
     });
+  }
+
+  // Path 2: Fallback for Monaco programmatic paste (context-menu Paste / clipboardPasteAction).
+  if (typeof editor.onDidPaste === 'function') {
+    disposables.push(
+      editor.onDidPaste((event) => {
+        const snapshot = lastNonEmptySelection;
+        lastNonEmptySelection = null;
+        if (!snapshot) return;
+        if (Date.now() - snapshot.updatedAt > PROGRAMMATIC_PASTE_WINDOW_MS) return;
+
+        const model = editor.getModel();
+        if (!isMarkdownModel(model)) return;
+        if (isEditorVimBlockingShortcuts(editor)) return;
+        if (getSettings()['smartPasteUrl'] === false) return;
+
+        const pastedRange = event.range;
+        if (
+          pastedRange.startLineNumber !== snapshot.lineNumber ||
+          pastedRange.endLineNumber !== snapshot.lineNumber ||
+          pastedRange.startColumn !== snapshot.startColumn
+        ) {
+          return;
+        }
+
+        const lines = getModelLinesUpTo(model, pastedRange.startLineNumber);
+        if (isInsideMarkdownCodeOrFrontmatter(lines, pastedRange.startLineNumber)) return;
+
+        const pastedText = model.getValueInRange(pastedRange);
+        const linked = computeSmartUrlPaste(snapshot.text, pastedText);
+        if (!linked) return;
+
+        const endCol = pastedRange.startColumn + linked.length;
+        editor.executeEdits(
+          EDIT_SOURCE,
+          [
+            {
+              range: pastedRange,
+              text: linked,
+              forceMoveMarkers: true,
+            },
+          ],
+          [
+            new monaco.Selection(
+              pastedRange.startLineNumber,
+              endCol,
+              pastedRange.startLineNumber,
+              endCol,
+            ),
+          ],
+        );
+        editor.pushUndoStop();
+      }),
+    );
   }
 
   disposables.push(
