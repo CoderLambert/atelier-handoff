@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/styles/quick-open.css
  * @implementation Code Explorer IDE 快速打开（Quick Open）命令面板样式。
- * @updated 2026-12-26
+ * @updated 2026-12-29T20:48:00-08:00
  */
 
 /* ── P0-3 Quick Open Palette (ide-header-actions trigger & Portal modal) ── */
@@ -117,18 +117,8 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior: contain;
   padding: 6px;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-qo-list::-webkit-scrollbar {
-  width: 6px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-qo-list::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--ce-muted-fg) 40%, transparent);
-  border-radius: 3px;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-qo-item {

@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/styles/surfaces-search.css
  * @implementation Code Explorer IDE 工作区主面板、基础搜索与状态栏样式。
- * @updated 2026-12-26
+ * @updated 2026-12-29T20:48:00-08:00
  */
 
 /* ── Surfaces (CodeViewer, Search) ── */
@@ -97,28 +97,8 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ce-muted-fg) 42%, transparent) transparent;
   padding-right: 2px;
   padding-bottom: 12px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar {
-  width: 6px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--ce-muted-fg) 38%, transparent);
-  border-radius: 999px;
-}
-
-[data-plugin-id='community.code-explorer-ide'] .ce-search-results::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--ce-muted-fg) 62%, transparent);
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-search-group-path {
