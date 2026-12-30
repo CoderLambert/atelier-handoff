@@ -1,7 +1,7 @@
 /**
  * @file 提供工作树文件、暂存、单提交和回收写接口。
- * @implementation 解析共享请求并调用工作树用例，仅提交草稿随客户端断开取消。
- * @updated 2026-12-16T05:50:00-08:00
+ * @implementation 解析共享请求并调用工作树用例，仅提交草稿与只读预审随客户端断开取消；标签写入走排他 writeCheckout 租约。
+ * @updated 2026-12-29T21:35:00-06:00
  */
 import {
   gitCacheRequest,
@@ -29,7 +29,9 @@ import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteRequest } from '../types.js';
 import { withClientDisconnect } from '../disconnect.js';
+import { postCompareAiReviewRoute } from './compare-ai-review.js';
 import { createGitPrRoute } from './pr.js';
+import { writeGitTagRoute } from './tags.js';
 
 interface WorktreeWriteOptions {
   worktrees: Pick<
@@ -67,6 +69,21 @@ export async function postWorktreeWrite(
       return withClientDisconnect(res, async (signal) => {
         const { git } = await worktrees.checkout(project, id, signal);
         return createGitPrRoute(git, payload, res, signal);
+      });
+    }
+    case 'tag-create':
+    case 'tag-delete': {
+      const action = parts[6];
+      const payload = await body(req);
+      return worktrees.writeCheckout(project, id, (git) =>
+        writeGitTagRoute(git, action, payload, res),
+      );
+    }
+    case 'compare-ai-review': {
+      const payload = await body(req);
+      return withClientDisconnect(res, async (signal) => {
+        const { git } = await worktrees.checkout(project, id, signal);
+        return postCompareAiReviewRoute(git, payload, res, signal);
       });
     }
     case 'commit-draft': {
