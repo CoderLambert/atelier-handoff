@@ -59,7 +59,7 @@ mkdir -p ~/actions-runner-atelier && cd ~/actions-runner-atelier
    ```bash
    gh pr edit <PR_NUMBER> --add-label run-local-e2e
    ```
-2. 本机 Runner 自动拉取代码，以热缓存 + 多 worker（默认 4 workers）跑完 L2 全量与 L3 Web E2E，并把摘要写入 GitHub Step Summary；失败时自动上传截图与 trace（保留 3 天）。
+2. 本机 Runner 自动拉取代码，以热缓存 + 多 worker（默认 8 workers）跑完 L2 全量与 L3 Web E2E，并把摘要写入 GitHub Step Summary；失败时自动上传截图与 trace（保留 3 天）。
 3. 后续对该 PR 的每次新 `push` 会自动取消旧的未完成任务（`cancel-in-progress: true`）并重跑最新提交。
 4. 云端直接读取本机测试结果，无需手动复制粘贴：
    ```bash
@@ -70,8 +70,8 @@ mkdir -p ~/actions-runner-atelier && cd ~/actions-runner-atelier
 ### 方式 B：按需手动指定套件与并发数
 
 ```bash
-# 仅跑 L2 组件浏览器全量（6 workers）
-gh workflow run local-e2e.yml --ref <branch> -f suite=component -f workers=6
+# 仅跑 L2 组件浏览器全量（10 workers）
+gh workflow run local-e2e.yml --ref <branch> -f suite=component -f workers=10
 
 # 仅跑 L3 Desktop（Electron）套件
 gh workflow run local-e2e.yml --ref <branch> -f suite=desktop
