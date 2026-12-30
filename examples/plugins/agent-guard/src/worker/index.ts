@@ -4,7 +4,7 @@
  * @updated 2026-12-26
  */
 
-import type { HostCallResultMessage } from '@atelier/plugin-sdk/worker';
+import { normalizeHostCallResult } from '@atelier/plugin-sdk/worker';
 import { bridge } from './audit-store';
 import { handleRpc } from './rpc';
 import { getErrorMessage, isRecord } from './types';
@@ -15,21 +15,9 @@ process.on('disconnect', () => {
 
 process.on('message', async (msg: unknown) => {
   if (!isRecord(msg)) return;
-  if (msg.kind === 'host-result' && typeof msg.id === 'string') {
-    const rawError = isRecord(msg.error) ? msg.error : undefined;
-    const error = rawError
-      ? {
-          ...(typeof rawError.code === 'string' ? { code: rawError.code } : {}),
-          ...(typeof rawError.message === 'string' ? { message: rawError.message } : {}),
-        }
-      : undefined;
-    const hostResult: HostCallResultMessage = {
-      id: msg.id,
-      ok: Boolean(msg.ok),
-      result: msg.result,
-      ...(error ? { error } : {}),
-    };
-    bridge.handleHostResult(hostResult);
+  if (msg.kind === 'host-result') {
+    const hostResult = normalizeHostCallResult(msg);
+    if (hostResult) bridge.handleHostResult(hostResult);
     return;
   }
   if (typeof msg.id === 'string' && typeof msg.method === 'string') {

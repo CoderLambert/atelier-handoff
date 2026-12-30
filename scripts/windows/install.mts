@@ -46,6 +46,7 @@ import {
   encodePowerShellCommand,
   resolveInstallLayout,
   selectWindowsRuntimePackageFiles,
+  stageWindowsRuntimeAstRules,
   WINDOWS_NATIVE_CLI,
   WINDOWS_PTY_PREBUILD_PREFIX,
   WINDOWS_RUNTIME_ROOTS,
@@ -419,6 +420,7 @@ async function stageWindowsApp(stageDir: string): Promise<void> {
   for (const migration of RUNTIME_MIGRATIONS) {
     await copyRegular(join(root, migration), join(runtimeDir, migration));
   }
+  await stageWindowsRuntimeAstRules(root, runtimeDir);
   for (const rel of await listFiles(join(root, 'dist/client'))) {
     if (
       rel.split('/').some((part) => part.startsWith('.')) ||

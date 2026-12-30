@@ -63,11 +63,18 @@ export function decodeChoice(data: string): ProjectChoice | undefined {
   if (offset) return { kind: 'page', offset: Number(offset) };
 }
 
+type GrammyAbortSignal = NonNullable<Parameters<Bot['api']['getUpdates']>[1]>;
+
 // The grammY Web runtime uses native signals; its published declarations use the Node shim.
-export function webSignal(
-  signal: AbortSignal,
-): NonNullable<Parameters<Bot['api']['getUpdates']>[1]> {
-  return signal as unknown as NonNullable<Parameters<Bot['api']['getUpdates']>[1]>;
+function isGrammyAbortSignal(signal: unknown): signal is GrammyAbortSignal {
+  return signal instanceof AbortSignal;
+}
+
+export function webSignal(signal: AbortSignal): GrammyAbortSignal {
+  if (!isGrammyAbortSignal(signal)) {
+    throw new TypeError('Expected an AbortSignal instance.');
+  }
+  return signal;
 }
 
 export function formatGrammyError(

@@ -3,7 +3,7 @@
  * @implementation 复用 @atelier/plugin-sdk/worker 宿主通信底座，提供 Git 概览、单文件差异、选择性暂存提交、Conventional Commit 分组、CHANGELOG 生成写入与 MCP 发布摘要。
  * @updated 2026-12-26T03:45:00-06:00
  */
-import { createWorkerHostBridge, type HostCallResultMessage } from '@atelier/plugin-sdk/worker';
+import { createWorkerHostBridge, normalizeHostCallResult } from '@atelier/plugin-sdk/worker';
 
 const PLUGIN_ID = 'community.git-release-pilot';
 
@@ -430,22 +430,9 @@ process.on('message', async (rawMsg: unknown) => {
   if (!rawMsg || typeof rawMsg !== 'object') return;
   const msg = rawMsg as Record<string, unknown>;
 
-  if (msg.kind === 'host-result' && typeof msg.id === 'string') {
-    const rawError =
-      msg.error && typeof msg.error === 'object' ? (msg.error as Record<string, unknown>) : null;
-    const error = rawError
-      ? {
-          ...(typeof rawError.code === 'string' ? { code: rawError.code } : {}),
-          ...(typeof rawError.message === 'string' ? { message: rawError.message } : {}),
-        }
-      : undefined;
-    const hostResult: HostCallResultMessage = {
-      id: msg.id,
-      ok: Boolean(msg.ok),
-      result: msg.result,
-      ...(error ? { error } : {}),
-    };
-    bridge.handleHostResult(hostResult);
+  if (msg.kind === 'host-result') {
+    const hostResult = normalizeHostCallResult(msg);
+    if (hostResult) bridge.handleHostResult(hostResult);
     return;
   }
 

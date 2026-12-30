@@ -115,7 +115,12 @@
         "jsx-a11y/aria-props": "error",
         "jsx-a11y/role-has-required-aria-props": "error",
         "jsx-a11y/click-events-have-key-events": "warn",
-        "jsx-a11y/no-static-element-interactions": "warn"
+        "jsx-a11y/no-static-element-interactions": "warn",
+        "react/jsx-no-duplicate-props": "error",
+        "react/no-direct-mutation-state": "error",
+        "react/use-memo": "error",
+        "react/no-deriving-state-in-effects": "error",
+        "react/static-components": "error"
       }
     },
     {
