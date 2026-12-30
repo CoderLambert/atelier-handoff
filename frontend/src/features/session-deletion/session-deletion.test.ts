@@ -176,131 +176,133 @@ test(
     const confirmations: { path: string; body: unknown }[] = [];
     const streams = new Set<ServerResponse>();
     const errors: string[] = [];
-    const server = createServer(async (req, res) => {
-      const path = req.url ?? '/';
-      const json = (code: number, data: unknown) => {
-        res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify(data));
-      };
-      if (path.startsWith('/api/events')) {
-        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
-        res.write(': connected\n\n');
-        streams.add(res);
-        res.on('close', () => streams.delete(res));
-        return;
-      }
-      if (path === '/api/bootstrap') {
-        const makeSession = (id: string, title: string) => ({
-          id,
-          projectId: 'p',
-          status: 'active',
-          title,
-          sdkSessionId: null,
-          createdAt: '2026-11-30T00:00:00Z',
-          updatedAt: '2026-11-30T00:00:00Z',
-          draft: {
-            text: '',
-            contextPaths: [],
-            attachmentIds: [],
-            mode: 'edit',
-          },
-        });
-        return json(200, {
-          csrfToken: 'fixture',
-          cursor: 0,
-          config: {
-            gateway: 'http://127.0.0.1:8787',
-            model: 'claude-sonnet-4-5',
-            maxTurns: 20,
-            timeoutMs: 120000,
-          },
-          capabilities: { commands: true, nativeExecution: true, sideChat: true },
-          connection: { available: true, message: 'ready' },
-          sessions: [
-            ...(mainDeleted ? [] : [makeSession(parent, 'Project discussion')]),
-            makeSession(next, 'Next session'),
-          ],
-          projects: [],
-          runs: [],
-          artifacts: [],
-        });
-      }
-      if (path === `${mainRoute}/side-chats`)
-        return json(200, {
-          threads: childDeleted
-            ? []
-            : [
-                {
-                  sessionId: child,
-                  parentSessionId: parent,
-                  projectId: 'p',
-                  title: 'Scratch',
-                  mode: 'discussion',
-                  anchorMessageId: null,
-                  createdAt: '2026-11-30T00:00:00Z',
-                  contextState: 'none',
-                },
-              ],
-        });
-      if (path.endsWith('/deletion-preview')) {
-        const side = path === `${sideRoute}/deletion-preview`;
-        if (!side && failedPreview) {
-          failedPreview = false;
-          return json(503, { error: { code: 'SERVER_BUSY' } });
+    const server = createServer((req, res) => {
+      void (async () => {
+        const path = req.url ?? '/';
+        const json = (code: number, data: unknown) => {
+          res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify(data));
+        };
+        if (path.startsWith('/api/events')) {
+          res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+          res.write(': connected\n\n');
+          streams.add(res);
+          res.on('close', () => streams.delete(res));
+          return;
         }
-        return json(200, {
-          version: side || stale ? version : updatedVersion,
-          sessionIds: side ? [child] : [parent],
-          impacts: side
-            ? []
-            : [
-                ...(block ? [{ kind: 'blocker', code: 'active_run', sessionId: parent }] : []),
-                {
-                  kind: 'detach',
-                  code: 'schedule_reselect',
-                  sessionId: parent,
-                  label: 'Daily report',
-                },
-                { kind: 'retain', code: 'fork_provenance', sessionId: parent, count: 2 },
-                { kind: 'delete', code: 'new_effect', sessionId: parent },
-              ],
-        });
-      }
-      if (req.method === 'DELETE' && (path === mainRoute || path === sideRoute)) {
-        let raw = '';
-        for await (const part of req) raw += String(part);
-        confirmations.push({ path, body: JSON.parse(raw) });
-        if (path === mainRoute && stale) {
-          stale = false;
-          return json(409, { error: { code: 'SESSION_DELETION_CHANGED' } });
+        if (path === '/api/bootstrap') {
+          const makeSession = (id: string, title: string) => ({
+            id,
+            projectId: 'p',
+            status: 'active',
+            title,
+            sdkSessionId: null,
+            createdAt: '2026-11-30T00:00:00Z',
+            updatedAt: '2026-11-30T00:00:00Z',
+            draft: {
+              text: '',
+              contextPaths: [],
+              attachmentIds: [],
+              mode: 'edit',
+            },
+          });
+          return json(200, {
+            csrfToken: 'fixture',
+            cursor: 0,
+            config: {
+              gateway: 'http://127.0.0.1:8787',
+              model: 'claude-sonnet-4-5',
+              maxTurns: 20,
+              timeoutMs: 120000,
+            },
+            capabilities: { commands: true, nativeExecution: true, sideChat: true },
+            connection: { available: true, message: 'ready' },
+            sessions: [
+              ...(mainDeleted ? [] : [makeSession(parent, 'Project discussion')]),
+              makeSession(next, 'Next session'),
+            ],
+            projects: [],
+            runs: [],
+            artifacts: [],
+          });
         }
-        if (path === sideRoute) return json(409, { error: { code: 'SESSION_DELETION_BLOCKED' } });
-        mainDeleted = true;
-        return json(202, {
-          operationId,
-          rootSessionId: parent,
-          sessionIds: [parent],
-          state: 'pending',
-        });
-      }
-      if (path === statusRoute) {
-        statuses.add(status);
-        return json(200, {
-          operationId,
-          rootSessionId: parent,
-          sessionIds: [parent],
-          state: status,
-        });
-      }
-      if (path === '/bundle.js') {
-        res.writeHead(200, { 'Content-Type': 'text/javascript' });
-        return void res.end(bundle);
-      }
-      if (path.startsWith('/api/')) return json(404, {});
-      res.writeHead(200, { 'Content-Type': 'text/html' });
-      res.end(
-        '<!doctype html><meta charset="utf-8"><main id="app"></main><script type="module" src="/bundle.js"></script>',
-      );
+        if (path === `${mainRoute}/side-chats`)
+          return json(200, {
+            threads: childDeleted
+              ? []
+              : [
+                  {
+                    sessionId: child,
+                    parentSessionId: parent,
+                    projectId: 'p',
+                    title: 'Scratch',
+                    mode: 'discussion',
+                    anchorMessageId: null,
+                    createdAt: '2026-11-30T00:00:00Z',
+                    contextState: 'none',
+                  },
+                ],
+          });
+        if (path.endsWith('/deletion-preview')) {
+          const side = path === `${sideRoute}/deletion-preview`;
+          if (!side && failedPreview) {
+            failedPreview = false;
+            return json(503, { error: { code: 'SERVER_BUSY' } });
+          }
+          return json(200, {
+            version: side || stale ? version : updatedVersion,
+            sessionIds: side ? [child] : [parent],
+            impacts: side
+              ? []
+              : [
+                  ...(block ? [{ kind: 'blocker', code: 'active_run', sessionId: parent }] : []),
+                  {
+                    kind: 'detach',
+                    code: 'schedule_reselect',
+                    sessionId: parent,
+                    label: 'Daily report',
+                  },
+                  { kind: 'retain', code: 'fork_provenance', sessionId: parent, count: 2 },
+                  { kind: 'delete', code: 'new_effect', sessionId: parent },
+                ],
+          });
+        }
+        if (req.method === 'DELETE' && (path === mainRoute || path === sideRoute)) {
+          let raw = '';
+          for await (const part of req) raw += String(part);
+          confirmations.push({ path, body: JSON.parse(raw) });
+          if (path === mainRoute && stale) {
+            stale = false;
+            return json(409, { error: { code: 'SESSION_DELETION_CHANGED' } });
+          }
+          if (path === sideRoute) return json(409, { error: { code: 'SESSION_DELETION_BLOCKED' } });
+          mainDeleted = true;
+          return json(202, {
+            operationId,
+            rootSessionId: parent,
+            sessionIds: [parent],
+            state: 'pending',
+          });
+        }
+        if (path === statusRoute) {
+          statuses.add(status);
+          return json(200, {
+            operationId,
+            rootSessionId: parent,
+            sessionIds: [parent],
+            state: status,
+          });
+        }
+        if (path === '/bundle.js') {
+          res.writeHead(200, { 'Content-Type': 'text/javascript' });
+          return void res.end(bundle);
+        }
+        if (path.startsWith('/api/')) return json(404, {});
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end(
+          '<!doctype html><meta charset="utf-8"><main id="app"></main><script type="module" src="/bundle.js"></script>',
+        );
+      })();
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();

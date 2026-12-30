@@ -345,14 +345,16 @@ function ContextCompactButton({
         size="xs"
         variant="outline"
         disabled={disabled || compact.isPending}
-        onClick={async () => {
-          setErrorMessage(undefined);
-          try {
-            await compact.mutateAsync({ idempotencyKey: crypto.randomUUID() });
-            onDone();
-          } catch (cause) {
-            setErrorMessage(commandError(cause, t('window.compactFailed'), t));
-          }
+        onClick={() => {
+          void (async () => {
+            setErrorMessage(undefined);
+            try {
+              await compact.mutateAsync({ idempotencyKey: crypto.randomUUID() });
+              onDone();
+            } catch (cause) {
+              setErrorMessage(commandError(cause, t('window.compactFailed'), t));
+            }
+          })();
         }}
       >
         {compact.isPending ? t('window.compacting') : t('window.compact')}

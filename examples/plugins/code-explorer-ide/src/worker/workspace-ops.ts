@@ -194,7 +194,7 @@ export async function listAllFiles(
     );
     for (const { currentDir, entries, err } of results) {
       if (err) {
-        if (currentDir === '') throw err;
+        if (currentDir === '') throw err instanceof Error ? err : new Error(String(err));
         continue;
       }
       const sorted = sortDirEntries(entries);

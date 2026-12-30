@@ -296,6 +296,8 @@ async function main(): Promise<void> {
             'server',
             'shared',
             'desktop',
+            'frontend/src',
+            'examples/plugins',
           ],
           env: childEnv,
         },

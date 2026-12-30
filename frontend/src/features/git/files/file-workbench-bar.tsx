@@ -255,24 +255,26 @@ function MonacoDiffBody({
               acceptBoth: t('workbench.acceptBoth'),
               compare: t('workbench.compareConflict'),
             },
-            onResolved: async (_block, _choice, nextContent) => {
-              const expectedSha256 = expectedShaRef.current ?? (await sha256Hex(modifiedText));
-              if (!expectedSha256) {
-                showToast?.(t('workbench.conflictResolveFailed'), 'error');
-                return;
-              }
-              try {
-                const receipt = await resolveConflictAsync({
-                  path,
-                  content: nextContent,
-                  expectedSha256,
-                  stageAfterWrite: false,
-                });
-                expectedShaRef.current = receipt.sha256;
-                showToast?.(t('workbench.conflictResolved'), 'success');
-              } catch (err) {
-                showToast?.(translateError(err, t('workbench.conflictResolveFailed')), 'error');
-              }
+            onResolved: (_block, _choice, nextContent) => {
+              void (async () => {
+                const expectedSha256 = expectedShaRef.current ?? (await sha256Hex(modifiedText));
+                if (!expectedSha256) {
+                  showToast?.(t('workbench.conflictResolveFailed'), 'error');
+                  return;
+                }
+                try {
+                  const receipt = await resolveConflictAsync({
+                    path,
+                    content: nextContent,
+                    expectedSha256,
+                    stageAfterWrite: false,
+                  });
+                  expectedShaRef.current = receipt.sha256;
+                  showToast?.(t('workbench.conflictResolved'), 'success');
+                } catch (err) {
+                  showToast?.(translateError(err, t('workbench.conflictResolveFailed')), 'error');
+                }
+              })();
             },
           }
         : undefined,

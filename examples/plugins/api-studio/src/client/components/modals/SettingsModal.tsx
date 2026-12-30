@@ -128,16 +128,18 @@ export function SettingsModal({
             type="button"
             variant="outline"
             size="xs"
-            onClick={async () => {
-              await actions.saveApifoxConfig({
-                baseUrl: apifoxBaseUrl,
-                projectId: apifoxProjectId,
-                branchId: apifoxBranchId || undefined,
-                folderId: apifoxFolderId || undefined,
-                ...(apifoxTokenInput.trim() ? { token: apifoxTokenInput.trim() } : {}),
-              });
-              setApifoxTokenInput('');
-              sdk.ui.toast({ message: 'Apifox configuration saved', tone: 'success' });
+            onClick={() => {
+              void (async () => {
+                await actions.saveApifoxConfig({
+                  baseUrl: apifoxBaseUrl,
+                  projectId: apifoxProjectId,
+                  branchId: apifoxBranchId || undefined,
+                  folderId: apifoxFolderId || undefined,
+                  ...(apifoxTokenInput.trim() ? { token: apifoxTokenInput.trim() } : {}),
+                });
+                setApifoxTokenInput('');
+                sdk.ui.toast({ message: 'Apifox configuration saved', tone: 'success' });
+              })();
             }}
           >
             <span>{t('saveConfig')}</span>
@@ -147,30 +149,32 @@ export function SettingsModal({
             variant="default"
             size="xs"
             disabled={syncBusy}
-            onClick={async () => {
-              setSyncBusy(true);
-              try {
-                if (apifoxTokenInput.trim() || apifoxProjectId !== store.apifox.projectId) {
-                  await actions.saveApifoxConfig({
-                    baseUrl: apifoxBaseUrl,
-                    projectId: apifoxProjectId,
-                    branchId: apifoxBranchId || undefined,
-                    folderId: apifoxFolderId || undefined,
-                    ...(apifoxTokenInput.trim() ? { token: apifoxTokenInput.trim() } : {}),
+            onClick={() => {
+              void (async () => {
+                setSyncBusy(true);
+                try {
+                  if (apifoxTokenInput.trim() || apifoxProjectId !== store.apifox.projectId) {
+                    await actions.saveApifoxConfig({
+                      baseUrl: apifoxBaseUrl,
+                      projectId: apifoxProjectId,
+                      branchId: apifoxBranchId || undefined,
+                      folderId: apifoxFolderId || undefined,
+                      ...(apifoxTokenInput.trim() ? { token: apifoxTokenInput.trim() } : {}),
+                    });
+                    setApifoxTokenInput('');
+                  }
+                  const res = await actions.syncApifox();
+                  sdk.ui.toast({ message: res.message, tone: 'success', durationMs: 3000 });
+                  close();
+                } catch (err) {
+                  sdk.ui.toast({
+                    message: err instanceof Error ? err.message : String(err),
+                    tone: 'error',
                   });
-                  setApifoxTokenInput('');
+                } finally {
+                  setSyncBusy(false);
                 }
-                const res = await actions.syncApifox();
-                sdk.ui.toast({ message: res.message, tone: 'success', durationMs: 3000 });
-                close();
-              } catch (err) {
-                sdk.ui.toast({
-                  message: err instanceof Error ? err.message : String(err),
-                  tone: 'error',
-                });
-              } finally {
-                setSyncBusy(false);
-              }
+              })();
             }}
           >
             <CloudDownload size={12} />

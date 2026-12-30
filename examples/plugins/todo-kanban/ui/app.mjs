@@ -389,15 +389,17 @@ function scheduleAutoSave(card) {
   pendingAutoSaveProjectId = projectId;
   $('drawer-save-status').textContent = t.saving;
   clearTimeout(autoSaveTimer);
-  autoSaveTimer = setTimeout(async () => {
-    autoSaveTimer = null;
-    pendingAutoSaveCard = null;
-    pendingAutoSaveProjectId = null;
-    if (projectId !== currentContext.projectId) return;
-    card.updatedAt = new Date().toISOString();
-    const ok = await persistCard(card, projectId);
-    if (projectId !== currentContext.projectId) return;
-    $('drawer-save-status').textContent = ok ? dict().autoSaved : dict().saveFailed;
+  autoSaveTimer = setTimeout(() => {
+    void (async () => {
+      autoSaveTimer = null;
+      pendingAutoSaveCard = null;
+      pendingAutoSaveProjectId = null;
+      if (projectId !== currentContext.projectId) return;
+      card.updatedAt = new Date().toISOString();
+      const ok = await persistCard(card, projectId);
+      if (projectId !== currentContext.projectId) return;
+      $('drawer-save-status').textContent = ok ? dict().autoSaved : dict().saveFailed;
+    })();
   }, 240);
 }
 
@@ -535,8 +537,9 @@ function wireEvents() {
     $('search-input').focus();
   });
 
-  $('new-card-form').addEventListener('submit', async (ev) => {
+  $('new-card-form').addEventListener('submit', (ev) => {
     ev.preventDefault();
+    void (async () => {
     const parsed = parseQuickInput($('new-card-title').value);
     if (!parsed.title) return;
     const projectId = currentContext.projectId;
@@ -560,6 +563,7 @@ function wireEvents() {
       cards = cards.filter((c) => c.id !== card.id);
       render();
     }
+    })();
   });
 
   $('quick-add-backlog').addEventListener('click', () => $('new-card-title').focus());
@@ -576,7 +580,8 @@ function wireEvents() {
     }
   });
 
-  $('clear-done-btn').addEventListener('click', async () => {
+  $('clear-done-btn').addEventListener('click', () => {
+    void (async () => {
     const t = dict();
     const projectId = currentContext.projectId;
     const completed = cards.filter((c) => c.column === 'done');
@@ -596,6 +601,7 @@ function wireEvents() {
       cards = [...failed, ...cards];
       render();
     }
+    })();
   });
 
   document.querySelectorAll('.column').forEach((colEl) => {
@@ -659,7 +665,8 @@ function wireEvents() {
     if (card) void removeCardWithUndo(card);
   });
 
-  $('undo-toast-btn').addEventListener('click', async () => {
+  $('undo-toast-btn').addEventListener('click', () => {
+    void (async () => {
     if (!undoPayload || undoProjectId !== currentContext.projectId) return;
     const toRestore = undoPayload;
     const projectId = undoProjectId;
@@ -674,6 +681,7 @@ function wireEvents() {
     }
     undoPayload = null;
     undoProjectId = null;
+    })();
   });
 
   $('shortcuts-btn').addEventListener('click', (ev) => {

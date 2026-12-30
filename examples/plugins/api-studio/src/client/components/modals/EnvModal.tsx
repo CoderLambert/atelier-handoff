@@ -378,16 +378,18 @@ export function EnvModal({
                         variant="outline"
                         size="xs"
                         disabled={!v.key.trim() || !(secretDrafts[draftKey] ?? '').trim()}
-                        onClick={async () => {
-                          const val = secretDrafts[draftKey] ?? '';
-                          if (!v.key.trim() || !val.trim()) return;
-                          await actions.setEnvSecret(currentEnv.id, v.key.trim(), val);
-                          setSecretDrafts((prev) => ({ ...prev, [draftKey]: '' }));
-                          sdk.ui.toast({
-                            message: `Encrypted secret "${v.key}" saved`,
-                            tone: 'success',
-                            durationMs: 2000,
-                          });
+                        onClick={() => {
+                          void (async () => {
+                            const val = secretDrafts[draftKey] ?? '';
+                            if (!v.key.trim() || !val.trim()) return;
+                            await actions.setEnvSecret(currentEnv.id, v.key.trim(), val);
+                            setSecretDrafts((prev) => ({ ...prev, [draftKey]: '' }));
+                            sdk.ui.toast({
+                              message: `Encrypted secret "${v.key}" saved`,
+                              tone: 'success',
+                              durationMs: 2000,
+                            });
+                          })();
                         }}
                       >
                         <Lock size={11} aria-hidden="true" />

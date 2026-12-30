@@ -83,7 +83,7 @@ export async function listDirTree(
     for (const { item, entries, err } of results) {
       if (err) {
         if (item.path === rootDir) {
-          throw err;
+          throw err instanceof Error ? err : new Error(String(err));
         }
         continue;
       }

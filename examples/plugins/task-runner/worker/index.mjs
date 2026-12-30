@@ -764,88 +764,90 @@ async function handleStreamOpen(streamId, method, params) {
 process.on("disconnect", () => {
   bridge.dispose("Worker IPC channel disconnected.");
 });
-process.on("message", async (msg) => {
-  if (!isRecord(msg)) return;
-  if (msg.kind === "host-result") {
-    const hostResult = normalizeHostCallResult(msg);
-    if (hostResult) bridge.handleHostResult(hostResult);
-    return;
-  }
-  if (msg.kind === "host-stream.chunk" && msg.source === "terminal") {
-    const terminalId = String(msg.streamId || "");
-    const rawData = typeof msg.data === "string" ? msg.data : String(msg.data ?? "");
-    const bytes = Math.max(1, Number(msg.bytes) || Buffer.byteLength(rawData, "utf8") || 1);
-    if (terminalId) {
-      void bridge.hostCall("terminal", "ack", { terminalId, bytes }).catch(() => void 0);
+process.on("message", (msg) => {
+  void (async () => {
+    if (!isRecord(msg)) return;
+    if (msg.kind === "host-result") {
+      const hostResult = normalizeHostCallResult(msg);
+      if (hostResult) bridge.handleHostResult(hostResult);
+      return;
     }
-    const ctx = runsByTerminal.get(terminalId);
-    if (!ctx || ctx.finished) return;
-    const cleanChunk = stripAnsi(rawData);
-    if (!cleanChunk) return;
-    ctx.run.output = appendCappedOutput(ctx.run.output, cleanChunk);
-    ctx.run.durationMs = Math.max(0, Date.now() - ctx.startedAtMs);
-    bridge.emitEvent("task.output", {
-      runId: ctx.run.runId,
-      name: ctx.run.name,
-      command: ctx.run.command,
-      chunk: cleanChunk,
-      totalBytes: Buffer.byteLength(ctx.run.output, "utf8")
-    });
-    for (const streamState of ctx.streams) {
-      pushToStream(streamState, cleanChunk);
-    }
-    return;
-  }
-  if (msg.kind === "host-stream.end" && msg.source === "terminal") {
-    const terminalId = String(msg.streamId || "");
-    const ctx = runsByTerminal.get(terminalId);
-    const resultObj = isRecord(msg.result) ? msg.result : null;
-    if (!ctx) {
+    if (msg.kind === "host-stream.chunk" && msg.source === "terminal") {
+      const terminalId = String(msg.streamId || "");
+      const rawData = typeof msg.data === "string" ? msg.data : String(msg.data ?? "");
+      const bytes = Math.max(1, Number(msg.bytes) || Buffer.byteLength(rawData, "utf8") || 1);
       if (terminalId) {
-        earlyExitByTerminal.set(terminalId, {
-          exitCode: typeof resultObj?.exitCode === "number" ? resultObj.exitCode : 1,
-          signal: typeof resultObj?.signal === "string" ? resultObj.signal : null
-        });
+        void bridge.hostCall("terminal", "ack", { terminalId, bytes }).catch(() => void 0);
+      }
+      const ctx = runsByTerminal.get(terminalId);
+      if (!ctx || ctx.finished) return;
+      const cleanChunk = stripAnsi(rawData);
+      if (!cleanChunk) return;
+      ctx.run.output = appendCappedOutput(ctx.run.output, cleanChunk);
+      ctx.run.durationMs = Math.max(0, Date.now() - ctx.startedAtMs);
+      bridge.emitEvent("task.output", {
+        runId: ctx.run.runId,
+        name: ctx.run.name,
+        command: ctx.run.command,
+        chunk: cleanChunk,
+        totalBytes: Buffer.byteLength(ctx.run.output, "utf8")
+      });
+      for (const streamState of ctx.streams) {
+        pushToStream(streamState, cleanChunk);
       }
       return;
     }
-    const exitCode = typeof resultObj?.exitCode === "number" ? resultObj.exitCode : null;
-    const status = ctx.stopped ? "stopped" : exitCode === 0 ? "passed" : "failed";
-    finalizeRun(ctx, status, exitCode);
-    return;
-  }
-  if (msg.kind === "stream.open" && typeof msg.streamId === "string" && typeof msg.method === "string") {
-    void handleStreamOpen(msg.streamId, msg.method, msg.params);
-    return;
-  }
-  if (msg.kind === "stream.ack" && typeof msg.streamId === "string") {
-    const state = activeStreams.get(msg.streamId);
-    if (state) {
-      state.ackedBytes += Number(msg.bytes) || 0;
-      drainStream(state);
+    if (msg.kind === "host-stream.end" && msg.source === "terminal") {
+      const terminalId = String(msg.streamId || "");
+      const ctx = runsByTerminal.get(terminalId);
+      const resultObj = isRecord(msg.result) ? msg.result : null;
+      if (!ctx) {
+        if (terminalId) {
+          earlyExitByTerminal.set(terminalId, {
+            exitCode: typeof resultObj?.exitCode === "number" ? resultObj.exitCode : 1,
+            signal: typeof resultObj?.signal === "string" ? resultObj.signal : null
+          });
+        }
+        return;
+      }
+      const exitCode = typeof resultObj?.exitCode === "number" ? resultObj.exitCode : null;
+      const status = ctx.stopped ? "stopped" : exitCode === 0 ? "passed" : "failed";
+      finalizeRun(ctx, status, exitCode);
+      return;
     }
-    return;
-  }
-  if (msg.kind === "stream.cancel" && typeof msg.streamId === "string") {
-    const state = activeStreams.get(msg.streamId);
-    if (state) {
-      state.cancelled = true;
-      state.queue = [];
-      state.ctx?.streams.delete(state);
-      activeStreams.delete(msg.streamId);
+    if (msg.kind === "stream.open" && typeof msg.streamId === "string" && typeof msg.method === "string") {
+      void handleStreamOpen(msg.streamId, msg.method, msg.params);
+      return;
     }
-    return;
-  }
-  if (typeof msg.id === "string" && typeof msg.method === "string") {
-    try {
-      const result = await handleRpc(msg.method, msg.params);
-      process.send?.({ id: msg.id, ok: true, result });
-    } catch (error) {
-      process.send?.({
-        id: msg.id,
-        ok: false,
-        error: { code: "WORKER_ERROR", message: getErrorMessage(error) }
-      });
+    if (msg.kind === "stream.ack" && typeof msg.streamId === "string") {
+      const state = activeStreams.get(msg.streamId);
+      if (state) {
+        state.ackedBytes += Number(msg.bytes) || 0;
+        drainStream(state);
+      }
+      return;
     }
-  }
+    if (msg.kind === "stream.cancel" && typeof msg.streamId === "string") {
+      const state = activeStreams.get(msg.streamId);
+      if (state) {
+        state.cancelled = true;
+        state.queue = [];
+        state.ctx?.streams.delete(state);
+        activeStreams.delete(msg.streamId);
+      }
+      return;
+    }
+    if (typeof msg.id === "string" && typeof msg.method === "string") {
+      try {
+        const result = await handleRpc(msg.method, msg.params);
+        process.send?.({ id: msg.id, ok: true, result });
+      } catch (error) {
+        process.send?.({
+          id: msg.id,
+          ok: false,
+          error: { code: "WORKER_ERROR", message: getErrorMessage(error) }
+        });
+      }
+    }
+  })();
 });
