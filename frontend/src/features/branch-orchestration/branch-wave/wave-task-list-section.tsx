@@ -1,7 +1,7 @@
 /**
  * @file 渲染分支编排波次的分组筛选条与任务卡片网格。
  * @implementation 展示每个分支任务的独占路径、云会话绑定、验证面板、追问发送、状态流转与关闭/重开操作。
- * @updated 2026-12-26T02:45:00-06:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import {
   Check,
@@ -30,7 +30,7 @@ import { RemoteGitBadge, SessionJumpBadge } from './task-badges';
 import { TaskVerificationPanel } from './task-verification-panel';
 import type { BranchWaveActions } from './use-branch-wave-actions';
 import type { BranchWaveState } from './use-branch-wave-state';
-
+import { AppTooltip } from '@components/ui/tooltip';
 export function WaveTaskListSection({
   detail,
   state,
@@ -87,7 +87,6 @@ export function WaveTaskListSection({
     handleCloseTask,
     handleReopenTask,
   } = actions;
-
   return (
     <div className="space-y-2">
       {(() => {
@@ -103,7 +102,6 @@ export function WaveTaskListSection({
               (task) => parseBranchNameGroup(task.branchName).groupKey === activeGroupKey,
             )
           : visibleTasks;
-
         return (
           <>
             {branchGroups.length > 1 ? (
@@ -165,28 +163,31 @@ export function WaveTaskListSection({
                         <span className="font-mono text-xs text-muted-foreground">
                           {task.branchName}
                         </span>
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="ghost"
-                          aria-label={t('branchWaves.copyBranchName', {
-                            branch: task.branchName,
-                          })}
-                          title={
+                        <AppTooltip
+                          content={
                             copiedBranchTaskId === task.id
                               ? t('branchWaves.branchNameCopied')
                               : t('branchWaves.copyBranchName', {
                                   branch: task.branchName,
                                 })
                           }
-                          onClick={() => void handleCopyBranchName(task.id, task.branchName)}
                         >
-                          {copiedBranchTaskId === task.id ? (
-                            <Check className="h-3 w-3 text-primary" aria-hidden="true" />
-                          ) : (
-                            <Copy className="h-3 w-3" aria-hidden="true" />
-                          )}
-                        </Button>
+                          <Button
+                            type="button"
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={t('branchWaves.copyBranchName', {
+                              branch: task.branchName,
+                            })}
+                            onClick={() => void handleCopyBranchName(task.id, task.branchName)}
+                          >
+                            {copiedBranchTaskId === task.id ? (
+                              <Check className="h-3 w-3 text-primary" aria-hidden="true" />
+                            ) : (
+                              <Copy className="h-3 w-3" aria-hidden="true" />
+                            )}
+                          </Button>
+                        </AppTooltip>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <RemoteGitBadge task={task} />
@@ -222,7 +223,6 @@ export function WaveTaskListSection({
                         </Badge>
                       </div>
                     </div>
-
                     {task.exclusivePaths.length > 0 ? (
                       <div className="flex flex-wrap gap-1.5">
                         {task.exclusivePaths.map((path) => (
@@ -235,7 +235,6 @@ export function WaveTaskListSection({
                         ))}
                       </div>
                     ) : null}
-
                     {task.gitState?.outOfScopeFiles && task.gitState.outOfScopeFiles.length > 0 ? (
                       <div className="flex flex-wrap items-center gap-1.5 text-xs text-destructive">
                         <Badge variant="destructive" className="whitespace-nowrap shrink-0">

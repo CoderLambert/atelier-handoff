@@ -1,7 +1,7 @@
 /**
  * @file 渲染挂载在工作台右侧伴随槽位的外部插件沙箱面板。
  * @implementation 复用标准 PanelLayoutButtons（全屏/还原/收起）与 ExternalPluginSandboxFrame，并为 workspace 级外部插件提供宿主层项目切换条与跨项目隔离键。
- * @updated 2026-12-29T09:38:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { createElement, useState } from 'react';
 import { X } from 'lucide-react';
@@ -17,6 +17,7 @@ import {
   resolveWorkspacePluginProjectId,
   WorkspacePluginProjectBar,
 } from '../plugins/external/workspace-project-bar';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface ExternalPluginPanelProps {
   readonly installed: InstalledExternalPlugin;
@@ -73,16 +74,17 @@ export function ExternalPluginPanel({
             dockLabel={t('panel.dock')}
             collapseLabel={t('panel.collapse')}
           />
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            onClick={onClose}
-            aria-label={t('panel.close')}
-            title={t('panel.close')}
-          >
-            <X aria-hidden="true" />
-          </Button>
+          <AppTooltip content={t('panel.close')}>
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              onClick={onClose}
+              aria-label={t('panel.close')}
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         </div>
       </header>
       {showProjectBar ? (

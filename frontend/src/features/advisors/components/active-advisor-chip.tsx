@@ -1,7 +1,7 @@
 /**
  * @file 渲染输入区顶部的内嵌圆角专家顾问挂载条与宽版结构化清单弹窗。
  * @implementation 展示当前专家名称、模式徽标、快捷清单预览、切换入口及移除按钮，不影响已发出或排队中的消息。
- * @updated 2026-12-11T05:18:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useState } from 'react';
 import { ArrowLeftRight, ChevronDown, Eye, Layers, UserCheck, Wrench, X } from 'lucide-react';
@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover'
 import { useUiTranslation } from '@/i18n';
 import { AdvisorCopyPromptButton } from './advisor-copy-prompt-button';
 import { AdvisorDetailSections } from './advisor-detail-content';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function ActiveAdvisorChip({
   advisor,
@@ -139,17 +140,18 @@ export function ActiveAdvisorChip({
         <span className="hidden text-xs text-muted-foreground sm:inline">
           {t('advisors.nextTurnHint')}
         </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('advisors.remove')}
-          title={t('advisors.remove')}
-          onClick={onRemove}
-          className="size-6 shrink-0 rounded-full"
-        >
-          <X aria-hidden="true" className="size-3.5" />
-        </Button>
+        <AppTooltip content={t('advisors.remove')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t('advisors.remove')}
+            onClick={onRemove}
+            className="size-6 shrink-0 rounded-full"
+          >
+            <X aria-hidden="true" className="size-3.5" />
+          </Button>
+        </AppTooltip>
       </div>
     </div>
   );

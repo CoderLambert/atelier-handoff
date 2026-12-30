@@ -1,13 +1,14 @@
 /**
  * @file 渲染运行轨迹面板中的单条可折叠事件行与分类筛选选项。
  * @implementation 格式化各类 SDK/工具/审批/进度事件标题，按需展开工具详情或原始 JSON 载荷。
- * @updated 2026-12-29T03:15:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useState } from 'react';
 import { useUiTranslation } from '@/i18n';
 import type { RunEvent, ToolCall } from '@shared/types';
 import { ToolDetailBody, toolCallSummary } from '../tools/detail';
 import { eventName, formatDate, preClass } from '../shared';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export const TRACE_EVENT_CATEGORIES = [
   { value: '', labelKey: 'trace.allEvents' },
@@ -76,9 +77,9 @@ export function TraceEvent({
       }}
     >
       <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-3 text-xs hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-        <span className="min-w-0 truncate" title={label}>
-          {label}
-        </span>
+        <AppTooltip content={label}>
+          <span className="min-w-0 truncate">{label}</span>
+        </AppTooltip>
         <time dateTime={event.at} className="shrink-0 text-2xs text-muted-foreground">
           {formatDate(event.at)}
         </time>

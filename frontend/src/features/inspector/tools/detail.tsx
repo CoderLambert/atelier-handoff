@@ -1,7 +1,7 @@
 /**
  * @file 在会话消息、子任务和执行轨迹中展示工具调用详情。
  * @implementation 展示命令、参数、回执及内联 Read 图片，为可控的原生 Bash 提供转后台和停止操作，通过回调打开完整输出。
- * @updated 2026-12-01T18:10:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useId, useRef, useState } from 'react';
@@ -21,6 +21,7 @@ import {
   toolOutputPresentation,
   toolOutputView,
 } from './detail-format';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export { toolCallSummary } from './detail-format';
 
@@ -348,31 +349,28 @@ export function ToolDetail({
         <ChevronRight aria-hidden="true" className="tool-detail__chevron" />
         <span className="tool-detail__identity">
           <span className="tool-detail__heading">
-            <span className="tool-detail__name" title={input.name}>
-              {input.name}
-            </span>
+            <AppTooltip content={input.name}>
+              <span className="tool-detail__name">{input.name}</span>
+            </AppTooltip>
             {output.webSearch ? (
-              <span
-                className="tool-detail__search-backend"
-                title={formatWebSearchBadge(output.webSearch, { includeModel: true })}
-              >
-                {formatWebSearchBadge(output.webSearch)}
-              </span>
+              <AppTooltip content={formatWebSearchBadge(output.webSearch, { includeModel: true })}>
+                <span className="tool-detail__search-backend">
+                  {formatWebSearchBadge(output.webSearch)}
+                </span>
+              </AppTooltip>
             ) : null}
             {description ? (
-              <span className="tool-detail__description" title={description}>
-                {description}
-              </span>
+              <AppTooltip content={description}>
+                <span className="tool-detail__description">{description}</span>
+              </AppTooltip>
             ) : null}
           </span>
           {input.target ? (
-            <span
-              className="tool-detail__target"
-              data-command={input.isCommand || undefined}
-              title={input.target}
-            >
-              {input.isCommand ? <HighlightedShell text={input.target} /> : input.target}
-            </span>
+            <AppTooltip content={input.target}>
+              <span className="tool-detail__target" data-command={input.isCommand || undefined}>
+                {input.isCommand ? <HighlightedShell text={input.target} /> : input.target}
+              </span>
+            </AppTooltip>
           ) : null}
         </span>
         {automaticallyApproved ? (

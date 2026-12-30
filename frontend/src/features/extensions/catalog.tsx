@@ -1,7 +1,7 @@
 /**
  * @file 展示应用级 Skill 和项目命令、MCP 的可编辑扩展目录。
  * @implementation 按显式范围查询和修改条目，复用预览、导入和编辑弹窗。
- * @updated 2026-12-09T01:28:00-06:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useDeferredValue, useState } from 'react';
@@ -35,6 +35,7 @@ import { SkillMarket } from './market';
 import { PublicImport } from './public-import';
 import { McpImportDialog } from './mcp/import-dialog';
 import { McpMarket } from './mcp/market';
+import { AppTooltip } from '@components/ui/tooltip';
 
 type Modal =
   | {
@@ -308,7 +309,9 @@ export function ExtensionCatalog({
                     <SourceLink url={item.origin.location}>
                       {t('extensions.publicSource')}
                     </SourceLink>
-                    <span title={item.origin.revision}>{item.origin.revision.slice(0, 12)}</span>
+                    <AppTooltip content={item.origin.revision}>
+                      <span>{item.origin.revision.slice(0, 12)}</span>
+                    </AppTooltip>
                   </p>
                 ) : null}
                 {item.kind === 'mcp' && item.statusMessage ? (

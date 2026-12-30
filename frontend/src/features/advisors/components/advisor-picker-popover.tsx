@@ -1,7 +1,7 @@
 /**
  * @file 底部工具栏「顾问」触发按钮与宽版主从双栏选择器 Popover。
  * @implementation 支持受控开关、/advisor 唤起、搜索与领域筛选、键盘导航、右侧实时详情预览与异常文件折叠提示。
- * @updated 2026-12-11T05:18:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -23,6 +23,7 @@ import { useUiTranslation } from '@/i18n';
 import { filterAdvisorItems } from '../advisor-ui-model';
 import { AdvisorCopyPromptButton } from './advisor-copy-prompt-button';
 import { AdvisorDetailSections, AdvisorDomainIcon } from './advisor-detail-content';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function AdvisorPickerTrigger({
   catalog,
@@ -136,19 +137,20 @@ export function AdvisorPickerTrigger({
   return (
     <Popover open={open && !disabled} onOpenChange={(next) => !disabled && setOpen(next)}>
       <PopoverTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={disabled}
-          title={triggerTooltip}
-          aria-label={t('advisors.triggerLabel')}
-          data-active={selectedId || open ? 'true' : undefined}
-          className="composer-advisor-trigger"
-        >
-          <UserCheck aria-hidden="true" className="size-3.5 shrink-0" />
-          <span>{t('advisors.triggerLabel')}</span>
-        </Button>
+        <AppTooltip content={triggerTooltip}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            aria-label={t('advisors.triggerLabel')}
+            data-active={selectedId || open ? 'true' : undefined}
+            className="composer-advisor-trigger"
+          >
+            <UserCheck aria-hidden="true" className="size-3.5 shrink-0" />
+            <span>{t('advisors.triggerLabel')}</span>
+          </Button>
+        </AppTooltip>
       </PopoverTrigger>
       <PopoverContent
         align="start"

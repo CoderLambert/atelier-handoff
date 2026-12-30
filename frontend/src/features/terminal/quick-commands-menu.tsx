@@ -1,7 +1,7 @@
 /**
  * @file 在终端工具栏提供快捷命令与脚本库（Quick Commands & Scripts）下拉面板。
  * @implementation 编排 Popover、参数填写、分组列表、编辑弹窗与二次确认弹窗，将具体视图委托给 quick-commands/ 子组件。
- * @updated 2026-12-26T06:42:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useMemo, useState } from 'react';
 import { Zap } from 'lucide-react';
@@ -36,6 +36,7 @@ import {
   type FillingParamsState,
 } from './quick-commands/param-fill-form';
 import type { TerminalClientSession } from './terminal-client';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface QuickCommandsMenuProps {
   readonly sessionId: string;
@@ -238,15 +239,16 @@ export function QuickCommandsMenu({
         }}
       >
         <PopoverTrigger asChild>
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t('quickCommands.open')}
-            title={t('quickCommands.open')}
-          >
-            <Zap className="size-3.5" aria-hidden="true" />
-          </Button>
+          <AppTooltip content={t('quickCommands.open')}>
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t('quickCommands.open')}
+            >
+              <Zap className="size-3.5" aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-96 p-2">
           {fillingParams ? (

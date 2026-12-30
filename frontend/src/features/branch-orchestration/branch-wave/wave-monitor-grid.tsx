@@ -1,7 +1,7 @@
 /**
  * @file 渲染分支编排工作台的云会话实时监控网格视图。
  * @implementation 展示已绑定云任务的缩略图、轮询状态、审批快捷处理、接管标签页与恢复继续操作。
- * @updated 2026-12-26T02:45:00-06:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { ExternalLink, Hand, ShieldCheck } from 'lucide-react';
 import { Badge } from '@components/ui/badge';
@@ -15,6 +15,7 @@ import {
 import { RemoteGitBadge, SessionJumpBadge } from './task-badges';
 import type { BranchWaveActions } from './use-branch-wave-actions';
 import type { BranchWaveState } from './use-branch-wave-state';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function WaveMonitorGrid({
   detail,
@@ -125,9 +126,9 @@ export function WaveMonitorGrid({
               )}
             </div>
             {validThumb && validFeedback ? (
-              <p className="text-2xs text-muted-foreground truncate" title={validFeedback.message}>
-                {validFeedback.message}
-              </p>
+              <AppTooltip content={validFeedback.message}>
+                <p className="text-2xs text-muted-foreground truncate">{validFeedback.message}</p>
+              </AppTooltip>
             ) : null}
 
             {approval ? (

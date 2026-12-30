@@ -1,7 +1,7 @@
 /**
  * @file 渲染单条定时任务运行记录行及运行中脚本的实时流式输出区。
  * @implementation 仅对 dispatched 运行记录订阅外部 live-output-store 与晚打开快照补齐，支持自动滚底、手动上滚暂停与一键回底按钮，隔离高频更新并保持渲染纯度。
- * @updated 2026-12-29T04:12:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -26,6 +26,7 @@ import {
   useLiveScriptOutputSnapshot,
   type LiveScriptOutputSnapshot,
 } from './live-output-store';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export type InnerTab = 'output' | 'snapshot';
 
@@ -257,16 +258,17 @@ export function ScheduleRunRow({
               <Clock className="size-3" />
             )}
           </span>
-          <span
-            className="schedules-run-reltime"
-            title={
+          <AppTooltip
+            content={
               entry.finishedAt
                 ? `${formatTime(entry.createdAt)} → ${formatTime(entry.finishedAt)}`
                 : formatTime(entry.createdAt)
             }
           >
-            {formatRelativeTime(entry.createdAt, locale, nowMs)}
-          </span>
+            <span className="schedules-run-reltime">
+              {formatRelativeTime(entry.createdAt, locale, nowMs)}
+            </span>
+          </AppTooltip>
           <span
             className={
               isFailed

@@ -1,7 +1,7 @@
 /**
  * @file 提供项目选择与目录绑定对话框。
  * @implementation 展示已有项目，调用项目选择 hook 处理路径、选择与绑定。
- * @updated 2026-12-17T22:05:00+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { FolderOpen, GitBranch } from 'lucide-react';
 import { useProjectSelection } from '@features/projects';
@@ -16,6 +16,7 @@ import {
 import type { Project } from '@shared/types';
 import { translateError, useUiTranslation } from '@/i18n';
 import { Input } from '@components/ui/input';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function ProjectsDialog({
   open,
@@ -46,18 +47,19 @@ export function ProjectsDialog({
         <div className="grid gap-2">
           {projects.map((project) => (
             <div key={project.id} className="flex min-w-0 items-center gap-2">
-              <Button
-                variant="secondary"
-                className="min-w-0 flex-1 justify-start"
-                disabled={busy || !project.available}
-                title={project.path}
-                onClick={() => void openProject(project.id)}
-              >
-                <span className="truncate">
-                  {project.name} · {project.path}
-                  {project.available ? '' : t('projects.unavailable')}
-                </span>
-              </Button>
+              <AppTooltip content={project.path}>
+                <Button
+                  variant="secondary"
+                  className="min-w-0 flex-1 justify-start"
+                  disabled={busy || !project.available}
+                  onClick={() => void openProject(project.id)}
+                >
+                  <span className="truncate">
+                    {project.name} · {project.path}
+                    {project.available ? '' : t('projects.unavailable')}
+                  </span>
+                </Button>
+              </AppTooltip>
               {onGit && (!isGitEnabledForProject || isGitEnabledForProject(project.id)) ? (
                 <Button
                   variant="ghost"

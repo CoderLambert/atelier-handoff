@@ -1,12 +1,13 @@
 /**
  * @file 为单个 Tier 2 受信宿主插件的 Slot / Surface 渲染提供 React 错误边界隔离。
  * @implementation 捕获单插件渲染抛错并降级为紧凑错误提示卡片，提供重试恢复（重建子树）与一键停用故障插件操作，防止单插件异常拖垮主工作区。
- * @updated 2026-12-20T02:07:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { Component, Fragment, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 interface PluginErrorFallbackProps {
   readonly pluginId: string;
@@ -37,19 +38,20 @@ function PluginErrorFallback({
         <span>{t('slot.renderError', { pluginId })}</span>
       </span>
       <span className="inline-flex shrink-0 items-center gap-1.5">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          data-plugin-error-retry={pluginId}
-          aria-label={t('slot.retryPlugin')}
-          title={t('slot.retryPlugin')}
-          className={compact ? 'h-5 px-1.5 text-2xs' : 'h-6 px-2 text-2xs'}
-          onClick={onRetry}
-        >
-          <RotateCcw size={11} className={compact ? undefined : 'mr-1'} aria-hidden="true" />
-          {compact ? null : t('slot.retryPlugin')}
-        </Button>
+        <AppTooltip content={t('slot.retryPlugin')}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            data-plugin-error-retry={pluginId}
+            aria-label={t('slot.retryPlugin')}
+            className={compact ? 'h-5 px-1.5 text-2xs' : 'h-6 px-2 text-2xs'}
+            onClick={onRetry}
+          >
+            <RotateCcw size={11} className={compact ? undefined : 'mr-1'} aria-hidden="true" />
+            {compact ? null : t('slot.retryPlugin')}
+          </Button>
+        </AppTooltip>
         {onDisablePlugin ? (
           <Button
             type="button"

@@ -1,7 +1,7 @@
 /**
  * @file 渲染项目工单右侧详情抽屉、阶段动作栏、复用主会话流与真实 Git Diff 视图。
  * @implementation 通过工作区注入的 SessionChat 完整复用主会话 Markdown、工具轨迹、审批与富输入器，同时提供阶段切换、Gate 审批、打回 Fix、Diff 审阅与 Worktree 清理。
- * @updated 2026-12-17T22:05:00+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Copy, GitMerge, Play, X } from 'lucide-react';
@@ -16,6 +16,7 @@ import type { TicketActionName } from '@/use-query/tickets/use-ticket-action';
 import { captureReturnFocus, focusDrawerSurface, restoreReturnFocus } from './drawer-focus';
 import { TicketDiffView } from './ticket-diff-view';
 import './ticket-drawer.css';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface TicketDrawerProps {
   ticket: TicketDetail | null;
@@ -130,16 +131,17 @@ export function TicketDrawer({
               <div className="flex flex-wrap items-center gap-2">
                 <span className="ticket-card-code">{ticket.code}</span>
                 <span className="ticket-tag">{projectName}</span>
-                <button
-                  type="button"
-                  className="ticket-tag is-mono cursor-pointer border border-transparent hover:border-[var(--ui-primary)]"
-                  title={t('drawer.copyBranch')}
-                  onClick={copyBranch}
-                >
-                  <span>{`${ticket.baseBranch} → ${ticket.branch}`}</span>
-                  <Copy size={11} aria-hidden="true" />
-                  {copied ? <span>{t('drawer.copied')}</span> : null}
-                </button>
+                <AppTooltip content={t('drawer.copyBranch')}>
+                  <button
+                    type="button"
+                    className="ticket-tag is-mono cursor-pointer border border-transparent hover:border-[var(--ui-primary)]"
+                    onClick={copyBranch}
+                  >
+                    <span>{`${ticket.baseBranch} → ${ticket.branch}`}</span>
+                    <Copy size={11} aria-hidden="true" />
+                    {copied ? <span>{t('drawer.copied')}</span> : null}
+                  </button>
+                </AppTooltip>
               </div>
               <h2 className="mt-1.5 text-base font-semibold text-[var(--ui-foreground)]">
                 {ticket.title}

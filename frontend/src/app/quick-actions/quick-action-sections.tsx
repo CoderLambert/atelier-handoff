@@ -1,13 +1,14 @@
 /**
  * @file 渲染快捷入口浮层内的分组内容：Git 动作网格与可钉选视图条、工作台面板双列卡片及自动化任务折叠区。
  * @implementation 按使用密度采用差异化布局，复用 quick-action-items 基础条目组件并将已暂停任务折叠以释放首屏空间。
- * @updated 2026-12-11T06:55:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import type { MutableRefObject } from 'react';
 import { ChevronRight, GitBranch, LayoutGrid, Sparkles } from 'lucide-react';
 import { cn } from '@components/ui/utils';
 import type { QuickActionGroup, QuickActionItem } from './registry';
 import { ActionCard, PinToggleButton, ScheduleRow } from './quick-action-items';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export { QuickActionPinnedStrip } from './quick-action-items';
 
@@ -102,23 +103,24 @@ export function QuickActionSection(props: QuickActionSectionProps) {
                     !check.ok && 'opacity-50',
                   )}
                 >
-                  <button
-                    ref={(element) => {
-                      if (element) itemRefs.current.set(view.id, element);
-                      else itemRefs.current.delete(view.id);
-                    }}
-                    type="button"
-                    disabled={!check.ok}
-                    onMouseEnter={() => {
-                      if (check.ok) onHighlight(view.id);
-                    }}
-                    onClick={() => onTrigger(view)}
-                    title={view.title}
-                    className="inline-flex h-full items-center gap-1.5 pl-2.5 pr-1 text-xs font-medium disabled:cursor-not-allowed"
-                  >
-                    <ViewIcon className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span>{view.shortTitle ?? view.title}</span>
-                  </button>
+                  <AppTooltip content={view.title}>
+                    <button
+                      ref={(element) => {
+                        if (element) itemRefs.current.set(view.id, element);
+                        else itemRefs.current.delete(view.id);
+                      }}
+                      type="button"
+                      disabled={!check.ok}
+                      onMouseEnter={() => {
+                        if (check.ok) onHighlight(view.id);
+                      }}
+                      onClick={() => onTrigger(view)}
+                      className="inline-flex h-full items-center gap-1.5 pl-2.5 pr-1 text-xs font-medium disabled:cursor-not-allowed"
+                    >
+                      <ViewIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                      <span>{view.shortTitle ?? view.title}</span>
+                    </button>
+                  </AppTooltip>
                   <PinToggleButton
                     actionId={view.id}
                     isPinned={isPinned}

@@ -1,7 +1,7 @@
 /**
  * @file 高优先级只读压缩包浏览器预览适配器（.zip / .tar.gz / .tgz / .tar）。
  * @implementation 通过服务端 `/api/projects/:projectId/files/archive` 按需拉取压缩包目录树并流式预览单个条目（Markdown、代码/文本、图片/SVG、PDF、DOCX、表格或下载卡片），无需将整个压缩包下载到浏览器内存。
- * @updated 2026-12-22T23:40:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -41,7 +41,7 @@ import {
   type ArchiveListingResponse,
   type ArchiveTreeNode,
 } from './pro-archive-utils';
-
+import { AppTooltip } from '@components/ui/tooltip';
 const LazyProImagePreview = lazy(() => import('./pro-image-preview'));
 const LazyProPdfPreview = lazy(() => import('./pro-pdf-preview'));
 const LazyProDocxPreview = lazy(() => docxPlugin.load());
@@ -154,10 +154,8 @@ export default function ProArchivePreview({
   reportErrorRef.current = reportPreviewError;
   const tRef = useRef(t);
   tRef.current = t;
-
   const rawUrl = file.source.kind === 'url' ? file.source.url : '';
   const listUrl = useMemo(() => deriveProjectArchiveListUrl(rawUrl), [rawUrl]);
-
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ArchiveLoadState>({ status: 'loading' });
   const [searchQuery, setSearchQuery] = useState('');
@@ -176,7 +174,6 @@ export default function ProArchivePreview({
     setSearchQuery('');
     setSelectedPath(null);
     setTextState({ status: 'idle' });
-
     const loadListing = async () => {
       try {
         const response = await fetchArchiveListingResponse(listUrl, controller.signal);
@@ -209,7 +206,6 @@ export default function ProArchivePreview({
       controller.abort();
     };
   }, [listUrl, file.name, attempt]);
-
   const entryMap = useMemo(() => {
     const map = new Map<string, ArchiveEntryItem>();
     if (state.status === 'ready') {
@@ -288,47 +284,50 @@ export default function ProArchivePreview({
       const isSelected = node.kind === 'file' && node.path === selectedPath;
       return (
         <div key={node.path}>
-          <button
-            type="button"
-            className={
-              isSelected
-                ? 'atelier-pro-archive__tree-item atelier-pro-archive__tree-item--active'
-                : 'atelier-pro-archive__tree-item'
-            }
-            style={{ paddingLeft: `${10 + depth * 14}px` }}
-            onClick={() => {
-              if (node.kind === 'dir') {
-                toggleDir(node.path);
-              } else {
-                setSelectedPath(node.path);
+          <AppTooltip content={node.path}>
+            <button
+              type="button"
+              className={
+                isSelected
+                  ? 'atelier-pro-archive__tree-item atelier-pro-archive__tree-item--active'
+                  : 'atelier-pro-archive__tree-item'
               }
-            }}
-            title={node.path}
-          >
-            {node.kind === 'dir' ? (
-              <>
-                {isExpanded ? (
-                  <ChevronDown className="size-3.5 shrink-0 opacity-70" />
-                ) : (
-                  <ChevronRight className="size-3.5 shrink-0 opacity-70" />
-                )}
-                {isExpanded ? (
-                  <FolderOpen className="size-3.5 shrink-0 opacity-80" />
-                ) : (
-                  <Folder className="size-3.5 shrink-0 opacity-80" />
-                )}
-              </>
-            ) : (
-              <>
-                <span className="inline-block w-3.5 shrink-0" aria-hidden="true" />
-                {renderEntryIcon(node.path)}
-              </>
-            )}
-            <span className="atelier-pro-archive__tree-name">{node.name}</span>
-            {node.kind === 'file' ? (
-              <span className="atelier-pro-archive__tree-size">{formatArchiveSize(node.size)}</span>
-            ) : null}
-          </button>
+              style={{ paddingLeft: `${10 + depth * 14}px` }}
+              onClick={() => {
+                if (node.kind === 'dir') {
+                  toggleDir(node.path);
+                } else {
+                  setSelectedPath(node.path);
+                }
+              }}
+            >
+              {node.kind === 'dir' ? (
+                <>
+                  {isExpanded ? (
+                    <ChevronDown className="size-3.5 shrink-0 opacity-70" />
+                  ) : (
+                    <ChevronRight className="size-3.5 shrink-0 opacity-70" />
+                  )}
+                  {isExpanded ? (
+                    <FolderOpen className="size-3.5 shrink-0 opacity-80" />
+                  ) : (
+                    <Folder className="size-3.5 shrink-0 opacity-80" />
+                  )}
+                </>
+              ) : (
+                <>
+                  <span className="inline-block w-3.5 shrink-0" aria-hidden="true" />
+                  {renderEntryIcon(node.path)}
+                </>
+              )}
+              <span className="atelier-pro-archive__tree-name">{node.name}</span>
+              {node.kind === 'file' ? (
+                <span className="atelier-pro-archive__tree-size">
+                  {formatArchiveSize(node.size)}
+                </span>
+              ) : null}
+            </button>
+          </AppTooltip>
           {node.kind === 'dir' && isExpanded && node.children.length > 0 ? (
             <div>{renderTreeNodes(node.children, depth + 1)}</div>
           ) : null}
@@ -431,9 +430,9 @@ export default function ProArchivePreview({
           ) : (
             <>
               <div className="atelier-pro-archive__entry-header">
-                <div className="atelier-pro-archive__entry-path" title={selectedEntry.path}>
-                  {selectedEntry.path}
-                </div>
+                <AppTooltip content={selectedEntry.path}>
+                  <div className="atelier-pro-archive__entry-path">{selectedEntry.path}</div>
+                </AppTooltip>
                 <div className="atelier-pro-archive__entry-actions">
                   <span className="text-xs opacity-70">
                     {formatArchiveSize(selectedEntry.size)}

@@ -1,7 +1,7 @@
 /**
  * @file 渲染快捷键设置页中的编辑器快捷键配置表格。
  * @implementation 支持按名称或按键过滤编辑器快捷键，提供录制按键、禁用绑定与单条重置操作。
- * @updated 2026-12-29T03:15:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import type { ComponentType } from 'react';
 import { CircleOff, Keyboard, RotateCcw } from 'lucide-react';
@@ -13,6 +13,7 @@ import {
 } from '@shared/shortcuts';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface EditorShortcutLabelEntry {
   label: string;
@@ -116,21 +117,22 @@ export function EditorShortcutTable({
                               ? formatShortcutBinding(binding, platform)
                               : t('notAssigned')}
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          disabled={!binding}
-                          aria-label={t('disableLabel', { action: label })}
-                          title={t('disable')}
-                          onClick={() =>
-                            onEdit({
-                              ...value,
-                              editorBindings: { ...editorBindings, [id]: null },
-                            })
-                          }
-                        >
-                          <CircleOff aria-hidden="true" />
-                        </Button>
+                        <AppTooltip content={t('disable')}>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={!binding}
+                            aria-label={t('disableLabel', { action: label })}
+                            onClick={() =>
+                              onEdit({
+                                ...value,
+                                editorBindings: { ...editorBindings, [id]: null },
+                              })
+                            }
+                          >
+                            <CircleOff aria-hidden="true" />
+                          </Button>
+                        </AppTooltip>
                       </div>
                       {error ? (
                         <p className="shortcut-field-error" id={errorId} role="alert">
@@ -139,20 +141,21 @@ export function EditorShortcutTable({
                       ) : null}
                     </td>
                     <td>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        disabled={!(id in editorBindings)}
-                        aria-label={t('resetLabel', { action: label })}
-                        title={t('reset')}
-                        onClick={() => {
-                          const nextEditorBindings = { ...editorBindings };
-                          delete nextEditorBindings[id];
-                          onEdit({ ...value, editorBindings: nextEditorBindings });
-                        }}
-                      >
-                        <RotateCcw aria-hidden="true" />
-                      </Button>
+                      <AppTooltip content={t('reset')}>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          disabled={!(id in editorBindings)}
+                          aria-label={t('resetLabel', { action: label })}
+                          onClick={() => {
+                            const nextEditorBindings = { ...editorBindings };
+                            delete nextEditorBindings[id];
+                            onEdit({ ...value, editorBindings: nextEditorBindings });
+                          }}
+                        >
+                          <RotateCcw aria-hidden="true" />
+                        </Button>
+                      </AppTooltip>
                     </td>
                   </tr>
                 );

@@ -1,7 +1,7 @@
 /**
  * @file 渲染本地插件批量预览授权汇总与顺序批量安装进度/结果面板。
  * @implementation 汇总展示已选插件的去重权限、Tier 2 受信宿主信任摘要与统一确认开关，并在批量安装期间及完成后逐项展示成功/失败状态。
- * @updated 2026-12-18T17:58:00+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { AlertCircle, CheckCircle2, Loader2, ShieldAlert, X } from 'lucide-react';
 import { Badge } from '@components/ui/badge';
@@ -14,6 +14,7 @@ import {
   summarizeBatchPreview,
   type BatchPluginEntry,
 } from './local-plugin-batch';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export type BatchPanelPhase = 'idle' | 'previewing' | 'ready' | 'installing' | 'done';
 
@@ -163,12 +164,11 @@ export function LocalPluginBatchPanel({
                 </div>
               </div>
               {preview ? (
-                <div
-                  title={preview.packageDigest}
-                  className="text-muted-foreground truncate font-mono text-2xs"
-                >
-                  {t('trusted.digestLabel')}: {preview.packageDigest.slice(0, 24)}…
-                </div>
+                <AppTooltip content={preview.packageDigest}>
+                  <div className="text-muted-foreground truncate font-mono text-2xs">
+                    {t('trusted.digestLabel')}: {preview.packageDigest.slice(0, 24)}…
+                  </div>
+                </AppTooltip>
               ) : null}
               {error ? (
                 <p className="text-destructive text-2xs leading-relaxed" role="alert">

@@ -1,7 +1,7 @@
 /**
  * @file 外部插件安装弹窗中的本地目录扫描与批量导入标签页视图。
  * @implementation 展示目录选择空态、扫描结果多选列表、批量预览/安装面板以及单条本地插件安全预览卡片。
- * @updated 2026-12-26T06:30:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { Check, FolderOpen, FolderSearch, Layers, RefreshCw } from 'lucide-react';
 import type {
@@ -16,6 +16,7 @@ import { useUiTranslation } from '@/i18n';
 import { ExternalPluginPreviewCard } from '../external-plugin-preview-card';
 import { classifyScannedPluginStatus, type BatchPluginEntry } from '../local-plugin-batch';
 import { LocalPluginBatchPanel, type BatchPanelPhase } from '../local-plugin-batch-panel';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface LocalScanTabProps {
   localDirPath: string;
@@ -113,13 +114,14 @@ export function LocalScanTab({
                       })
                     : t('external.scanEmptyPathLabel')}
               </div>
-              <div
-                data-local-scan-root-path="true"
-                title={localScanResult?.rootPath ?? localDirPath}
-                className="text-muted-foreground truncate font-mono text-2xs"
-              >
-                {localScanResult?.rootPath ?? localDirPath}
-              </div>
+              <AppTooltip content={localScanResult?.rootPath ?? localDirPath}>
+                <div
+                  data-local-scan-root-path="true"
+                  className="text-muted-foreground truncate font-mono text-2xs"
+                >
+                  {localScanResult?.rootPath ?? localDirPath}
+                </div>
+              </AppTooltip>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <Button

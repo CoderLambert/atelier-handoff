@@ -1,11 +1,12 @@
 /**
  * @file 展示浏览器页面的实时预览。
  * @implementation 根据帧数据渲染地址、JPEG 画面及加载或错误状态。
- * @updated 2026-11-20T02:00+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { Globe } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
 import type { BrowserFrame } from '@/use-query/browser/use-browser-preview';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function BrowserPreview({ frame, error }: { frame?: BrowserFrame | null; error: boolean }) {
   const { t } = useUiTranslation('browser');
@@ -16,8 +17,12 @@ export function BrowserPreview({ frame, error }: { frame?: BrowserFrame | null; 
           <header className="workspace-browser-address">
             <Globe aria-hidden="true" />
             <div>
-              <strong title={frame.title}>{frame.title || t('live.browser')}</strong>
-              <span title={frame.url}>{frame.url}</span>
+              <AppTooltip content={frame.title}>
+                <strong>{frame.title || t('live.browser')}</strong>
+              </AppTooltip>
+              <AppTooltip content={frame.url}>
+                <span>{frame.url}</span>
+              </AppTooltip>
             </div>
           </header>
           {frame.jpeg ? (

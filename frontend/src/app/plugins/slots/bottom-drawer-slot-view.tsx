@@ -1,7 +1,7 @@
 /**
  * @file 渲染插件 bottom-drawer 槽位停靠容器（支持底/左/右停靠、拖拽调尺寸与最大化）。
  * @implementation 封装抽屉标签切换、停靠位拖拽把手、定向尺寸调节手柄与错误边界隔离渲染。
- * @updated 2026-12-26T06:50:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import type { ComponentType, PointerEvent as ReactPointerEvent } from 'react';
 import {
@@ -25,6 +25,7 @@ import {
   type PluginDockPosition,
   type PluginLayoutSnapshot,
 } from './plugin-layout-store';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function renderPluginDockPositionIcon(position: PluginDockPosition) {
   if (position === 'right') return <PanelRight className="h-3.5 w-3.5" aria-hidden="true" />;
@@ -108,22 +109,23 @@ export function BottomDrawerSlotView({
           className="border-border/70 bg-muted/35 flex items-center justify-between gap-2 border-b px-2 py-1"
         >
           <div className="flex min-w-0 flex-1 items-center gap-1">
-            <button
-              type="button"
-              data-plugin-dock-handle="true"
-              title={t('dock.dragHint')}
-              aria-label={t('dock.dragHint')}
-              onPointerDown={(event) => {
-                event.stopPropagation();
-                startPluginDockDragGesture(event, {
-                  label: activeTitle,
-                  requireModifier: false,
-                });
-              }}
-              className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-6 shrink-0 cursor-grab items-center justify-center rounded-md transition-colors active:cursor-grabbing"
-            >
-              <GripVertical className="size-3.5" aria-hidden="true" />
-            </button>
+            <AppTooltip content={t('dock.dragHint')}>
+              <button
+                type="button"
+                data-plugin-dock-handle="true"
+                aria-label={t('dock.dragHint')}
+                onPointerDown={(event) => {
+                  event.stopPropagation();
+                  startPluginDockDragGesture(event, {
+                    label: activeTitle,
+                    requireModifier: false,
+                  });
+                }}
+                className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-6 shrink-0 cursor-grab items-center justify-center rounded-md transition-colors active:cursor-grabbing"
+              >
+                <GripVertical className="size-3.5" aria-hidden="true" />
+              </button>
+            </AppTooltip>
             <div
               role="tablist"
               aria-label={t('dock.drawerTabs')}
@@ -153,16 +155,17 @@ export function BottomDrawerSlotView({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <Button
-              type="button"
-              size="icon-xs"
-              variant="ghost"
-              title={t('dock.cyclePosition')}
-              aria-label={t('dock.cyclePosition')}
-              onClick={() => pluginLayoutStore.cycleDockPosition()}
-            >
-              {renderPluginDockPositionIcon(effectiveDock)}
-            </Button>
+            <AppTooltip content={t('dock.cyclePosition')}>
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                aria-label={t('dock.cyclePosition')}
+                onClick={() => pluginLayoutStore.cycleDockPosition()}
+              >
+                {renderPluginDockPositionIcon(effectiveDock)}
+              </Button>
+            </AppTooltip>
             <Button
               type="button"
               size="icon-xs"

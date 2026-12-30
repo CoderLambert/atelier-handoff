@@ -1,7 +1,7 @@
 /**
  * @file 提供快捷入口和浮层导航键的独立设置表单。
  * @implementation 录制候选按键并保留本地草稿，用共享契约验证保留键与重复；只在保存成功后让运行配置生效。
- * @updated 2026-12-27T03:25:00-06:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { CircleOff, Keyboard, RotateCcw } from 'lucide-react';
@@ -30,6 +30,7 @@ import { createShortcutKeyGuard } from './shortcut-interaction';
 import { EditorShortcutTable } from './editor-shortcut-table';
 import './shortcuts.css';
 import { Input } from '@components/ui/input';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const modifierCodes = new Set([
   'ControlLeft',
@@ -399,18 +400,22 @@ export function ShortcutSettings() {
                                       ? formatShortcutBinding(binding, platform)
                                       : t('notAssigned')}
                                 </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  disabled={!binding}
-                                  aria-label={t('disableLabel', { action: label })}
-                                  title={t('disable')}
-                                  onClick={() =>
-                                    edit({ ...value, bindings: { ...value.bindings, [id]: null } })
-                                  }
-                                >
-                                  <CircleOff aria-hidden="true" />
-                                </Button>
+                                <AppTooltip content={t('disable')}>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    disabled={!binding}
+                                    aria-label={t('disableLabel', { action: label })}
+                                    onClick={() =>
+                                      edit({
+                                        ...value,
+                                        bindings: { ...value.bindings, [id]: null },
+                                      })
+                                    }
+                                  >
+                                    <CircleOff aria-hidden="true" />
+                                  </Button>
+                                </AppTooltip>
                               </div>
                               {error ? (
                                 <p className="shortcut-field-error" id={errorId} role="alert">
@@ -443,22 +448,23 @@ export function ShortcutSettings() {
                               ) : null}
                             </td>
                             <td>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                disabled={!(id in value.bindings) && !(id in value.navigation)}
-                                aria-label={t('resetLabel', { action: label })}
-                                title={t('reset')}
-                                onClick={() => {
-                                  const bindings = { ...value.bindings };
-                                  const nav = { ...value.navigation };
-                                  delete bindings[id];
-                                  delete nav[id];
-                                  edit({ ...value, bindings, navigation: nav });
-                                }}
-                              >
-                                <RotateCcw aria-hidden="true" />
-                              </Button>
+                              <AppTooltip content={t('reset')}>
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  disabled={!(id in value.bindings) && !(id in value.navigation)}
+                                  aria-label={t('resetLabel', { action: label })}
+                                  onClick={() => {
+                                    const bindings = { ...value.bindings };
+                                    const nav = { ...value.navigation };
+                                    delete bindings[id];
+                                    delete nav[id];
+                                    edit({ ...value, bindings, navigation: nav });
+                                  }}
+                                >
+                                  <RotateCcw aria-hidden="true" />
+                                </Button>
+                              </AppTooltip>
                             </td>
                           </tr>
                         );

@@ -1,7 +1,7 @@
 /**
  * @file 展示单次运行的执行轨迹。
  * @implementation 复用 run-trace-facts 单趟聚合事件摘要与自动审批集合，关联工具、输出、子任务与审批弹窗。
- * @updated 2026-12-29T00:58:00-08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { OptionsSelect } from '@components/options-select';
 import { useUiTranslation } from '@/i18n';
@@ -34,6 +34,7 @@ import {
   formatDuration,
   errorMessage,
 } from './shared';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const EVENT_PAGE_SIZE = 50;
 export type RunTraceProps = { snapshot: Snapshot; runId?: string; onSelect: (id: string) => void };
@@ -270,12 +271,11 @@ function TraceDetail({
                       )
                     : t('trace.estimateValue', { amount: formattedAmount });
               return !isCalibrated ? (
-                <span
-                  className="cursor-help underline decoration-dotted underline-offset-2"
-                  title={t('trace.estimateUnknownTooltip')}
-                >
-                  {text}
-                </span>
+                <AppTooltip content={t('trace.estimateUnknownTooltip')}>
+                  <span className="cursor-help underline decoration-dotted underline-offset-2">
+                    {text}
+                  </span>
+                </AppTooltip>
               ) : (
                 text
               );
@@ -401,12 +401,11 @@ function TraceDetail({
               className="flex items-center gap-3 border-b border-border py-2 text-xs"
               key={item.id}
             >
-              <span
-                className="min-w-0 flex-1 truncate"
-                title={item.path ?? item.command ?? item.reason}
-              >
-                {item.path ?? item.command ?? item.reason}
-              </span>
+              <AppTooltip content={item.path ?? item.command ?? item.reason}>
+                <span className="min-w-0 flex-1 truncate">
+                  {item.path ?? item.command ?? item.reason}
+                </span>
+              </AppTooltip>
               {item.decisionSource === 'automatic' ? (
                 <span>{t('common.approvalAutomatic')}</span>
               ) : null}

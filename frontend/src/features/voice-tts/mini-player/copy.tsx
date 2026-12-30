@@ -1,11 +1,12 @@
 /**
  * @file 渲染语音播报迷你控制条的状态标签、消息摘录与错误/拦截提示。
  * @implementation 错误态用 role="alert" 展示归类后的面向用户原因并把原始技术细节放入 title，其余状态保留摘录并允许截断。
- * @updated 2026-12-16T01:15:00+08:00
+ * @updated 2026-12-29T22:40:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { TTS_ERROR_MESSAGE_KEY, type TtsErrorDescriptor } from '../tts-error';
 import type { TtsMiniBarMode } from './types';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function MiniBarCopy({
   mode,
@@ -26,12 +27,14 @@ export function MiniBarCopy({
       : TTS_ERROR_MESSAGE_KEY.unknown;
     return (
       <div className="tts-mini-bar__copy" data-mode="error">
-        <p className="tts-mini-bar__error" role="alert" title={errorDetail ?? undefined}>
-          <span className="tts-mini-bar__status" data-tone="error">
-            {t('voiceTts.statusError')}
-          </span>
-          <span className="tts-mini-bar__error-reason">{t(reasonKey)}</span>
-        </p>
+        <AppTooltip content={errorDetail ?? undefined}>
+          <p className="tts-mini-bar__error" role="alert">
+            <span className="tts-mini-bar__status" data-tone="error">
+              {t('voiceTts.statusError')}
+            </span>
+            <span className="tts-mini-bar__error-reason">{t(reasonKey)}</span>
+          </p>
+        </AppTooltip>
       </div>
     );
   }
@@ -43,9 +46,9 @@ export function MiniBarCopy({
         <span className="tts-mini-bar__status" data-tone="blocked">
           {t('voiceTts.statusBlocked')}
         </span>
-        <p className="tts-mini-bar__notice" title={blockedText}>
-          {blockedText}
-        </p>
+        <AppTooltip content={blockedText}>
+          <p className="tts-mini-bar__notice">{blockedText}</p>
+        </AppTooltip>
       </div>
     );
   }
@@ -57,9 +60,9 @@ export function MiniBarCopy({
           {t('voiceTts.loadingChunk')}
         </span>
         {excerpt ? (
-          <p className="tts-mini-bar__excerpt" title={excerpt}>
-            {excerpt}
-          </p>
+          <AppTooltip content={excerpt}>
+            <p className="tts-mini-bar__excerpt">{excerpt}</p>
+          </AppTooltip>
         ) : null}
       </div>
     );
@@ -72,9 +75,9 @@ export function MiniBarCopy({
           {t('voiceTts.statusPaused')}
         </span>
         {excerpt ? (
-          <p className="tts-mini-bar__excerpt" title={excerpt}>
-            {excerpt}
-          </p>
+          <AppTooltip content={excerpt}>
+            <p className="tts-mini-bar__excerpt">{excerpt}</p>
+          </AppTooltip>
         ) : null}
       </div>
     );
@@ -85,9 +88,9 @@ export function MiniBarCopy({
       <span className="tts-mini-bar__status tts-mini-bar__status--narrow-only" data-tone="playing">
         {t('voiceTts.statusPlaying')}
       </span>
-      <p className="tts-mini-bar__excerpt" title={excerpt}>
-        {excerpt}
-      </p>
+      <AppTooltip content={excerpt}>
+        <p className="tts-mini-bar__excerpt">{excerpt}</p>
+      </AppTooltip>
     </div>
   );
 }
