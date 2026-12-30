@@ -14,18 +14,22 @@ export interface AstCodeBlockProps {
 }
 
 function splitTokensByLine(tokens: readonly SyntaxToken[]): SyntaxToken[][] {
-  const lines: SyntaxToken[][] = [[]];
+  let currentLine: SyntaxToken[] = [];
+  const lines: SyntaxToken[][] = [currentLine];
   for (const tok of tokens) {
     if (!tok.text.includes('\n')) {
-      lines[lines.length - 1]!.push(tok);
+      currentLine.push(tok);
       continue;
     }
     const parts = tok.text.split('\n');
     for (let i = 0; i < parts.length; i += 1) {
-      if (i > 0) lines.push([]);
-      const part = parts[i]!;
-      if (part.length > 0) {
-        lines[lines.length - 1]!.push({ kind: tok.kind, text: part });
+      if (i > 0) {
+        currentLine = [];
+        lines.push(currentLine);
+      }
+      const part = parts[i];
+      if (part && part.length > 0) {
+        currentLine.push({ kind: tok.kind, text: part });
       }
     }
   }
