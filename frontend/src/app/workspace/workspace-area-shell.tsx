@@ -1,7 +1,7 @@
 /**
  * @file 渲染工作台最外层区域壳层，组合左侧 Activity Rail 与主会话/工单/动态插件保活容器。
  * @implementation 协调主视图路由切换、跨视图右侧工具面板延迟打开、插件路由宿主及工单与会话区的保活挂载。
- * @updated 2026-12-29T23:12:00+08:00
+ * @updated 2026-12-29T21:24:00-08:00
  */
 import {
   lazy,
@@ -15,6 +15,8 @@ import {
 } from 'react';
 import { useRouter } from '@tanstack/react-router';
 import type { Project } from '@shared/types';
+import { GlobalTitleTooltipBridge } from '@components/ui/global-title-tooltip';
+import { TooltipProvider } from '@components/ui/tooltip';
 import { cn } from '@components/ui/utils';
 import type { ResolvedRailKeyTip } from '@features/shortcuts';
 import type { Snapshot } from '@/api/types';
@@ -227,83 +229,89 @@ export function WorkspaceAreaShell({
     : undefined;
 
   return (
-    <div className="workspace-root-grid">
-      <ActivityRail
-        activeNav={activeNavKey}
-        openPanelId={openPanelId}
-        hasSessionContext={hasSessionContext}
-        railGroups={railGroups}
-        railKeyTipsById={railKeyTipsById}
-        needsAttentionCount={needsAttentionCount}
-        onSelectNav={handleSelectNav}
-        onSelectPluginView={(viewPath) => void router.navigate({ to: viewPath as '/sessions' })}
-        onToggleToolPanel={onToggleRightPanel ? handleToggleToolPanel : undefined}
-        onToolButtonRef={onRegisterRailToolTrigger}
-        onOpenSearch={handleOpenSearch}
-        onOpenSettings={handleOpenSettings}
-      />
-      <div className="workspace-area-host">
-        <div
-          className={cn('workspace-area-pane', (isTicketsMode || isPluginViewMode) && 'is-hidden')}
-          inert={isTicketsMode || isPluginViewMode ? true : undefined}
-        >
-          {children}
-        </div>
-        {isPluginViewMode && dynamicPluginId ? (
-          <div className="workspace-area-pane">
-            <PluginViewHost
-              pluginId={dynamicPluginId}
-              plugin={activeDynamicPlugin}
-              installed={activeDynamicPlugin?.installed}
-              projects={projects}
-              activeProjectId={activeProjectId}
-              onOpenPluginSettings={() => {
-                if (onOpenPluginSettings) onOpenPluginSettings();
-                else void router.navigate({ to: '/settings/plugins' as '/settings/models' });
-              }}
-            />
-          </div>
-        ) : null}
-        {ticketsMounted && isTicketsEnabled ? (
+    <TooltipProvider delayDuration={250} skipDelayDuration={120}>
+      <div className="workspace-root-grid">
+        <ActivityRail
+          activeNav={activeNavKey}
+          openPanelId={openPanelId}
+          hasSessionContext={hasSessionContext}
+          railGroups={railGroups}
+          railKeyTipsById={railKeyTipsById}
+          needsAttentionCount={needsAttentionCount}
+          onSelectNav={handleSelectNav}
+          onSelectPluginView={(viewPath) => void router.navigate({ to: viewPath as '/sessions' })}
+          onToggleToolPanel={onToggleRightPanel ? handleToggleToolPanel : undefined}
+          onToolButtonRef={onRegisterRailToolTrigger}
+          onOpenSearch={handleOpenSearch}
+          onOpenSettings={handleOpenSettings}
+        />
+        <div className="workspace-area-host">
           <div
-            className={cn('workspace-area-pane', !isTicketsMode && 'is-hidden')}
-            inert={!isTicketsMode ? true : undefined}
+            className={cn(
+              'workspace-area-pane',
+              (isTicketsMode || isPluginViewMode) && 'is-hidden',
+            )}
+            inert={isTicketsMode || isPluginViewMode ? true : undefined}
           >
-            <Suspense fallback={loading}>
-              <TicketsWorkspace
+            {children}
+          </div>
+          {isPluginViewMode && dynamicPluginId ? (
+            <div className="workspace-area-pane">
+              <PluginViewHost
+                pluginId={dynamicPluginId}
+                plugin={activeDynamicPlugin}
+                installed={activeDynamicPlugin?.installed}
                 projects={projects}
                 activeProjectId={activeProjectId}
-                active={isTicketsMode}
-                onOpenWorktreeSettings={() => void router.navigate({ to: '/settings/layout' })}
-                isGitEnabledForProject={isGitEnabledForProject}
-                onOpenGitWorktrees={
-                  onOpenGitWorktrees
-                    ? (projectId) => {
-                        if (isGitEnabledForProject && !isGitEnabledForProject(projectId)) return;
-                        navigateToSessions();
-                        onOpenGitWorktrees(projectId);
-                      }
-                    : undefined
-                }
-                renderSessionChat={(snapshot: Snapshot, onError: (message: string) => void) => (
-                  <Suspense fallback={loading}>
-                    <SessionChat
-                      key={snapshot.session.id}
-                      snapshot={snapshot}
-                      defaultModel={defaultModel}
-                      nativeExecution={nativeExecution}
-                      planCapability={false}
-                      onOpenLink={onOpenLink}
-                      onSent={onSentSession}
-                      onError={onError}
-                    />
-                  </Suspense>
-                )}
+                onOpenPluginSettings={() => {
+                  if (onOpenPluginSettings) onOpenPluginSettings();
+                  else void router.navigate({ to: '/settings/plugins' as '/settings/models' });
+                }}
               />
-            </Suspense>
-          </div>
-        ) : null}
+            </div>
+          ) : null}
+          {ticketsMounted && isTicketsEnabled ? (
+            <div
+              className={cn('workspace-area-pane', !isTicketsMode && 'is-hidden')}
+              inert={!isTicketsMode ? true : undefined}
+            >
+              <Suspense fallback={loading}>
+                <TicketsWorkspace
+                  projects={projects}
+                  activeProjectId={activeProjectId}
+                  active={isTicketsMode}
+                  onOpenWorktreeSettings={() => void router.navigate({ to: '/settings/layout' })}
+                  isGitEnabledForProject={isGitEnabledForProject}
+                  onOpenGitWorktrees={
+                    onOpenGitWorktrees
+                      ? (projectId) => {
+                          if (isGitEnabledForProject && !isGitEnabledForProject(projectId)) return;
+                          navigateToSessions();
+                          onOpenGitWorktrees(projectId);
+                        }
+                      : undefined
+                  }
+                  renderSessionChat={(snapshot: Snapshot, onError: (message: string) => void) => (
+                    <Suspense fallback={loading}>
+                      <SessionChat
+                        key={snapshot.session.id}
+                        snapshot={snapshot}
+                        defaultModel={defaultModel}
+                        nativeExecution={nativeExecution}
+                        planCapability={false}
+                        onOpenLink={onOpenLink}
+                        onSent={onSentSession}
+                        onError={onError}
+                      />
+                    </Suspense>
+                  )}
+                />
+              </Suspense>
+            </div>
+          ) : null}
+        </div>
       </div>
-    </div>
+      <GlobalTitleTooltipBridge />
+    </TooltipProvider>
   );
 }
