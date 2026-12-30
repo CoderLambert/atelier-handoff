@@ -96,6 +96,15 @@ function buildFixtureMarkdown(): string {
   sections.push('');
   sections.push('> 受控模式依赖路径校验与审批前后基线复核，手动停止任务不会回滚已落盘的文件修改。');
   sections.push('');
+  sections.push('<div align="center">');
+  sections.push('');
+  sections.push('### 居中块内列表对齐校验');
+  sections.push('');
+  sections.push('- [核心功能](#section-1)');
+  sections.push('  - [子项对齐](#section-2)');
+  sections.push('');
+  sections.push('</div>');
+  sections.push('');
 
   return sections.join('\n');
 }
@@ -534,7 +543,7 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         // 4. Outline (`大纲`) filters frontmatter/code headings AND clicking an outline item scrolls Reading Preview!
         const outlineSection = appPage.locator('.ce-outline-section').first();
         await expect(outlineSection).toBeVisible({ timeout: 10_000 });
-        await expect(outlineSection).toContainText('21');
+        await expect(outlineSection).toContainText('22');
         const outlineToggle = outlineSection.locator('button').first();
         await outlineToggle.click();
         await expect(outlineSection).toContainText('Atelier Markdown E2E', { timeout: 5_000 });
@@ -633,6 +642,17 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         );
         expect(layoutMetrics.firstCellHeight).toBeLessThanOrEqual(52);
         expect(layoutMetrics.tableBottomClipped).toBe(false);
+
+        const centeredListAlign = await appPage.evaluate(() => {
+          const ul = document.querySelector<HTMLElement>(".ce-md-reading-host [align='center'] ul");
+          const toc = document.querySelector<HTMLElement>('.ce-md-reading-host nav.atelier-md-toc');
+          return {
+            ulAlign: ul ? getComputedStyle(ul).textAlign : '',
+            tocAlign: toc ? getComputedStyle(toc).textAlign : '',
+          };
+        });
+        expect(centeredListAlign.ulAlign).toBe('left');
+        expect(centeredListAlign.tocAlign).toBe('left');
 
         await captureThemes('code-explorer-markdown-readme-polish');
       },
