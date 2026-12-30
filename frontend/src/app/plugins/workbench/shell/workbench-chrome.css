@@ -350,3 +350,9 @@
   min-height: 0;
   overflow: hidden;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-ai-dot[data-ai-state='streaming'] {
+    animation: none;
+  }
+}
