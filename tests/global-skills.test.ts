@@ -1,7 +1,7 @@
 /**
  * @file 验证应用级 Skill 的安装、复制、隔离以及按轮手动调用。
  * @implementation 通过运行时 HTTP 与临时 SQLite 数据根，记录模型输入及实际挂载范围。
- * @updated 2026-11-30T02:14:00+08:00
+ * @updated 2026-12-29T19:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -219,7 +219,10 @@ test('global Skill CRUD and copy do not alter project ownership, automatic scope
     [copy.id],
   );
   assert.deepEqual(
-    seen.at(-1)?.skills.map(({ id, manual }) => ({ id, manual })),
+    seen
+      .at(-1)
+      ?.skills.filter((skill) => skill.local?.source !== 'builtin')
+      .map(({ id, manual }) => ({ id, manual })),
     [{ id: copy.id, manual: true }],
   );
   await send(two, '/legacy-notes', undefined, 409);
@@ -230,7 +233,10 @@ test('global Skill CRUD and copy do not alter project ownership, automatic scope
   await send(two, '/weather', undefined, 400);
   await send(two, '/weather Paris', weather);
   assert.match(seen.at(-1)?.prompt ?? '', /Only text: \[Paris\]/u);
-  assert.deepEqual(seen.at(-1)?.skills, []);
+  assert.deepEqual(
+    seen.at(-1)?.skills.filter((skill) => skill.local?.source !== 'builtin'),
+    [],
+  );
   const command = z.object({ item: ident.extend({ version: z.int() }) }).parse(
     await api(
       `/projects/${b}/extensions`,
@@ -263,7 +269,10 @@ test('global Skill CRUD and copy do not alter project ownership, automatic scope
   );
   await send(one, 'ordinary unselected turn');
   assert.deepEqual(
-    seen.at(-1)?.skills.map(({ id }) => id),
+    seen
+      .at(-1)
+      ?.skills.filter((skill) => skill.local?.source !== 'builtin')
+      .map(({ id }) => id),
     [legacy.id],
   );
   assert.doesNotMatch(seen.at(-1)?.prompt ?? '', /Only text/u);

@@ -1,7 +1,7 @@
 /**
  * @file 回归测试：验证工作区多行搜索与多行替换在 Ripgrep、Worker 回退搜索、替换引擎与前端多行输入控件四层的端到端行为。
  * @implementation 覆盖 buildRipgrepArgs(--multiline/--crlf)、parseRipgrepJsonLine 多行预览提取、search-utils.mjs 多行查找/替换（LF+CRLF）以及 WorkspaceSearchSurface textarea 静态契约。
- * @updated 2026-12-26T07:25:00-06:00
+ * @updated 2026-12-29T19:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -18,6 +18,10 @@ import {
 const SEARCH_SURFACE_PATH = resolve(
   process.cwd(),
   'examples/plugins/code-explorer-ide/src/client/WorkspaceSearchSurface.tsx',
+);
+const SEARCH_INPUT_CONTROLS_PATH = resolve(
+  process.cwd(),
+  'examples/plugins/code-explorer-ide/src/client/search/SearchInputControls.tsx',
 );
 
 test('buildRipgrepArgs enables --multiline and --crlf only for literal or regex multiline queries', () => {
@@ -129,7 +133,9 @@ test('search-utils supports multiline search and replace across LF and CRLF file
 });
 
 test('WorkspaceSearchSurface uses textarea for search and replace inputs so multiline paste is preserved', () => {
-  const src = readFileSync(SEARCH_SURFACE_PATH, 'utf8');
-  assert.match(src, /<textarea[\s\S]*?ref=\{searchInputRef\}/);
-  assert.match(src, /<textarea[\s\S]*?ref=\{replaceInputRef\}/);
+  const surfaceSrc = readFileSync(SEARCH_SURFACE_PATH, 'utf8');
+  assert.match(surfaceSrc, /<ClearableCodeInput[\s\S]*?inputRef=\{searchInputRef\}/);
+  assert.match(surfaceSrc, /<ClearableCodeInput[\s\S]*?inputRef=\{replaceInputRef\}/);
+  const controlsSrc = readFileSync(SEARCH_INPUT_CONTROLS_PATH, 'utf8');
+  assert.match(controlsSrc, /<textarea[\s\S]*?ref=\{inputRef\}/);
 });

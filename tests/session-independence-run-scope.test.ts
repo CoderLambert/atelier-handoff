@@ -1,7 +1,7 @@
 /**
  * @file 验证 Batch 2A 无项目独立会话、RunScope 受限运行、跨项目只读任务查询与 SDK/历史双隔离。
  * @implementation 覆盖 HTTP 无项目会话生命周期与守卫、workspace_free 工具与 SDK 禁用边界、跨项目只读定时任务单次查询，以及跨 scope 的 sdk-resume 与 session-checkpoint 隔离。
- * @updated 2026-11-30T14:40:00+08:00
+ * @updated 2026-12-29T19:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -481,9 +481,9 @@ test('workspace_free SDK options disable all native tools/settingSources and MCP
 
     assert.deepEqual(
       mcpTools.map((t) => t.name),
-      ['list_cross_project_scheduled_tasks'],
+      ['list_cross_project_scheduled_tasks', 'render_ui'],
     );
-    const listTool = mcpTools[0]!;
+    const listTool = mcpTools.find((t) => t.name === 'list_cross_project_scheduled_tasks')!;
     const allRes = await listTool.handler({}, { signal: controller.signal });
     const parsedAll = JSON.parse((allRes.content[0] as { type: 'text'; text: string }).text) as {
       items: Array<{
