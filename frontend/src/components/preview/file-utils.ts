@@ -1,7 +1,7 @@
 /**
  * @file 文件预览插件注册与数据结构适配。
  * @implementation 注册 FileVista 原生完整插件（PDF/DOCX/PPTX/ZIP/RTF/EPUB 及基础媒体插件），并保留宿主增强适配器（专业图片/PDF/流式音视频、SheetJS 表格与 TAR 归档流式浏览）。
- * @updated 2026-12-23T00:38:00-08:00
+ * @updated 2026-12-30T08:22:00-08:00
  */
 import { getTranslator } from '@/i18n';
 import {
@@ -31,7 +31,12 @@ export type PreviewFile = (
   | { name: string; text: string; fileType?: FileType }
   | { name: string; size: number; url: string; mimeType?: string; fileType?: FileType }
   | { name: string; bytes: ArrayBuffer; mimeType: string; fileType?: FileType }
-) & { id?: string; className?: string; onError?: (error: PreviewError) => void };
+) & {
+  id?: string;
+  className?: string;
+  hideViewModeToggle?: boolean;
+  onError?: (error: PreviewError) => void;
+};
 
 const MEDIA_MIME_BY_EXT: Readonly<Record<string, string>> = Object.freeze({
   png: 'image/png',

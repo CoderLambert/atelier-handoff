@@ -1,9 +1,17 @@
 /**
  * @file Monaco Vim 桥接层与扩展注册表共享的纯类型契约。
  * @implementation 抽取 Vim 适配器、编辑器、寄存器与回调类型以消除 monaco-vim-mode 与 monaco-vim-extensions 间的循环依赖。
- * @updated 2026-12-24T16:15:00+08:00
+ * @updated 2026-12-30T08:12:00-08:00
  */
 import type { AtelierEditorVimCommand } from '@shared/plugins';
+
+export type MonacoVimModeName = 'normal' | 'insert' | 'visual' | 'replace';
+
+export interface MonacoContextKeyLike<T> {
+  set(value: T): void;
+  reset(): void;
+  get(): T | undefined;
+}
 
 export interface VimRegisterLike {
   keyBuffer: string[];
@@ -34,10 +42,13 @@ export interface MonacoVimEditorLike {
   setScrollTop?(newScrollTop: number): void;
   getLayoutInfo?(): { readonly height: number };
   onDidFocusEditorText?(listener: () => void): { dispose(): void };
+  createContextKey?(key: string, defaultValue: boolean): MonacoContextKeyLike<boolean>;
 }
 
 export interface MonacoVimAdapterLike {
   readonly editor?: MonacoVimEditorLike;
+  on?(eventName: string, handler: (event: unknown) => void): void;
+  off?(eventName: string, handler: (event: unknown) => void): void;
   dispose(): void;
 }
 

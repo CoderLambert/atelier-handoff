@@ -1,7 +1,7 @@
 /**
  * @file 维护宿主内置纯前端 Monaco 编辑器扩展目录（Emmet/JSX 自动闭合/代码片段/路径补全/TODO/Schema/Git Blame）。
  * @implementation 声明零子进程内置编辑器特性扩展清单，单文件保持在软行数门禁内。
- * @updated 2026-12-22T03:45:00-08:00
+ * @updated 2026-12-30T08:12:00-08:00
  */
 import type { EditorExtensionManifest } from './types.js';
 
@@ -153,5 +153,33 @@ export const BUILTIN_FEATURE_EXTENSIONS: readonly EditorExtensionManifest[] = [
     ],
     defaultEnabled: true,
     installable: false,
+  },
+  {
+    id: 'builtin.markdown-editing',
+    kind: 'monaco-feature',
+    nameKey: 'editorExtensions.items.markdownEditing.name',
+    descriptionKey: 'editorExtensions.items.markdownEditing.description',
+    languages: ['markdown', 'mdx'],
+    defaultEnabled: true,
+    installable: false,
+    recommendWhen: {
+      anyFiles: ['README.md', 'AGENTS.md'],
+    },
+    settingsSchema: [
+      {
+        key: 'autoContinueLists',
+        type: 'boolean',
+        labelKey: 'editorExtensions.settings.markdownAutoContinueLists.label',
+        descriptionKey: 'editorExtensions.settings.markdownAutoContinueLists.description',
+        defaultValue: true,
+      },
+      {
+        key: 'smartPasteUrl',
+        type: 'boolean',
+        labelKey: 'editorExtensions.settings.markdownSmartPasteUrl.label',
+        descriptionKey: 'editorExtensions.settings.markdownSmartPasteUrl.description',
+        defaultValue: true,
+      },
+    ],
   },
 ] as const;

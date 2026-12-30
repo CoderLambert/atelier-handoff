@@ -1,7 +1,7 @@
 /**
  * @file Monaco Vim / Nvim 风格模态编辑桥接模块：懒加载 monaco-vim、修复上游 zz/zt/zb 视口滚动 bug、幂等注册 Nvim LSP/诊断/Ex/Leader 与声明式扩展键位，并按编辑器实例隔离回调生命周期。
  * @implementation 通过 WeakMap 按编辑器实例路由回调与实时扩展选项、WeakSet 保证全局 Vim 动作与 Ex 命令幂等注册，并支持挂载期间同步取消以避免快速切换模式时的竞态泄漏。
- * @updated 2026-12-23T06:00:00-08:00
+ * @updated 2026-12-30T08:12:00-08:00
  */
 import {
   defaultResolvedVimExtensionOptions,
@@ -12,10 +12,12 @@ import {
 } from './monaco-vim-extensions';
 import type {
   AtelierVimCallbacks,
+  MonacoContextKeyLike,
   MonacoVimActionLike,
   MonacoVimAdapterLike,
   MonacoVimApiLike,
   MonacoVimEditorLike,
+  MonacoVimModeName,
   MonacoVimModuleLike,
   VimRegisterLike,
 } from './monaco-vim-types';
@@ -47,7 +49,27 @@ export interface AtelierVimModeHandle {
 const registeredVimApis = new WeakSet<object>();
 const callbacksByEditor = new WeakMap<MonacoVimEditorLike, () => AtelierVimCallbacks>();
 const optionsByEditor = new WeakMap<MonacoVimEditorLike, () => ResolvedVimExtensionOptions>();
+const vimModeByEditor = new WeakMap<object, MonacoVimModeName>();
 let activeOptionsGetter: (() => ResolvedVimExtensionOptions) | null = null;
+
+function parseVimModeName(event: unknown): MonacoVimModeName | null {
+  if (typeof event !== 'object' || event === null || !('mode' in event)) return null;
+  const raw = (event as { readonly mode?: unknown }).mode;
+  if (raw === 'normal' || raw === 'insert' || raw === 'visual' || raw === 'replace') {
+    return raw;
+  }
+  return null;
+}
+
+/**
+ * Returns true when Vim mode is active on the given editor and NOT in Insert mode.
+ * Used by Markdown editing shortcuts/handlers to strictly yield Normal/Visual/Replace modes to Vim.
+ */
+export function isEditorVimBlockingShortcuts(editor: unknown): boolean {
+  if (typeof editor !== 'object' || editor === null) return false;
+  const mode = vimModeByEditor.get(editor);
+  return mode !== undefined && mode !== 'insert';
+}
 
 function getActiveVimOptions(): ResolvedVimExtensionOptions {
   return activeOptionsGetter ? activeOptionsGetter() : defaultResolvedVimExtensionOptions;
@@ -323,6 +345,11 @@ export function mountMonacoVimMode(options: MountMonacoVimModeOptions): AtelierV
   let adapter: MonacoVimAdapterLike | null = null;
   let focusSub: { dispose(): void } | null = null;
   let windowFocusHandler: (() => void) | null = null;
+  let modeChangeHandler: ((event: unknown) => void) | null = null;
+  const vimActiveCtx: MonacoContextKeyLike<boolean> | null =
+    editor.createContextKey?.('atelierVimActive', false) ?? null;
+  const vimInsertCtx: MonacoContextKeyLike<boolean> | null =
+    editor.createContextKey?.('atelierVimInsertMode', false) ?? null;
 
   const resolveOpts = () => (getVimOptions ? getVimOptions() : defaultResolvedVimExtensionOptions);
   callbacksByEditor.set(editor, getCallbacks);
@@ -356,6 +383,17 @@ export function mountMonacoVimMode(options: MountMonacoVimModeOptions): AtelierV
         }
       }
       adapter = mod.initVimMode(editor, statusBarNode);
+      vimModeByEditor.set(editor, 'normal');
+      vimActiveCtx?.set(true);
+      vimInsertCtx?.set(false);
+      modeChangeHandler = (event: unknown) => {
+        if (disposed) return;
+        const nextMode = parseVimModeName(event);
+        if (!nextMode) return;
+        vimModeByEditor.set(editor, nextMode);
+        vimInsertCtx?.set(nextMode === 'insert');
+      };
+      adapter.on?.('vim-mode-change', modeChangeHandler);
       return true;
     })
     .catch((err: unknown) => {
@@ -387,6 +425,13 @@ export function mountMonacoVimMode(options: MountMonacoVimModeOptions): AtelierV
         window.removeEventListener('focus', windowFocusHandler);
         windowFocusHandler = null;
       }
+      if (modeChangeHandler) {
+        adapter?.off?.('vim-mode-change', modeChangeHandler);
+        modeChangeHandler = null;
+      }
+      vimModeByEditor.delete(editor);
+      vimActiveCtx?.set(false);
+      vimInsertCtx?.set(false);
       adapter?.dispose();
       adapter = null;
     },

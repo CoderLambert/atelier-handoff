@@ -250,8 +250,9 @@ test('VS Code JSONC codec imports comments/trailing commas, normalizes scopes, e
   assert.equal(escaped, 'const url = `\\${host\\}/a\\\\b`;');
 });
 
-test('All 5 builtin snippet packs have stable unique IDs and zero error-level diagnostics', () => {
-  assert.equal(BUILTIN_SNIPPET_PACKS.length, 5);
+test('All 6 builtin snippet packs have stable unique IDs and zero error-level diagnostics', () => {
+  assert.equal(BUILTIN_SNIPPET_PACKS.length, 6);
+  assert.ok(BUILTIN_SNIPPET_PACKS.some((pack) => pack.id === 'markdown-snippets'));
   const ids = new Set<string>();
   for (const pack of BUILTIN_SNIPPET_PACKS) {
     assert.ok(pack.snippets.length >= 2, `Expected >=2 snippets in ${pack.id}`);

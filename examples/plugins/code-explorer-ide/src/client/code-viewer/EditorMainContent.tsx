@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 主编辑区视图分发组件。
  * @implementation 根据当前激活查看器类型在媒体/Markdown 预览、自定义查看器、错误态与 Monaco CodeEditor/CodeViewer 之间切换。
- * @updated 2026-12-27T02:40:00-06:00
+ * @updated 2026-12-30T08:25:00-08:00
  */
 import type { ComponentType, Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react';
 import type {
@@ -10,6 +10,7 @@ import type {
   AtelierHostCodeViewerProps,
   AtelierHostFilePreviewProps,
   AtelierHostSDK,
+  AtelierHostSplitPaneProps,
   AtelierInlineDiffPreview,
   LspDiagnostic,
 } from '@atelier/plugin-sdk';
@@ -23,6 +24,7 @@ import {
 } from '../media-preview-utils';
 import { basename, PLUGIN_ID, type CodeExplorerActions } from '../types';
 import { EditorMediaPreview } from './EditorMediaPreview';
+import { MarkdownSplitView } from './MarkdownSplitView';
 import type { ConflictState } from './types';
 
 type EditorTabsHandle = ReturnType<CodeExplorerActions['useEditorTabs']>;
@@ -53,6 +55,7 @@ export interface EditorMainContentProps {
   readonly reloadNonce: number;
   readonly isMediaPreviewActive: boolean;
   readonly isMarkdownPreviewActive: boolean;
+  readonly isMarkdownSplitActive: boolean;
   readonly isCustomViewerActive: boolean;
   readonly activeViewer?: EditorViewerOption;
   readonly mediaOversized: boolean;
@@ -74,6 +77,7 @@ export interface EditorMainContentProps {
   readonly CodeEditor?: ComponentType<AtelierHostCodeEditorProps>;
   readonly CodeViewer: ComponentType<AtelierHostCodeViewerProps>;
   readonly FilePreview?: ComponentType<AtelierHostFilePreviewProps>;
+  readonly SplitPane?: ComponentType<AtelierHostSplitPaneProps>;
   readonly setReloadNonce: Dispatch<SetStateAction<number>>;
   readonly setMediaError: Dispatch<SetStateAction<string>>;
   readonly setConflictsByPath: Dispatch<SetStateAction<Readonly<Record<string, ConflictState>>>>;
@@ -128,6 +132,7 @@ export function EditorMainContent({
   reloadNonce,
   isMediaPreviewActive,
   isMarkdownPreviewActive,
+  isMarkdownSplitActive,
   isCustomViewerActive,
   activeViewer,
   mediaOversized,
@@ -146,6 +151,7 @@ export function EditorMainContent({
   CodeEditor,
   CodeViewer,
   FilePreview,
+  SplitPane,
   setReloadNonce,
   setMediaError,
   setConflictsByPath,
@@ -220,7 +226,7 @@ export function EditorMainContent({
     return <div className="ce-error-box">{error}</div>;
   }
 
-  return (
+  const editorShell = (
     <div className="ce-editor-shell">
       <LspProgressBar active={lspProgressActive} />
       {CodeEditor ? (
@@ -304,4 +310,22 @@ export function EditorMainContent({
       )}
     </div>
   );
+
+  if (isMarkdownSplitActive) {
+    return (
+      <MarkdownSplitView
+        key={`${projectId ?? 'none'}:${filePath}:${reloadNonce}`}
+        projectId={projectId}
+        filePath={filePath}
+        content={content}
+        reloadNonce={reloadNonce}
+        editorNode={editorShell}
+        FilePreview={FilePreview}
+        SplitPane={SplitPane}
+        t={t}
+      />
+    );
+  }
+
+  return editorShell;
 }

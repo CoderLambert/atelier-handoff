@@ -1,7 +1,7 @@
 /**
  * @file 为 Tier 2 受信宿主扩展提供类型安全的原生 Atelier UI 原语适配器集合。
  * @implementation 将宿主共享的 DiffBlock、CodeViewer、CodeEditor、SchemaViewer、FilePreview、Button、Badge、Input、Switch 包装为满足 AtelierHostUiPrimitives 契约的冻结对象，避免双重类型断言并保持 shared 层零 React 依赖。
- * @updated 2026-12-29T23:10:00-08:00
+ * @updated 2026-12-30T08:22:00-08:00
  */
 import {
   Fragment,
@@ -45,7 +45,19 @@ const LazyFilePreview = lazy(() => import('@components/preview/file'));
 const NOOP_CHECKED_CHANGE = () => {};
 
 function HostPluginFilePreview(props: AtelierHostFilePreviewProps) {
-  const { id, name, url, text, bytes, size, mimeType, fileType, className, onError } = props;
+  const {
+    id,
+    name,
+    url,
+    text,
+    bytes,
+    size,
+    mimeType,
+    fileType,
+    className,
+    hideViewModeToggle,
+    onError,
+  } = props;
   const handleError = onError
     ? (err: { readonly code?: string; readonly message: string }) =>
         onError({ code: err.code, message: err.message })
@@ -61,6 +73,7 @@ function HostPluginFilePreview(props: AtelierHostFilePreviewProps) {
       ...(mimeType ? { mimeType } : {}),
       ...(fileType ? { fileType } : {}),
       ...(className ? { className } : {}),
+      ...(hideViewModeToggle ? { hideViewModeToggle } : {}),
       ...(handleError ? { onError: handleError } : {}),
     };
   } else if (bytes !== undefined) {
@@ -71,6 +84,7 @@ function HostPluginFilePreview(props: AtelierHostFilePreviewProps) {
       mimeType: mimeType || 'application/octet-stream',
       ...(fileType ? { fileType } : {}),
       ...(className ? { className } : {}),
+      ...(hideViewModeToggle ? { hideViewModeToggle } : {}),
       ...(handleError ? { onError: handleError } : {}),
     };
   } else {
@@ -78,7 +92,9 @@ function HostPluginFilePreview(props: AtelierHostFilePreviewProps) {
       id,
       name,
       text: text ?? '',
+      ...(fileType ? { fileType } : {}),
       ...(className ? { className } : {}),
+      ...(hideViewModeToggle ? { hideViewModeToggle } : {}),
       ...(handleError ? { onError: handleError } : {}),
     };
   }

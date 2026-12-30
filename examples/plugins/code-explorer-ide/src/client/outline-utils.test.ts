@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildOutlineTree,
+  extractDocumentSymbols,
   collectExpandableOutlineIds,
   flattenVisibleOutlineRows,
   isStructuralSymbolKind,
@@ -142,4 +143,31 @@ test('flattenVisibleOutlineRows auto-expands ancestors when filter matches neste
   );
   assert.equal(rows[0]?.isExpanded, true);
   assert.equal(rows[1]?.isExpanded, true);
+});
+
+test('extracts H1-H6 and skips YAML frontmatter and tilde fenced code blocks in Markdown', () => {
+  const md = [
+    '---',
+    'title: Doc',
+    '# frontmatter comment',
+    '---',
+    '# H1',
+    '##### H5 Heading',
+    '###### H6 Heading',
+    '~~~bash',
+    '# not a heading',
+    '~~~',
+    '## H2 After Fence',
+  ].join('\n');
+
+  const symbols = extractDocumentSymbols(md, 'docs/spec.md');
+  assert.deepEqual(
+    symbols.map((item) => ({ name: item.name, depth: item.depth, line: item.line })),
+    [
+      { name: 'H1', depth: 0, line: 5 },
+      { name: 'H5 Heading', depth: 4, line: 6 },
+      { name: 'H6 Heading', depth: 5, line: 7 },
+      { name: 'H2 After Fence', depth: 1, line: 11 },
+    ],
+  );
 });

@@ -359,6 +359,15 @@ export const ZH_PANELS_MESSAGES = {
   'editorExtensions.items.jsonSchemas.name': '内置离线 JSON Schema',
   'editorExtensions.items.jsonSchemas.description':
     '为 package.json、tsconfig.json 与 atelier-plugin.json 提供离线字段补全与校验。',
+  'editorExtensions.items.markdownEditing.name': 'Markdown 编辑体验增强',
+  'editorExtensions.items.markdownEditing.description':
+    '为 Markdown 提供列表/引用回车续写、Tab 缩进、行内格式快捷键（Vim 下仅 Insert 模式放行）、任务切换与选中文本粘贴 URL 自动成链。',
+  'editorExtensions.settings.markdownAutoContinueLists.label': '自动续写列表与引用',
+  'editorExtensions.settings.markdownAutoContinueLists.description':
+    '在列表、任务清单与引用块内按 Enter 自动续写前缀，空项回车退出，Tab/Shift+Tab 缩进。',
+  'editorExtensions.settings.markdownSmartPasteUrl.label': '粘贴链接自动包裹选区',
+  'editorExtensions.settings.markdownSmartPasteUrl.description':
+    '选中文本后粘贴 http/https URL 时自动转换为 [文本](url) 链接。',
   'editorExtensions.items.inlineGitBlame.name': '行尾 Git Blame 弱提示',
   'editorExtensions.items.inlineGitBlame.description':
     '在当前光标行尾以克制弱色调展示最近提交者、相对时间与提交摘要。',

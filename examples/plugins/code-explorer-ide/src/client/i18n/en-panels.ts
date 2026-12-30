@@ -369,6 +369,15 @@ export const EN_PANELS_MESSAGES = {
   'editorExtensions.items.jsonSchemas.name': 'Built-in JSON Schemas',
   'editorExtensions.items.jsonSchemas.description':
     'Offline validation and completions for package.json, tsconfig.json, and atelier-plugin.json.',
+  'editorExtensions.items.markdownEditing.name': 'Markdown Editing Essentials',
+  'editorExtensions.items.markdownEditing.description':
+    'Smart list/quote continuation, Tab list indent, inline formatting shortcuts (Insert-only in Vim), task toggle, and smart URL paste linking.',
+  'editorExtensions.settings.markdownAutoContinueLists.label': 'Auto-Continue Lists & Quotes',
+  'editorExtensions.settings.markdownAutoContinueLists.description':
+    'Continue list, task, and blockquote prefixes on Enter, exit on empty items, and indent with Tab/Shift+Tab.',
+  'editorExtensions.settings.markdownSmartPasteUrl.label': 'Smart Paste URL Linking',
+  'editorExtensions.settings.markdownSmartPasteUrl.description':
+    'Wrap selected text into a Markdown link when pasting an http/https URL.',
   'editorExtensions.items.inlineGitBlame.name': 'Inline Git Blame',
   'editorExtensions.items.inlineGitBlame.description':
     'Subtle end-of-line author, relative time, and commit summary for the active cursor line.',
