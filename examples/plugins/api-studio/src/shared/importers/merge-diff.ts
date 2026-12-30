@@ -39,7 +39,8 @@ export function mergeImportedCollection(
         c.source.kind === incoming.source.kind),
   );
 
-  if (matchIdx === -1) {
+  const current = matchIdx === -1 ? undefined : existingCollections[matchIdx];
+  if (!current) {
     return {
       collections: [...existingCollections, incoming],
       added: incoming.endpoints.length,
@@ -47,8 +48,6 @@ export function mergeImportedCollection(
       collectionId: incoming.id,
     };
   }
-
-  const current = existingCollections[matchIdx]!;
   const existingByExternal = new Map<string, ApiEndpoint>();
   for (const ep of current.endpoints) {
     existingByExternal.set(getEndpointMergeKey(ep), ep);

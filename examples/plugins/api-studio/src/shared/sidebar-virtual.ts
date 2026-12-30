@@ -84,8 +84,8 @@ export function matchesSidebarEndpointFilter(
   if (ep.method.toLowerCase().includes(keyword)) return true;
   const tags = ep.docMeta?.tags;
   if (tags && tags.length > 0) {
-    for (let i = 0; i < tags.length; i += 1) {
-      if (tags[i]!.toLowerCase().includes(keyword)) return true;
+    for (const tag of tags) {
+      if (tag.toLowerCase().includes(keyword)) return true;
     }
   }
   return false;
@@ -110,8 +110,7 @@ function pushEndpointWithCases(
     casesExpanded,
   });
   if (cases.length > 0 && casesExpanded) {
-    for (let ki = 0; ki < cases.length; ki += 1) {
-      const tc = cases[ki]!;
+    for (const tc of cases) {
       rows.push({
         kind: 'case',
         key: `case:${collectionId}:${ep.id}:${tc.id}`,
@@ -135,19 +134,16 @@ export function buildSidebarFlatRows(
   const rows: SidebarFlatRow[] = [];
   let totalMatchedEndpoints = 0;
 
-  for (let ci = 0; ci < collections.length; ci += 1) {
-    const col = collections[ci]!;
+  for (const col of collections) {
     const folderById = new Map<string, ApiFolder>();
-    for (let fi = 0; fi < col.folders.length; fi += 1) {
-      const f = col.folders[fi]!;
+    for (const f of col.folders) {
       folderById.set(f.id, f);
     }
 
     // Build parent -> child folders map (orphan/self parentId falls back to root)
     const rootFolders: ApiFolder[] = [];
     const childFoldersByParent = new Map<string, ApiFolder[]>();
-    for (let fi = 0; fi < col.folders.length; fi += 1) {
-      const f = col.folders[fi]!;
+    for (const f of col.folders) {
       const pid =
         f.parentId && f.parentId !== f.id && folderById.has(f.parentId) ? f.parentId : null;
       if (!pid) {
@@ -167,8 +163,7 @@ export function buildSidebarFlatRows(
     const rootEndpoints: ApiEndpoint[] = [];
     let visibleCount = 0;
 
-    for (let ei = 0; ei < col.endpoints.length; ei += 1) {
-      const ep = col.endpoints[ei]!;
+    for (const ep of col.endpoints) {
       const folderId = ep.folderId && folderById.has(ep.folderId) ? ep.folderId : null;
       if (folderId) {
         totalByFolder.set(folderId, (totalByFolder.get(folderId) ?? 0) + 1);
@@ -221,11 +216,10 @@ export function buildSidebarFlatRows(
       folderId: string,
       activePath: Set<string>,
     ): { total: number; visible: number } => {
-      if (subtreeTotalCache.has(folderId)) {
-        return {
-          total: subtreeTotalCache.get(folderId)!,
-          visible: subtreeVisibleCache.get(folderId)!,
-        };
+      const cachedTotal = subtreeTotalCache.get(folderId);
+      const cachedVisible = subtreeVisibleCache.get(folderId);
+      if (cachedTotal !== undefined && cachedVisible !== undefined) {
+        return { total: cachedTotal, visible: cachedVisible };
       }
       if (activePath.has(folderId)) {
         return { total: 0, visible: 0 };
@@ -235,8 +229,8 @@ export function buildSidebarFlatRows(
       let visible = (visibleByFolder.get(folderId) ?? []).length;
       const children = childFoldersByParent.get(folderId);
       if (children) {
-        for (let i = 0; i < children.length; i += 1) {
-          const childCounts = computeSubtreeCounts(children[i]!.id, activePath);
+        for (const child of children) {
+          const childCounts = computeSubtreeCounts(child.id, activePath);
           total += childCounts.total;
           visible += childCounts.visible;
         }
@@ -271,20 +265,14 @@ export function buildSidebarFlatRows(
 
       const children = childFoldersByParent.get(folder.id);
       if (children) {
-        for (let i = 0; i < children.length; i += 1) {
-          walkFolder(children[i]!, depth + 1);
+        for (const child of children) {
+          walkFolder(child, depth + 1);
         }
       }
 
       const directEndpoints = visibleByFolder.get(folder.id) ?? [];
-      for (let ei = 0; ei < directEndpoints.length; ei += 1) {
-        pushEndpointWithCases(
-          rows,
-          col.id,
-          directEndpoints[ei]!,
-          depth + 1,
-          options.expandedCaseEndpoints,
-        );
+      for (const ep of directEndpoints) {
+        pushEndpointWithCases(rows, col.id, ep, depth + 1, options.expandedCaseEndpoints);
       }
     };
 
@@ -292,37 +280,30 @@ export function buildSidebarFlatRows(
     const reachableFromRoot = new Set<string>();
     const markQueue: ApiFolder[] = [...rootFolders];
     while (markQueue.length > 0) {
-      const cur = markQueue.pop()!;
-      if (reachableFromRoot.has(cur.id)) continue;
+      const cur = markQueue.pop();
+      if (!cur || reachableFromRoot.has(cur.id)) continue;
       reachableFromRoot.add(cur.id);
       const children = childFoldersByParent.get(cur.id);
       if (children) {
-        for (let i = 0; i < children.length; i += 1) {
-          markQueue.push(children[i]!);
+        for (const child of children) {
+          markQueue.push(child);
         }
       }
     }
 
-    for (let fi = 0; fi < rootFolders.length; fi += 1) {
-      walkFolder(rootFolders[fi]!, baseDepth);
+    for (const rootFolder of rootFolders) {
+      walkFolder(rootFolder, baseDepth);
     }
 
     // Handle only true cyclic folder clusters that have no root ancestor
-    for (let fi = 0; fi < col.folders.length; fi += 1) {
-      const f = col.folders[fi]!;
+    for (const f of col.folders) {
       if (!reachableFromRoot.has(f.id) && !emittedFolders.has(f.id)) {
         walkFolder(f, baseDepth);
       }
     }
 
-    for (let ei = 0; ei < rootEndpoints.length; ei += 1) {
-      pushEndpointWithCases(
-        rows,
-        col.id,
-        rootEndpoints[ei]!,
-        baseDepth,
-        options.expandedCaseEndpoints,
-      );
+    for (const ep of rootEndpoints) {
+      pushEndpointWithCases(rows, col.id, ep, baseDepth, options.expandedCaseEndpoints);
     }
   }
 

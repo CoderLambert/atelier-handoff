@@ -43,7 +43,8 @@ function isSafeRegexPattern(pattern: string): boolean {
   let unboundedCount = 0;
 
   for (let i = 0; i < pattern.length; i++) {
-    const ch = pattern[i]!;
+    const ch = pattern[i];
+    if (ch === undefined) continue;
     if (ch === '\\') {
       i += 1;
       continue;
@@ -61,7 +62,8 @@ function isSafeRegexPattern(pattern: string): boolean {
       continue;
     }
     if (ch === '|') {
-      if (stack.length > 0) stack[stack.length - 1]!.hasAlternation = true;
+      const top = stack[stack.length - 1];
+      if (top) top.hasAlternation = true;
       continue;
     }
     if (ch === ')') {
@@ -72,9 +74,10 @@ function isSafeRegexPattern(pattern: string): boolean {
       if (groupQuantified && (frame.hasQuantifier || frame.hasAlternation)) {
         return false;
       }
-      if (stack.length > 0) {
-        if (frame.hasQuantifier || groupQuantified) stack[stack.length - 1]!.hasQuantifier = true;
-        if (frame.hasAlternation) stack[stack.length - 1]!.hasAlternation = true;
+      const top = stack[stack.length - 1];
+      if (top) {
+        if (frame.hasQuantifier || groupQuantified) top.hasQuantifier = true;
+        if (frame.hasAlternation) top.hasAlternation = true;
       }
       continue;
     }
@@ -87,8 +90,9 @@ function isSafeRegexPattern(pattern: string): boolean {
         unboundedCount += 1;
         if (unboundedCount >= 4) return false;
       }
-      if (stack.length > 0) {
-        stack[stack.length - 1]!.hasQuantifier = true;
+      const top = stack[stack.length - 1];
+      if (top) {
+        top.hasQuantifier = true;
       }
     }
   }
