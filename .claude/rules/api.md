@@ -17,7 +17,7 @@ paths:
 - **前端响应 wire schema 纪律**：
   - 响应实体与嵌套扩展对象统一使用 `z.looseObject(...)` 保持前向兼容，不得剥离服务端透传字段（如 `packageManifest`）或未来新增字段；易漂移的可选遥测字段可采用 `.optional().catch(undefined)` 降级。
   - **严禁把表单提交校验 schema 直接复用为服务端响应校验**（禁止在响应 schema 中使用 `.strict()`、`.uuid()`、`z.iso.datetime()`、`gitPath`、`isAbsoluteExecutablePath`、`checkMcpHttpUrl` 等提交态约束，避免误杀历史落库数据或合法本地配置）。
-  - 带有本地化错误映射（如 `localResponseErrors`）的 hook 必须捕获并把 `z.ZodError` 归一化为用户可读文案，不得把原始英文 Zod 报错直接暴露到 UI；新增或调整响应 schema 时同步补充 `frontend/src/api/response-schemas.test.ts` 契约测试。
+  - 带有本地化错误映射（如 `localResponseErrors`）的 hook 必须捕获并把 `z.ZodError` 归一化为用户可读文案，不得把原始英文 Zod 报错直接暴露到 UI；新增或调整响应 schema 时同步补充 `frontend/src/api/__tests__/response-schemas.test.ts` 契约测试。
 
 ## 组件与业务 hook 的边界
 

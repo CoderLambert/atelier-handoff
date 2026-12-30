@@ -10,7 +10,7 @@ Atelier 已移除 `@monaco-editor/react`，改为直接使用裁剪版离线 Mon
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 裁剪运行时入口             | `frontend/src/components/code/monaco/monaco-runtime.ts`                                                                          | 显式组合 `editor.api`、JSON/CSS/HTML 语言服务、80 个懒加载 Monarch 词法定义与核心 IDE contrib；导出 `monaco` 实例与 `PrunedMonaco` 类型                                                                  |
 | 运行时初始化与 Worker 路由 | `frontend/src/components/code/monaco-setup.ts`                                                                                   | 幂等配置 `MonacoEnvironment.getWorker`（仅路由 `json`、`css`、`html` 与兜底 `editor.worker`，无 `ts.worker`），挂载 Shiki、主题、Peek 增强与右键菜单 i18n；导出 `ensureMonacoConfigured(): PrunedMonaco` |
-| 契约测试                   | `frontend/src/components/code/monaco/monaco-runtime.test.ts`                                                                     | 扫描全量 `frontend/src` 非测试源码，阻止根入口值导入与已裁剪命名空间访问，并校验 `monaco-runtime.ts` 的排除清单与核心保留清单                                                                            |
+| 契约测试                   | `frontend/src/components/code/monaco/__tests__/monaco-runtime.test.ts`                                                                     | 扫描全量 `frontend/src` 非测试源码，阻止根入口值导入与已裁剪命名空间访问，并校验 `monaco-runtime.ts` 的排除清单与核心保留清单                                                                            |
 | 同步编辑器组件与会话       | `frontend/src/components/code/monaco/direct-monaco-editor.tsx`<br>`frontend/src/components/code/monaco/direct-monaco-session.ts` | 零异步加载抖动的同步 Monaco 挂载与 Model/ViewState 生命周期管理                                                                                                                                          |
 | 前端 LSP 桥接              | `frontend/src/components/code/monaco-lsp/`                                                                                       | 将后端 Node stdio LSP（`server/modules/lsp/`）通过标准 `monaco.languages.*` 与 `monaco.editor.setModelMarkers` 接入编辑器                                                                                |
 | 预取与性能埋点             | `frontend/src/components/code/file-read-prefetch.ts`<br>`frontend/src/components/code/monaco/file-load-perf.ts`                  | `pointerdown` 文件预取缓存（走 `text/plain` 零转义协议）与端到端打开耗时指标                                                                                                                             |
@@ -90,14 +90,14 @@ Atelier 已移除 `@monaco-editor/react`，改为直接使用裁剪版离线 Mon
 # 1. 类型与架构门禁
 npx tsc --noEmit -p frontend/tsconfig.json
 npx tsx scripts/checks/architecture.mts
-npx oxfmt --check frontend/src/components/code/monaco/monaco-runtime.ts frontend/src/components/code/monaco-setup.ts frontend/src/components/code/monaco/monaco-runtime.test.ts
+npx oxfmt --check frontend/src/components/code/monaco/monaco-runtime.ts frontend/src/components/code/monaco-setup.ts frontend/src/components/code/monaco/__tests__/monaco-runtime.test.ts
 npm run check:headers -- --base main
 
 # 2. Monaco 契约与编辑器核心单测
 npx tsx --tsconfig frontend/tsconfig.json --import ./scripts/test-css-hook.mts --test \
-  frontend/src/components/code/monaco/monaco-runtime.test.ts \
-  frontend/src/components/code/monaco/direct-monaco-editor.test.ts \
-  frontend/src/components/code/monaco/file-load-perf.test.ts
+  frontend/src/components/code/monaco/__tests__/monaco-runtime.test.ts \
+  frontend/src/components/code/monaco/__tests__/direct-monaco-editor.test.ts \
+  frontend/src/components/code/monaco/__tests__/file-load-perf.test.ts
 
 # 3. 生产构建与零 ts.worker 校验
 ./node_modules/.bin/vite build --config frontend/vite.config.ts --configLoader native

@@ -9,7 +9,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { z } from 'zod';
-import { checkWorkbenchActions } from '../scripts/checks/architecture.mjs';
+import {
+  checkFrontendTestPlacement,
+  checkWorkbenchActions,
+} from '../scripts/checks/architecture.mjs';
 import { checkImportBoundaries } from '../scripts/checks/import-boundaries.mjs';
 
 async function check(sources: Record<string, string>): Promise<string[]> {
@@ -576,4 +579,66 @@ test('server/infra cannot import server/modules in production or test files', as
   assert.equal(infraErrors.length, 2, errors.join('\n'));
   assert.ok(infraErrors.some((e) => e.includes('server/infra/bad.ts:1')));
   assert.ok(infraErrors.some((e) => e.includes('server/infra/bad.test.ts:1')));
+});
+
+test('checkFrontendTestPlacement enforces colocated __tests__/ directories under frontend/src', () => {
+  const errors = checkFrontendTestPlacement([
+    {
+      relPath: 'frontend/src/features/git/__tests__/diff.test.ts',
+      name: 'diff.test.ts',
+    },
+    {
+      relPath: 'frontend/src/features/git/files/__tests__/quick-commit.browser.test.ts',
+      name: 'quick-commit.browser.test.ts',
+    },
+    {
+      relPath: 'frontend/src/app/__tests__/events.test.ts',
+      name: 'events.test.ts',
+    },
+    {
+      relPath: 'frontend/src/features/git/diff.test.ts',
+      name: 'diff.test.ts',
+    },
+    {
+      relPath: 'frontend\\src\\features\\git\\win-flat.test.ts',
+      name: 'win-flat.test.ts',
+    },
+    {
+      relPath: 'frontend/src/features/git/files/quick-commit.browser.test.ts',
+      name: 'quick-commit.browser.test.ts',
+    },
+    {
+      relPath: 'frontend/src/features/git/__tests__/sub/nested.test.ts',
+      name: 'nested.test.ts',
+    },
+    {
+      relPath: 'frontend/src/features/git/__tests__/__tests__/double.test.ts',
+      name: 'double.test.ts',
+    },
+    {
+      relPath: 'frontend/src/features/git/diff-model.ts',
+      name: 'diff-model.ts',
+    },
+    {
+      relPath: 'tests/architecture-boundaries.test.ts',
+      name: 'architecture-boundaries.test.ts',
+    },
+  ]);
+
+  assert.equal(errors.length, 5, errors.join('\n'));
+  assert.ok(errors.some((e) => e.startsWith('frontend/src/features/git/diff.test.ts:')));
+  assert.ok(errors.some((e) => e.startsWith('frontend/src/features/git/win-flat.test.ts:')));
+  assert.ok(
+    errors.some((e) =>
+      e.startsWith('frontend/src/features/git/files/quick-commit.browser.test.ts:'),
+    ),
+  );
+  assert.ok(
+    errors.some((e) => e.startsWith('frontend/src/features/git/__tests__/sub/nested.test.ts:')),
+  );
+  assert.ok(
+    errors.some((e) =>
+      e.startsWith('frontend/src/features/git/__tests__/__tests__/double.test.ts:'),
+    ),
+  );
 });

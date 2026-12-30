@@ -63,8 +63,8 @@
 
 ## 4. 验收与测试矩阵
 
-- **单元测试**（`frontend/src/components/code/monaco-extensions.test.ts`）：
+- **单元测试**（`frontend/src/components/code/__tests__/monaco-extensions.test.ts`）：
   - **P0**：词法上下文守卫（注释/字符串/属性/CSS 声明块）、HTML 内嵌 `<style>`/`<script>`、动态缩进（4 空格/Tab）、CSS `!`/`%`、`showAbbreviationSuggestions` 热更新。
   - **P1**：多光标原子 Tab 展开、JSX 文本区显式 Tab 展开纯标签名 vs 补全弹窗静默、`wrapSelectionWithEmmet` 多行缩进包裹、JSX 属性驼峰化（`tabIndex`/`readOnly`/`htmlFor`）与 `frag` 展开。
   - **P2**：标签树结构编辑（`Balance Outward`/`Inward`、`Match Tag Pair`、`Remove Tag`、`Split/Join Tag`）、安全数学求值（运算符优先级/括号/除零拦截）与数值微调（±0.1/±1/±10）、`defaultLang: 'zh-CN'` 模板变量、`.vue` SFC 多区块分流。
-- **护栏检查**：`npm run build:plugins`、`npm run check:plugins`、`npm run check:i18n`、`npm run check:type-safety`、`npm run check:headers -- --base origin/main`、`npx tsc -p frontend/tsconfig.json --noEmit`、`npm run test:frontend -- frontend/src/components/code/monaco-extensions.test.ts`。
+- **护栏检查**：`npm run build:plugins`、`npm run check:plugins`、`npm run check:i18n`、`npm run check:type-safety`、`npm run check:headers -- --base origin/main`、`npx tsc -p frontend/tsconfig.json --noEmit`、`npm run test:frontend -- frontend/src/components/code/__tests__/monaco-extensions.test.ts`。
