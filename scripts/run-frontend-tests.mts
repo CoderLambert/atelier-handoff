@@ -1,12 +1,13 @@
 /**
  * @file 跨平台执行前端 Node 单元测试。
- * @implementation 递归扫描 frontend/src 下所有 .test.{ts,mts,tsx} 文件（排除 *.browser.test.{ts,mts,tsx} 分层文件），支持精确路径与模块名/目录子串过滤（0 匹配时快速失败，绝不静默回退全量），注入 TSX_TSCONFIG_PATH、CSS 空钩子与前端测试运行时钩子。
- * @updated 2026-12-29T04:35:00-08:00
+ * @implementation 递归扫描 frontend/src 下所有 .test.{ts,mts,tsx} 文件（排除 *.browser.test.{ts,mts,tsx} 分层文件），支持精确路径与模块名/目录子串过滤（0 匹配时快速失败，绝不静默回退全量），并在未显式指定 ATELIER_TEST_CHROMIUM 时自动复用本地 Playwright 缓存的 Chromium 可执行文件，同时注入 TSX_TSCONFIG_PATH、CSS 空钩子与前端测试运行时钩子。
+ * @updated 2026-12-30T23:18:00+08:00
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { glob } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -21,18 +22,97 @@ const FLAGS_WITH_VALUE = new Set([
   '--test-timeout',
 ]);
 
+function resolvePlaywrightBrowsersRoot(): string {
+  const configured = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  if (configured && configured !== '0') {
+    return configured;
+  }
+  if (process.platform === 'darwin') {
+    return join(homedir(), 'Library', 'Caches', 'ms-playwright');
+  }
+  if (process.platform === 'win32') {
+    return join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'ms-playwright');
+  }
+  return join(homedir(), '.cache', 'ms-playwright');
+}
+
+function resolveDefaultTestChromium(): string | undefined {
+  if (process.env.ATELIER_TEST_CHROMIUM) {
+    return process.env.ATELIER_TEST_CHROMIUM;
+  }
+  if (process.env.CHROMIUM_PATH && existsSync(process.env.CHROMIUM_PATH)) {
+    return process.env.CHROMIUM_PATH;
+  }
+
+  const browsersRoot = resolvePlaywrightBrowsersRoot();
+  if (!existsSync(browsersRoot)) {
+    return undefined;
+  }
+
+  let entries: string[];
+  try {
+    entries = readdirSync(browsersRoot).sort().reverse();
+  } catch {
+    return undefined;
+  }
+
+  const relativeBinaries =
+    process.platform === 'darwin'
+      ? [
+          ['chrome-headless-shell-mac-arm64', 'chrome-headless-shell'],
+          ['chrome-headless-shell-mac-x64', 'chrome-headless-shell'],
+          [
+            'chrome-mac-arm64',
+            'Google Chrome for Testing.app',
+            'Contents',
+            'MacOS',
+            'Google Chrome for Testing',
+          ],
+          ['chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'],
+        ]
+      : process.platform === 'win32'
+        ? [
+            ['chrome-headless-shell-win64', 'chrome-headless-shell.exe'],
+            ['chrome-win', 'chrome.exe'],
+          ]
+        : [
+            ['chrome-headless-shell-linux64', 'chrome-headless-shell'],
+            ['chrome-linux', 'headless_shell'],
+            ['chrome-linux', 'chrome'],
+          ];
+
+  for (const entry of entries) {
+    if (!entry.startsWith('chromium_headless_shell-') && !entry.startsWith('chromium-')) {
+      continue;
+    }
+    for (const segments of relativeBinaries) {
+      const candidate = join(browsersRoot, entry, ...segments);
+      if (existsSync(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return undefined;
+}
+
 const extraArgs = process.argv.slice(2);
 const flagArgs: string[] = [];
 const explicitTargets: string[] = [];
 const filterTokens: string[] = [];
 
 for (let i = 0; i < extraArgs.length; i += 1) {
-  const arg = extraArgs[i]!;
+  const arg = extraArgs[i];
+  if (arg === undefined) {
+    continue;
+  }
   if (arg.startsWith('-')) {
     flagArgs.push(arg);
     if (FLAGS_WITH_VALUE.has(arg) && i + 1 < extraArgs.length) {
       i += 1;
-      flagArgs.push(extraArgs[i]!);
+      const valueArg = extraArgs[i];
+      if (valueArg !== undefined) {
+        flagArgs.push(valueArg);
+      }
     }
     continue;
   }
@@ -100,6 +180,15 @@ const hasExplicitConcurrency = flagArgs.some(
   (arg) => arg === '--test-concurrency' || arg.startsWith('--test-concurrency='),
 );
 
+const resolvedTestChromium = resolveDefaultTestChromium();
+const childEnv: NodeJS.ProcessEnv = {
+  ...process.env,
+  TSX_TSCONFIG_PATH: 'frontend/tsconfig.json',
+};
+if (resolvedTestChromium && !childEnv.ATELIER_TEST_CHROMIUM) {
+  childEnv.ATELIER_TEST_CHROMIUM = resolvedTestChromium;
+}
+
 const result = spawnSync(
   process.execPath,
   [
@@ -117,10 +206,8 @@ const result = spawnSync(
   {
     cwd: root,
     stdio: 'inherit',
-    env: {
-      ...process.env,
-      TSX_TSCONFIG_PATH: 'frontend/tsconfig.json',
-    },
+    windowsHide: true,
+    env: childEnv,
   },
 );
 

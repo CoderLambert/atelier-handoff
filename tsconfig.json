@@ -16,5 +16,6 @@
       "@atelier/plugin-sdk/worker-http": ["./server/infra/net/safe-http.ts"]
     }
   },
-  "include": ["server/**/*.ts", "shared/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts"]
+  "include": ["server/**/*.ts", "shared/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts"],
+  "exclude": ["tests/e2e/**"]
 }

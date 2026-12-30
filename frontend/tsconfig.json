@@ -12,6 +12,7 @@
     "noEmit": true,
     "types": ["vite/client", "node"],
     "paths": {
+      "#e2e/*": ["../tests/e2e/*"],
       "@shared/*": ["../shared/*"],
       "@features/*": ["./src/features/*"],
       "@components/*": ["./src/components/*"],

@@ -1,7 +1,7 @@
 /**
  * @file 存放导入边界检查器的静态配置常量、目录白名单与路径归属判定函数。
  * @implementation 集中定义受管源目录、三级行数阈值、FILE_LINE_LIMITS、ROOT_FILE_ALLOWLIST 与层级归属纯函数，供入口与评估器复用。
- * @updated 2026-12-30T11:20:00+08:00
+ * @updated 2026-12-30T14:36:00+08:00
  */
 import { isBuiltin } from 'node:module';
 
@@ -20,7 +20,7 @@ export const isFrontend = (file: string) =>
   inDirectory(file, 'frontend/src') || inDirectory(file, 'packages/markdown/src');
 export const isHost = (file: string) => inDirectory(file, 'desktop/host');
 export const isTest = (file: string) =>
-  /\.(?:test|spec)\.[cm]?tsx?$/.test(file) || file.startsWith('frontend/src/test-utils/');
+  /\.(?:test|spec|e2e)\.[cm]?tsx?$/.test(file) || file.startsWith('frontend/src/test-utils/');
 export const runtimeModule = (specifier: string) =>
   specifier.startsWith('node:') ||
   isBuiltin(specifier) ||
