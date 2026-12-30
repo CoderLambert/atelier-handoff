@@ -66,6 +66,7 @@
 ## 验收收尾（过程 review 与文件维护）
 
 - **开发过程 review**：每个完整功能验收后，按[开发过程 review](docs/development-process-review.md)在执行日志记录简短反思，交付流程中发现的重复操作、多余等待或状态误报一并记录证据与改进项。
+- **公共契约反查与波次兜底**：改动公共契约、默认注册表（LSP / builtin skills / MCP 白名单）或核心运行时，合并前须全仓反查既有调用方与测试基线，并按[Agent 工程开发与防回归规范](docs/agent-engineering-standards.md)做 `origin/main` 漂移预检与 Wave 结束全量回归（已知沙盒限制按差集核对，清单外 0 容忍）。
 - **文件维护头**：每个完整功能验收后，对职责或关键实现变化的文件更新维护头（`@file`、`@implementation`、`@updated`），再跑 `npm run check:headers -- --base <变更前提交>`。支持后台只读子代理的环境可派发单批整理建议由主会话核对写入，不支持时由主会话直接更新，不绑定特定模型或外部 CLI。细则见[文件维护规则](docs/file-maintenance.md)。
 
 ## 归属、权限和交接

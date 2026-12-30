@@ -83,8 +83,9 @@
 
 - **严格 TDD（`test-driven-development`）**：行为变更与新功能必须先写失败单测（红灯），再写最小实现（绿灯），最后重构。
 - **UI 三层 Skill 与无头 Chrome 双主题验收**：凡涉及 UI 改动，遵循 `DESIGN.md`、`product-ui-architecture`、`ui-selection-controls`、`ui-ux-interaction-audit`，并在无头 Chromium 下完成明暗双主题真实 DOM 渲染与截图验证（Console 0 报错）。
-- **独立代码审查（`agy review` / `independent-code-review`）**：推送前须对完整修改文件执行独立只读审查，清零 Critical / Important 问题后再提交推送。
-- **并行波次拆分防偏移**：使用并行分支编排工作台批量拆分与导入任务时，遵循 [并行分支编排任务拆分与防偏移规范](./branch-wave-task-splitting-guide.md)（3 段分支分组命名、正交 `exclusivePaths`、`devStandards` 自动注入与草稿人工启动）。
+- **独立代码审查（`agy-review` / `independent-code-review`）**：推送前须对完整修改文件执行独立只读审查（含公共契约/默认注册表全仓反查与三维度红队对抗挑刺），清零 Critical / Important 问题后再提交推送。
+- **并行波次拆分防偏移与先样板后并行**：使用并行分支编排工作台批量拆分与导入任务时，遵循 [并行分支编排任务拆分与防偏移规范](./branch-wave-task-splitting-guide.md)（3 段分支分组命名、正交 `exclusivePaths`、`devStandards` 自动注入与草稿人工启动）；对 `>= 3` 个同类模块重构/拆分任务，先跑 1 个样板验收并修正模板再批量并行。
+- **规则机械化下沉**：凡可静态拦截的重复规范优先沉入 `scripts/checks/`、`oxlint` 或 `ast-rules`，并定期精简冗余文字说明。
 
 ---
 
@@ -93,6 +94,9 @@
 每次提交推送前，必须按顺序在本地跑通以下检查，全部通过后再 `git push`：
 
 ```bash
+# 0. 并发合入场景的 origin/main 漂移预检（若主干在共享区前进，先同步基线再验）
+git fetch origin main && git merge-tree --write-tree origin/main HEAD > /dev/null
+
 # 1. 格式对齐与检查（CI 第一道门禁）
 npm run format && npm run format:check
 
@@ -110,4 +114,4 @@ npx tsx --test tests/architecture-boundaries.test.ts tests/database-boundaries.t
 npm run test:frontend
 ```
 
-> 若本地沙盒无法启动浏览器执行 Playwright 用例，须在汇报中明确列出已通过的纯 Node 用例与待本地/CI 复核的浏览器冒烟项，不得略过说明。
+> 若本地沙盒存在明确的环境限制（如无法启动 Chromium 或沙盒文件系统权限限制），不得放宽生产安全校验；须将全量测试结果与已知沙盒限制做差集比对——任何清单外的新增失败一律视为真实回归并阻断合入。多分支 Wave 全部合入 `main` 后，补跑一次全量后端单测 + `npm run desktop:build` + `npm run check:bundle` 兜底。
