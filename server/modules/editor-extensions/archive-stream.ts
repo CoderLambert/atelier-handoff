@@ -14,6 +14,7 @@ import yauzl from 'yauzl';
 import { AppError } from '#shared/errors.js';
 import { isPathInside } from '#server/infra/platform/path.js';
 import { extractTarGzStream, extractTarXzStream, sanitizeArchiveEntryPath } from './tar-stream.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 
 export const MAX_COMPRESSED_BYTES = 250 * 1024 * 1024;
 export const MAX_EXTRACTED_BYTES = 600 * 1024 * 1024;
@@ -66,7 +67,7 @@ export async function downloadStreamToFileWithSha256(
   try {
     await pipeline(stream, meter, createWriteStream(destPath, { mode: 0o600 }));
   } catch (error) {
-    await unlink(destPath).catch(() => undefined);
+    await unlink(destPath).catch(catchMissingFile(undefined));
     throw error;
   }
 
@@ -74,7 +75,7 @@ export async function downloadStreamToFileWithSha256(
   const aBuf = Buffer.from(actualHex, 'hex');
   const bBuf = Buffer.from(expectedHex, 'hex');
   if (aBuf.length !== bBuf.length || !timingSafeEqual(aBuf, bBuf)) {
-    await unlink(destPath).catch(() => undefined);
+    await unlink(destPath).catch(catchMissingFile(undefined));
     throw new AppError(
       'INVALID_INPUT',
       `归档 SHA-256 完整性校验失败（预期 ${expectedHex.slice(0, 12)}…，实际 ${actualHex.slice(0, 12)}…），已拒绝安装。`,

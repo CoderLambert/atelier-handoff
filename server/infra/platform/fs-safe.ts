@@ -17,6 +17,7 @@ import {
 } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { isErrnoException } from '#shared/errors.js';
+import { closeQuietly } from '#shared/utils/async.js';
 
 const DEFAULT_RETRY_DELAYS_MS = [30, 80, 200, 500] as const;
 const WINDOWS_RETRYABLE_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
@@ -223,7 +224,7 @@ export async function readRegularFileNoFollowWithMode(
     }
     return content;
   } finally {
-    await handle.close().catch(() => undefined);
+    await closeQuietly(handle);
   }
 }
 

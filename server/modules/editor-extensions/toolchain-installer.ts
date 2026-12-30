@@ -250,7 +250,7 @@ export async function installViaGoToolchain(
     });
   } finally {
     await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined);
-    await unlink(lockPath).catch(() => undefined);
+    await unlink(lockPath).catch(catchMissingFile(undefined));
   }
 }
 
@@ -322,6 +322,6 @@ export async function installViaUvToolchain(
     });
   } finally {
     await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined);
-    await unlink(lockPath).catch(() => undefined);
+    await unlink(lockPath).catch(catchMissingFile(undefined));
   }
 }

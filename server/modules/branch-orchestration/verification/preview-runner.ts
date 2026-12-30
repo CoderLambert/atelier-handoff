@@ -11,6 +11,7 @@ import type { VerificationCommandResult } from '#shared/branch-orchestration/ind
 import { LocalGit } from '#server/modules/git/index.js';
 import { detectOutOfScopeFiles } from '../git/conflict-radar.js';
 import { isValidGitRefName } from '../git/ref.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 import {
   assertIsolatedWorktreeRoot,
   fetchRemoteBranch,
@@ -221,7 +222,7 @@ export async function runBranchPreviewVerification(
     }
   } finally {
     if (linkedNodeModulesPath) {
-      await unlink(linkedNodeModulesPath).catch(() => undefined);
+      await unlink(linkedNodeModulesPath).catch(catchMissingFile(undefined));
     }
     if (worktreeAdded) {
       await git.run(['worktree', 'remove', '--force', worktreePath]).catch(() => undefined);

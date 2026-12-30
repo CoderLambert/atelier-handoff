@@ -11,6 +11,7 @@ import { AppError } from '#shared/errors.js';
 import type { Project } from '#shared/types.js';
 import { renameWithRetry } from '#server/infra/platform/fs-safe.js';
 import type { PluginResourceScope } from './types.js';
+import { closeQuietly, catchMissingFile } from '#shared/utils/async.js';
 
 export interface PluginHostProjectLookup {
   getProject(projectId: string): Project | undefined;
@@ -77,8 +78,8 @@ export async function atomicWriteNoFollow(targetPath: string, payload: Buffer): 
     await chmod(tmpPath, 0o600).catch(() => undefined);
     await renameWithRetry(tmpPath, targetPath);
   } catch (error) {
-    await handle.close().catch(() => undefined);
-    await unlink(tmpPath).catch(() => undefined);
+    await closeQuietly(handle);
+    await unlink(tmpPath).catch(catchMissingFile(undefined));
     throw error;
   }
 }

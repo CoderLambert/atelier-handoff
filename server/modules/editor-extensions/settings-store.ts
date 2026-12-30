@@ -17,6 +17,7 @@ import {
   type EditorExtensionScope,
 } from '#shared/editor-extensions/index.js';
 import { normalizePluginDataProjectSegment } from '../plugins/index.js';
+import { closeQuietly, catchMissingFile } from '#shared/utils/async.js';
 
 const ROOT_SEGMENT = 'editor-extensions';
 
@@ -55,9 +56,9 @@ async function writeJsonAtomically(filePath: string, payload: unknown): Promise<
     await rename(tmpPath, filePath);
   } catch (error) {
     if (handle) {
-      await handle.close().catch(() => undefined);
+      await closeQuietly(handle);
     }
-    await unlink(tmpPath).catch(() => undefined);
+    await unlink(tmpPath).catch(catchMissingFile(undefined));
     throw error;
   }
 }

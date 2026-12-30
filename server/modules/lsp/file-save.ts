@@ -10,6 +10,7 @@ import { AppError, isErrnoException } from '#shared/errors.js';
 import type { SaveProjectFileResponse } from '#shared/lsp/index.js';
 import { resolveProjectPath, resolveProjectReadTarget } from '#server/infra/attachments/files.js';
 import { openReadOnly, renameWithRetry } from '#server/infra/platform/fs-safe.js';
+import { catchMissingFile } from '#shared/utils/async.js';
 
 export const MAX_EDITABLE_FILE_BYTES = 2 * 1024 * 1024;
 
@@ -213,7 +214,7 @@ export async function saveProjectFile(options: {
 
     await renameWithRetry(tempPath, absolutePath);
   } catch (error) {
-    await unlink(tempPath).catch(() => undefined);
+    await unlink(tempPath).catch(catchMissingFile(undefined));
     if (error instanceof AppError) throw error;
     throw new AppError('FILE_WRITE_FAILED', '保存文件失败，请检查磁盘权限。', 500);
   }
