@@ -342,11 +342,13 @@ export async function handleToolsRpc(
       const effectiveSchema = resolveRefs
         ? resolveSchemaDeep(found.schema.schema, rootDoc, 6)
         : found.schema.schema;
+      const foundCollectionId = found.collectionId;
+      const foundSchemaName = found.schema.name;
       const usages = workerState.studioDb
-        ? workerState.studioDb.getSchemaUsages(found.collectionId, found.schema.name)
+        ? workerState.studioDb.getSchemaUsages(foundCollectionId, foundSchemaName)
         : (() => {
-            const c = workerState.collections.find((col) => col.id === found!.collectionId);
-            return c ? findSchemaUsages(found!.schema.name, c.endpoints, c.schemas ?? []) : [];
+            const c = workerState.collections.find((col) => col.id === foundCollectionId);
+            return c ? findSchemaUsages(foundSchemaName, c.endpoints, c.schemas ?? []) : [];
           })();
 
       return {

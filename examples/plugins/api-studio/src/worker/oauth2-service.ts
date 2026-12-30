@@ -264,7 +264,7 @@ export function createPkceSessionManager(): PkceSessionManager {
       let listeningLocalhost = false;
 
       if (!redirectUri || redirectUri.toLowerCase() === 'auto') {
-        server = http.createServer((req: IncomingMessage, res: ServerResponse) => {
+        const localServer = http.createServer((req: IncomingMessage, res: ServerResponse) => {
           const parsed = new URL(req.url || '/', 'http://127.0.0.1');
           if (parsed.pathname !== '/oauth2/callback') {
             res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -299,14 +299,15 @@ export function createPkceSessionManager(): PkceSessionManager {
           );
           closeSession(sess);
         });
+        server = localServer;
         await new Promise<void>((resolve, reject) => {
-          server!.once('error', reject);
-          server!.listen(0, '127.0.0.1', () => {
-            server!.off('error', reject);
+          localServer.once('error', reject);
+          localServer.listen(0, '127.0.0.1', () => {
+            localServer.off('error', reject);
             resolve();
           });
         });
-        const addr = server.address() as AddressInfo;
+        const addr = localServer.address() as AddressInfo;
         redirectUri = `http://127.0.0.1:${addr.port}/oauth2/callback`;
         listeningLocalhost = true;
       }
