@@ -36,6 +36,7 @@ import {
 import { json } from '../response.js';
 import type { RouteRequest } from '../types.js';
 import { streamGitChanges } from './changes.js';
+import { readGitCompareRoute } from './compare.js';
 import { withClientDisconnect } from '../disconnect.js';
 
 interface GitReadOptions {
@@ -147,6 +148,18 @@ export function readProjectGit(
     }
     // Fallback also probes the project repository before reporting an unknown Git path.
     const git = await LocalGit.open(project.path, signal);
+    if (
+      parts.length === 5 &&
+      (section === 'compare-summary' ||
+        section === 'compare-file-pair' ||
+        section === 'compare-commits')
+    ) {
+      const worktreeIdParam = url.searchParams.get('worktreeId');
+      const targetGit = worktreeIdParam
+        ? (await worktrees.checkout(project, gitWorktreeIdParam.parse(worktreeIdParam), signal)).git
+        : git;
+      return readGitCompareRoute(targetGit, section, url, res, signal);
+    }
     if (parts.length === 5 && section === 'history') {
       const oid = gitOid.parse(url.searchParams.get('oid'));
       const offset = z.coerce

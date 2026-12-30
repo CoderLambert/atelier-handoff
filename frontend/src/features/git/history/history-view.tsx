@@ -17,7 +17,8 @@ import { GitBranchSidebar } from './branch-sidebar';
 import type { WorktreeJumpTab } from './branch-worktree-actions';
 import { GitCommitList } from './commit-list';
 import { GitCommitToolbar } from './commit-toolbar';
-import { GitCommitDetailPane } from './commit-detail-pane';
+import { GitCommitDetailPane, type GitCommitDetailCompareTarget } from './commit-detail-pane';
+import { ComparePickerDialog } from './compare-picker-dialog';
 import { useGitCommitFilters } from './use-commit-filters';
 import type { GitOpenFile } from '../open-file';
 import { GitQueryFeedback } from '../views';
@@ -80,6 +81,8 @@ export function GitHistoryView({
   const detailPane = useRef<HTMLDivElement>(null);
   const detailTrigger = useRef<HTMLElement>(null);
   const [isDetailFullscreen, setIsDetailFullscreen] = useState(false);
+  const [compareTarget, setCompareTarget] = useState<GitCommitDetailCompareTarget | null>(null);
+  const [comparePickerOpen, setComparePickerOpen] = useState(false);
 
   // 快捷操作菜单与弹窗状态
   const [contextMenu, setContextMenu] = useState<{
@@ -241,6 +244,7 @@ export function GitHistoryView({
       if (!item) return;
       detailTrigger.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setCompareTarget(null);
       setRequestedCommitOid(undefined);
       selectCommit(item);
     },
@@ -248,10 +252,30 @@ export function GitHistoryView({
   );
   const handleCloseDetail = () => {
     setIsDetailFullscreen(false);
+    setCompareTarget(null);
     selectCommit(undefined);
     setRequestedCommitOid(undefined);
     window.requestAnimationFrame(() => detailTrigger.current?.focus({ preventScroll: true }));
   };
+  const handleCompareBranch = useCallback(
+    (target: GitBranch) => {
+      const headRef = tree.branch ?? 'HEAD';
+      if (target.name === headRef) return;
+      detailTrigger.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      selectCommit(undefined);
+      setRequestedCommitOid(undefined);
+      setCompareTarget({ baseRef: target.name, headRef });
+    },
+    [tree.branch],
+  );
+  const handleConfirmCompare = useCallback((pair: GitCommitDetailCompareTarget) => {
+    detailTrigger.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    selectCommit(undefined);
+    setRequestedCommitOid(undefined);
+    setCompareTarget(pair);
+  }, []);
 
   const handleFetchNextPage = useCallback(() => {
     void history.fetchNextPage();
@@ -311,11 +335,12 @@ export function GitHistoryView({
     [t, showToast],
   );
 
+  const isReviewing = Boolean(commit || compareTarget);
   return (
     <div
       className="git-split git-history-split"
-      data-reviewing={Boolean(commit)}
-      data-detail-fullscreen={commit && isDetailFullscreen ? 'true' : undefined}
+      data-reviewing={isReviewing}
+      data-detail-fullscreen={isReviewing && isDetailFullscreen ? 'true' : undefined}
     >
       {/* 1. 左侧分支栏 */}
       <GitBranchSidebar
@@ -326,6 +351,7 @@ export function GitHistoryView({
         repoStatus={repoStatus}
         onSelectHead={handleSelectHead}
         onSelectBranch={handleSelectBranch}
+        onCompareBranch={handleCompareBranch}
         onRefreshAll={onRefreshAll}
         onBusy={onBusy}
         showToast={showToast}
@@ -359,11 +385,12 @@ export function GitHistoryView({
           onTimeFilterChange={setTimeFilter}
           hasActiveFilters={hasActiveFilters}
           onResetFilters={resetFilters}
+          onOpenCompare={() => setComparePickerOpen(true)}
         />
 
         <div className="git-history-body">
           {/* 提交列表：居左侧栏，保持 100% 完整垂直高度与独立滚动，不被底部挤压 */}
-          <div className={`git-history-commits-pane ${commit ? 'with-detail' : 'full-width'}`}>
+          <div className={`git-history-commits-pane ${isReviewing ? 'with-detail' : 'full-width'}`}>
             {anchor && (!history.data || (history.error && !history.isFetchNextPageError)) ? (
               feedbackRenderer(history.error, () => void history.refetch())
             ) : (
@@ -384,27 +411,45 @@ export function GitHistoryView({
             )}
           </div>
 
-          {/* 选中提交的差异详情：横向排布在右侧，提供文件过滤导航与超大差异折叠 */}
-          {commit && (
+          {/* 选中提交或分支对比的差异详情 */}
+          {compareTarget ? (
             <div ref={detailPane} className="git-history-detail-pane" tabIndex={-1}>
-              {diffRenderer ? (
-                diffRenderer(commit, selection, handleCloseDetail)
-              ) : (
-                <GitCommitDetailPane
-                  key={commit}
-                  projectId={projectId}
-                  worktreeId={tree.id}
-                  onOpenFile={onOpenFile}
-                  commitOid={commit}
-                  commitInfo={selection}
-                  isFullscreen={isDetailFullscreen}
-                  onToggleFullscreen={() => setIsDetailFullscreen((prev) => !prev)}
-                  onExitFullscreen={() => setIsDetailFullscreen(false)}
-                  onClose={handleCloseDetail}
-                  showToast={showToast}
-                />
-              )}
+              <GitCommitDetailPane
+                key={`compare:${compareTarget.baseRef}...${compareTarget.headRef}`}
+                projectId={projectId}
+                worktreeId={tree.id}
+                onOpenFile={onOpenFile}
+                commitOid={tree.head ?? ''}
+                compare={compareTarget}
+                isFullscreen={isDetailFullscreen}
+                onToggleFullscreen={() => setIsDetailFullscreen((prev) => !prev)}
+                onExitFullscreen={() => setIsDetailFullscreen(false)}
+                onClose={handleCloseDetail}
+                showToast={showToast}
+              />
             </div>
+          ) : (
+            commit && (
+              <div ref={detailPane} className="git-history-detail-pane" tabIndex={-1}>
+                {diffRenderer ? (
+                  diffRenderer(commit, selection, handleCloseDetail)
+                ) : (
+                  <GitCommitDetailPane
+                    key={commit}
+                    projectId={projectId}
+                    worktreeId={tree.id}
+                    onOpenFile={onOpenFile}
+                    commitOid={commit}
+                    commitInfo={selection}
+                    isFullscreen={isDetailFullscreen}
+                    onToggleFullscreen={() => setIsDetailFullscreen((prev) => !prev)}
+                    onExitFullscreen={() => setIsDetailFullscreen(false)}
+                    onClose={handleCloseDetail}
+                    showToast={showToast}
+                  />
+                )}
+              </div>
+            )
           )}
         </div>
       </div>
@@ -467,6 +512,17 @@ export function GitHistoryView({
           showToast={showToast ?? (() => {})}
         />
       )}
+
+      {/* 分支对比选择弹窗 */}
+      <ComparePickerDialog
+        open={comparePickerOpen}
+        onOpenChange={setComparePickerOpen}
+        branches={overview.branches}
+        currentBranch={tree.branch}
+        initialBaseRef={compareTarget?.baseRef}
+        initialHeadRef={compareTarget?.headRef}
+        onConfirm={handleConfirmCompare}
+      />
     </div>
   );
 }

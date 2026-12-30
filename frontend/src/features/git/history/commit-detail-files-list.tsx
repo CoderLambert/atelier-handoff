@@ -1,0 +1,94 @@
+/**
+ * @file 渲染 Commit 详情模式下的文件卡片列表（流式或单文件卡片）。
+ * @implementation 从 commit-detail-pane.tsx 拆出以保持单文件职责边界清晰，支持折叠、审阅勾选与滚动容器引用传递。
+ * @updated 2026-12-29T20:55:00-06:00
+ */
+import type { RefObject } from 'react';
+import { useUiTranslation } from '@/i18n';
+import type { GitCommitFileSummary } from '@shared/git/git-workbench';
+import type { GitOpenFile } from '../open-file';
+import type { CommitDetailReadingMode } from './commit-detail-preferences';
+import { CommitFileCard } from './commit-file-card';
+
+export interface IndexedCommitFile {
+  readonly file: GitCommitFileSummary;
+  readonly key: string;
+}
+
+export interface CommitDetailFilesListProps {
+  projectId: string;
+  worktreeId: string;
+  commitOid: string;
+  displayedFiles: readonly IndexedCommitFile[];
+  readingMode: CommitDetailReadingMode;
+  split: boolean;
+  activeFileKey: string | null;
+  viewedKeys: ReadonlySet<string>;
+  isKeyCollapsed: (key: string) => boolean;
+  onToggleCollapse: (key: string) => void;
+  onToggleViewed: (key: string) => void;
+  onOpenFile: (file: GitOpenFile) => void;
+  scrollContainerRef: RefObject<HTMLDivElement | null>;
+  cardRefs: RefObject<Map<string, HTMLElement>>;
+  showToast?: (message: string, type?: 'success' | 'error', stderr?: string) => void;
+}
+
+export function CommitDetailFilesList({
+  projectId,
+  worktreeId,
+  commitOid,
+  displayedFiles,
+  readingMode,
+  split,
+  activeFileKey,
+  viewedKeys,
+  isKeyCollapsed,
+  onToggleCollapse,
+  onToggleViewed,
+  onOpenFile,
+  scrollContainerRef,
+  cardRefs,
+  showToast,
+}: CommitDetailFilesListProps) {
+  const { t } = useUiTranslation('git');
+
+  return (
+    <div
+      ref={scrollContainerRef}
+      className="git-diff-code"
+      role="region"
+      aria-label={t('diff.preview')}
+      tabIndex={0}
+    >
+      <div className="git-commit-files-list">
+        {displayedFiles.map(({ file, key }) => {
+          const isSingle = readingMode === 'single' || displayedFiles.length === 1;
+          const isCollapsed = !isSingle && isKeyCollapsed(key);
+          return (
+            <CommitFileCard
+              key={`${commitOid}:${key}`}
+              projectId={projectId}
+              worktreeId={worktreeId}
+              commitOid={commitOid}
+              summary={file}
+              split={split}
+              collapsible={!isSingle}
+              isCollapsed={isCollapsed}
+              onToggleCollapse={() => onToggleCollapse(key)}
+              onOpenFile={onOpenFile}
+              scrollRootRef={scrollContainerRef}
+              cardRef={(node) => {
+                if (node) cardRefs.current.set(key, node);
+                else cardRefs.current.delete(key);
+              }}
+              isActive={readingMode === 'stream' && key === activeFileKey}
+              isViewed={viewedKeys.has(key)}
+              onToggleViewed={() => onToggleViewed(key)}
+              showToast={showToast}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}

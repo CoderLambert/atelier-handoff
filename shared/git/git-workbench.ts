@@ -374,7 +374,11 @@ export type GitHunkAction = z.infer<typeof gitHunkAction>;
 export const gitHunkApplyRequest = z.strictObject({
   path: gitPath,
   action: gitHunkAction,
-  patch: z.string().min(1).max(2_000_000),
+  patch: z
+    .string()
+    .min(1)
+    .max(2_000_000)
+    .refine((text) => !text.includes('\0')),
 });
 export type GitHunkApplyRequest = z.infer<typeof gitHunkApplyRequest>;
 

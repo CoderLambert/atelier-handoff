@@ -204,3 +204,36 @@ it('toggles fullscreen with F and exits fullscreen before closing on Escape', ()
   assert.deepEqual(fullscreenCtx.calls, []);
   assert.deepEqual(calls, ['toggleFullscreen', 'toggleFullscreen', 'exitFullscreen']);
 });
+
+it('toggles ignoreWhitespace with w/W and diff layout with s/S when handlers are provided', () => {
+  const withoutHandlers = createContext();
+  assert.equal(dispatchCommitDetailShortcut(createEvent('w'), withoutHandlers.context), 'none');
+  assert.equal(dispatchCommitDetailShortcut(createEvent('s'), withoutHandlers.context), 'none');
+
+  const { context, calls } = createContext({
+    onToggleIgnoreWhitespace: () => calls.push('toggleWhitespace'),
+    onToggleSplit: () => calls.push('toggleSplit'),
+  });
+  const wEv = createEvent('w');
+  assert.equal(dispatchCommitDetailShortcut(wEv, context), 'toggleWhitespace');
+  assert.equal(wEv.prevented, true);
+
+  const upperW = createEvent('W');
+  assert.equal(dispatchCommitDetailShortcut(upperW, context), 'toggleWhitespace');
+  assert.equal(upperW.prevented, true);
+
+  const sEv = createEvent('s');
+  assert.equal(dispatchCommitDetailShortcut(sEv, context), 'toggleSplit');
+  assert.equal(sEv.prevented, true);
+
+  const upperS = createEvent('S');
+  assert.equal(dispatchCommitDetailShortcut(upperS, context), 'toggleSplit');
+  assert.equal(upperS.prevented, true);
+
+  assert.equal(
+    dispatchCommitDetailShortcut(createEvent('w', { target: { tagName: 'INPUT' } }), context),
+    'none',
+  );
+  assert.equal(dispatchCommitDetailShortcut(createEvent('s', { ctrlKey: true }), context), 'none');
+  assert.deepEqual(calls, ['toggleWhitespace', 'toggleWhitespace', 'toggleSplit', 'toggleSplit']);
+});
