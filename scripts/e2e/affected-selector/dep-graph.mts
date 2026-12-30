@@ -1,7 +1,7 @@
 /**
- * @file 构建前端三域（feature/app/query）反向引用依赖图并发现现存 E2E 测试文件。
- * @implementation 全文扫描 frontend/src/{features,app,use-query} 下的 ts/tsx 源码（含 .browser.test.* 内 ENTRY_CODE 模板字符串），提取静态/动态 import 与相对路径引用，提供多跳 BFS 反向传递闭包查询。
- * @updated 2026-12-30T23:59:00+08:00
+ * @file 构建前端文件级运行时反向依赖图（含 .browser.test.* 内 ENTRY_CODE 模板引用）并发现现存 E2E 测试文件。
+ * @implementation 扫描 frontend/src 生产源码与 .browser.test.*（排除纯 L1 单测、Storybook 与纯编译期 import/export type），将路径别名与相对导入解析至具体文件，提供多跳 BFS 文件级反向闭包查询以消除目录桶强连通环误扩散。
+ * @updated 2026-12-31T03:15:00+08:00
  */
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -14,31 +14,78 @@ export interface AvailableE2ETests {
   readonly desktop: readonly string[];
 }
 
-const IMPORT_SPECIFIER_PATTERNS = [
-  /\bfrom\s+['"]([^'"]+)['"]/g,
-  /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
-  /\bimport\s+['"]([^'"]+)['"]/g,
-] as const;
+export interface FrontendDependencyGraph {
+  /** targetFile -> Set of files that import/re-export targetFile at runtime */
+  readonly fileReverseDeps: ReadonlyMap<string, ReadonlySet<string>>;
+  /** All known non-L1-test frontend source/style/browser-test files on disk */
+  readonly knownFiles: ReadonlySet<string>;
+}
+
+const FROM_CLAUSE_PATTERN =
+  /(?:^|[;\n\r`])\s*(?:import|export)\s+([^;'"`]+?)\s+from\s+['"]([^'"]+)['"]/g;
+const DYNAMIC_IMPORT_PATTERN = /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+const SIDE_EFFECT_IMPORT_PATTERN = /(?:^|[;\n\r`])\s*import\s+['"]([^'"]+)['"]/g;
+const CSS_IMPORT_PATTERN = /@import\s+['"]([^'"]+)['"]/g;
+
+const RESOLVE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.css'] as const;
+const INDEX_SUFFIXES = ['/index.ts', '/index.tsx', '/index.mts'] as const;
 
 export function scopeUnitForPath(posixPath: string): ScopeUnit | null {
-  const featureMatch = posixPath.match(/^frontend\/src\/features\/([^/]+)\//);
+  const featureMatch = /^frontend\/src\/features\/([^/]+)\//.exec(posixPath);
   if (featureMatch?.[1]) {
     return `feature:${featureMatch[1]}`;
   }
-  const appMatch = posixPath.match(/^frontend\/src\/app\/([^/]+)\//);
+  const appMatch = /^frontend\/src\/app\/([^/]+)\//.exec(posixPath);
   if (appMatch?.[1]) {
     return `app:${appMatch[1]}`;
   }
-  const queryMatch = posixPath.match(/^frontend\/src\/use-query\/([^/]+)\//);
+  const queryMatch = /^frontend\/src\/use-query\/([^/]+)\//.exec(posixPath);
   if (queryMatch?.[1]) {
     return `query:${queryMatch[1]}`;
   }
   return null;
 }
 
-export function extractImportSpecifiers(sourceText: string): string[] {
+export function isPureTypeImportClause(rawClause: string): boolean {
+  const cleaned = rawClause
+    .replace(/\/\/[^\n\r]*/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .trim();
+  if (!cleaned) {
+    return false;
+  }
+  if (/^type(?:\s|\{|$)/.test(cleaned)) {
+    return true;
+  }
+  if (cleaned.startsWith('{') && cleaned.endsWith('}')) {
+    const inner = cleaned.slice(1, -1).trim();
+    if (!inner) {
+      return true;
+    }
+    const items = inner
+      .split(',')
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0);
+    return items.length > 0 && items.every((item) => /^type\s+/.test(item));
+  }
+  return false;
+}
+
+export function extractRuntimeImportSpecifiers(sourceText: string): string[] {
   const specifiers = new Set<string>();
-  for (const pattern of IMPORT_SPECIFIER_PATTERNS) {
+
+  FROM_CLAUSE_PATTERN.lastIndex = 0;
+  let fromMatch = FROM_CLAUSE_PATTERN.exec(sourceText);
+  while (fromMatch !== null) {
+    const clause = fromMatch[1] ?? '';
+    const specifier = fromMatch[2]?.trim();
+    if (specifier && !isPureTypeImportClause(clause)) {
+      specifiers.add(specifier);
+    }
+    fromMatch = FROM_CLAUSE_PATTERN.exec(sourceText);
+  }
+
+  for (const pattern of [DYNAMIC_IMPORT_PATTERN, SIDE_EFFECT_IMPORT_PATTERN, CSS_IMPORT_PATTERN]) {
     pattern.lastIndex = 0;
     let match = pattern.exec(sourceText);
     while (match !== null) {
@@ -49,75 +96,83 @@ export function extractImportSpecifiers(sourceText: string): string[] {
       match = pattern.exec(sourceText);
     }
   }
+
   return [...specifiers];
 }
 
-export function resolveSpecifierToScopeUnit(
+export function resolveFrontendImportPath(
   sourcePosixPath: string,
   specifier: string,
-  knownAppAreas?: ReadonlySet<string>,
-): ScopeUnit | null {
+  knownFiles: ReadonlySet<string>,
+): string | null {
+  let candidateBase: string | null = null;
   if (specifier.startsWith('@features/')) {
-    const domain = specifier.slice('@features/'.length).split('/')[0];
-    return domain ? `feature:${domain}` : null;
-  }
-  if (specifier.startsWith('@/features/')) {
-    const domain = specifier.slice('@/features/'.length).split('/')[0];
-    return domain ? `feature:${domain}` : null;
-  }
-  if (specifier.startsWith('@/use-query/')) {
-    const domain = specifier.slice('@/use-query/'.length).split('/')[0];
-    return domain ? `query:${domain}` : null;
-  }
-  if (specifier.startsWith('@/app/')) {
-    const rest = specifier.slice('@/app/'.length);
-    const segments = rest.split('/');
-    const area = segments[0];
-    if (!area) {
-      return null;
-    }
-    if (segments.length > 1 || (knownAppAreas && knownAppAreas.has(area))) {
-      return `app:${area}`;
-    }
-    return null;
-  }
-  if (specifier.startsWith('./') || specifier.startsWith('../')) {
-    const resolved = path.posix.normalize(
+    candidateBase = `frontend/src/features/${specifier.slice('@features/'.length)}`;
+  } else if (specifier.startsWith('@components/')) {
+    candidateBase = `frontend/src/components/${specifier.slice('@components/'.length)}`;
+  } else if (specifier.startsWith('@/')) {
+    candidateBase = `frontend/src/${specifier.slice('@/'.length)}`;
+  } else if (specifier.startsWith('./') || specifier.startsWith('../')) {
+    const fromBrowserTestCss =
+      /\.browser\.test\.tsx?$/.test(sourcePosixPath) && specifier.endsWith('.css');
+    const resolvedRelative = path.posix.normalize(
       path.posix.join(path.posix.dirname(sourcePosixPath), specifier),
     );
-    const direct = scopeUnitForPath(resolved);
-    if (direct) {
-      return direct;
+    if (knownFiles.has(resolvedRelative)) {
+      return resolvedRelative;
     }
-    // Handle barrel imports pointing directly to a scope directory (e.g. "../plugins")
-    const dirWithSlash = `${resolved}/`;
-    const fromDir = scopeUnitForPath(dirWithSlash);
-    if (fromDir) {
-      if (fromDir.startsWith('app:') && knownAppAreas) {
-        const area = fromDir.slice('app:'.length);
-        return knownAppAreas.has(area) ? fromDir : null;
+    if (fromBrowserTestCss) {
+      const fromSrcRoot = path.posix.normalize(path.posix.join('frontend/src', specifier));
+      if (knownFiles.has(fromSrcRoot)) {
+        return fromSrcRoot;
       }
-      return fromDir;
+    }
+    candidateBase = resolvedRelative;
+  }
+
+  if (!candidateBase) {
+    return null;
+  }
+
+  if (knownFiles.has(candidateBase)) {
+    return candidateBase;
+  }
+
+  const strippedJsExt = candidateBase.replace(/\.(?:js|mjs|cjs)$/, '');
+  if (knownFiles.has(strippedJsExt)) {
+    return strippedJsExt;
+  }
+
+  for (const ext of RESOLVE_EXTENSIONS) {
+    const withExt = `${strippedJsExt}${ext}`;
+    if (knownFiles.has(withExt)) {
+      return withExt;
+    }
+  }
+  for (const indexSuffix of INDEX_SUFFIXES) {
+    const withIndex = `${strippedJsExt}${indexSuffix}`;
+    if (knownFiles.has(withIndex)) {
+      return withIndex;
     }
   }
   return null;
 }
 
-export function expandReverseClosure(
-  initialScopes: Iterable<ScopeUnit>,
-  reverseDeps: ReadonlyMap<ScopeUnit, ReadonlySet<ScopeUnit>>,
-): Set<ScopeUnit> {
-  const visited = new Set<ScopeUnit>();
-  const queue: ScopeUnit[] = [];
-  for (const scope of initialScopes) {
-    if (!visited.has(scope)) {
-      visited.add(scope);
-      queue.push(scope);
+export function expandReverseClosure<T>(
+  initialNodes: Iterable<T>,
+  reverseDeps: ReadonlyMap<T, ReadonlySet<T>>,
+): Set<T> {
+  const visited = new Set<T>();
+  const queue: T[] = [];
+  for (const node of initialNodes) {
+    if (!visited.has(node)) {
+      visited.add(node);
+      queue.push(node);
     }
   }
   while (queue.length > 0) {
     const current = queue.shift();
-    if (!current) {
+    if (current === undefined) {
       continue;
     }
     const dependents = reverseDeps.get(current);
@@ -132,6 +187,13 @@ export function expandReverseClosure(
     }
   }
   return visited;
+}
+
+function isNonRuntimeFrontendFile(posixPath: string): boolean {
+  if (/\.browser\.test\.tsx?$/.test(posixPath)) {
+    return false;
+  }
+  return /\.(?:test|spec|stories)\.[cm]?tsx?$/.test(posixPath);
 }
 
 async function walkFiles(dirPath: string): Promise<string[]> {
@@ -160,56 +222,37 @@ function toRepoPosixPath(repoRoot: string, absolutePath: string): string {
   return path.relative(repoRoot, absolutePath).replace(/\\/g, '/');
 }
 
-export async function buildScopeReverseDeps(
+export async function buildFrontendDependencyGraph(
   repoRoot: string,
-): Promise<Map<ScopeUnit, Set<ScopeUnit>>> {
-  const appRoot = path.join(repoRoot, 'frontend', 'src', 'app');
-  const knownAppAreas = new Set<string>();
-  try {
-    const appEntries = await readdir(appRoot, { withFileTypes: true });
-    for (const entry of appEntries) {
-      if (entry.isDirectory()) {
-        knownAppAreas.add(entry.name);
-      }
-    }
-  } catch {
-    // Ignore if app root is absent
-  }
+): Promise<FrontendDependencyGraph> {
+  const frontendSrcRoot = path.join(repoRoot, 'frontend', 'src');
+  const allAbsFiles = await walkFiles(frontendSrcRoot);
+  const candidateFiles = allAbsFiles
+    .map((abs) => toRepoPosixPath(repoRoot, abs))
+    .filter((rel) => /\.(?:[cm]?tsx?|css)$/.test(rel) && !isNonRuntimeFrontendFile(rel));
 
-  const scanRoots = [
-    path.join(repoRoot, 'frontend', 'src', 'features'),
-    appRoot,
-    path.join(repoRoot, 'frontend', 'src', 'use-query'),
-  ];
-  const allFiles = (await Promise.all(scanRoots.map((root) => walkFiles(root)))).flat();
-  const sourceFiles = allFiles.filter((filePath) => /\.[cm]?tsx?$/.test(filePath));
-
-  const reverseDeps = new Map<ScopeUnit, Set<ScopeUnit>>();
+  const knownFiles = new Set<string>(candidateFiles);
+  const fileReverseDeps = new Map<string, Set<string>>();
 
   await Promise.all(
-    sourceFiles.map(async (absolutePath) => {
-      const posixPath = toRepoPosixPath(repoRoot, absolutePath);
-      const sourceScope = scopeUnitForPath(posixPath);
-      if (!sourceScope) {
-        return;
-      }
-      const text = await readFile(absolutePath, 'utf8');
-      for (const specifier of extractImportSpecifiers(text)) {
-        const targetScope = resolveSpecifierToScopeUnit(posixPath, specifier, knownAppAreas);
-        if (!targetScope || targetScope === sourceScope) {
+    candidateFiles.map(async (sourcePosixPath) => {
+      const text = await readFile(path.join(repoRoot, sourcePosixPath), 'utf8');
+      for (const specifier of extractRuntimeImportSpecifiers(text)) {
+        const targetFile = resolveFrontendImportPath(sourcePosixPath, specifier, knownFiles);
+        if (!targetFile || targetFile === sourcePosixPath) {
           continue;
         }
-        let dependents = reverseDeps.get(targetScope);
+        let dependents = fileReverseDeps.get(targetFile);
         if (!dependents) {
-          dependents = new Set<ScopeUnit>();
-          reverseDeps.set(targetScope, dependents);
+          dependents = new Set<string>();
+          fileReverseDeps.set(targetFile, dependents);
         }
-        dependents.add(sourceScope);
+        dependents.add(sourcePosixPath);
       }
     }),
   );
 
-  return reverseDeps;
+  return { fileReverseDeps, knownFiles };
 }
 
 export async function discoverAvailableTests(repoRoot: string): Promise<AvailableE2ETests> {

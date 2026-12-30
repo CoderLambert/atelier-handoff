@@ -64,8 +64,8 @@ mkdir -p ~/actions-runner-atelier && cd ~/actions-runner-atelier
    gh pr edit <PR_NUMBER> --add-label run-local-e2e-full
    ```
 3. **主干合入后兜底**：合入 `main` 时由 `push: branches: [main]` 自动触发——纯文档改动 1 秒跳过，含运行时代码则在后台自动跑一次全量 `all` 兜底，并把独立摘要（`e2e-summary-{l2,l3,desktop}.md`）与筛选决策表写入 GitHub Step Summary。
-3. 后续对该 PR 的每次新 `push` 会自动取消旧的未完成任务（`cancel-in-progress: true`）并重跑最新提交。
-4. 云端直接读取本机测试结果，无需手动复制粘贴：
+4. 后续对该 PR 的每次新 `push` 会自动取消旧的未完成任务（`cancel-in-progress: true`）并重跑最新提交。
+5. 云端直接读取本机测试结果，无需手动复制粘贴：
    ```bash
    gh pr checks <PR_NUMBER>
    gh run view <RUN_ID> --log-failed

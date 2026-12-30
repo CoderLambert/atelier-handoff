@@ -60,7 +60,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'push' && 2 || 1 }}
+          fetch-depth: 0
           clean: false
 
       - name: Clean stale workspace files while keeping warm caches
@@ -119,7 +119,7 @@ jobs:
           BASE_REF="origin/${BASE_BRANCH:-main}"
           if [[ "${SUITE}" == "affected" ]]; then
             TARGET_BRANCH="${BASE_BRANCH:-main}"
-            git fetch --no-tags --prune --depth=200 origin "${TARGET_BRANCH}" || true
+            git fetch --no-tags --prune origin "${TARGET_BRANCH}" || true
             BASE_REF="origin/${TARGET_BRANCH}"
           elif [[ "${SUITE}" == "main-post-merge" ]]; then
             if [[ -n "${BEFORE_SHA}" && "${BEFORE_SHA}" != "0000000000000000000000000000000000000000" ]] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
@@ -138,6 +138,7 @@ jobs:
           RUN_L4="false"
           L2_USE_AFFECTED="false"
           L3_USE_AFFECTED="false"
+          L4_USE_AFFECTED="false"
 
           L2_MODE="$(node -e 'const p = JSON.parse(require("node:fs").readFileSync("test-results/affected-plan.json","utf8")); process.stdout.write(p.l2.mode);')"
           L3_MODE="$(node -e 'const p = JSON.parse(require("node:fs").readFileSync("test-results/affected-plan.json","utf8")); process.stdout.write(p.l3.mode);')"
@@ -157,6 +158,10 @@ jobs:
               RUN_L2="true"
               RUN_L3="true"
             fi
+            if [[ "${L4_MODE}" != "none" ]]; then
+              RUN_L4="true"
+              L4_USE_AFFECTED="true"
+            fi
           elif [[ "${SUITE}" == "affected" ]]; then
             if [[ "${L2_MODE}" != "none" ]]; then
               RUN_L2="true"
@@ -165,6 +170,10 @@ jobs:
             if [[ "${L3_MODE}" != "none" ]]; then
               RUN_L3="true"
               L3_USE_AFFECTED="true"
+            fi
+            if [[ "${L4_MODE}" != "none" ]]; then
+              RUN_L4="true"
+              L4_USE_AFFECTED="true"
             fi
           fi
 
@@ -183,7 +192,9 @@ jobs:
               `| L4 Desktop | \`${p.l4.mode}\` (${p.l4.files.length} files) — ${p.l4.reasons.join("; ")} |`,
               "",
             ];
-            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n"));
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n"));
+            }
           '
 
           {
@@ -195,6 +206,7 @@ jobs:
             echo "run_l4=${RUN_L4}"
             echo "l2_use_affected=${L2_USE_AFFECTED}"
             echo "l3_use_affected=${L3_USE_AFFECTED}"
+            echo "l4_use_affected=${L4_USE_AFFECTED}"
           } >> "${GITHUB_OUTPUT}"
 
       - name: Run L2 component browser suite
@@ -266,7 +278,17 @@ jobs:
         if: ${{ steps.plan.outputs.run_l4 == 'true' }}
         env:
           ATELIER_E2E_SUMMARY_FILE: test-results/e2e-summary-desktop.md
-        run: npm run test:e2e:desktop
+          USE_AFFECTED: ${{ steps.plan.outputs.l4_use_affected }}
+          BASE_REF: ${{ steps.plan.outputs.base_ref }}
+        run: |
+          if [[ "${USE_AFFECTED}" == "true" ]]; then
+            npx tsx scripts/e2e/select-affected-tests.mts \
+              --ci \
+              --base "${BASE_REF}" \
+              --run desktop
+          else
+            npm run test:e2e:desktop
+          fi
 
       - name: Append L4 desktop summary to step summary
         if: ${{ always() && steps.plan.outputs.run_l4 == 'true' }}

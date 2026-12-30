@@ -1,12 +1,15 @@
 /**
  * @file 受影响 E2E 测试筛选与执行统一 CLI 入口。
  * @implementation 支持 --base/--ci/--json 输出结构化决策，以及 --run component|web|desktop 一站式安全执行（0 命中直接跳过、子集使用锚定正则路径避免跨目录误匹配、透传额外 Playwright 参数）。
- * @updated 2026-12-30T23:59:00+08:00
+ * @updated 2026-12-31T03:15:00+08:00
  */
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildScopeReverseDeps, discoverAvailableTests } from './affected-selector/dep-graph.mjs';
+import {
+  buildFrontendDependencyGraph,
+  discoverAvailableTests,
+} from './affected-selector/dep-graph.mjs';
 import { collectChangedFiles } from './affected-selector/git-diff.mjs';
 import {
   escapePlaywrightPathFilter,
@@ -104,17 +107,17 @@ async function runPlaywright(args: readonly string[]): Promise<number> {
 
 async function main(): Promise<void> {
   const args = parseCliArgs(process.argv.slice(2));
-  const [gitResult, availableTests, reverseDeps] = await Promise.all([
+  const [gitResult, availableTests, depGraph] = await Promise.all([
     collectChangedFiles({ repoRoot: REPO_ROOT, baseRef: args.baseRef, ci: args.ci }),
     discoverAvailableTests(REPO_ROOT),
-    buildScopeReverseDeps(REPO_ROOT),
+    buildFrontendDependencyGraph(REPO_ROOT),
   ]);
 
   const plan = planAffectedE2E({
     base: args.baseRef,
     changedFiles: gitResult.changedFiles,
     availableTests,
-    reverseDeps,
+    depGraph,
     degradedToAll: gitResult.degradedToAll,
     degradeReason: gitResult.reason,
   });
@@ -139,9 +142,10 @@ async function main(): Promise<void> {
     ...args.passthroughArgs,
   ];
 
-  if (suite.mode === 'subset') {
+  if (suite.mode === 'subset' || args.runTarget === 'desktop') {
+    const label = suite.mode === 'subset' ? 'affected' : 'registered';
     process.stdout.write(
-      `[affected-e2e] Running ${suite.files.length} affected ${args.runTarget} test(s): ${suite.reasons.join('; ')}\n`,
+      `[affected-e2e] Running ${suite.files.length} ${label} ${args.runTarget} test(s): ${suite.reasons.join('; ')}\n`,
     );
     for (const file of suite.files) {
       playwrightArgs.push(escapePlaywrightPathFilter(file));
