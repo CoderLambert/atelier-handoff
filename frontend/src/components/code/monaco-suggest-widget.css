@@ -1,8 +1,29 @@
 /**
- * @file 美化 Monaco 代码补全浮层（Suggest Widget）与右侧文档详情卡片（Suggest Details）的视觉层级与代码预览排版。
- * @implementation 使用语义化 --ui-* 主题变量与 DESIGN.md Operate 模式阴影/圆角规范，给代码块提供独立浅底卡片、圆角、内边距与横向滚动，防止长行裁切与底部链接贴边，适配全部明暗宿主主题。
- * @updated 2026-12-30T03:08:00-08:00
+ * @file 美化 Monaco 代码补全浮层（Suggest Widget）、文档详情卡片（Suggest Details）与 Monaco 全局细圆角滚动条样式。
+ * @implementation 使用语义化 --ui-* 主题变量与主工作区 scrollbars.css 同款细圆角滑块变量；补全预览代码块启用 pre-wrap 自动换行以完整展示脚本内容，防止长行裁切与头部/底部贴边，适配全部明暗宿主主题。
+ * @updated 2026-12-30T03:32:00-08:00
  */
+
+/* Align Monaco custom DOM scrollbars with main workspace scrollbars.css tokens. */
+.monaco-editor .scrollbar .slider,
+.monaco-editor .suggest-widget .monaco-scrollable-element > .scrollbar > .slider,
+.monaco-editor .suggest-details .monaco-scrollable-element > .scrollbar > .slider {
+  border-radius: 999px;
+  background-color: var(--ui-scrollbar-thumb) !important;
+  transition: background-color 140ms ease;
+}
+
+.monaco-editor .scrollbar .slider:hover,
+.monaco-editor .suggest-widget .monaco-scrollable-element > .scrollbar > .slider:hover,
+.monaco-editor .suggest-details .monaco-scrollable-element > .scrollbar > .slider:hover {
+  background-color: var(--ui-scrollbar-thumb-hover) !important;
+}
+
+.monaco-editor .scrollbar .slider.active,
+.monaco-editor .suggest-widget .monaco-scrollable-element > .scrollbar > .slider.active,
+.monaco-editor .suggest-details .monaco-scrollable-element > .scrollbar > .slider.active {
+  background-color: var(--ui-scrollbar-thumb-active) !important;
+}
 
 .monaco-editor .suggest-widget {
   border: 1px solid var(--ui-border) !important;
@@ -21,6 +42,7 @@
 }
 
 .monaco-editor .suggest-details-container .suggest-details {
+  max-width: min(520px, calc(100vw - 40px));
   border: 1px solid var(--ui-border) !important;
   border-radius: 10px;
   overflow: hidden;
@@ -45,6 +67,7 @@
   line-height: 1.4;
   letter-spacing: -0.01em;
   color: var(--ui-foreground);
+  overflow-wrap: anywhere;
 }
 
 .monaco-editor .suggest-details > .monaco-scrollable-element > .body > .header > .close {
@@ -59,6 +82,7 @@
   font-size: var(--text-xs);
   line-height: 1.6;
   color: var(--ui-foreground);
+  overflow-wrap: anywhere;
 }
 
 .monaco-editor
@@ -69,10 +93,12 @@
   > .monaco-tokenized-source,
 .monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs > div {
   margin-bottom: 10px;
+  overflow-wrap: anywhere;
 }
 
 .monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs p {
   margin: 0 0 10px;
+  overflow-wrap: anywhere;
 }
 
 .monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs p:last-child {
@@ -110,6 +136,8 @@
   border: 1px solid color-mix(in srgb, var(--ui-border) 85%, transparent);
   border-radius: 7px;
   background: color-mix(in srgb, var(--ui-muted) 58%, var(--ui-background));
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   overflow-x: auto;
   max-width: 100%;
   box-sizing: border-box;
@@ -124,6 +152,8 @@
   border-radius: 0;
   background: transparent;
   font-size: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .monaco-editor .suggest-details > .monaco-scrollable-element > .body > .docs a {
@@ -142,6 +172,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .monaco-editor .scrollbar .slider,
+  .monaco-editor .suggest-widget .monaco-scrollable-element > .scrollbar > .slider,
+  .monaco-editor .suggest-details .monaco-scrollable-element > .scrollbar > .slider,
   .monaco-editor .suggest-widget,
   .monaco-editor .suggest-details-container .suggest-details {
     transition: none;
