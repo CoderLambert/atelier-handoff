@@ -14,6 +14,7 @@ import { findSessionPath, type SessionNode } from '../session/tree';
 import { SidebarSessionGroupBody } from './session-group-body';
 import type { SessionAction } from './session-menu';
 import type { ActiveSessionDrag, SessionProjectSubtitle } from './session-row';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export const pinnedGroupId = 'pinned';
 const PINNED_TRANSITION: Transition = {
@@ -112,20 +113,22 @@ export const SidebarPinnedGroup = memo(function SidebarPinnedGroup({
       aria-label={title}
     >
       <div className="sidebar-project-heading">
-        <button
-          type="button"
-          className="sidebar-project-toggle"
-          aria-expanded={expanded}
-          aria-controls={groupDomId}
-          title={title}
-          onClick={() => onToggleGroup(pinnedGroupId, expanded)}
-          disabled={Boolean(filter)}
-        >
-          <Chevron aria-hidden="true" />
-          <Pin className="sidebar-pinned-icon" aria-hidden="true" />
-          <span className="truncate">{title}</span>
-          <span className="sidebar-project-count">{numberFormat.format(nodes.length)}</span>
-        </button>
+        <AppTooltip content={title} side="right">
+          <button
+            type="button"
+            className="sidebar-project-toggle"
+            aria-expanded={expanded}
+            aria-controls={groupDomId}
+
+            onClick={() => onToggleGroup(pinnedGroupId, expanded)}
+            disabled={Boolean(filter)}
+          >
+            <Chevron aria-hidden="true" />
+            <Pin className="sidebar-pinned-icon" aria-hidden="true" />
+            <span className="truncate">{title}</span>
+            <span className="sidebar-project-count">{numberFormat.format(nodes.length)}</span>
+          </button>
+        </AppTooltip>
       </div>
       <SidebarSessionGroupBody
         groupId={pinnedGroupId}

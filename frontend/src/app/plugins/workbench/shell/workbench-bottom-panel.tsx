@@ -40,6 +40,7 @@ export interface WorkbenchBottomPanelProps {
 }
 
 import { BottomTabStrip } from './workbench-bottom-tabs';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function WorkbenchBottomPanel({
   idPrefix,
@@ -169,33 +170,38 @@ export function WorkbenchBottomPanel({
           ) : null}
           <div className="wb-bottom-actions">
             {bottomItems.length >= 2 ? (
-              <Button
-                type="button"
-                size="icon-xs"
-                variant={secondaryBottomKey ? 'secondary' : 'ghost'}
-                aria-label={
+              <AppTooltip
+                content={
                   secondaryBottomKey
                     ? t('workbench.closeBottomSplit')
                     : t('workbench.splitBottomPanel')
                 }
-                aria-pressed={Boolean(secondaryBottomKey)}
-                title={
-                  secondaryBottomKey
-                    ? t('workbench.closeBottomSplit')
-                    : t('workbench.splitBottomPanel')
-                }
-                onClick={() =>
-                  secondaryBottomKey
-                    ? workbenchNavigationStore.closeBottomSplit()
-                    : workbenchNavigationStore.openBottomSplit(
-                        null,
-                        bottomItemKeys,
-                        activeBottomKey,
-                      )
-                }
+                side="top"
               >
-                <Columns2 className="size-3.5" aria-hidden="true" />
-              </Button>
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant={secondaryBottomKey ? 'secondary' : 'ghost'}
+                  aria-label={
+                    secondaryBottomKey
+                      ? t('workbench.closeBottomSplit')
+                      : t('workbench.splitBottomPanel')
+                  }
+                  aria-pressed={Boolean(secondaryBottomKey)}
+
+                  onClick={() =>
+                    secondaryBottomKey
+                      ? workbenchNavigationStore.closeBottomSplit()
+                      : workbenchNavigationStore.openBottomSplit(
+                          null,
+                          bottomItemKeys,
+                          activeBottomKey,
+                        )
+                  }
+                >
+                  <Columns2 className="size-3.5" aria-hidden="true" />
+                </Button>
+              </AppTooltip>
             ) : null}
             <Button
               type="button"

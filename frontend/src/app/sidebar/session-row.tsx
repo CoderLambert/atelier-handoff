@@ -25,6 +25,7 @@ import type { DropPosition } from '@features/sidebar';
 import { formatSessionTime } from '@/utils/format';
 import type { SessionNode } from '../session/tree';
 import { SidebarSessionMenu, type SessionAction } from './session-menu';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const SESSION_DRAG_MIME = 'application/x-atelier-session';
 const ROW_LAYOUT_TRANSITION: Transition = {
@@ -136,7 +137,9 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   const SubtitleIcon = subtitle?.standalone ? MessageSquare : Folder;
   const dot =
     archived || status === 'idle' ? null : (
-      <span className="sidebar-session-status" title={statusLabel} aria-hidden="true" />
+      <AppTooltip content={statusLabel} side="top">
+        <span className="sidebar-session-status" aria-hidden="true" />
+      </AppTooltip>
     );
   const hasChildren = children.length > 0;
   const revealSelected =
@@ -220,24 +223,29 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
         onDragEnd={canDrag ? handleDragEnd : undefined}
       >
         {hasChildren ? (
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className="history-disclosure"
-            aria-expanded={expanded}
-            aria-controls={branchGroupId}
-            aria-label={t(expanded ? 'session.collapseBranches' : 'session.expandBranches', {
+          <AppTooltip
+            content={t(expanded ? 'session.collapseBranches' : 'session.expandBranches', {
               title: session.title,
             })}
-            title={t(expanded ? 'session.collapseBranches' : 'session.expandBranches', {
-              title: session.title,
-            })}
-            disabled={Boolean(filter)}
-            onClick={() => onToggleBranch(session.id, expanded)}
+            side="top"
           >
-            <Chevron data-icon="inline-start" aria-hidden="true" />
-            {dot}
-          </Button>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              className="history-disclosure"
+              aria-expanded={expanded}
+              aria-controls={branchGroupId}
+              aria-label={t(expanded ? 'session.collapseBranches' : 'session.expandBranches', {
+                title: session.title,
+              })}
+
+              disabled={Boolean(filter)}
+              onClick={() => onToggleBranch(session.id, expanded)}
+            >
+              <Chevron data-icon="inline-start" aria-hidden="true" />
+              {dot}
+            </Button>
+          </AppTooltip>
         ) : null}
         <button
           type="button"
@@ -249,45 +257,57 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
           <span className="history-item-main">
             <span className="history-title-wrap">
               {pinned && showPinBadge ? (
-                <span className="sidebar-session-pin" title={t('sidebar.pinnedSession')}>
-                  <Pin aria-hidden="true" />
-                  <span className="sr-only">{t('sidebar.pinnedSession')}</span>
-                </span>
+                <AppTooltip content={t('sidebar.pinnedSession')} side="top">
+                  <span className="sidebar-session-pin">
+                    <Pin aria-hidden="true" />
+                    <span className="sr-only">{t('sidebar.pinnedSession')}</span>
+                  </span>
+                </AppTooltip>
               ) : null}
               {scheduled ? (
-                <span className="sidebar-session-schedule-badge" title={t('session.scheduled')}>
-                  <CalendarClock aria-hidden="true" />
-                  <span className="sr-only">{t('session.scheduled')}</span>
-                </span>
+                <AppTooltip content={t('session.scheduled')} side="top">
+                  <span className="sidebar-session-schedule-badge">
+                    <CalendarClock aria-hidden="true" />
+                    <span className="sr-only">{t('session.scheduled')}</span>
+                  </span>
+                </AppTooltip>
               ) : null}
-              <span className="history-title truncate" title={session.title}>
-                {session.title}
-              </span>
+              <AppTooltip content={session.title} side="top">
+                <span className="history-title truncate">{session.title}</span>
+              </AppTooltip>
             </span>
             {subtitle ? (
-              <span className="sidebar-session-subtitle" title={subtitle.label}>
-                <SubtitleIcon aria-hidden="true" />
-                <span className="truncate">{subtitle.label}</span>
-              </span>
+              <AppTooltip content={subtitle.label} side="top">
+                <span className="sidebar-session-subtitle">
+                  <SubtitleIcon aria-hidden="true" />
+                  <span className="truncate">{subtitle.label}</span>
+                </span>
+              </AppTooltip>
             ) : null}
           </span>
           {showMeta ? (
             <span className="history-meta">
               {branchLabel ? (
-                <span className="history-meta-icon" title={branchLabel}>
-                  <BranchIcon aria-hidden="true" />
-                  <span className="sr-only">{branchLabel}</span>
-                </span>
+                <AppTooltip content={branchLabel} side="top">
+                  <span className="history-meta-icon">
+                    <BranchIcon aria-hidden="true" />
+                    <span className="sr-only">{branchLabel}</span>
+                  </span>
+                </AppTooltip>
               ) : null}
               {archived ? (
-                <span className="history-meta-icon" title={t('session.archived')}>
-                  <Archive aria-hidden="true" />
-                  <span className="sr-only">{t('session.archived')}</span>
-                </span>
+                <AppTooltip content={t('session.archived')} side="top">
+                  <span className="history-meta-icon">
+                    <Archive aria-hidden="true" />
+                    <span className="sr-only">{t('session.archived')}</span>
+                  </span>
+                </AppTooltip>
               ) : showRelativeTime ? (
-                <time dateTime={session.updatedAt} title={updatedAt.toLocaleString(locale)}>
-                  {formatSessionTime(updatedAt, now, locale)}
-                </time>
+                <AppTooltip content={updatedAt.toLocaleString(locale)} side="top">
+                  <time dateTime={session.updatedAt}>
+                    {formatSessionTime(updatedAt, now, locale)}
+                  </time>
+                </AppTooltip>
               ) : null}
             </span>
           ) : null}

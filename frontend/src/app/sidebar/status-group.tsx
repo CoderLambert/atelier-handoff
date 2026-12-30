@@ -30,6 +30,7 @@ import type { SessionStatusBucket, StatusSessionGroup } from '../session/tree';
 import { SidebarSessionGroupBody } from './session-group-body';
 import type { SessionAction } from './session-menu';
 import type { ActiveSessionDrag, SessionProjectSubtitle } from './session-row';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const STATUS_ICONS: Record<SessionStatusBucket, typeof Activity> = {
   awaiting_permission: ShieldAlert,
@@ -198,20 +199,22 @@ export const SidebarStatusGroup = memo(function SidebarStatusGroup({
       aria-label={title}
     >
       <div className="sidebar-project-heading">
-        <button
-          type="button"
-          className="sidebar-project-toggle"
-          aria-expanded={expanded}
-          aria-controls={groupDomId}
-          title={title}
-          onClick={() => onToggleGroup(groupId, expanded)}
-          disabled={Boolean(filter)}
-        >
-          <Chevron aria-hidden="true" />
-          <StatusIcon className="sidebar-status-icon" aria-hidden="true" />
-          <span className="truncate">{title}</span>
-          <span className="sidebar-project-count">{numberFormat.format(group.sessionCount)}</span>
-        </button>
+        <AppTooltip content={title} side="right">
+          <button
+            type="button"
+            className="sidebar-project-toggle"
+            aria-expanded={expanded}
+            aria-controls={groupDomId}
+
+            onClick={() => onToggleGroup(groupId, expanded)}
+            disabled={Boolean(filter)}
+          >
+            <Chevron aria-hidden="true" />
+            <StatusIcon className="sidebar-status-icon" aria-hidden="true" />
+            <span className="truncate">{title}</span>
+            <span className="sidebar-project-count">{numberFormat.format(group.sessionCount)}</span>
+          </button>
+        </AppTooltip>
       </div>
       <SidebarSessionGroupBody
         groupId={groupId}

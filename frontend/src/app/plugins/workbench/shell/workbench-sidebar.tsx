@@ -27,6 +27,7 @@ import {
   resolveSlotLabel,
   startWindowPointerResize,
 } from './shell-helpers';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface WorkbenchSidebarProps {
   readonly idPrefix: string;
@@ -98,33 +99,34 @@ export function WorkbenchSidebar({
           const badge = readSlotBadge(item);
           const encodedKey = encodeWorkbenchDomIdSegment(key);
           return (
-            <button
-              key={key}
-              ref={bindButtonMapRef(activityRefs.current, key)}
-              type="button"
-              role="tab"
-              id={`${idPrefix}-sidebar-tab-${encodedKey}`}
-              aria-controls={`${idPrefix}-sidebar-panel-${encodedKey}`}
-              aria-selected={selected}
-              aria-label={label}
-              title={label}
-              tabIndex={key === activeSidebarKey ? 0 : -1}
-              className="wb-activity-btn"
-              onClick={() => {
-                if (selected) {
-                  workbenchNavigationStore.setSidebarOpen(false);
-                } else {
-                  workbenchNavigationStore.setActiveSidebarKey(key);
-                }
-              }}
-            >
-              <Icon className="size-4" aria-hidden="true" />
-              {badge ? (
-                <span className="wb-activity-badge" aria-hidden="true">
-                  {badge}
-                </span>
-              ) : null}
-            </button>
+            <AppTooltip key={key} content={label} side="right">
+              <button
+                ref={bindButtonMapRef(activityRefs.current, key)}
+                type="button"
+                role="tab"
+                id={`${idPrefix}-sidebar-tab-${encodedKey}`}
+                aria-controls={`${idPrefix}-sidebar-panel-${encodedKey}`}
+                aria-selected={selected}
+                aria-label={label}
+
+                tabIndex={key === activeSidebarKey ? 0 : -1}
+                className="wb-activity-btn"
+                onClick={() => {
+                  if (selected) {
+                    workbenchNavigationStore.setSidebarOpen(false);
+                  } else {
+                    workbenchNavigationStore.setActiveSidebarKey(key);
+                  }
+                }}
+              >
+                <Icon className="size-4" aria-hidden="true" />
+                {badge ? (
+                  <span className="wb-activity-badge" aria-hidden="true">
+                    {badge}
+                  </span>
+                ) : null}
+              </button>
+            </AppTooltip>
           );
         })}
       </nav>

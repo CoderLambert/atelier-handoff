@@ -49,6 +49,7 @@ import {
   type SidebarProjectSort,
   type SidebarSessionSort,
 } from '@features/sidebar';
+import { AppTooltip } from '@components/ui/tooltip';
 
 function OptionCheck({ checked }: { checked: boolean }) {
   return (
@@ -100,20 +101,21 @@ export function SidebarListHeader({
       <span className="sidebar-list-header-title">{heading}</span>
       <div className="sidebar-list-header-actions">
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="sidebar-list-header-btn"
-              data-active={filtersActive || undefined}
-              aria-label={t('sidebar.viewControl')}
-              title={t('sidebar.viewControl')}
-            >
-              <Filter aria-hidden="true" />
-              {filtersActive ? <span className="sidebar-filter-dot" aria-hidden="true" /> : null}
-            </Button>
-          </DropdownMenuTrigger>
+          <AppTooltip content={t('sidebar.viewControl')} side="bottom">
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="sidebar-list-header-btn"
+                data-active={filtersActive || undefined}
+                aria-label={t('sidebar.viewControl')}
+              >
+                <Filter aria-hidden="true" />
+                {filtersActive ? <span className="sidebar-filter-dot" aria-hidden="true" /> : null}
+              </Button>
+            </DropdownMenuTrigger>
+          </AppTooltip>
           <DropdownMenuContent className="sidebar-view-menu" align="end" sideOffset={6}>
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
@@ -292,17 +294,19 @@ export function SidebarListHeader({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="sidebar-list-header-btn"
-          aria-label={t('sidebar.addProject')}
-          title={t('sidebar.addProject')}
-          onClick={onAddProject}
-        >
-          <FolderPlus aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('sidebar.addProject')} side="bottom">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="sidebar-list-header-btn"
+            aria-label={t('sidebar.addProject')}
+
+            onClick={onAddProject}
+          >
+            <FolderPlus aria-hidden="true" />
+          </Button>
+        </AppTooltip>
       </div>
     </div>
   );

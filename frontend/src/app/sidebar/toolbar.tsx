@@ -8,6 +8,7 @@ import { PanelLeftClose, Plus, Search } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { SidebarSearchBar } from './search-bar';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function SidebarToolbar({
   searchOpen,
@@ -54,28 +55,31 @@ export function SidebarToolbar({
             <span className="truncate">{t('sidebar.newSession')}</span>
           </Button>
           <div className="sidebar-toolbar-actions">
-            <Button
-              ref={searchTrigger}
-              variant="ghost"
-              size="icon-sm"
-              className="sidebar-icon"
-              aria-label={t('sidebar.search')}
-              title={t('sidebar.search')}
-              onClick={onOpenSearch}
-            >
-              <Search aria-hidden="true" />
-            </Button>
-            {onToggleCollapsed ? (
+            <AppTooltip content={t('sidebar.search')} side="bottom">
               <Button
+                ref={searchTrigger}
                 variant="ghost"
                 size="icon-sm"
                 className="sidebar-icon"
-                onClick={onToggleCollapsed}
-                aria-label={t('sidebar.collapse')}
-                title={t('sidebar.collapse')}
+                aria-label={t('sidebar.search')}
+
+                onClick={onOpenSearch}
               >
-                <PanelLeftClose aria-hidden="true" />
+                <Search aria-hidden="true" />
               </Button>
+            </AppTooltip>
+            {onToggleCollapsed ? (
+              <AppTooltip content={t('sidebar.collapse')} side="bottom">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="sidebar-icon"
+                  onClick={onToggleCollapsed}
+                  aria-label={t('sidebar.collapse')}
+                >
+                  <PanelLeftClose aria-hidden="true" />
+                </Button>
+              </AppTooltip>
             ) : null}
           </div>
         </>

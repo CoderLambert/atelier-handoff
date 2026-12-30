@@ -18,6 +18,7 @@ import type { SessionNode } from '../session/tree';
 import { SidebarSessionGroupBody } from './session-group-body';
 import type { SessionAction } from './session-menu';
 import type { ActiveSessionDrag } from './session-row';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export const standaloneGroupId = 'standalone';
 export interface SidebarStandaloneGroupProps {
@@ -179,33 +180,37 @@ export const SidebarStandaloneGroup = memo(function SidebarStandaloneGroup({
       aria-label={title}
     >
       <div className="sidebar-project-heading">
-        <button
-          type="button"
-          className="sidebar-project-toggle"
-          aria-expanded={expanded}
-          aria-controls={groupDomId}
-          title={title}
-          onClick={() => onToggleGroup(standaloneGroupId, expanded)}
-          disabled={Boolean(filter)}
-        >
-          <Chevron aria-hidden="true" />
-          <MessageSquareDashed aria-hidden="true" />
-          <span className="truncate">{title}</span>
-          {sessionCount > 0 ? (
-            <span className="sidebar-project-count">{numberFormat.format(sessionCount)}</span>
-          ) : null}
-        </button>
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          className="sidebar-project-new"
-          aria-label={t('sidebar.newStandaloneSession')}
-          title={t('sidebar.newStandaloneSession')}
-          onClick={onNewStandalone}
-        >
-          <Plus aria-hidden="true" />
-        </Button>
+        <AppTooltip content={title} side="top">
+          <button
+            type="button"
+            className="sidebar-project-toggle"
+            aria-expanded={expanded}
+            aria-controls={groupDomId}
+
+            onClick={() => onToggleGroup(standaloneGroupId, expanded)}
+            disabled={Boolean(filter)}
+          >
+            <Chevron aria-hidden="true" />
+            <MessageSquareDashed aria-hidden="true" />
+            <span className="truncate">{title}</span>
+            {sessionCount > 0 ? (
+              <span className="sidebar-project-count">{numberFormat.format(sessionCount)}</span>
+            ) : null}
+          </button>
+        </AppTooltip>
+        <AppTooltip content={t('sidebar.newStandaloneSession')} side="top">
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            className="sidebar-project-new"
+            aria-label={t('sidebar.newStandaloneSession')}
+
+            onClick={onNewStandalone}
+          >
+            <Plus aria-hidden="true" />
+          </Button>
+        </AppTooltip>
       </div>
       <SidebarSessionGroupBody
         groupId={standaloneGroupId}

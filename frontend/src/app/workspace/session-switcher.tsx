@@ -18,6 +18,7 @@ import { useUiTranslation } from '@/i18n';
 import { sessionSwitchItems } from '../session/switcher-model';
 import './shortcuts.css';
 import { Input } from '@components/ui/input';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function WorkspaceSessionSwitcher({
   open,
@@ -173,32 +174,34 @@ export function WorkspaceSessionSwitcher({
           className="workspace-switcher-list"
         >
           {items.map(({ session, projectName }, itemIndex) => (
-            <Button
-              variant="ghost"
-              role="option"
-              id={`${id}-${itemIndex}`}
-              key={session.id}
-              aria-selected={itemIndex === index}
-              tabIndex={-1}
-              title={session.title}
-              className="workspace-switcher-item"
-              onPointerMove={() => setSelected(itemIndex)}
-              onClick={() => select(session.id)}
-            >
-              <MessageSquare data-icon="inline-start" aria-hidden="true" />
-              <span className="workspace-switcher-copy">
-                <strong className="truncate">{session.title}</strong>
-                <span className="truncate" title={projectName}>
-                  {projectName}
+            <AppTooltip key={session.id} content={session.title} side="right">
+              <Button
+                variant="ghost"
+                role="option"
+                id={`${id}-${itemIndex}`}
+
+                aria-selected={itemIndex === index}
+                tabIndex={-1}
+
+                className="workspace-switcher-item"
+                onPointerMove={() => setSelected(itemIndex)}
+                onClick={() => select(session.id)}
+              >
+                <MessageSquare data-icon="inline-start" aria-hidden="true" />
+                <span className="workspace-switcher-copy">
+                  <strong className="truncate">{session.title}</strong>
+                  <AppTooltip content={projectName} side="right">
+                    <span className="truncate">{projectName}</span>
+                  </AppTooltip>
                 </span>
-              </span>
-              {session.status === 'archived' ? (
-                <span className="workspace-switcher-meta">{t('archived')}</span>
-              ) : null}
-              {session.id === current ? (
-                <Check data-icon="inline-end" aria-label={t('current')} />
-              ) : null}
-            </Button>
+                {session.status === 'archived' ? (
+                  <span className="workspace-switcher-meta">{t('archived')}</span>
+                ) : null}
+                {session.id === current ? (
+                  <Check data-icon="inline-end" aria-label={t('current')} />
+                ) : null}
+              </Button>
+            </AppTooltip>
           ))}
         </div>
         <p className="workspace-switcher-footer">{t('switcherHint')}</p>

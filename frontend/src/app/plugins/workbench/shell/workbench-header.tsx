@@ -29,6 +29,7 @@ import {
   workbenchNavigationStore,
   type WorkbenchNavigationSnapshot,
 } from '../workbench-navigation-store';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface WorkbenchProjectOption {
   readonly id: string;
@@ -68,60 +69,73 @@ export function WorkbenchHeader({
   return (
     <header className="wb-header">
       <div className="wb-header-left">
-        <Button
-          type="button"
-          size="xs"
-          variant="outline"
-          className="wb-return-capsule"
-          aria-label={t('workbench.returnToChatAria', { title: sessionTitle })}
-          title={t('workbench.returnToChatAria', { title: sessionTitle })}
-          onClick={onReturnToChat}
+        <AppTooltip
+          content={t('workbench.returnToChatAria', { title: sessionTitle })}
+          side="bottom"
         >
-          <ArrowLeft className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="wb-return-label">{t('workbench.returnToChat')}</span>
-          <span className="wb-return-sep" aria-hidden="true">
-            ·
-          </span>
-          <span className="wb-return-session">{sessionTitle}</span>
-          {navState.backgroundAiState !== 'idle' ? (
-            <span
-              className="wb-ai-dot"
-              data-ai-state={navState.backgroundAiState}
-              role="status"
-              aria-label={aiStatusLabel}
-              title={aiStatusLabel}
-            />
-          ) : null}
-          <kbd className="wb-kbd-hint" aria-hidden="true">
-            {t('workbench.shortcutToggle')}
-          </kbd>
-        </Button>
-        <Button
-          type="button"
-          size="icon-xs"
-          variant={navState.sidebarOpen ? 'secondary' : 'ghost'}
-          aria-label={t('workbench.toggleSidebar')}
-          aria-pressed={navState.sidebarOpen}
-          title={t('workbench.toggleSidebar')}
-          onClick={() => workbenchNavigationStore.toggleSidebar()}
-        >
-          <PanelLeft className="size-3.5" aria-hidden="true" />
-        </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="wb-return-capsule"
+            aria-label={t('workbench.returnToChatAria', { title: sessionTitle })}
+
+            onClick={onReturnToChat}
+          >
+            <ArrowLeft className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="wb-return-label">{t('workbench.returnToChat')}</span>
+            <span className="wb-return-sep" aria-hidden="true">
+              ·
+            </span>
+            <span className="wb-return-session">{sessionTitle}</span>
+            {navState.backgroundAiState !== 'idle' ? (
+              <AppTooltip content={aiStatusLabel} side="bottom">
+                <span
+                  className="wb-ai-dot"
+                  data-ai-state={navState.backgroundAiState}
+                  role="status"
+                  aria-label={aiStatusLabel}
+                />
+              </AppTooltip>
+            ) : null}
+            <kbd className="wb-kbd-hint" aria-hidden="true">
+              {t('workbench.shortcutToggle')}
+            </kbd>
+          </Button>
+        </AppTooltip>
+        <AppTooltip content={t('workbench.toggleSidebar')} side="bottom">
+          <Button
+            type="button"
+            size="icon-xs"
+            variant={navState.sidebarOpen ? 'secondary' : 'ghost'}
+            aria-label={t('workbench.toggleSidebar')}
+            aria-pressed={navState.sidebarOpen}
+
+            onClick={() => workbenchNavigationStore.toggleSidebar()}
+          >
+            <PanelLeft className="size-3.5" aria-hidden="true" />
+          </Button>
+        </AppTooltip>
         {projectName ? (
           projects && projects.length > 1 && onSelectProject ? (
             <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className="wb-project-pill wb-project-pill--interactive"
-                  title={`${projectName} — ${t('workbench.switchProject')}`}
-                  aria-label={t('workbench.switchProjectMenu')}
-                >
-                  <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{projectName}</span>
-                  <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
-                </button>
-              </DropdownMenuTrigger>
+              <AppTooltip
+                content={`${projectName} — ${t('workbench.switchProject')}`}
+                side="bottom"
+              >
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="wb-project-pill wb-project-pill--interactive"
+
+                    aria-label={t('workbench.switchProjectMenu')}
+                  >
+                    <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{projectName}</span>
+                    <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+              </AppTooltip>
               <DropdownMenuContent align="start" className="w-64">
                 <DropdownMenuRadioGroup
                   value={projectId ?? ''}
@@ -147,10 +161,12 @@ export function WorkbenchHeader({
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
-            <span className="wb-project-pill" title={projectName}>
-              <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{projectName}</span>
-            </span>
+            <AppTooltip content={projectName} side="bottom">
+              <span className="wb-project-pill">
+                <FolderOpen className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{projectName}</span>
+              </span>
+            </AppTooltip>
           )
         ) : null}
       </div>
@@ -179,37 +195,41 @@ export function WorkbenchHeader({
             })}
           </div>
         ) : null}
-        <Button
-          type="button"
-          size="icon-xs"
-          variant={navState.bottomPanelOpen ? 'secondary' : 'ghost'}
-          aria-label={t('workbench.toggleBottomPanel')}
-          aria-pressed={navState.bottomPanelOpen}
-          title={t('workbench.toggleBottomPanel')}
-          onClick={() => workbenchNavigationStore.toggleBottomPanel()}
-        >
-          <PanelBottom className="size-3.5" aria-hidden="true" />
-        </Button>
-        {hasAgentSidebar ? (
+        <AppTooltip content={t('workbench.toggleBottomPanel')} side="bottom">
           <Button
             type="button"
             size="icon-xs"
-            variant={navState.agentSidebarOpen ? 'secondary' : 'ghost'}
-            className="wb-header-agent-btn"
-            aria-label={t('workbench.toggleAgentSidebar')}
-            aria-pressed={navState.agentSidebarOpen}
-            title={t('workbench.toggleAgentSidebar')}
-            onClick={() => workbenchNavigationStore.toggleAgentSidebar()}
+            variant={navState.bottomPanelOpen ? 'secondary' : 'ghost'}
+            aria-label={t('workbench.toggleBottomPanel')}
+            aria-pressed={navState.bottomPanelOpen}
+
+            onClick={() => workbenchNavigationStore.toggleBottomPanel()}
           >
-            <PanelRight className="size-3.5" aria-hidden="true" />
-            {!navState.agentSidebarOpen && navState.backgroundAiState !== 'idle' ? (
-              <span
-                className="wb-header-agent-dot wb-ai-dot"
-                data-ai-state={navState.backgroundAiState}
-                aria-hidden="true"
-              />
-            ) : null}
+            <PanelBottom className="size-3.5" aria-hidden="true" />
           </Button>
+        </AppTooltip>
+        {hasAgentSidebar ? (
+          <AppTooltip content={t('workbench.toggleAgentSidebar')} side="bottom">
+            <Button
+              type="button"
+              size="icon-xs"
+              variant={navState.agentSidebarOpen ? 'secondary' : 'ghost'}
+              className="wb-header-agent-btn"
+              aria-label={t('workbench.toggleAgentSidebar')}
+              aria-pressed={navState.agentSidebarOpen}
+
+              onClick={() => workbenchNavigationStore.toggleAgentSidebar()}
+            >
+              <PanelRight className="size-3.5" aria-hidden="true" />
+              {!navState.agentSidebarOpen && navState.backgroundAiState !== 'idle' ? (
+                <span
+                  className="wb-header-agent-dot wb-ai-dot"
+                  data-ai-state={navState.backgroundAiState}
+                  aria-hidden="true"
+                />
+              ) : null}
+            </Button>
+          </AppTooltip>
         ) : null}
       </div>
     </header>
