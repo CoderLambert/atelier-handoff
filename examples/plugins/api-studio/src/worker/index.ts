@@ -203,10 +203,12 @@ process.on('disconnect', () => {
   bridge.dispose('Worker IPC channel disconnected.');
 });
 
-const workerHostGlobal = globalThis as unknown as {
-  __ATELIER_WORKER_HOST__?: { onShutdown?: (fn: () => Promise<void> | void) => void };
-};
-workerHostGlobal.__ATELIER_WORKER_HOST__?.onShutdown?.(() => shutdownWorkerResources());
+declare global {
+  var __ATELIER_WORKER_HOST__:
+    | { onShutdown?: (fn: () => Promise<void> | void) => void }
+    | undefined;
+}
+globalThis.__ATELIER_WORKER_HOST__?.onShutdown?.(() => shutdownWorkerResources());
 
 process.on('beforeExit', () => {
   void shutdownWorkerResources();

@@ -203,7 +203,14 @@ export function buildSafeLookup(
         if (opts.all) {
           cb(null, filtered);
         } else {
-          cb(null, filtered[0]!.address, filtered[0]!.family);
+          const first = filtered[0];
+          if (!first) {
+            const err = new Error(`ENOTFOUND ${hostname}`) as NodeJS.ErrnoException;
+            err.code = 'ENOTFOUND';
+            cb(err);
+            return;
+          }
+          cb(null, first.address, first.family);
         }
       })
       .catch((err) => {

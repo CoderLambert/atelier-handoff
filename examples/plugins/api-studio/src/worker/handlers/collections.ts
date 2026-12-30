@@ -135,6 +135,7 @@ export async function handleCollectionsRpc(
       if (!collectionId) throw new Error('collectionId is required.');
       const col = workerState.collections.find((c) => c.id === collectionId);
       if (!col) throw new Error(`Collection "${collectionId}" not found.`);
+      const updatedAt = new Date().toISOString();
       const patch: {
         name?: string;
         version?: string;
@@ -144,7 +145,7 @@ export async function handleCollectionsRpc(
         wsSessions?: ApiCollection['wsSessions'];
         source?: ApiCollection['source'];
         updatedAt?: string;
-      } = { updatedAt: new Date().toISOString() };
+      } = { updatedAt };
       if (typeof input.name === 'string' && input.name.trim()) {
         col.name = input.name.trim();
         patch.name = col.name;
@@ -177,7 +178,7 @@ export async function handleCollectionsRpc(
         col.source = input.source as ApiCollection['source'];
         patch.source = col.source;
       }
-      col.updatedAt = patch.updatedAt!;
+      col.updatedAt = updatedAt;
       workerState.studioDb?.updateCollectionMeta(collectionId, patch);
       return {
         ok: true,
