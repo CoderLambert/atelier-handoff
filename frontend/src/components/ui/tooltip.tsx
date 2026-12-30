@@ -1,9 +1,10 @@
 /**
  * @file 提供基于 Radix UI 的 shadcn 风格 Tooltip 提示组件。
- * @implementation 封装 TooltipProvider、Tooltip、TooltipTrigger、TooltipContent 与便捷包装 AppTooltip，复用工作台浮层主题令牌与动效规范，替代原生 title 提示。
- * @updated 2026-12-29T23:10:00-08:00
+ * @implementation 封装 TooltipProvider、Tooltip、TooltipTrigger、TooltipContent 与便捷包装 AppTooltip，复用工作台浮层主题令牌与动效规范，并透传外层 Radix Trigger（如 DropdownMenuTrigger/PopoverTrigger asChild）注入的事件与属性。
+ * @updated 2026-12-30T23:59:00+08:00
  */
 import * as Primitive from '@radix-ui/react-tooltip';
+import { Slot } from '@radix-ui/react-slot';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import { cn } from './utils';
 
@@ -45,7 +46,10 @@ export function TooltipContent({
   );
 }
 
-export interface AppTooltipProps {
+export interface AppTooltipProps extends Omit<
+  ComponentProps<typeof Primitive.Trigger>,
+  'asChild' | 'children' | 'content'
+> {
   content: ReactNode;
   children: ReactElement;
   side?: ComponentProps<typeof Primitive.Content>['side'];
@@ -55,7 +59,7 @@ export interface AppTooltipProps {
 }
 
 /**
- * 便捷单行提示包装器；当 content 为空或仅为空白字符串时直接透传子节点。
+ * 便捷单行提示包装器；当 content 为空或仅为空白字符串时直接透传子节点，并保留外层 Radix Trigger 注入的属性。
  */
 export function AppTooltip({
   content,
@@ -64,12 +68,19 @@ export function AppTooltip({
   align = 'center',
   sideOffset = 6,
   contentClassName,
+  ...triggerProps
 }: AppTooltipProps) {
-  if (content === null || content === undefined || content === false) {
-    return children;
-  }
-  if (typeof content === 'string' && content.trim().length === 0) {
-    return children;
+  if (
+    content === null ||
+    content === undefined ||
+    content === false ||
+    (typeof content === 'string' && content.trim().length === 0)
+  ) {
+    return Object.keys(triggerProps).length > 0 ? (
+      <Slot {...triggerProps}>{children}</Slot>
+    ) : (
+      children
+    );
   }
   const isDisabled = Boolean(
     (children.props as { readonly disabled?: unknown } | null | undefined)?.disabled,
@@ -81,7 +92,9 @@ export function AppTooltip({
   );
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{triggerNode}</TooltipTrigger>
+      <TooltipTrigger asChild {...triggerProps}>
+        {triggerNode}
+      </TooltipTrigger>
       <TooltipContent
         side={side}
         align={align}

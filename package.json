@@ -71,7 +71,7 @@
     "check:knip:update": "tsx scripts/checks/knip.mts --update-ratchet",
     "test:e2e": "playwright test --config tests/e2e/playwright.config.ts --project=web",
     "test:e2e:desktop": "playwright test --config tests/e2e/playwright.config.ts --project=desktop",
-    "test:browser": "playwright test --config tests/e2e/playwright.config.ts --project=component",
+    "test:browser": "playwright test --config tests/e2e/playwright.config.ts --project=component --workers=2",
     "test:e2e:report": "playwright show-report playwright-report"
   },
   "dependencies": {
