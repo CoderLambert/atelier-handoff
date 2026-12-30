@@ -1,0 +1,555 @@
+{
+  "schemaVersion": 2,
+  "id": "nestjs-nginx",
+  "name": "NestJS Nginx 站点配置",
+  "description": "社区通用的 NestJS 生产环境 Nginx 站点配置与高频反向代理片段包（含 upstream、HTTPS、API、WebSocket、SSE、上传、限流、健康检查与安全头）。",
+  "languages": [
+    "nginx"
+  ],
+  "previewLanguage": "nginx",
+  "tags": [
+    "nestjs",
+    "nginx",
+    "proxy",
+    "deployment"
+  ],
+  "enabled": true,
+  "snippets": [
+    {
+      "id": "nestjs.nginx.site",
+      "prefix": [
+        "nestsite",
+        "nest-site"
+      ],
+      "body": [
+        "server {",
+        "    listen 443 ssl;",
+        "    http2 on;",
+        "    server_name ${1:api.example.com};",
+        "",
+        "    ssl_certificate     ${2:/etc/letsencrypt/live/api.example.com/fullchain.pem};",
+        "    ssl_certificate_key ${3:/etc/letsencrypt/live/api.example.com/privkey.pem};",
+        "    ssl_protocols TLSv1.2 TLSv1.3;",
+        "    ssl_prefer_server_ciphers off;",
+        "",
+        "    server_tokens off;",
+        "    client_max_body_size ${4:10m};",
+        "",
+        "    access_log /var/log/nginx/${5:nestjs}.access.log;",
+        "    error_log  /var/log/nginx/${5:nestjs}.error.log warn;",
+        "",
+        "    add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;",
+        "    add_header X-Content-Type-Options \"nosniff\" always;",
+        "    add_header X-Frame-Options \"DENY\" always;",
+        "    add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;",
+        "",
+        "    location = /health {",
+        "        access_log off;",
+        "        proxy_pass http://${6:nestjs_backend};",
+        "        proxy_http_version 1.1;",
+        "        proxy_set_header Connection \"\";",
+        "        proxy_set_header Host \\$host;",
+        "    }",
+        "",
+        "    location / {",
+        "        proxy_pass http://${6:nestjs_backend};",
+        "        proxy_http_version 1.1;",
+        "        proxy_set_header Connection \"\";",
+        "        proxy_set_header Host \\$host;",
+        "        proxy_set_header X-Real-IP \\$remote_addr;",
+        "        proxy_set_header X-Forwarded-For \\$proxy_add_x_forwarded_for;",
+        "        proxy_set_header X-Forwarded-Proto \\$scheme;",
+        "        proxy_set_header X-Forwarded-Host \\$host;",
+        "        proxy_set_header X-Forwarded-Port \\$server_port;",
+        "        proxy_hide_header X-Powered-By;",
+        "",
+        "        proxy_connect_timeout 5s;",
+        "        proxy_send_timeout ${7:60s};",
+        "        proxy_read_timeout ${7:60s};",
+        "        $0",
+        "    }",
+        "",
+        "    location ~ /\\\\. {",
+        "        deny all;",
+        "        access_log off;",
+        "        log_not_found off;",
+        "    }",
+        "}"
+      ],
+      "detail": "NestJS Production HTTPS Site (server block)",
+      "description": "完整 NestJS 生产环境 HTTPS server 站点块，含 HTTP/2、安全响应头、健康检查、keepalive 反向代理与隐藏文件拦截。",
+      "category": "Site Config",
+      "notes": [
+        "Nginx 1.25.1+ 推荐使用独立的 http2 on; 指令；旧版本请改回 listen 443 ssl http2;。",
+        "需配合 upstream nestjs_backend { ... } 或将 proxy_pass 改为 http://127.0.0.1:3000。",
+        "NestJS 侧（Express）建议开启 app.set('trust proxy', 1) 以便正确读取 X-Forwarded-* 头。"
+      ],
+      "docsUrl": "https://nginx.org/en/docs/http/ngx_http_proxy_module.html",
+      "whenToUse": "快速初始化一个完整的 NestJS 生产 HTTPS 反向代理站点配置。",
+      "tags": [
+        "nestjs",
+        "nginx",
+        "https",
+        "site"
+      ],
+      "source": {
+        "origin": "project"
+      }
+    },
+    {
+      "id": "nestjs.nginx.upstream",
+      "prefix": [
+        "nestup",
+        "nest-upstream"
+      ],
+      "body": [
+        "upstream ${1:nestjs_backend} {",
+        "    least_conn;",
+        "    server ${2:127.0.0.1:3000} max_fails=3 fail_timeout=15s;",
+        "    server ${3:127.0.0.1:3001} max_fails=3 fail_timeout=15s;",
+        "    keepalive ${4:32};",
+        "    $0",
+        "}"
+      ],
+      "detail": "NestJS Upstream Cluster with Keepalive",
+      "description": "定义 NestJS 多实例 / PM2 集群 upstream 池，使用 least_conn 负载均衡与 HTTP/1.1 keepalive 连接复用。",
+      "category": "Upstream",
+      "notes": [
+        "upstream 必须声明在 http {} 上下文中。",
+        "使用 keepalive 时，location 中需搭配 proxy_http_version 1.1; 与 proxy_set_header Connection \"\";。",
+        "若使用 Socket.IO 且未启用 Redis Adapter，请改用 ip_hash; 保持会话粘滞。"
+      ],
+      "docsUrl": "https://nginx.org/en/docs/http/ngx_http_upstream_module.html",
+      "whenToUse": "配置多实例或 PM2 集群部署的 NestJS 上游服务池。",
+      "tags": [
+        "nestjs",
+        "nginx",
+        "upstream",
+        "cluster"
+      ],
+      "source": {
+        "origin": "project"
+      }
+    },
+    {
+      "id": "nestjs.nginx.api-proxy",
+      "prefix": [
+        "nestapi",
+        "nest-api"
+      ],
+      "body": [
+        "location ${1:/api/} {",
+        "    proxy_pass http://${2:nestjs_backend};",
+        "    proxy_http_version 1.1;",
+        "    proxy_set_header Connection \"\";",
+        "    proxy_set_header Host \\$host;",
+        "    proxy_set_header X-Real-IP \\$remote_addr;",
+        "    proxy_set_header X-Forwarded-For \\$proxy_add_x_forwarded_for;",
+        "    proxy_set_header X-Forwarded-Proto \\$scheme;",
+        "    proxy_set_header X-Forwarded-Host \\$host;",
+        "    proxy_set_header X-Forwarded-Port \\$server_port;",
+        "    proxy_hide_header X-Powered-By;",
+        "",
+        "    proxy_connect_timeout ${3:5s};",
+        "    proxy_send_timeout ${4:60s};",
+        "    proxy_read_timeout ${4:60s};",
+        "    $0",
+        "}"
+      ],
+      "detail": "NestJS API Reverse Proxy Location",
+      "description": "NestJS REST/GraphQL API 反向代理 location，保留 HTTP/1.1 keepalive 连接池并完整透传客户端 IP、协议与端口头。",
+      "category": "Reverse Proxy",
+      "notes": [
+        "proxy_pass 末尾不带 / 时保留原始 /api/ 前缀（与 app.setGlobalPrefix('api') 匹配）；若需剥离前缀请在末尾补 /。",
+        "建议同时在 NestJS 中配置 helmet() 并禁用 X-Powered-By。"
+      ],
+      "docsUrl": "https://nginx.org/en/docs/http/ngx_http_proxy_module.html",
+      "whenToUse": "将 /api/ 请求反向代理到 NestJS 后端并复用长连接。",
+      "tags": [
+        "nestjs",
+        "nginx",
+        "proxy",
+        "api"
+      ],
+      "source": {
+        "origin": "project"
+      }
+    },
+    {
+      "id": "nestjs.nginx.websocket",
+      "prefix": [
+        "nestws",
+        "nest-ws"
+      ],
+      "body": [
+        "# 若在 http {} 中已定义：",
+        "# map \\$http_upgrade \\$connection_upgrade { default upgrade; '' close; }",
+        "# 可将下面 Connection 头改为 \\$connection_upgrade",
+        "location ${1:/socket.io/} {",
+        "    proxy_pass http://${2:nestjs_backend};",
+        "    proxy_http_version 1.1;",
+        "    proxy_set_header Upgrade \\$http_upgrade;",
+        "    proxy_set_header Connection \"upgrade\";",
+        "    proxy_set_header Host \\$host;",
+        "    proxy_set_header X-Real-IP \\$remote_addr;",
+        "    proxy_set_header X-Forwarded-For \\$proxy_add_x_forwarded_for;",
+        "    proxy_set_header X-Forwarded-Proto \\$scheme;",
+        "",
+        "    proxy_buffering off;",
+        "    proxy_read_timeout ${3:3600s};",
+        "    proxy_send_timeout ${3:3600s};",
+        "    $0",
+        "}"
+      ],
+      "detail": "NestJS WebSocket / Socket.IO Proxy",
+      "description": "NestJS WebSocket / Socket.IO 网关代理配置，透传 Upgrade/Connection 握手头并延长空闲超时时间。",
+      "category": "Realtime",
+      "notes": [
+        "多实例部署 Socket.IO 时，建议在 NestJS 接入 @socket.io/redis-adapter，或在 upstream 使用 ip_hash。",
+        "将 proxy_read_timeout 调大可避免空闲长连接被 Nginx 60s 默认超时断开。"
+      ],
+      "docsUrl": "https://nginx.org/en/docs/http/websocket.html",
+      "whenToUse": "代理 NestJS WebSocket Gateway 或 Socket.IO 实时通道。",
+      "tags": [
+        "nestjs",
+        "nginx",
+        "websocket",
+        "socketio"
+      ],
+      "source": {
+        "origin": "project"
+      }
+    },
+    {
+      "id": "nestjs.nginx.sse",
+      "prefix": [
+        "nestsse",
+        "nest-sse"
+      ],
+      "body": [
+        "location ${1:/api/events} {",
+        "    proxy_pass http://${2:nestjs_backend};",
+        "    proxy_http_version 1.1;",
+        "    proxy_set_header Connection \"\";",
+        "    proxy_set_header Host \\$host;",
+        "    proxy_set_header X-Real-IP \\$remote_addr;",
+        "    proxy_set_header X-Forwarded-For \\$proxy_add_x_forwarded_for;",
+        "    proxy_set_header X-Forwarded-Proto \\$scheme;",
+        "",
+        "    proxy_buffering off;",
+        "    proxy_cache off;",
+        "    chunked_transfer_encoding on;",
+        "    proxy_read_timeout ${3:3600s};",
+        "    $0",
+        "}"
+      ],
+      "detail": "NestJS SSE / Streaming Proxy",
+      "description": "NestJS SSE（@Sse()）与流式响应代理，关闭代理缓冲与缓存，确保事件实时推送至客户端。",
+      "category": "Realtime",
+      "notes": [
+        "也可在 NestJS 响应头返回 X-Accel-Buffering: no，双保险禁用缓冲。",
+        "若经 CDN/WAF 转发，请同步关闭对应层的响应压缩与缓冲。"
+      ],
+      "docsUrl": "https://docs.nestjs.com/techniques/server-sent-events",
+      "whenToUse": "代理 NestJS @Sse() 或 AI 流式输出接口，避免缓冲卡顿。",
+      "tags": [
+        "nestjs",
+        "nginx",
+        "sse",
+        "streaming"
+      ],
+      "source": {
+        "origin": "project"
+      }
+    },
+    {
+      "id": "nestjs.nginx.upload",
+      "prefix": [
+        "nestupload",
+        "nest-upload"
+      ],
+      "body": [
+        "location ^~ ${1:/api/uploads} {",
+        "    client_max_body_size ${2:100m};",
+        "    client_body_timeout ${3:120s};",
+        "    proxy_request_buffering off;",
+        "    proxy_pass http://${4:nestjs_backend};",
+        "    proxy_http_version 1.1;",
+        "    proxy_set_header Connection \"\";",
+        "    proxy_set_header Host \\$host;",
+        "    proxy_set_header X-Real-IP \\$remote_addr;",
+        "    proxy_set_header X-Forwarded-For \\$proxy_add_x_forwarded_for;",
+        "    proxy_set_header X-Forwarded-Proto \\$scheme;",
+        "    proxy_send_timeout ${5:300s};",
+        "    proxy_read_timeout ${5:300s};",
+        "    $0",
+        "}"
+      ],
+      "detail": "NestJS Large File Upload Proxy",
+      "description": "大文件上传接口专用 location，放宽请求体上限并关闭 proxy_request_buffering 实现边收边转。",
+      "category": "Files",
+      "notes": [
+        "仅针对上传路径放宽 client_max_body_size，避免全站暴露大包攻击面。",
+        "与 NestJS FileInterceptor/Multer 或流式上传（busboy/fastify-multipart）搭配使用。"
+      ],
+      "docsUrl": "https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_request_buffering",
+      "whenToUse": "为 NestJS 文件上传路由单独配置大体积请求体与超时。",
+      "tags": [
+        "nestjs",
+        "nginx",
+        "upload",
+        "files"
+      ],
+      "source": {
+        "origin": "project"
+      }
+    },
+    {
+      "id": "nestjs.nginx.static-uploads",
+      "prefix": [
+        "neststatic",
+        "nest-static"
+      ],
+      "body": [
+        "location ^~ ${1:/uploads/} {",
+        "    alias ${2:/var/www/nestjs/uploads/};",
+        "    autoindex off;",
+        "    expires ${3:30d};",
+        "    add_header Cache-Control \"public, max-age=2592000, immutable\";",
+        "    add_header X-Content-Type-Options \"nosniff\" always;",
+        "    types {",
+        "        image/jpeg jpg jpeg;",
+        "        image/png png;",
+        "        image/webp webp;",
+        "        image/gif gif;",
+        "        application/pdf pdf;",
+        "    }",
+        "    default_type application/octet-stream;",
+        "    $0",
+        "}"
+      ],
+      "detail": "NestJS Static Uploads Hosting",
+      "description": "静态上传文件直出托管块，关闭目录浏览、限定常见安全 MIME 类型并启用长效缓存与 nosniff。",
+      "category": "Files",
+      "notes": [
+        "使用 alias 时 location 与 alias 路径建议同时以 / 结尾，避免路径拼接漏洞。",
+        "生产高并发场景建议优先托管至对象存储（S3/OSS/COS）+ CDN。"
+      ],
+      "docsUrl": "https://nginx.org/en/docs/http/ngx_http_core_module.html#alias",
+      "whenToUse": "直接由 Nginx 高效托管 NestJS 本地上传目录中的静态文件。",
+      "tags": [
+        "nestjs",
+        "nginx",
+        "static",
+        "uploads"
+      ],
+      "source": {
+        "origin": "project"
+      }
+    },
+    {
+      "id": "nestjs.nginx.http-to-https",
+      "prefix": [
+        "nestssl",
+        "nest-https"
+      ],
+      "body": [
+        "server {",
+        "    listen 80;",
+        "    listen [::]:80;",
+        "    server_name ${1:api.example.com};",
+        "",
+        "    location ^~ /.well-known/acme-challenge/ {",
+        "        root ${2:/var/www/certbot};",
+        "    }",
+        "",
+        "    location / {",
+        "        return 301 https://\\$host\\$request_uri;",
+        "    }",
+        "}"
+      ],
+      "detail": "NestJS HTTP to HTTPS Redirect with ACME",
+      "description": "HTTP 80 端口强制跳转 HTTPS，并保留 Let's Encrypt Certbot ACME 证书续期校验路径。",
+      "category": "TLS & Redirect",
+      "notes": [
+        "\\$host 与 \\$request_uri 已做 TextMate 转义，展开后保留字面量变量。"
+      ],
+      "docsUrl": "https://certbot.eff.org/",
+      "whenToUse": "将 HTTP 流量 301 重定向到 HTTPS 并兼容自动证书续期。",
+      "tags": [
+        "nestjs",
+        "nginx",
+        "ssl",
+        "certbot"
+      ],
+      "source": {
+        "origin": "project"
+      }
+    },
+    {
+      "id": "nestjs.nginx.healthcheck",
+      "prefix": [
+        "nesthealth",
+        "nest-health"
+      ],
+      "body": [
+        "location = ${1:/health} {",
+        "    access_log off;",
+        "    # 仅允许内网或监控探针访问时取消注释：",
+        "    # allow 127.0.0.1;",
+        "    # allow 10.0.0.0/8;",
+        "    # deny all;",
+        "    proxy_pass http://${2:nestjs_backend};",
+        "    proxy_http_version 1.1;",
+        "    proxy_set_header Connection \"\";",
+        "    proxy_set_header Host \\$host;",
+        "    proxy_connect_timeout 2s;",
+        "    proxy_read_timeout 5s;",
+        "    $0",
+        "}"
+      ],
+      "detail": "NestJS Health Check Endpoint (Terminus)",
+      "description": "NestJS Terminus 健康检查端点配置，关闭访问日志、收紧超时并预留内网 ACL 限制模板。",
+      "category": "Observability",
+      "notes": [
+        "metrics（如 Prometheus /metrics）端点同样建议通过 allow/deny 限制为内网抓取。"
+      ],
+      "docsUrl": "https://docs.nestjs.com/recipes/terminus",
+      "whenToUse": "为 Kubernetes / 负载均衡探针暴露低噪声健康检查路径。",
+      "tags": [
+        "nestjs",
+        "nginx",
+        "healthcheck",
+        "terminus"
+      ],
+      "source": {
+        "origin": "project"
+      }
+    },
+    {
+      "id": "nestjs.nginx.rate-limit",
+      "prefix": [
+        "nestlimit",
+        "nest-limit"
+      ],
+      "body": [
+        "# 声明在 http {} 上下文中：",
+        "limit_req_zone \\$binary_remote_addr zone=${1:nest_api_limit}:10m rate=${2:20r/s};",
+        "limit_req_zone \\$binary_remote_addr zone=${3:nest_auth_limit}:10m rate=${4:5r/m};",
+        "limit_req_status 429;",
+        "",
+        "# 在 server {} 或 location {} 中引用：",
+        "# location /api/auth/ {",
+        "#     limit_req zone=${3:nest_auth_limit} burst=${5:5} nodelay;",
+        "#     proxy_pass http://nestjs_backend;",
+        "# }",
+        "$0"
+      ],
+      "detail": "NestJS Tiered Rate Limiting (API & Auth)",
+      "description": "面向 NestJS 的分级限流区（常规 API 与认证接口分离），统一返回 429 Too Many Requests。",
+      "category": "Security",
+      "notes": [
+        "limit_req_zone 必须在 http {} 上下文声明；limit_req 写在具体 location {} 中。",
+        "若前方还有 CDN/SLB，请先用 ngx_http_realip_module 还原真实 \\$remote_addr 再限流。"
+      ],
+      "docsUrl": "https://nginx.org/en/docs/http/ngx_http_limit_req_module.html",
+      "whenToUse": "对 NestJS 登录/注册等敏感接口与普通 API 配置不同速率限制。",
+      "tags": [
+        "nestjs",
+        "nginx",
+        "rate-limit",
+        "security"
+      ],
+      "source": {
+        "origin": "project"
+      }
+    },
+    {
+      "id": "nestjs.nginx.cors",
+      "prefix": [
+        "nestcors",
+        "nest-cors"
+      ],
+      "body": [
+        "# CORS 响应头（建议优先使用 NestJS app.enableCors()，仅在网关统一接管时使用）",
+        "if (\\$request_method = OPTIONS) {",
+        "    add_header Access-Control-Allow-Origin \"${1:https://app.example.com}\" always;",
+        "    add_header Access-Control-Allow-Methods \"GET, POST, PUT, PATCH, DELETE, OPTIONS\" always;",
+        "    add_header Access-Control-Allow-Headers \"Authorization, Content-Type, X-Requested-With\" always;",
+        "    add_header Access-Control-Allow-Credentials \"true\" always;",
+        "    add_header Access-Control-Max-Age 86400 always;",
+        "    add_header Content-Length 0;",
+        "    return 204;",
+        "}",
+        "add_header Access-Control-Allow-Origin \"${1:https://app.example.com}\" always;",
+        "add_header Access-Control-Allow-Credentials \"true\" always;",
+        "$0"
+      ],
+      "detail": "NestJS Gateway CORS Headers & Preflight",
+      "description": "网关层 CORS 预检与跨域响应头模板，包含 OPTIONS 204 快速响应与凭据支持。",
+      "category": "Security",
+      "notes": [
+        "请勿同时在 Nginx 与 NestJS 中重复输出 Access-Control-Allow-Origin，否则浏览器会因重复头报错。",
+        "启用 Allow-Credentials 时 Origin 不可设为 *，须指定明确域名或通过 map 白名单动态回显。"
+      ],
+      "docsUrl": "https://docs.nestjs.com/security/cors",
+      "whenToUse": "需要在 Nginx 层统一处理跨域与 OPTIONS 预检请求时使用。",
+      "tags": [
+        "nestjs",
+        "nginx",
+        "cors",
+        "security"
+      ],
+      "source": {
+        "origin": "project"
+      }
+    },
+    {
+      "id": "nestjs.nginx.security-headers",
+      "prefix": [
+        "nestsec",
+        "nest-security"
+      ],
+      "body": [
+        "server_tokens off;",
+        "add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;",
+        "add_header X-Content-Type-Options \"nosniff\" always;",
+        "add_header X-Frame-Options \"DENY\" always;",
+        "add_header Referrer-Policy \"strict-origin-when-cross-origin\" always;",
+        "add_header Permissions-Policy \"geolocation=(), microphone=(), camera=()\" always;",
+        "",
+        "# 拦截隐藏文件（.env、.git 等）与常见探测后缀",
+        "location ~ /\\\\. {",
+        "    deny all;",
+        "    access_log off;",
+        "    log_not_found off;",
+        "}",
+        "",
+        "# 生产环境如需隐藏 Swagger 文档可取消注释",
+        "# location ~ ^/${1:api/docs} {",
+        "#     deny all;",
+        "#     return 404;",
+        "# }",
+        "$0"
+      ],
+      "detail": "NestJS Security Headers & Dotfile Block",
+      "description": "NestJS 生产安全加固片段，包含 HSTS、防 MIME 嗅探、防点击劫持、隐藏版本信息及敏感路径拦截。",
+      "category": "Security",
+      "notes": [
+        "注意：Nginx 子 location 若写了 add_header，会覆盖 server 级继承的所有 add_header。",
+        "若后端已通过 helmet 注入部分头，请避免重复设置冲突值。"
+      ],
+      "docsUrl": "https://docs.nestjs.com/security/helmet",
+      "whenToUse": "为 NestJS 生产站点快速补齐安全响应头与敏感路径拦截。",
+      "tags": [
+        "nestjs",
+        "nginx",
+        "security",
+        "headers"
+      ],
+      "source": {
+        "origin": "project"
+      }
+    }
+  ]
+}
