@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台全局统一滚动条与终端局部滚动条样式。
  * @implementation 集中管理原生滚动条隐藏、自定义悬浮滑块、减少动效降级与 xterm 视口滚动条，对齐 check:ui 滚动条白名单。
- * @updated 2026-12-26T07:15:00-06:00
+ * @updated 2026-12-29T21:53:00-08:00
  */
 /* Unified global scrollbar system (single source of truth; guarded by scripts/checks/ui.mts). */
 @layer base {
@@ -31,7 +31,7 @@
     position: fixed;
     inset: 0;
     pointer-events: none;
-    z-index: 9999;
+    z-index: var(--z-scrollbar);
   }
 
   .atelier-scrollbar-thumb {

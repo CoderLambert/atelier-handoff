@@ -1,7 +1,7 @@
 /**
  * @file 定义快捷导航与快捷设置的局部布局。
  * @implementation 使用工作台主题呈现命令、键位和验证反馈，长表格只在自身区域滚动。
- * @updated 2026-11-26T22:00:00+08:00
+ * @updated 2026-12-29T21:53:00-08:00
  */
 .shortcut-navigator.react-dialog {
   width: min(560px, calc(100% - 32px));
@@ -231,14 +231,14 @@
 .which-key-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 72;
+  z-index: var(--z-command);
   background: transparent;
 }
 .which-key-bar-anchor {
   position: fixed;
   inset-inline: 0;
   bottom: 18px;
-  z-index: 74;
+  z-index: var(--z-command-bar);
   display: flex;
   justify-content: center;
   padding-inline: 16px;
@@ -396,7 +396,7 @@
 .rail-keytip-layer {
   position: fixed;
   inset: 0;
-  z-index: 75;
+  z-index: var(--z-command-hint);
   pointer-events: none;
 }
 .rail-keytip-pill {
@@ -438,7 +438,7 @@
 .hint-layer {
   position: fixed;
   inset: 0;
-  z-index: 76;
+  z-index: var(--z-command-hint);
   pointer-events: none;
 }
 .hint-badge {
@@ -475,7 +475,7 @@
   top: 14px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 77;
+  z-index: var(--z-command-hud);
   pointer-events: none;
   display: inline-flex;
   align-items: center;

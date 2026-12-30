@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台的下拉菜单控件。
  * @implementation 封装 Radix UI DropdownMenu（含级联子菜单 Sub/SubTrigger/SubContent 与单选 RadioGroup/RadioItem），统一浮层边距、圆角、内缩分隔线与柔和悬停/聚焦态。
- * @updated 2026-12-16T00:35:00+08:00
+ * @updated 2026-12-29T21:53:00-08:00
  */
 import * as Primitive from '@radix-ui/react-dropdown-menu';
 import { Check, ChevronRight } from 'lucide-react';
@@ -37,7 +37,7 @@ export function DropdownMenuContent({
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
         className={cn(
-          'z-50 min-w-44 overflow-hidden rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-(--ui-shadow-overlay) outline-none animate-in fade-in-0 zoom-in-95',
+          'z-(--z-popover) min-w-44 overflow-hidden rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-(--ui-shadow-overlay) outline-none animate-in fade-in-0 zoom-in-95',
           className,
         )}
         {...props}
@@ -77,7 +77,7 @@ export function DropdownMenuSubContent({
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
         className={cn(
-          'z-50 min-w-44 overflow-hidden rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-(--ui-shadow-overlay) outline-none animate-in fade-in-0 zoom-in-95',
+          'z-(--z-popover) min-w-44 overflow-hidden rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-(--ui-shadow-overlay) outline-none animate-in fade-in-0 zoom-in-95',
           className,
         )}
         {...props}

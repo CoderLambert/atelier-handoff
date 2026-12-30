@@ -1,7 +1,7 @@
 /**
  * @file 提供基于 Radix UI 的 shadcn 风格 Tooltip 提示组件。
  * @implementation 封装 TooltipProvider、Tooltip、TooltipTrigger、TooltipContent 与便捷包装 AppTooltip，复用工作台浮层主题令牌与动效规范，替代原生 title 提示。
- * @updated 2026-12-29T21:20:00-08:00
+ * @updated 2026-12-29T21:53:00-08:00
  */
 import * as Primitive from '@radix-ui/react-tooltip';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
@@ -36,7 +36,7 @@ export function TooltipContent({
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
         className={cn(
-          'z-[2000] max-w-xs break-words rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs leading-snug text-popover-foreground shadow-(--ui-shadow-overlay) outline-none select-none pointer-events-none animate-in fade-in-0 zoom-in-95',
+          'z-(--z-tooltip) max-w-xs break-words rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs leading-snug text-popover-foreground shadow-(--ui-shadow-overlay) outline-none select-none pointer-events-none animate-in fade-in-0 zoom-in-95',
           className,
         )}
         {...props}
