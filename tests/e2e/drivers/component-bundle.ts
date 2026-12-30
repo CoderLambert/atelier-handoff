@@ -79,6 +79,14 @@ async function compileFrontendBundle(
     loader: { '.css': 'empty' },
     plugins: esbuildPlugins ? [...esbuildPlugins] : undefined,
     alias: {
+      '@atelier/markdown': path.join(REPO_ROOT, 'packages', 'markdown', 'src', 'index.tsx'),
+      '@atelier/markdown/style.css': path.join(
+        REPO_ROOT,
+        'packages',
+        'markdown',
+        'src',
+        'style.css',
+      ),
       'monaco-editor/esm/vs/editor/editor.api': path.join(
         REPO_ROOT,
         'node_modules',

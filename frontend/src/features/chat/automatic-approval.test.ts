@@ -1,16 +1,10 @@
 /**
  * @file 验证会话自动审批模式与任务发送行为。
- * @implementation 使用存储和发送替身检查直接运行或入队后的模式、Skill 与单次费用处理，以及串行保存、迟到编辑保护和会话隔离。
- * @updated 2026-11-20T23:09:03+08:00
+ * @implementation 使用存储和发送替身检查直接运行或入队后的模式、Skill 与单次费用处理，以及串行保存、迟到编辑保护和会话隔离；浏览器菜单用例已迁移至 browser/automatic-approval.browser.test.ts。
+ * @updated 2026-12-30T23:59:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { existsSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
-import { chromium } from 'playwright-core';
-import { routeLocalServerToVirtualOrigin } from '../../test-helpers/browser-mount';
 import type { Draft, Run, SendSessionMessageResult } from '@shared/types';
 import { actions, store } from '@/app/store';
 import {
@@ -477,107 +471,6 @@ test('native preference never leaks into readonly profiles, disabled desktop cap
     }
   }
 });
-
-const browserPath = [
-  process.env.ATELIER_TEST_CHROMIUM,
-  '/usr/bin/chromium',
-  '/usr/bin/chromium-browser',
-].find((path) => path && existsSync(path));
-test(
-  'native mode menu explicitly switches to controlled and follows authoritative availability and profile scope',
-  { skip: !browserPath, timeout: 30000 },
-  async () => {
-    const root = fileURLToPath(new URL('../../../', import.meta.url));
-    const compiled = await build({
-      absWorkingDir: root,
-      stdin: {
-        resolveDir: root,
-        loader: 'tsx',
-        contents: `
-      import React, {useState} from 'react';
-      import {createRoot} from 'react-dom/client';
-      import {ComposerModeSelector} from '@features/chat/mode-selector';
-      import {composerMode,withComposerMode} from '@features/chat/run/mode';
-      function App() {
-        const [draft,setDraft]=useState({text:'',contextPaths:[],attachmentIds:[],mode:'edit',executionPreference:'native-v1'});
-        const [available,setAvailable]=useState(true);
-        const [readonly,setReadonly]=useState(false);
-        window.configureFixture=(nextAvailable,nextReadonly)=>{setAvailable(nextAvailable);setReadonly(nextReadonly);};
-        return <><ComposerModeSelector mode={composerMode(draft,readonly,available)} nativeExecution={available} readonlyProfile={readonly} disabled={false} onModeChange={mode=>setDraft(previous=>withComposerMode(previous,mode))}/><output id="draft">{JSON.stringify(draft)}</output></>;
-      }
-      createRoot(document.getElementById('app')).render(<App/>);
-    `,
-      },
-      tsconfig: `${root}/tsconfig.json`,
-      bundle: true,
-      write: false,
-      format: 'esm',
-      platform: 'browser',
-    });
-    const bundle = compiled.outputFiles[0]?.text;
-    assert.ok(bundle);
-    const server = createServer((req, res) => {
-      if (req.url === '/bundle.js') {
-        res.setHeader('content-type', 'text/javascript');
-        res.end(bundle);
-        return;
-      }
-      res.setHeader('content-type', 'text/html');
-      res.end(
-        '<!doctype html><html lang="zh"><head><meta charset="utf-8"></head><body><div id="app"></div><script type="module" src="/bundle.js"></script></body></html>',
-      );
-    });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    const address = server.address();
-    assert.ok(address && typeof address === 'object');
-    const browser = await chromium.launch({
-      executablePath: browserPath,
-      headless: true,
-      args: ['--no-sandbox'],
-    });
-    try {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-      page.setDefaultTimeout(3000);
-      const errors: string[] = [];
-      page.on('pageerror', (error) => errors.push(error.message));
-      const origin = await routeLocalServerToVirtualOrigin(page, address.port);
-      await page.goto(origin);
-      const selector = page.getByRole('combobox', { name: '运行模式', exact: true });
-      await selector.waitFor();
-      assert.match(await selector.innerText(), /本机信任/);
-      await selector.click();
-      await page.getByRole('option', { name: /^受控修改/ }).click();
-      assert.match(await selector.innerText(), /受控修改/);
-      assert.match(await page.locator('#draft').innerText(), /project-v1/);
-      await selector.click();
-      await page.getByRole('option', { name: /^本机信任/ }).click();
-      assert.match(await page.locator('#draft').innerText(), /native-v1/);
-      await page.evaluate('window.configureFixture(false,false)');
-      await selector.click();
-      assert.equal(await page.getByRole('option', { name: /^本机信任/ }).count(), 0);
-      await page.keyboard.press('Escape');
-      assert.match(await selector.innerText(), /受控修改/);
-      await selector.click();
-      await page.getByRole('option', { name: /^全工具自动化/ }).click();
-      assert.match(await selector.innerText(), /全工具自动化/);
-      assert.equal(await page.getByRole('button', { name: /全网搜索 Skill/ }).count(), 0);
-      await page.evaluate('window.configureFixture(true,true)');
-      await selector.click();
-      assert.equal(await page.getByRole('option', { name: /^本机信任/ }).count(), 0);
-      assert.equal(
-        await page.getByRole('option', { name: /^受控修改/ }).getAttribute('aria-disabled'),
-        'true',
-      );
-      await page.keyboard.press('Escape');
-      assert.match(await selector.innerText(), /只读/);
-      assert.deepEqual(errors, []);
-    } finally {
-      await browser.close();
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
-  },
-);
 
 test('permission detail parser retains automatic decision provenance and accepts old manual records', () => {
   const record = {
