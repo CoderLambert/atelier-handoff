@@ -60,6 +60,7 @@ export {
   discardWorktreeFiles,
   draftWorktreeCommit,
   applyWorktreeHunk,
+  resolveWorktreeConflict,
   updateWorktreeIndex,
 } from './worktree/writes.js';
 export { readWorktreeRootSettings, updateWorktreeRootSettings } from './worktree/managed-root.js';
@@ -68,6 +69,7 @@ export {
   clearGitBlameCache,
   parseGitBlamePorcelain,
   parseGitBlamePorcelainWindow,
+  readGitFileBlame,
   readGitLineBlame,
   resolveHeadFast,
   type GitLineBlame,
@@ -91,3 +93,6 @@ export {
   readGitCompareFilePair,
   readGitCompareSummary,
 } from './git-compare.js';
+export { writeGitConflictResolution } from './git-conflict-write.js';
+export { readGitFileHistory } from './git-file-history.js';
+export { createGitPr, readGitPrStatus, summarizePrChecks, type GhCliRunner } from './github-pr.js';

@@ -9,6 +9,7 @@ import type {
   GitCommitRequest,
   GitFileDiscardRequest,
   GitFileIndexRequest,
+  GitConflictWriteRequest,
   GitHunkApplyRequest,
 } from '#shared/git/git-workbench.js';
 import type { Project } from '#shared/types.js';
@@ -18,6 +19,7 @@ import { suggestCommitMessage } from '../commit-suggestion.js';
 import type { DevelopmentWorktrees } from '../development-worktrees.js';
 import { discardGitFiles } from '../git-file-discard.js';
 import { updateGitFileIndex } from '../git-file-index.js';
+import { writeGitConflictResolution } from '../git-conflict-write.js';
 import { applyGitHunk } from '../git-hunk-ops.js';
 import { commitStagedChanges, readStagedChanges } from '../staged-commit.js';
 
@@ -78,4 +80,13 @@ export function applyWorktreeHunk(
   input: GitHunkApplyRequest,
 ) {
   return worktrees.writeCheckout(project, id, (git) => applyGitHunk(git, input));
+}
+
+export function resolveWorktreeConflict(
+  worktrees: Pick<DevelopmentWorktrees, 'writeCheckout'>,
+  project: Project,
+  id: string,
+  input: GitConflictWriteRequest,
+) {
+  return worktrees.writeCheckout(project, id, (git) => writeGitConflictResolution(git, input));
 }
