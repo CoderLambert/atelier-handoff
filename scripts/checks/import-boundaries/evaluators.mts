@@ -12,6 +12,8 @@ import {
   HARD_LINE_LIMIT,
   RATCHET_LINE_LIMIT,
   SCRIPTS_CHECKS_SOFT_LIMIT,
+  SCRIPTS_LINE_RATCHET,
+  SCRIPTS_RATCHET_LIMIT,
   SOFT_LINE_LIMIT,
   SOFT_LINE_RATCHET,
   featureOwner,
@@ -137,8 +139,34 @@ export function evaluateLineLimit(file: string, lines: number): LineLimitEvaluat
     return {};
   }
 
+  if (!isTest(file) && inDirectory(file, 'scripts')) {
+    if (Object.hasOwn(SCRIPTS_LINE_RATCHET, file)) {
+      const ceiling = SCRIPTS_LINE_RATCHET[file];
+      if (ceiling !== undefined && lines > ceiling) {
+        return {
+          error: `${file}: ${lines} lines exceeds its scripts ratchet ceiling (${ceiling}); split by stage or scenario instead of growing.`,
+          tier: 'ratchet',
+        };
+      }
+      if (lines > SCRIPTS_RATCHET_LIMIT) {
+        return {
+          tier: 'info',
+          softWarning: `${file}: ${lines} lines (scripts ratchet ceiling ${ceiling}; split into thin CLI entry + stage/scenario modules)`,
+        };
+      }
+      return {};
+    }
+    if (lines > SCRIPTS_RATCHET_LIMIT) {
+      return {
+        error: `${file}: ${lines} lines exceeds the ${SCRIPTS_RATCHET_LIMIT}-line scripts ratchet; split into a thin CLI entry plus stage/scenario modules (see .claude/rules/repo-structure.md).`,
+        tier: 'ratchet',
+      };
+    }
+    return {};
+  }
+
   const isDeclarative = DECLARATIVE_LINE_LIMIT_EXEMPTIONS.some((pattern) => pattern.test(file));
-  if (isTest(file) || isDeclarative || inDirectory(file, 'scripts')) {
+  if (isTest(file) || isDeclarative) {
     return {};
   }
 
