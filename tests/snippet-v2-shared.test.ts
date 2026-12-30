@@ -1,6 +1,6 @@
 /**
  * @file 验证 Snippet Schema v2、TextMate 变量派生、O(N) 诊断引擎、VS Code JSONC 双向转换与内置多语言片段包。
- * @implementation 覆盖向后兼容、XOR path/snippets 校验、JS 模板 ${expr} 漏转义 error、Nginx $host warning、Transform ReDoS 拦截、JSONC 解析与 5 套内置多语言包完整性。
+ * @implementation 覆盖向后兼容、XOR path/snippets 校验、JS 模板 ${expr} 漏转义 error、Nginx $host warning、Transform ReDoS 拦截、JSONC 解析与 6 套内置多语言包完整性。
  * @updated 2026-12-30T14:15:00+08:00
  */
 import assert from 'node:assert/strict';
