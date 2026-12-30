@@ -36,7 +36,7 @@ paths:
 ## 交互组件的约定
 
 - 弹窗组合 `DialogContent`、`DialogTitle`、`DialogDescription`、正文与操作区，优先使用现有触发/关闭组件。长内容在正文滚动，保存、取消和关闭可达。验证初始焦点、Tab 顺序、Esc、关闭后焦点返回；未保存和提交中行为要明确。
-- **禁止使用原生 HTML `title` 悬浮提示**：所有工具提示、截断文本全文预览与图标按钮说明统一使用 `@components/ui/tooltip`（`AppTooltip` / `Tooltip`），禁止在新代码中新增原生 `title=` 属性；既有历史代码与第三方插件的原生 `title=` 由工作区根部的 `GlobalTitleTooltipBridge` 统一接管渲染为 shadcn Tooltip。
+- **统一 shadcn `Tooltip`（机械门禁零容忍）**：所有工具提示、截断文本全文预览与图标按钮说明必须使用 `@components/ui/tooltip`（`AppTooltip` / `Tooltip`）。`npm run check:ui` 机械拦截三类违规：① 禁止新增原生 HTML `title=`（`<iframe>` 除外）及 `<Button title=...>`（存量由 `scripts/checks/ui-tooltip-ratchet.json` 只减不增棘轮锁死，并由工作区根部 `GlobalTitleTooltipBridge` 兜底渲染）；② 禁止 CSS `::before` / `::after` 配合 `content: attr(aria-label|title|data-tooltip)` 手写伪元素提示；③ 禁止业务/插件自行手写 `role="tooltip"`（防止与全局接管层重叠出现双层提示框）。
 - 点击附件名称打开预览，移除通过独立按钮。图标按钮使用 `type="button"` 和 `aria-label`。输入框保留 IME、粘贴和键盘提交；异步过程中防止重复提交并保全输入。
 - 每个有远端数据的视图可演示加载、成功、空、失败重试及禁用状态。查询层拥有请求状态；组件从 hook 接收 `isPending`、错误、数据与重试动作。用 effect 同步两个状态副本前，先判断能否直接派生值。
 - Electron 的原生网页层由宿主挂载。弹窗覆盖、窗口缩放、标签切换和隐藏时同步 BrowserSlot。需要人手接管的网站必须能实际输入和滚动。

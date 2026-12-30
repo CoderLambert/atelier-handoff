@@ -1,7 +1,7 @@
 /**
  * @file 检查前端与插件基础控件的主题、控件、焦点环、动效约定及插件行数、硬编码颜色与原生控件棘轮。
  * @implementation 作为薄入口编排 scripts/checks/ui/ 子模块（types、tsx-checks、css-checks、self-test），支持复用共享 SourceSnapshot 与隔离上报单文件语法错误，宿主规则零容忍，插件行数/硬编码颜色/原生 checkbox/textarea 统一记入 scripts/checks/plugin-ratchet.json。
- * @updated 2026-12-28T04:42:00-06:00
+ * @updated 2026-12-29T21:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import type { Dirent } from 'node:fs';
@@ -22,12 +22,16 @@ import {
   PLUGIN_RATCHET_TIGHTEN_DELTA,
   TOKEN_AND_SCROLLBAR_FILES,
   checkPluginRatchet,
+  checkTooltipRatchet,
   countHexColors,
   countLines,
   pluginRatchetSchema,
   sortPluginRatchet,
+  sortTooltipRatchet,
+  tooltipRatchetSchema,
   type PluginControlRatchetBucket,
   type PluginRatchetBudget,
+  type TooltipRatchetBudget,
   type Violation,
 } from './ui/types.mjs';
 
@@ -38,12 +42,14 @@ export {
   checkCss,
   checkPluginControls,
   checkPluginRatchet,
+  checkTooltipRatchet,
   checkTsx,
   countHexColors,
   countLines,
   runUiSelfTest,
   type PluginControlRatchetBucket,
   type PluginRatchetBudget,
+  type TooltipRatchetBudget,
   type Violation,
 };
 
@@ -55,6 +61,7 @@ async function scanRepository(
 ): Promise<{
   hardErrors: string[];
   pluginRatchet: PluginRatchetBudget;
+  tooltipRatchet: TooltipRatchetBudget;
 }> {
   const snapshot = snapshotOverride ?? createSourceSnapshot(repoRoot);
   const hardErrors: string[] = [];
@@ -63,6 +70,10 @@ async function scanRepository(
     hardcodedHexColors: {},
     rawCheckbox: {},
     rawTextarea: {},
+  };
+  const tooltipRatchet: TooltipRatchetBudget = {
+    hostNativeTitle: {},
+    pluginNativeTitle: {},
   };
 
   const frontendFiles = await snapshot.listFiles(
@@ -87,7 +98,12 @@ async function scanRepository(
       }
     }
     for (const violation of violations) {
-      hardErrors.push(`${file}:${violation.line} ${violation.rule}: ${violation.detail}`);
+      if (violation.tooltipRatchetBucket) {
+        const bucketMap = tooltipRatchet[violation.tooltipRatchetBucket];
+        bucketMap[file] = (bucketMap[file] ?? 0) + 1;
+      } else {
+        hardErrors.push(`${file}:${violation.line} ${violation.rule}: ${violation.detail}`);
+      }
     }
   }
 
@@ -142,6 +158,9 @@ async function scanRepository(
           if (violation.pluginRatchetBucket) {
             const bucketMap = pluginRatchet[violation.pluginRatchetBucket];
             bucketMap[file] = (bucketMap[file] ?? 0) + 1;
+          } else if (violation.tooltipRatchetBucket) {
+            const bucketMap = tooltipRatchet[violation.tooltipRatchetBucket];
+            bucketMap[file] = (bucketMap[file] ?? 0) + 1;
           } else {
             hardErrors.push(`${file}:${violation.line} ${violation.rule}: ${violation.detail}`);
           }
@@ -153,6 +172,7 @@ async function scanRepository(
   return {
     hardErrors,
     pluginRatchet: sortPluginRatchet(pluginRatchet),
+    tooltipRatchet: sortTooltipRatchet(tooltipRatchet),
   };
 }
 
@@ -160,11 +180,21 @@ export async function runUiCheck(
   repoRoot: string = defaultRepoRoot,
   snapshotOverride?: SourceSnapshot,
 ): Promise<{ errors: string[]; summary: string }> {
-  const { hardErrors, pluginRatchet } = await scanRepository(repoRoot, snapshotOverride);
+  const { hardErrors, pluginRatchet, tooltipRatchet } = await scanRepository(
+    repoRoot,
+    snapshotOverride,
+  );
   const pluginBudget = pluginRatchetSchema.parse(
     JSON.parse(await readFile(join(repoRoot, 'scripts/checks/plugin-ratchet.json'), 'utf8')),
   );
-  const errors = [...hardErrors, ...checkPluginRatchet(pluginRatchet, pluginBudget)];
+  const tooltipBudget = tooltipRatchetSchema.parse(
+    JSON.parse(await readFile(join(repoRoot, 'scripts/checks/ui-tooltip-ratchet.json'), 'utf8')),
+  );
+  const errors = [
+    ...hardErrors,
+    ...checkPluginRatchet(pluginRatchet, pluginBudget),
+    ...checkTooltipRatchet(tooltipRatchet, tooltipBudget),
+  ];
   return { errors, summary: 'UI semantics checked.' };
 }
 
@@ -194,6 +224,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     runUiSelfTest();
   } else if (process.argv.includes('--plugin-inventory')) {
     console.log(JSON.stringify(await buildMergedUiPluginInventory(defaultRepoRoot), null, 2));
+  } else if (process.argv.includes('--tooltip-inventory')) {
+    const { tooltipRatchet } = await scanRepository(defaultRepoRoot);
+    console.log(JSON.stringify(tooltipRatchet, null, 2));
   } else {
     const { errors, summary } = await runUiCheck(defaultRepoRoot);
     assert.equal(errors.length, 0, errors.join('\n'));

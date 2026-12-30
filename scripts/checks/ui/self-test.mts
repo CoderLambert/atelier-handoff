@@ -1,16 +1,18 @@
 /**
  * @file 提供 UI 静态检查器的自测套件。
  * @implementation 断言 TSX 控件/颜色/字号/button type、CSS 焦点环/旧令牌/滚动条、隐藏 file 输入判定以及插件行数、硬编码颜色与原生控件（checkbox/textarea）双向棘轮规则。
- * @updated 2026-12-28T04:22:00-06:00
+ * @updated 2026-12-29T21:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import { checkCss } from './css-checks.mjs';
 import { checkPluginControls, checkTsx } from './tsx-checks.mjs';
 import {
   checkPluginRatchet,
+  checkTooltipRatchet,
   countHexColors,
   countLines,
   type PluginRatchetBudget,
+  type TooltipRatchetBudget,
 } from './types.mjs';
 
 export function runUiSelfTest(): void {
@@ -251,5 +253,86 @@ export function runUiSelfTest(): void {
     ).some((e) => e.includes('remove it from scripts/checks/plugin-ratchet.json')),
     'plugin ratchet must prompt removal when file drops <= 600 lines',
   );
+  // Tooltip guardrails: CSS pseudo-element tooltips, hand-rolled role="tooltip", and native title= ratchet
+  assert.equal(
+    checkCss('.tab::after { content: attr(aria-label); }', 'feature.css')[0]?.rule,
+    'custom-tooltip',
+  );
+  assert.equal(
+    checkCss('.tab::before { content: attr(data-tooltip); }', 'feature.css')[0]?.rule,
+    'custom-tooltip',
+  );
+  assert.equal(
+    checkCss('.editor::before { content: attr(data-placeholder); }', 'feature.css').length,
+    0,
+  );
+  assert.equal(
+    checkTsx(`const t = <span role="tooltip">Tip</span>;`, 'features/demo.tsx')[0]?.rule,
+    'custom-tooltip',
+  );
+  assert.equal(
+    checkTsx(`const t = <span role="tooltip">Tip</span>;`, 'components/ui/tooltip.tsx').length,
+    0,
+  );
+  assert.equal(
+    checkPluginControls(`const t = <span role="tooltip">Tip</span>;`)[0]?.rule,
+    'custom-tooltip',
+  );
+  const nativeTitleRes = checkTsx(
+    `import { Button } from '@components/ui/button';
+     const a = <button type="button" title="Close">X</button>;
+     const b = <Button title="Save">Save</Button>;
+     const c = <iframe title="Preview" />;
+     const d = <Card title="Section Heading" />;`,
+    'features/demo.tsx',
+  );
+  assert.deepEqual(
+    nativeTitleRes.map(({ rule, detail, tooltipRatchetBucket }) => [
+      rule,
+      detail,
+      tooltipRatchetBucket,
+    ]),
+    [
+      ['native-title', '<button title=...>', 'hostNativeTitle'],
+      ['native-title', '<Button title=...>', 'hostNativeTitle'],
+    ],
+  );
+  const pluginTitleRes = checkPluginControls(
+    `const a = <span title="Tip">X</span>; const b = <iframe title="Frame" />;`,
+  );
+  assert.deepEqual(
+    pluginTitleRes.map(({ rule, detail, tooltipRatchetBucket }) => [
+      rule,
+      detail,
+      tooltipRatchetBucket,
+    ]),
+    [['native-title', '<span title=...>', 'pluginNativeTitle']],
+  );
+  const tooltipBase: TooltipRatchetBudget = {
+    hostNativeTitle: { 'features/demo.tsx': 2 },
+    pluginNativeTitle: { 'examples/plugins/demo/src/client/App.tsx': 1 },
+  };
+  assert.deepEqual(checkTooltipRatchet(tooltipBase, tooltipBase), []);
+  assert.equal(
+    checkTooltipRatchet(
+      {
+        hostNativeTitle: { 'features/demo.tsx': 3, 'features/new.tsx': 1 },
+        pluginNativeTitle: { 'examples/plugins/demo/src/client/App.tsx': 2 },
+      },
+      tooltipBase,
+    ).length,
+    3,
+  );
+  assert.equal(
+    checkTooltipRatchet(
+      {
+        hostNativeTitle: { 'features/demo.tsx': 1 },
+        pluginNativeTitle: {},
+      },
+      tooltipBase,
+    ).length,
+    2,
+  );
+
   console.log('UI semantics self-test passed.');
 }
