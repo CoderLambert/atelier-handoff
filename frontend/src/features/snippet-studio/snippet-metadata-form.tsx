@@ -1,7 +1,7 @@
 /**
  * @file 渲染单个代码片段的主属性行（触发前缀与简短标题）及可折叠的高级元数据抽屉（分类、官方文档、说明与模板/选区包裹开关）。
- * @implementation 编辑态以 Textarea 替代单行说明输入；只读态以高对比度阅读卡片呈现说明文档、适用场景、注意事项与可点击官方文档链接，并在抽屉内联展示只读锁原因与一键复制解锁入口。
- * @updated 2026-12-30T02:22:00-08:00
+ * @implementation 编辑态以 Textarea 替代单行说明输入并保留只读适用场景/注意事项预览；只读态以高对比度阅读卡片呈现说明文档、适用场景、注意事项与安全官方文档链接，并在抽屉内联展示只读锁原因与一键复制解锁入口。
+ * @updated 2026-12-30T02:26:00-08:00
  */
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Copy, ExternalLink, Lock } from 'lucide-react';
@@ -101,8 +101,10 @@ export function SnippetMetadataForm({
   const [expanded, setExpanded] = useState(hasDocumentation);
 
   const safeDocsUrl = resolveSafeHttpUrl(snippet.docsUrl);
+  const rawDocsUrl = snippet.docsUrl?.trim() ?? '';
   const lockReason = t('snippetStudio.readonlyFieldsReason');
   const notes = snippet.notes?.filter((n) => n.trim().length > 0) ?? [];
+  const hasGuidanceContext = Boolean(snippet.whenToUse?.trim() || notes.length > 0);
 
   const summaryTags: Array<{ id: string; label: string }> = [];
   if (snippet.category) summaryTags.push({ id: 'category', label: snippet.category });
@@ -235,6 +237,8 @@ export function SnippetMetadataForm({
                         <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                       </a>
                     </AppTooltip>
+                  ) : rawDocsUrl ? (
+                    <span className="truncate font-mono text-muted-foreground">{rawDocsUrl}</span>
                   ) : (
                     <span className="text-muted-foreground">
                       {t('snippetStudio.field.emptyValue')}
@@ -310,18 +314,50 @@ export function SnippetMetadataForm({
                 ) : null}
               </div>
             ) : (
-              <Textarea
-                rows={3}
-                value={snippet.description ?? ''}
-                placeholder={t('snippetStudio.field.descriptionPlaceholder')}
-                className="min-h-20 text-xs leading-relaxed"
-                onChange={(e) =>
-                  onChange({
-                    ...snippet,
-                    description: e.target.value || undefined,
-                  })
-                }
-              />
+              <>
+                <Textarea
+                  rows={3}
+                  value={snippet.description ?? ''}
+                  placeholder={t('snippetStudio.field.descriptionPlaceholder')}
+                  className="min-h-20 text-xs leading-relaxed"
+                  onChange={(e) =>
+                    onChange({
+                      ...snippet,
+                      description: e.target.value || undefined,
+                    })
+                  }
+                />
+                {hasGuidanceContext ? (
+                  <div className="snippet-studio-doc-card mt-1.5">
+                    {snippet.whenToUse?.trim() ? (
+                      <div>
+                        <div className="font-medium text-muted-foreground">
+                          {t('snippetStudio.field.whenToUse')}
+                        </div>
+                        <p className="mt-0.5 break-words leading-relaxed text-foreground">
+                          {snippet.whenToUse}
+                        </p>
+                      </div>
+                    ) : null}
+                    {notes.length > 0 ? (
+                      <div
+                        className={snippet.whenToUse?.trim() ? 'snippet-studio-doc-section' : ''}
+                      >
+                        <div className="font-medium text-muted-foreground">
+                          {t('snippetStudio.field.notes')}
+                        </div>
+                        <ul className="snippet-studio-doc-notes">
+                          {notes.map((note, idx) => (
+                            <li key={idx} className="break-words leading-relaxed text-foreground">
+                              {note}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </>
             )}
           </div>
 

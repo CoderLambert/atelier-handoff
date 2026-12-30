@@ -1,7 +1,7 @@
 /**
  * @file 提供 Emmet 的 Tab 快捷键展开（单光标 Snippet 插入与多光标原子展开）动作注册。
- * @implementation 按当前光标语义解析缩写，单光标优先复用 Monaco snippetController2，多光标以单次 executeEdits 原子写入；未命中 Emmet 时按 tabCompletion 配置优先委托 insertBestCompletion（兜底回退 tab）以兼容代码片段 Tab 展开。
- * @updated 2026-12-30T02:15:00-08:00
+ * @implementation 按当前光标语义解析缩写，单光标优先复用 Monaco snippetController2，多光标以单次 executeEdits 原子写入；未命中 Emmet 且处于词尾与 tabCompletion='on' 时委托 insertBestCompletion（兜底回退 tab）以兼容代码片段 Tab 展开。
+ * @updated 2026-12-30T02:26:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PrunedMonaco } from '@components/code/monaco/monaco-runtime';
@@ -22,6 +22,7 @@ import { isLikelyJsxTextContext } from './jsx-context';
 import { isHtmlOrSfcModel, isJsxCapableModel } from './jsx-normalize';
 
 const SNIPPET_PREFIX_TRAILING_CHAR = /[a-zA-Z0-9_@./!-]$/u;
+const SNIPPET_PREFIX_TOKEN_CHAR = /[a-zA-Z0-9_@./!-]/u;
 
 interface SnippetControllerLike {
   insert?: (template: string, opts?: { overwriteBefore?: number; overwriteAfter?: number }) => void;
@@ -43,11 +44,14 @@ function shouldDelegateToTabCompletion(
   const tabCompletionOption = monaco.editor?.EditorOption?.tabCompletion;
   if (typeof ed.getOption === 'function' && tabCompletionOption !== undefined) {
     const mode = ed.getOption(tabCompletionOption);
-    if (mode === 'off') return false;
+    if (mode !== 'on') return false;
   }
   const lineText = model.getLineContent(position.lineNumber);
   const beforeCursor = lineText.slice(0, position.column - 1);
-  return SNIPPET_PREFIX_TRAILING_CHAR.test(beforeCursor);
+  if (!SNIPPET_PREFIX_TRAILING_CHAR.test(beforeCursor)) return false;
+  const afterChar = lineText[position.column - 1];
+  if (afterChar && SNIPPET_PREFIX_TOKEN_CHAR.test(afterChar)) return false;
+  return true;
 }
 
 function triggerTabFallback(

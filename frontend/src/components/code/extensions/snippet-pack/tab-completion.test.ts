@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 编辑器代码片段 Tab 展开完整链路：默认编辑器选项、Emmet Tab 回退委托与 snippet-pack 预选/过滤元数据。
- * @implementation 覆盖 buildMonacoEditorOptions 的 tabCompletion/snippetSuggestions 配置、registerEmmetTabAction 未命中 Emmet 时的 insertBestCompletion 委托以及 createSnippetPackExtension 的 filterText/preselect/长文件前缀排序。
- * @updated 2026-12-30T02:16:00-08:00
+ * @implementation 覆盖 buildMonacoEditorOptions 的 tabCompletion/snippetSuggestions 配置、registerEmmetTabAction 未命中 Emmet 时的 insertBestCompletion 委托与词中/模式边界守卫，以及 createSnippetPackExtension 的 filterText/preselect/长文件前缀排序。
+ * @updated 2026-12-30T02:26:00-08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -18,7 +18,7 @@ test('buildMonacoEditorOptions enables tabCompletion and prioritizes snippetSugg
   assert.equal(opts.snippetSuggestions, 'top');
 });
 
-test('registerEmmetTabAction delegates non-Emmet prefix tokens to insertBestCompletion with tab fallback', () => {
+test('registerEmmetTabAction delegates non-Emmet word-end prefix tokens to insertBestCompletion with tab fallback', () => {
   const triggers: Array<{ source: string; handlerId: string; payload: unknown }> = [];
   let registeredAction: Monaco.editor.IActionDescriptor | null = null;
   let lineContent = 'apimodule';
@@ -81,7 +81,7 @@ test('registerEmmetTabAction delegates non-Emmet prefix tokens to insertBestComp
   assert.ok(registeredAction);
   const runAction = (registeredAction as Monaco.editor.IActionDescriptor).run;
 
-  // 1. After a snippet prefix with tabCompletion='on' -> delegates to insertBestCompletion
+  // 1. After a snippet prefix at word end with tabCompletion='on' -> delegates to insertBestCompletion
   runAction(fakeEditor, undefined);
   assert.deepEqual(triggers[0], {
     source: 'emmet',
@@ -89,9 +89,9 @@ test('registerEmmetTabAction delegates non-Emmet prefix tokens to insertBestComp
     payload: { fallback: 'tab' },
   });
 
-  // 2. After whitespace -> falls back to plain tab indentation
-  lineContent = '  ';
-  cursorColumn = 3;
+  // 2. Mid-word cursor (foo|bar) -> falls back to plain tab instead of hijacking word editing
+  lineContent = 'foobar';
+  cursorColumn = 4;
   runAction(fakeEditor, undefined);
   assert.deepEqual(triggers[1], {
     source: 'emmet',
@@ -99,12 +99,31 @@ test('registerEmmetTabAction delegates non-Emmet prefix tokens to insertBestComp
     payload: null,
   });
 
-  // 3. When tabCompletion='off' -> falls back to plain tab
-  lineContent = 'apimodule';
-  cursorColumn = 10;
-  tabCompletionMode = 'off';
+  // 3. After whitespace -> falls back to plain tab indentation
+  lineContent = '  ';
+  cursorColumn = 3;
   runAction(fakeEditor, undefined);
   assert.deepEqual(triggers[2], {
+    source: 'emmet',
+    handlerId: 'tab',
+    payload: null,
+  });
+
+  // 4. When tabCompletion='onlySnippets' -> does not bypass Monaco's 'on' precondition
+  lineContent = 'apimodule';
+  cursorColumn = 10;
+  tabCompletionMode = 'onlySnippets';
+  runAction(fakeEditor, undefined);
+  assert.deepEqual(triggers[3], {
+    source: 'emmet',
+    handlerId: 'tab',
+    payload: null,
+  });
+
+  // 5. When tabCompletion='off' -> falls back to plain tab
+  tabCompletionMode = 'off';
+  runAction(fakeEditor, undefined);
+  assert.deepEqual(triggers[4], {
     source: 'emmet',
     handlerId: 'tab',
     payload: null,
