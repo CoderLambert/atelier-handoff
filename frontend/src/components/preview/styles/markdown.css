@@ -380,11 +380,13 @@
   border: 1px solid var(--ui-border);
   border-radius: 8px;
   background: color-mix(in srgb, var(--ui-muted) 45%, var(--ui-card));
+  text-align: left;
 }
 
 .atelier-markdown .atelier-md-toc-list,
-.fv-markdown__preview .fv-prose .atelier-md-toc-list {
+.fv-markdown__preview .fv-prose ul.atelier-md-toc-list {
   list-style: none;
+  list-style-type: none;
   margin: 0;
   padding: 0;
   display: flex;
@@ -392,7 +394,9 @@
   gap: 4px;
 }
 
-.atelier-markdown .atelier-md-toc-item {
+.atelier-markdown .atelier-md-toc-item,
+.fv-markdown__preview .fv-prose li.atelier-md-toc-item {
+  list-style: none;
   margin: 0;
   padding: 0;
   line-height: 1.5;
@@ -460,6 +464,11 @@
 
 .fv-markdown__preview .atelier-markdown [align='center'] {
   text-align: center;
+}
+
+/* 防止 <div align="center"> 内的目录、列表、代码块、引用与表格继承居中对齐导致项目符号与文本分离 */
+.fv-markdown__preview .atelier-markdown [align='center'] :is(ul, ol, nav, blockquote, pre, table) {
+  text-align: left;
 }
 
 .fv-markdown__preview .atelier-markdown [align='right'] {
