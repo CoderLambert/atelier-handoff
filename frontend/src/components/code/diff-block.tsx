@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主与插件共享的通用代码差异块（DiffBlock）原语组件与 Unified Diff 解析器。
  * @implementation 位于 frontend/src/components/code/ 以遵守 no-app-to-feature-internals 边界，支持 Unified/Split 布局切换、严格 hunk 行数边界解析、行号渲染与超长补丁降级。
- * @updated 2026-12-29T22:40:00-08:00
+ * @updated 2026-12-29T23:10:00-08:00
  */
 import { useMemo, useState } from 'react';
 import { useUiTranslation } from '@/i18n';
@@ -266,19 +266,19 @@ export function DiffBlock({
             parsed.oldPath !== parsed.newPath ? (
               <thead>
                 <tr className="border-b border-border/70 bg-muted/50 text-2xs font-medium text-muted-foreground">
-                  <AppTooltip content={parsed.oldPath}>
-                    <th
-                      colSpan={3}
-                      className="truncate border-r-2 border-border px-2.5 py-1 text-left font-mono"
-                    >
-                      {parsed.oldPath}
-                    </th>
-                  </AppTooltip>
-                  <AppTooltip content={parsed.newPath}>
-                    <th colSpan={3} className="truncate px-2.5 py-1 text-left font-mono">
-                      {parsed.newPath}
-                    </th>
-                  </AppTooltip>
+                  <th
+                    colSpan={3}
+                    className="border-r-2 border-border px-2.5 py-1 text-left font-mono"
+                  >
+                    <AppTooltip content={parsed.oldPath}>
+                      <span className="block truncate">{parsed.oldPath}</span>
+                    </AppTooltip>
+                  </th>
+                  <th colSpan={3} className="px-2.5 py-1 text-left font-mono">
+                    <AppTooltip content={parsed.newPath}>
+                      <span className="block truncate">{parsed.newPath}</span>
+                    </AppTooltip>
+                  </th>
                 </tr>
               </thead>
             ) : null}

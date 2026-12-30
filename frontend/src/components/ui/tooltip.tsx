@@ -1,7 +1,7 @@
 /**
  * @file 提供基于 Radix UI 的 shadcn 风格 Tooltip 提示组件。
  * @implementation 封装 TooltipProvider、Tooltip、TooltipTrigger、TooltipContent 与便捷包装 AppTooltip，复用工作台浮层主题令牌与动效规范，替代原生 title 提示。
- * @updated 2026-12-29T21:53:00-08:00
+ * @updated 2026-12-29T23:10:00-08:00
  */
 import * as Primitive from '@radix-ui/react-tooltip';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
@@ -71,9 +71,17 @@ export function AppTooltip({
   if (typeof content === 'string' && content.trim().length === 0) {
     return children;
   }
+  const isDisabled = Boolean(
+    (children.props as { readonly disabled?: unknown } | null | undefined)?.disabled,
+  );
+  const triggerNode = isDisabled ? (
+    <span className="inline-flex cursor-not-allowed">{children}</span>
+  ) : (
+    children
+  );
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipTrigger asChild>{triggerNode}</TooltipTrigger>
       <TooltipContent
         side={side}
         align={align}
