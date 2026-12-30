@@ -1371,6 +1371,29 @@ async function handleRpc(method, params) {
         bytesWritten: Number(written?.bytesWritten ?? Buffer.byteLength(content, "utf8"))
       };
     }
+    case "fs.writeBinaryFile": {
+      const filePath = normalizeRelativePath(input.path, "path");
+      if (typeof input.contentBase64 !== "string" || input.contentBase64.length === 0) {
+        throw new Error("contentBase64 must be a non-empty string");
+      }
+      const slashIdx = filePath.lastIndexOf("/");
+      if (slashIdx > 0) {
+        const parentDir = filePath.slice(0, slashIdx);
+        const parentStat = await statIfExists(bridge, parentDir);
+        if (!parentStat) {
+          await bridge.hostCall("fs", "mkdir", { path: parentDir });
+        }
+      }
+      const written = await bridge.hostCall("fs", "writeFile", {
+        path: filePath,
+        content: input.contentBase64,
+        encoding: "base64"
+      });
+      return {
+        path: filePath,
+        bytesWritten: Number(written?.bytesWritten ?? 0)
+      };
+    }
     case "fs.createDir": {
       const dirPath = normalizeRelativePath(input.path, "path");
       const existing = await statIfExists(bridge, dirPath);

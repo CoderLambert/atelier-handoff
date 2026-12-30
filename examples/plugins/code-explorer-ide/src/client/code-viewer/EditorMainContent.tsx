@@ -26,12 +26,18 @@ import type { PluginMessageKey } from '../i18n';
 import type { HistoryNavigationDirection } from '../keyboard-navigation';
 import { LspProgressBar } from '../LspProgressIndicator';
 import {
+  buildRawProjectFileUrl,
   BUILTIN_VIEWER_CODE,
   type ClassifiedEditorFile,
   type EditorViewerOption,
 } from '../media-preview-utils';
 import { basename, PLUGIN_ID, type CodeExplorerActions } from '../types';
 import { EditorMediaPreview } from './EditorMediaPreview';
+import { buildPastedImageTarget } from './markdown-image-paste';
+import {
+  resolveMarkdownRelativeLink,
+  resolveMarkdownWorkspaceImagePath,
+} from './markdown-relative-link';
 import { MarkdownSplitView } from './MarkdownSplitView';
 import type { ConflictState } from './types';
 
@@ -189,6 +195,62 @@ export function EditorMainContent({
     setMdScrollToLineReq((prev) => ({ line, seq: (prev?.seq ?? 0) + 1 }));
   }, []);
 
+  const handleMarkdownLinkClick = useCallback(
+    (href: string) => {
+      if (/^https?:\/\//iu.test(href)) {
+        window.open(href, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      const resolved = resolveMarkdownRelativeLink(filePath, href);
+      if (!resolved) return;
+      editorTabsRef.current.openTab(resolved.path);
+    },
+    [editorTabsRef, filePath],
+  );
+
+  const resolveMarkdownImageSrc = useCallback(
+    (src: string): string | undefined => {
+      const workspacePath = resolveMarkdownWorkspaceImagePath(filePath, src);
+      if (!workspacePath) return undefined;
+      const fromSdk = sdk.workbench?.files?.getRawUrl?.({
+        path: workspacePath,
+        projectId,
+        ...(reloadNonce > 0 ? { cacheBust: reloadNonce } : {}),
+      });
+      if (fromSdk) return fromSdk;
+      return buildRawProjectFileUrl(projectId, workspacePath, reloadNonce) ?? undefined;
+    },
+    [filePath, projectId, reloadNonce, sdk],
+  );
+
+  const handlePasteImage = useCallback(
+    async (file: {
+      readonly name: string;
+      readonly mimeType: string;
+      readonly dataBase64: string;
+    }): Promise<{ readonly markdownPath: string; readonly alt?: string } | null> => {
+      if (!projectId || !filePath || isReadOnlyFile) return null;
+      const target = buildPastedImageTarget(filePath, file.mimeType, file.name);
+      if (!target) return null;
+      try {
+        await sdkRef.current.worker.call(
+          'fs.writeBinaryFile',
+          { path: target.workspacePath, contentBase64: file.dataBase64 },
+          { projectId },
+        );
+        return { markdownPath: target.markdownPath, alt: target.alt };
+      } catch (err) {
+        sdkRef.current.ui.toast({
+          message: err instanceof Error ? err.message : String(err),
+          tone: 'error',
+          durationMs: 3200,
+        });
+        return null;
+      }
+    },
+    [filePath, isReadOnlyFile, projectId, sdkRef],
+  );
+
   if (isMediaPreviewActive || isMarkdownPreviewActive) {
     return (
       <EditorMediaPreview
@@ -216,6 +278,8 @@ export function EditorMainContent({
           setReloadNonce((n) => n + 1);
         }}
         onMediaError={setMediaError}
+        onMarkdownLinkClick={handleMarkdownLinkClick}
+        resolveMarkdownImageSrc={resolveMarkdownImageSrc}
         t={t}
       />
     );
@@ -292,6 +356,7 @@ export function EditorMainContent({
           onRefineInlineDiff={onRefineInlineDiff}
           onRegenerateInlineDiff={onRegenerateInlineDiff}
           onEscalateInlineDiff={onEscalateInlineDiff}
+          onPasteImage={fileMeta.isMarkdown && !isReadOnlyFile ? handlePasteImage : undefined}
           onVimCommand={(command) => {
             if (command === 'save-all') {
               void handleSaveAllDirtyTabsRef.current();
@@ -341,6 +406,8 @@ export function EditorMainContent({
         reloadNonce={reloadNonce}
         editorTopLine={mdScrollTopLine}
         onPreviewScrollLine={handlePreviewScrollLine}
+        onMarkdownLinkClick={handleMarkdownLinkClick}
+        resolveMarkdownImageSrc={resolveMarkdownImageSrc}
         editorNode={editorShell}
         FilePreview={FilePreview}
         SplitPane={SplitPane}

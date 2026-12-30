@@ -46,6 +46,8 @@ function FrontmatterPreview({
   hideViewModeToggle = false,
   sourceLineMap = false,
   sourceLineOffset = 0,
+  onLinkClick,
+  resolveImageSrc,
   onError,
 }: {
   file: FileInfo;
@@ -53,6 +55,8 @@ function FrontmatterPreview({
   hideViewModeToggle?: boolean;
   sourceLineMap?: boolean;
   sourceLineOffset?: number;
+  onLinkClick?: (url: string) => void;
+  resolveImageSrc?: (src: string) => string | undefined;
   onError?: (error: PreviewError) => void;
 }) {
   const { t, locale } = useUiTranslation('inspector');
@@ -110,6 +114,8 @@ function FrontmatterPreview({
               locale={locale}
               sourceLineMap={sourceLineMap}
               sourceLineOffset={sourceLineOffset}
+              onLinkClick={onLinkClick}
+              resolveImageSrc={resolveImageSrc}
               onCopyText={writeClipboardText}
               className="fv-prose"
             />
@@ -132,7 +138,15 @@ function FilePreviewContent(file: PreviewFile) {
   const bytes = 'bytes' in file ? file.bytes : undefined;
   const mimeType = 'mimeType' in file ? file.mimeType : undefined;
   const fileType = 'fileType' in file ? file.fileType : undefined;
-  const { id, name, hideViewModeToggle = false, sourceLineMap = false, onError } = file;
+  const {
+    id,
+    name,
+    hideViewModeToggle = false,
+    sourceLineMap = false,
+    onLinkClick,
+    resolveImageSrc,
+    onError,
+  } = file;
   const decodeAsText =
     bytes !== undefined &&
     fileType !== 'xlsx' &&
@@ -169,6 +183,8 @@ function FilePreviewContent(file: PreviewFile) {
         hideViewModeToggle={hideViewModeToggle}
         sourceLineMap={sourceLineMap}
         sourceLineOffset={computeFrontmatterLineOffset(content, frontmatter.body)}
+        onLinkClick={onLinkClick}
+        resolveImageSrc={resolveImageSrc}
         onError={onError}
       />
     );
@@ -180,6 +196,8 @@ function FilePreviewContent(file: PreviewFile) {
             text={content}
             locale={locale}
             sourceLineMap={sourceLineMap}
+            onLinkClick={onLinkClick}
+            resolveImageSrc={resolveImageSrc}
             onCopyText={writeClipboardText}
             className="fv-prose"
           />

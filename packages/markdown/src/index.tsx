@@ -70,6 +70,7 @@ export interface MarkdownProps {
   className?: string;
   renderers?: CustomRenderer[];
   onLinkClick?: (url: string, event: MouseEvent<HTMLAnchorElement>) => void;
+  resolveImageSrc?: (src: string) => string | undefined;
   onCopyText?: (text: string) => Promise<unknown>;
 }
 
@@ -233,9 +234,28 @@ function createAnchorComponent(
   };
 }
 
+function isSafeResolvedImageUrl(url: string): boolean {
+  if (!url) return false;
+  if (url.startsWith('/') && !url.startsWith('//')) return true;
+  if (url.startsWith('blob:') || url.startsWith('data:image/')) return true;
+  return false;
+}
+
+function createImageComponent(resolveImageSrc?: (src: string) => string | undefined) {
+  return function MarkdownImage({ src, alt }: ComponentProps<'img'> & ExtraProps) {
+    if (typeof src === 'string' && resolveImageSrc) {
+      const resolved = resolveImageSrc(src);
+      if (resolved && isSafeResolvedImageUrl(resolved)) {
+        return <img src={resolved} alt={alt ?? ''} loading="lazy" className="atelier-md-image" />;
+      }
+    }
+    return <ImageFallback alt={alt} />;
+  };
+}
+
 const baseComponents: Components = {
   strong: ({ children }) => <strong>{children}</strong>,
-  img: ({ alt }) => <ImageFallback alt={alt} />,
+  img: createImageComponent(),
   a: createAnchorComponent(),
 };
 
@@ -319,6 +339,7 @@ export const Markdown = memo(function Markdown({
   className,
   renderers,
   onLinkClick,
+  resolveImageSrc,
   onCopyText = defaultCopyText,
 }: MarkdownProps) {
   const translations = useMemo<MarkdownMessages>(
@@ -328,15 +349,13 @@ export const Markdown = memo(function Markdown({
   const mermaid = useMemo(() => createMermaid(translations), [translations]);
   const linkComponents = useMemo<Components>(() => {
     const code = createCodeComponent(onCopyText, renderers);
-    if (!onLinkClick) {
-      return { ...baseComponents, code };
-    }
     return {
       ...baseComponents,
       code,
-      a: createAnchorComponent(onLinkClick),
+      ...(onLinkClick ? { a: createAnchorComponent(onLinkClick) } : {}),
+      ...(resolveImageSrc ? { img: createImageComponent(resolveImageSrc) } : {}),
     };
-  }, [onLinkClick, onCopyText, renderers]);
+  }, [onLinkClick, resolveImageSrc, onCopyText, renderers]);
   const [code, setCode] = useState<PluginConfig['code']>();
   const [math, setMath] = useState<PluginConfig['math']>();
   const needsCode = !code && /`{3,}|~{3,}/.test(text);

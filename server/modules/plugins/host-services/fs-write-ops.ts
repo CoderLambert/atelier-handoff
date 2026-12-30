@@ -44,6 +44,7 @@ export function createPluginHostFsWriteOps(options: {
       projectId: string,
       relativePath: string,
       content: string,
+      encoding: 'utf8' | 'base64' = 'utf8',
     ): Promise<{ bytesWritten: number }> {
       const { root } = await resolveProjectRoot(projects, projectId);
       const target = await resolveProjectPath(root, relativePath, { create: true });
@@ -52,11 +53,13 @@ export function createPluginHostFsWriteOps(options: {
       if (parentRel) {
         await resolveProjectPath(root, parentRel, { directory: true });
       }
-      const bytes = Buffer.from(content, 'utf8');
-      if (bytes.length > MAX_PLUGIN_FS_READ_BYTES) {
+      const maxBytes = encoding === 'base64' ? 10 * 1024 * 1024 : MAX_PLUGIN_FS_READ_BYTES;
+      const bytes =
+        encoding === 'base64' ? Buffer.from(content, 'base64') : Buffer.from(content, 'utf8');
+      if (bytes.length > maxBytes) {
         throw new AppError(
           'FILE_TOO_LARGE',
-          `写入内容超过单文件大小上限（${MAX_PLUGIN_FS_READ_BYTES} 字节）。`,
+          `写入内容超过单文件大小上限（${maxBytes} 字节）。`,
           413,
         );
       }

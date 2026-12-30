@@ -128,6 +128,12 @@ export interface AtelierHostCodeEditorProps {
   readonly onRefineInlineDiff?: (instruction: string) => void;
   readonly onRegenerateInlineDiff?: () => void;
   readonly onEscalateInlineDiff?: () => void;
+  /** Optional clipboard image paste handler (e.g. Markdown image paste into workspace assets). */
+  readonly onPasteImage?: (file: {
+    readonly name: string;
+    readonly mimeType: string;
+    readonly dataBase64: string;
+  }) => Promise<{ readonly markdownPath: string; readonly alt?: string } | null>;
 }
 
 export interface AtelierInlineDiffPreview {
@@ -268,6 +274,10 @@ export interface AtelierHostFilePreviewProps {
   readonly hideViewModeToggle?: boolean;
   /** Annotate rendered Markdown block elements with data-source-line for split scroll sync. */
   readonly sourceLineMap?: boolean;
+  /** Intercept Markdown link clicks (e.g. open relative workspace files in Code Explorer). */
+  readonly onLinkClick?: (url: string) => void;
+  /** Resolve relative Markdown image paths into safe same-origin raw file URLs. */
+  readonly resolveImageSrc?: (src: string) => string | undefined;
   readonly onError?: (error: { readonly code?: string; readonly message: string }) => void;
 }
 

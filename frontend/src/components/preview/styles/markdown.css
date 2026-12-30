@@ -428,3 +428,14 @@
 .atelier-markdown :is(h1, h2, h3, h4, h5, h6)[id] {
   scroll-margin-top: 16px;
 }
+
+/* 工作区本地图片渲染样式（Markdown 粘贴截图与相对路径图片） */
+.atelier-file-preview .fv-prose .atelier-md-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0.9em 0;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+}

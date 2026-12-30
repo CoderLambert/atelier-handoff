@@ -33,6 +33,8 @@ export interface EditorMediaPreviewProps {
   readonly onSwitchToSource: () => void;
   readonly onRetryMedia: () => void;
   readonly onMediaError: (message: string) => void;
+  readonly onMarkdownLinkClick?: (url: string) => void;
+  readonly resolveMarkdownImageSrc?: (src: string) => string | undefined;
   readonly t: PluginTranslator;
 }
 
@@ -72,6 +74,8 @@ export function EditorMediaPreview({
   onSwitchToSource,
   onRetryMedia,
   onMediaError,
+  onMarkdownLinkClick,
+  resolveMarkdownImageSrc,
   t,
 }: EditorMediaPreviewProps) {
   const shellRef = useRef<HTMLDivElement | null>(null);
@@ -126,6 +130,8 @@ export function EditorMediaPreview({
           fileType="markdown"
           sourceLineMap={true}
           hideViewModeToggle={true}
+          onLinkClick={onMarkdownLinkClick}
+          resolveImageSrc={resolveMarkdownImageSrc}
           className="ce-media-preview-host ce-md-reading-host"
         />
       </div>

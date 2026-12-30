@@ -167,9 +167,9 @@ export function createHostServiceContainer(
           assertAuthorized(pluginId, projectId, 'workspace-fs:read');
           return bindings.fs.watch(pluginId, projectId, relativePath, onEvent);
         },
-        writeFile: (relativePath: string, content: string) => {
+        writeFile: (relativePath: string, content: string, encoding?: 'utf8' | 'base64') => {
           assertAuthorized(pluginId, projectId, 'workspace-fs:write');
-          return bindings.fs.writeFile(pluginId, projectId, relativePath, content);
+          return bindings.fs.writeFile(pluginId, projectId, relativePath, content, encoding);
         },
         mkdir: (relativePath: string) => {
           assertAuthorized(pluginId, projectId, 'workspace-fs:write');

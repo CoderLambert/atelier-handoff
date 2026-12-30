@@ -36,6 +36,8 @@ export type PreviewFile = (
   className?: string;
   hideViewModeToggle?: boolean;
   sourceLineMap?: boolean;
+  onLinkClick?: (url: string) => void;
+  resolveImageSrc?: (src: string) => string | undefined;
   onError?: (error: PreviewError) => void;
 };
 
