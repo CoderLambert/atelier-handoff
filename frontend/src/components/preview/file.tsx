@@ -29,15 +29,30 @@ import {
 
 export type { PreviewFile } from './file-utils';
 
+function computeFrontmatterLineOffset(fullText: string | undefined, body: string): number {
+  if (!fullText || !body) return 0;
+  const idx = fullText.indexOf(body);
+  if (idx <= 0) return 0;
+  let lines = 0;
+  for (let i = 0; i < idx; i += 1) {
+    if (fullText.charCodeAt(i) === 10) lines += 1;
+  }
+  return lines;
+}
+
 function FrontmatterPreview({
   file,
   frontmatter,
   hideViewModeToggle = false,
+  sourceLineMap = false,
+  sourceLineOffset = 0,
   onError,
 }: {
   file: FileInfo;
   frontmatter: NonNullable<ReturnType<typeof readMarkdownFrontmatter>>;
   hideViewModeToggle?: boolean;
+  sourceLineMap?: boolean;
+  sourceLineOffset?: number;
   onError?: (error: PreviewError) => void;
 }) {
   const { t, locale } = useUiTranslation('inspector');
@@ -93,6 +108,8 @@ function FrontmatterPreview({
             <Markdown
               text={body}
               locale={locale}
+              sourceLineMap={sourceLineMap}
+              sourceLineOffset={sourceLineOffset}
               onCopyText={writeClipboardText}
               className="fv-prose"
             />
@@ -150,6 +167,8 @@ function FilePreviewContent(file: PreviewFile) {
         file={info}
         frontmatter={frontmatter}
         hideViewModeToggle={hideViewModeToggle}
+        sourceLineMap={sourceLineMap}
+        sourceLineOffset={computeFrontmatterLineOffset(content, frontmatter.body)}
         onError={onError}
       />
     );

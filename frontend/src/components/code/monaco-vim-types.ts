@@ -41,6 +41,7 @@ export interface MonacoVimEditorLike {
   getTopForLineNumber?(lineNumber: number): number;
   setScrollTop?(newScrollTop: number): void;
   getLayoutInfo?(): { readonly height: number };
+  getDomNode?(): HTMLElement | null;
   onDidFocusEditorText?(listener: () => void): { dispose(): void };
   createContextKey?(key: string, defaultValue: boolean): MonacoContextKeyLike<boolean>;
 }

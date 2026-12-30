@@ -1,7 +1,7 @@
 /**
  * @file 提供内置 Markdown 编辑体验增强 Monaco 扩展（列表续写、缩进、格式快捷键、任务切换与智能粘贴 URL）。
  * @implementation 通过 MonacoExtensionHost 热启停，严格遵守 Vim 仅 Insert 模式放行策略与原子 executeEdits 撤销栈保护，代码块与 Frontmatter 内自动退避。
- * @updated 2026-12-30T08:10:00-08:00
+ * @updated 2026-12-30T09:15:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PrunedMonaco } from '@components/code/monaco/monaco-runtime';
@@ -21,7 +21,6 @@ export const MARKDOWN_EDITING_EXTENSION_ID = 'builtin.markdown-editing';
 const MARKDOWN_ACTION_PRECONDITION = '(editorLangId == markdown || editorLangId == mdx)';
 export const MARKDOWN_SHORTCUT_KEYBINDING_CONTEXT =
   'editorTextFocus && (editorLangId == markdown || editorLangId == mdx) && (!atelierVimActive || atelierVimInsertMode)';
-const PENDING_PASTE_TTL_MS = 1000;
 
 const EDIT_SOURCE = 'atelier.markdown-editing';
 
@@ -151,6 +150,29 @@ function registerMarkdownEditorInstance(
 ): Monaco.IDisposable {
   const disposables: Monaco.IDisposable[] = [];
 
+  const syncDomMarkdownAttr = () => {
+    const domNode = typeof editor.getDomNode === 'function' ? editor.getDomNode() : null;
+    if (!domNode) return;
+    if (isMarkdownModel(editor.getModel())) {
+      domNode.setAttribute('data-atelier-markdown-editing', 'true');
+    } else {
+      domNode.removeAttribute('data-atelier-markdown-editing');
+    }
+  };
+  syncDomMarkdownAttr();
+  if (typeof editor.onDidChangeModel === 'function') {
+    disposables.push(editor.onDidChangeModel(syncDomMarkdownAttr));
+  }
+  if (typeof editor.onDidChangeModelLanguage === 'function') {
+    disposables.push(editor.onDidChangeModelLanguage(syncDomMarkdownAttr));
+  }
+  disposables.push({
+    dispose: () => {
+      const domNode = typeof editor.getDomNode === 'function' ? editor.getDomNode() : null;
+      domNode?.removeAttribute('data-atelier-markdown-editing');
+    },
+  });
+
   const registerFormat = (
     id: string,
     label: string,
@@ -219,36 +241,68 @@ function registerMarkdownEditorInstance(
     }),
   );
 
-  // Track non-empty single-line selection right before paste for smart URL auto-linking.
-  let pendingSelectedText = '';
-  let pendingSelectionRange: {
-    readonly lineNumber: number;
-    readonly startColumn: number;
-    readonly endColumn: number;
-  } | null = null;
-  let pendingPasteCapturedAt = 0;
+  // Intercept DOM paste in capture phase BEFORE Monaco overwrites the selection,
+  // so both Ctrl/Cmd+V and context-menu Paste reliably turn selected text + URL into [text](url)
+  // in a single atomic undo step without racing onDidChangeCursorSelection / onDidPaste.
+  const editorDomNode = typeof editor.getDomNode === 'function' ? editor.getDomNode() : null;
+  if (editorDomNode && typeof editorDomNode.addEventListener === 'function') {
+    const onDomPasteCapture = (domEvent: ClipboardEvent) => {
+      const model = editor.getModel();
+      if (!isMarkdownModel(model)) return;
+      if (isEditorVimBlockingShortcuts(editor)) return;
+      if (getSettings()['smartPasteUrl'] === false) return;
 
-  const clearPendingPaste = () => {
-    pendingSelectedText = '';
-    pendingSelectionRange = null;
-    pendingPasteCapturedAt = 0;
-  };
+      const selection = editor.getSelection();
+      if (!selection || selection.isEmpty()) return;
+      if (selection.startLineNumber !== selection.endLineNumber) return;
 
-  if (typeof editor.onDidChangeCursorSelection === 'function') {
-    disposables.push(
-      editor.onDidChangeCursorSelection((event) => {
-        if (!pendingSelectionRange) return;
-        const sel = event.selection;
-        if (
-          sel.startLineNumber !== pendingSelectionRange.lineNumber ||
-          sel.endLineNumber !== pendingSelectionRange.lineNumber ||
-          sel.startColumn !== pendingSelectionRange.startColumn ||
-          sel.endColumn !== pendingSelectionRange.endColumn
-        ) {
-          clearPendingPaste();
-        }
-      }),
-    );
+      const pastedText = domEvent.clipboardData?.getData('text/plain') ?? '';
+      if (!pastedText) return;
+
+      const lines = getModelLinesUpTo(model, selection.startLineNumber);
+      if (isInsideMarkdownCodeOrFrontmatter(lines, selection.startLineNumber)) return;
+
+      const selectedText = model.getValueInRange(selection);
+      const linked = computeSmartUrlPaste(selectedText, pastedText);
+      if (!linked) return;
+
+      domEvent.preventDefault();
+      domEvent.stopPropagation();
+
+      const endCol = selection.startColumn + linked.length;
+      editor.pushUndoStop();
+      editor.executeEdits(
+        EDIT_SOURCE,
+        [
+          {
+            range: new monaco.Range(
+              selection.startLineNumber,
+              selection.startColumn,
+              selection.endLineNumber,
+              selection.endColumn,
+            ),
+            text: linked,
+            forceMoveMarkers: true,
+          },
+        ],
+        [
+          new monaco.Selection(
+            selection.startLineNumber,
+            endCol,
+            selection.startLineNumber,
+            endCol,
+          ),
+        ],
+      );
+      editor.pushUndoStop();
+    };
+
+    editorDomNode.addEventListener('paste', onDomPasteCapture, true);
+    disposables.push({
+      dispose: () => {
+        editorDomNode.removeEventListener('paste', onDomPasteCapture, true);
+      },
+    });
   }
 
   disposables.push(
@@ -260,26 +314,6 @@ function registerMarkdownEditorInstance(
       const settings = getSettings();
       const selection = editor.getSelection();
       if (!selection) return;
-
-      // Capture selection before Ctrl/Cmd+V paste triggers.
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.code === 'KeyV') {
-        if (
-          !selection.isEmpty() &&
-          selection.startLineNumber === selection.endLineNumber &&
-          settings['smartPasteUrl'] !== false
-        ) {
-          pendingSelectedText = model.getValueInRange(selection);
-          pendingSelectionRange = {
-            lineNumber: selection.startLineNumber,
-            startColumn: selection.startColumn,
-            endColumn: selection.endColumn,
-          };
-          pendingPasteCapturedAt = Date.now();
-        } else {
-          clearPendingPaste();
-        }
-        return;
-      }
 
       // Smart list / blockquote continuation on plain Enter.
       if (
@@ -374,47 +408,6 @@ function registerMarkdownEditorInstance(
       }
     }),
   );
-
-  if (typeof editor.onDidPaste === 'function') {
-    disposables.push(
-      editor.onDidPaste((event) => {
-        const capturedText = pendingSelectedText;
-        const capturedRange = pendingSelectionRange;
-        const capturedAt = pendingPasteCapturedAt;
-        clearPendingPaste();
-
-        if (!capturedText || !capturedRange) return;
-        if (Date.now() - capturedAt > PENDING_PASTE_TTL_MS) return;
-        const model = editor.getModel();
-        if (!isMarkdownModel(model)) return;
-        if (isEditorVimBlockingShortcuts(editor)) return;
-
-        const pastedRange = event.range;
-        if (
-          pastedRange.startLineNumber !== capturedRange.lineNumber ||
-          pastedRange.endLineNumber !== capturedRange.lineNumber
-        ) {
-          return;
-        }
-        const lines = getModelLinesUpTo(model, pastedRange.startLineNumber);
-        if (isInsideMarkdownCodeOrFrontmatter(lines, pastedRange.startLineNumber)) return;
-
-        const pastedText = model.getValueInRange(pastedRange);
-        const linked = computeSmartUrlPaste(capturedText, pastedText);
-        if (!linked) return;
-
-        editor.pushUndoStop();
-        editor.executeEdits(EDIT_SOURCE, [
-          {
-            range: pastedRange,
-            text: linked,
-            forceMoveMarkers: true,
-          },
-        ]);
-        editor.pushUndoStop();
-      }),
-    );
-  }
 
   return {
     dispose: () => {

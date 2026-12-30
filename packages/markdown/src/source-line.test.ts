@@ -77,3 +77,30 @@ test('rehypeSourceLine annotates block-level markdown elements with positive int
   assert.equal(noPosP?.properties?.['data-source-line'], undefined);
   assert.equal(zeroLineP?.properties?.['data-source-line'], undefined);
 });
+
+test('rehypeSourceLine applies positive integer lineOffset for frontmatter-stripped markdown', () => {
+  const tree: HastNode = {
+    type: 'root',
+    children: [
+      {
+        type: 'element',
+        tagName: 'h1',
+        position: { start: { line: 1, column: 1 } },
+        properties: {},
+      },
+      {
+        type: 'element',
+        tagName: 'p',
+        position: { start: { line: 3, column: 1 } },
+        properties: {},
+      },
+    ],
+  };
+
+  const transform = rehypeSourceLine(5);
+  transform(tree);
+
+  const [h1, p] = tree.children ?? [];
+  assert.equal(h1?.properties?.['data-source-line'], '6');
+  assert.equal(p?.properties?.['data-source-line'], '8');
+});

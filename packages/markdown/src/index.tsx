@@ -65,6 +65,7 @@ export interface MarkdownProps {
   messages?: Partial<MarkdownMessages>;
   streaming?: boolean;
   sourceLineMap?: boolean;
+  sourceLineOffset?: number;
   className?: string;
   renderers?: CustomRenderer[];
   onLinkClick?: (url: string, event: MouseEvent<HTMLAnchorElement>) => void;
@@ -234,6 +235,7 @@ export const Markdown = memo(function Markdown({
   text,
   streaming = false,
   sourceLineMap = false,
+  sourceLineOffset = 0,
   locale = 'zh-CN',
   messages,
   className,
@@ -321,6 +323,14 @@ export const Markdown = memo(function Markdown({
     [code, math, streaming, renderers, mermaid],
   );
 
+  const rehypePlugins = useMemo(() => {
+    if (!sourceLineMap) return safePlugins;
+    if (sourceLineOffset > 0) {
+      return [...safePlugins, () => rehypeSourceLine(sourceLineOffset)];
+    }
+    return safePluginsWithSourceLine;
+  }, [sourceLineMap, sourceLineOffset]);
+
   return (
     <MessageContext.Provider value={translations}>
       <div className={className ? `atelier-markdown ${className}` : 'atelier-markdown'}>
@@ -329,7 +339,7 @@ export const Markdown = memo(function Markdown({
           mode={streaming ? 'streaming' : 'static'}
           isAnimating={streaming}
           skipHtml
-          rehypePlugins={sourceLineMap ? safePluginsWithSourceLine : safePlugins}
+          rehypePlugins={rehypePlugins}
           components={linkComponents}
           urlTransform={urlTransform}
           controls={controls}

@@ -13,7 +13,8 @@ function matchesError(message: string, matcher: ErrorMatcher): boolean {
 }
 
 function isBenignNavigationAbort(url: string, failureText: string): boolean {
-  const isEventStream = url.includes('/api/events') || url.includes('/plugin-ws');
+  const isEventStream =
+    url.includes('/api/events') || url.includes('/plugin-ws') || url.includes('/lsp/');
   const isAbort =
     failureText.includes('ERR_ABORTED') ||
     failureText.includes('NS_BINDING_ABORTED') ||

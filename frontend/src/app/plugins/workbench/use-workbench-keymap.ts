@@ -25,6 +25,7 @@ export interface WorkbenchKeyEventLike {
   readonly defaultPrevented?: boolean;
   readonly inTerminal?: boolean;
   readonly inTerminalFullscreen?: boolean;
+  readonly inMarkdownEditor?: boolean;
 }
 
 export function isTerminalKeyEventTarget(target: EventTarget | null | undefined): boolean {
@@ -32,6 +33,16 @@ export function isTerminalKeyEventTarget(target: EventTarget | null | undefined)
     typeof Element !== 'undefined' &&
     target instanceof Element &&
     target.closest('.terminal-viewport, [data-terminal-id]') !== null
+  );
+}
+
+function isMarkdownEditorKeyEventTarget(target: EventTarget | null | undefined): boolean {
+  return (
+    typeof Element !== 'undefined' &&
+    target instanceof Element &&
+    target.closest(
+      '[data-atelier-markdown-editing="true"]:not([data-atelier-vim-blocking="true"])',
+    ) !== null
   );
 }
 
@@ -96,6 +107,9 @@ export function matchWorkbenchShortcut(
     if (event.inTerminal && event.ctrlKey && !event.metaKey) {
       return null;
     }
+    if (event.inMarkdownEditor) {
+      return null;
+    }
     return 'toggle-sidebar';
   }
 
@@ -123,6 +137,11 @@ export function useWorkbenchKeymap({
       const inTerminal =
         isTerminalKeyEventTarget(event.target) ||
         isTerminalKeyEventTarget(typeof document !== 'undefined' ? document.activeElement : null);
+      const inMarkdownEditor =
+        isMarkdownEditorKeyEventTarget(event.target) ||
+        isMarkdownEditorKeyEventTarget(
+          typeof document !== 'undefined' ? document.activeElement : null,
+        );
       const action = matchWorkbenchShortcut(
         {
           code: event.code,
@@ -136,6 +155,7 @@ export function useWorkbenchKeymap({
           defaultPrevented: event.defaultPrevented,
           inTerminal,
           inTerminalFullscreen: isTerminalFullscreenActive(),
+          inMarkdownEditor,
         },
         mode,
       );

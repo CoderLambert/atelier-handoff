@@ -382,16 +382,27 @@ export function mountMonacoVimMode(options: MountMonacoVimModeOptions): AtelierV
           window.addEventListener('focus', windowFocusHandler);
         }
       }
+      const syncDomVimBlocking = (blocking: boolean) => {
+        const domNode = editor.getDomNode?.();
+        if (!domNode) return;
+        if (blocking) {
+          domNode.setAttribute('data-atelier-vim-blocking', 'true');
+        } else {
+          domNode.removeAttribute('data-atelier-vim-blocking');
+        }
+      };
       adapter = mod.initVimMode(editor, statusBarNode);
       vimModeByEditor.set(editor, 'normal');
       vimActiveCtx?.set(true);
       vimInsertCtx?.set(false);
+      syncDomVimBlocking(true);
       modeChangeHandler = (event: unknown) => {
         if (disposed) return;
         const nextMode = parseVimModeName(event);
         if (!nextMode) return;
         vimModeByEditor.set(editor, nextMode);
         vimInsertCtx?.set(nextMode === 'insert');
+        syncDomVimBlocking(nextMode !== 'insert');
       };
       adapter.on?.('vim-mode-change', modeChangeHandler);
       return true;
@@ -432,6 +443,7 @@ export function mountMonacoVimMode(options: MountMonacoVimModeOptions): AtelierV
       vimModeByEditor.delete(editor);
       vimActiveCtx?.set(false);
       vimInsertCtx?.set(false);
+      editor.getDomNode?.()?.removeAttribute('data-atelier-vim-blocking');
       adapter?.dispose();
       adapter = null;
     },
