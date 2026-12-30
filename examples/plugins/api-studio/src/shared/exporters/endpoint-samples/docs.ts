@@ -3,11 +3,7 @@
  * @implementation 所有生成内容均经统一脱敏管线处理，避免敏感凭据或参数值泄露。
  * @updated 2026-12-29T23:25:00-08:00
  */
-import {
-  buildRedactedCurl,
-  isSensitiveQueryKey,
-  redactSecretsInString,
-} from '../../redaction.js';
+import { buildRedactedCurl, isSensitiveQueryKey, redactSecretsInString } from '../../redaction.js';
 import { buildRedactedGraphqlPayload } from '../../graphql.js';
 import { applyPathParamsToUrl, syncPathParams } from '../../template.js';
 import { REDACTED_VALUE, type ApiEndpoint } from '../../types.js';

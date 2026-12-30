@@ -18,7 +18,7 @@ export {
   type SaveAllDirtyTabsResult,
   isTransientExternalTabPath,
   matchesPathOrPrefix,
-} from './editor-tabs/types';
+} from './editor-tabs/types.js';
 
 export {
   clearTabExternalChange,
@@ -29,7 +29,7 @@ export {
   openOrActivateTab,
   updateTabDraft,
   updateTabStat,
-} from './editor-tabs/lifecycle';
+} from './editor-tabs/lifecycle.js';
 
 export {
   closeCleanTabs,
@@ -40,7 +40,7 @@ export {
   findDirtyTabsByPrefix,
   renameTabPath,
   reopenLastClosedTab,
-} from './editor-tabs/close-ops';
+} from './editor-tabs/close-ops.js';
 
 export {
   activateTabByIndex,
@@ -51,4 +51,4 @@ export {
   parsePersistedEditorTabs,
   runSaveAllDirtyTabs,
   serializeEditorTabs,
-} from './editor-tabs/navigation';
+} from './editor-tabs/navigation.js';

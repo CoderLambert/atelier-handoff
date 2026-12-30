@@ -26,7 +26,4 @@ export {
   redactExecutionResponse,
 } from './redaction/actual-request.js';
 export { buildRedactedCurl } from './redaction/curl.js';
-export {
-  buildAskAiDiagnosticPrompt,
-  buildCollectionFailurePrompt,
-} from './redaction/prompts.js';
+export { buildAskAiDiagnosticPrompt, buildCollectionFailurePrompt } from './redaction/prompts.js';

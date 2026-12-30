@@ -11,7 +11,4 @@ export {
   exportEndpointAsTypeScript,
 } from './endpoint-samples/docs.js';
 export { buildEndpointCodeSample } from './endpoint-samples/code-samples.js';
-export {
-  matchEndpointServerUrl,
-  replaceEndpointServerUrl,
-} from './endpoint-samples/server-url.js';
+export { matchEndpointServerUrl, replaceEndpointServerUrl } from './endpoint-samples/server-url.js';

@@ -3,7 +3,12 @@
  * @implementation 输出前经脱敏响应与请求体截断处理，支持中英文双语模板。
  * @updated 2026-12-29T23:25:00-08:00
  */
-import { REDACTED_VALUE, type ApiEndpoint, type CollectionRunSummary, type HttpResponseRecord } from '../types.js';
+import {
+  REDACTED_VALUE,
+  type ApiEndpoint,
+  type CollectionRunSummary,
+  type HttpResponseRecord,
+} from '../types.js';
 import { buildRedactedGraphqlPayload } from '../graphql.js';
 import { redactBodyContent, redactExecutionResponse } from './actual-request.js';
 import { isSensitiveBodyKey, redactSecretsInString, redactUrl } from './core.js';

@@ -23,7 +23,4 @@ export {
   parseJsoncWithComments,
   smartMergeSchemas,
 } from './data-models/jsonc.js';
-export {
-  generateTypeScriptFromSchema,
-  generateZodFromSchema,
-} from './data-models/codegen.js';
+export { generateTypeScriptFromSchema, generateZodFromSchema } from './data-models/codegen.js';
