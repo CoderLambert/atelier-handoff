@@ -1,52 +1,41 @@
-# 本机 Self-Hosted Runner 协作 E2E 指南
+# Atelier 本机自托管 E2E Runner 指南
 
-本指南用于将 **云端开发 / 轻验证** 与 **本机多核全量 E2E 回归** 通过 GitHub Actions 官方 `actions/runner` 打通，无需暴露本机端口，也无需手动复制粘贴测试结果。
-
-对应工作流：`.github/workflows/local-e2e.yml`
+本文档说明如何把云端开发分支的 L2（组件浏览器）与 L3（完整 Web / Desktop）Playwright E2E 回归卸载到你自己的多核本机执行，并保持 **公开仓库（Public Repo）安全防线**。
 
 ---
 
 ## 1. 安全边界（公开仓库必读）
 
-`CoderLambert/atelier-handoff` 为公开仓库，工作流已内置 4 层纵深防护，防止任何外部贡献者或 Fork PR 在你的本机执行代码：
+`.github/workflows/local-e2e.yml` 已内置多层防线，防止陌生 Fork PR 在你的本机执行任意代码：
 
-1. **禁止 `pull_request_target`**：仅监听 `pull_request`（`labeled` / `synchronize` / `reopened`）与 `workflow_dispatch`。
-2. **Owner + 同仓库硬门禁**：仅当 `github.actor == github.repository_owner` 且 PR 头部分支属于本仓库（`head.repo.full_name == github.repository`）并带有 `run-local-e2e` 标签时才会调度到本机。
-3. **最小权限与无凭据残留**：顶层 `permissions: {}`，Job 仅保留 `contents: read`；`actions/checkout` 强制 `persist-credentials: false`，且所有官方 Action 均锁定完整 Commit SHA。
-4. **独立目录与自动清理**：Runner 仅在自身 `_work/` 目录运行，不触碰日常开发目录；每次运行前清理临时产物但保留 `node_modules` 与 `test-results/.component-vendor-cache/` 热缓存。
-
-> **本机安全建议**：请在独立的非敏感目录安装 Runner（如 `~/actions-runner-atelier`），不要在 Runner 进程的环境变量里注入云账号密钥或生产凭据；并在仓库 Settings → Actions → General 中保持「Fork PR 需审批」策略开启。
+1. **绝不使用 `pull_request_target`**：仅监听 `pull_request`（`labeled` / `synchronize` / `reopened`）与 `workflow_dispatch`。
+2. **仅仓库所有者可触发**：强制校验 `github.actor == github.repository_owner`。
+3. **仅同仓分支 + 双标签门控**：PR 触发要求头部分支属于本仓（`head.repo.full_name == github.repository`），且手动打上 `run-local-e2e`（受影响子集）或 `run-local-e2e-full`（全量 L2+L3）标签后才会下发到本机 Runner。
+4. **最小权限与热缓存清理**：Job 仅授予 `contents: read`，每次运行前清理临时产物，但保留 `node_modules`（按 `package-lock.json` SHA-256 自动判断是否跳过 `npm ci`）和 `test-results/.component-vendor-cache/`。
 
 ---
 
-## 2. 本机一次性安装与注册（约 3 分钟）
+## 2. 本机一次性注册 Runner
 
-1. 在 GitHub 打开仓库页：**Settings → Actions → Runners → New self-hosted runner**，选择你的操作系统（macOS / Linux / Windows）。
-2. 按页面提示下载并解压到独立目录（例如 `~/actions-runner-atelier`），在执行 `./config.sh`（Windows 为 `.\config.cmd`）时**务必附加自定义标签 `atelier-local`**：
+1. 在 GitHub 仓库页面打开：
+   **Settings → Actions → Runners → New self-hosted runner**，按你的系统（Linux / macOS / Windows）下载并解压 Runner。
+2. 配置 Runner 时添加自定义标签 `atelier-local`（例如）：
+   ```bash
+   ./config.sh \
+     --url https://github.com/CoderLambert/atelier-handoff \
+     --token <RUNNER_TOKEN> \
+     --name atelier-local-runner \
+     --labels atelier-local
+   ```
+3. 启动 Runner（或安装为后台服务开机自启）：
+   ```bash
+   # 前台测试启动
+   ./run.sh
 
-```bash
-# macOS / Linux 示例（TOKEN 替换为 GitHub 页面生成的一次性注册 Token）
-mkdir -p ~/actions-runner-atelier && cd ~/actions-runner-atelier
-# 按 GitHub 页面命令下载并解压后执行：
-./config.sh \
-  --url https://github.com/CoderLambert/atelier-handoff \
-  --token <REGISTRATION_TOKEN> \
-  --name atelier-local-runner \
-  --labels atelier-local \
-  --unattended
-```
-
-3. 注册为后台常驻服务（开机自启，无需开终端窗口）：
-
-```bash
-# macOS / Linux
-./svc.sh install
-./svc.sh start
-
-# Windows（管理员 PowerShell）
-# ./config.cmd 时可选择 --runasservice
-```
-
+   # Linux/macOS 后台服务（可选）
+   sudo ./svc.sh install
+   sudo ./svc.sh start
+   ```
 4. 确认本机已安装 Node 24（与 `.node-version` 一致）及 Chromium / Chrome（Playwright 会自动检测系统 Chrome 或执行一次 `npx playwright install chromium`）。
 
 ---
@@ -80,6 +69,15 @@ gh workflow run local-e2e.yml --ref <branch> -f suite=component -f workers=10
 # 仅跑 L4 Desktop（Electron）套件
 gh workflow run local-e2e.yml --ref <branch> -f suite=desktop
 ```
+
+### 本机测试报告归档
+
+每次 Runner 运行结束（无论成功或失败），`scripts/e2e/archive-local-report.mts` 会自动将本次运行的 L2 / L3 / L4 报告合并并留存到本机目录（默认 `~/atelier-e2e-reports`，自动保留最近 **20** 次，不受仓库 `git clean` 影响）：
+
+- **最新交互式 HTML 报告**：`~/atelier-e2e-reports/latest/html/index.html`（已合并本次运行的所有套件）
+- **最新 Markdown 汇总**：`~/atelier-e2e-reports/latest/summary.md`（含筛选决策表 + 各层结果）
+- **历史记录**：`~/atelier-e2e-reports/<时间戳>-<状态>-<套件>-run<ID>-<SHA>/`（失败时同时保留 `playwright-artifacts/` 截图与 Trace）
+- **可选环境变量**：`ATELIER_E2E_LOCAL_REPORT_DIR`（自定义归档根目录）、`ATELIER_E2E_LOCAL_REPORT_KEEP`（保留次数，默认 20）。
 
 ---
 
