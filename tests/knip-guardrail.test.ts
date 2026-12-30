@@ -1,7 +1,7 @@
 /**
- * @file 验证 Knip 死代码棘轮解析、错误路径、信号/退出码处理与 run-check 默认门禁注册。
- * @implementation 覆盖 Knip JSON 报告解析（含 Windows 反斜杠归一化与同文件聚合）、坏输入拒绝、棘轮文件校验、非 1 退出码与信号终止拦截、零噪声双向棘轮、updateRatchet 落盘以及 run-check.mts 默认任务列表包含 lint:type-aware 与 check:knip。
- * @updated 2026-12-30T00:23:00-08:00
+ * @file 验证 Knip 死代码棘轮解析、错误路径、信号/退出码处理、只减不增更新锁与 run-check 默认门禁注册。
+ * @implementation 覆盖 Knip JSON 报告解析（含 Windows 反斜杠归一化与同文件聚合）、坏输入拒绝、棘轮文件校验、非 1 退出码与信号终止拦截、零噪声双向棘轮、updateRatchet 默认拒绝上升与 --allow-increase 显式放行，以及 run-check.mts 默认任务列表包含 lint:type-aware 与 check:knip。
+ * @updated 2026-12-30T00:46:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
+  diffKnipRatchets,
   evaluateKnipRatchet,
   extractKnipExecStdout,
   parseKnipJsonReport,
@@ -190,11 +191,35 @@ test('evaluateKnipRatchet enforces monotonic tightening when legacy debt decreas
   assert.ok(result.errors.every((e) => e.includes('check:knip:update')));
 });
 
-test('runKnipCheck handles missing/corrupt ratchet files and deterministic updateRatchet writes', async () => {
+test('diffKnipRatchets separates increases from decreases accurately', () => {
+  const previous: KnipRatchet = {
+    unusedFiles: ['server/old.ts'],
+    unusedExports: { 'server/a.ts': 3, 'server/b.ts': 1 },
+    unusedTypes: {},
+    duplicates: {},
+  };
+  const next: KnipRatchet = {
+    unusedFiles: ['server/new.ts'],
+    unusedExports: { 'server/a.ts': 1, 'server/b.ts': 2 },
+    unusedTypes: {},
+    duplicates: {},
+  };
+
+  const diff = diffKnipRatchets(previous, next);
+  assert.equal(diff.increases.length, 2);
+  assert.equal(diff.decreases.length, 2);
+  assert.ok(diff.increases.some((line) => line.includes('server/new.ts')));
+  assert.ok(diff.increases.some((line) => line.includes('server/b.ts') && line.includes('1 -> 2')));
+  assert.ok(diff.decreases.some((line) => line.includes('server/old.ts')));
+  assert.ok(diff.decreases.some((line) => line.includes('server/a.ts') && line.includes('3 -> 1')));
+});
+
+test('runKnipCheck updateRatchet refuses baseline increases unless allowIncrease is set', async () => {
   const tempRoot = await mkdtemp(join(tmpdir(), 'atelier-knip-test-'));
   try {
     await mkdir(join(tempRoot, 'scripts', 'checks'), { recursive: true });
-    const fakeKnipJson = JSON.stringify({
+    const ratchetPath = join(tempRoot, 'scripts/checks/knip-ratchet.json');
+    const baselineJson = JSON.stringify({
       issues: [
         {
           file: 'server/z.ts',
@@ -212,19 +237,22 @@ test('runKnipCheck handles missing/corrupt ratchet files and deterministic updat
         },
       ],
     });
-    const executeKnip = async () => fakeKnipJson;
+    const executeBaseline = async () => baselineJson;
 
     // Missing ratchet file fails with contextual error.
     await assert.rejects(
-      () => runKnipCheck(tempRoot, { executeKnip }),
+      () => runKnipCheck(tempRoot, { executeKnip: executeBaseline }),
       /Failed to read scripts\/checks\/knip-ratchet\.json/i,
     );
 
-    // updateRatchet writes sorted deterministic JSON and subsequent check passes.
-    const updated = await runKnipCheck(tempRoot, { updateRatchet: true, executeKnip });
-    assert.deepEqual(updated.errors, []);
+    // Initial updateRatchet (no existing baseline) writes sorted deterministic JSON.
+    const created = await runKnipCheck(tempRoot, {
+      updateRatchet: true,
+      executeKnip: executeBaseline,
+    });
+    assert.deepEqual(created.errors, []);
 
-    const written = await readFile(join(tempRoot, 'scripts/checks/knip-ratchet.json'), 'utf8');
+    const written = await readFile(ratchetPath, 'utf8');
     assert.deepEqual(JSON.parse(written), {
       unusedFiles: ['server/z.ts'],
       unusedExports: { 'server/a.ts': 1 },
@@ -232,13 +260,69 @@ test('runKnipCheck handles missing/corrupt ratchet files and deterministic updat
       duplicates: {},
     });
 
-    const verified = await runKnipCheck(tempRoot, { executeKnip });
-    assert.deepEqual(verified.errors, []);
+    // Regression under updateRatchet without allowIncrease MUST fail and leave file unchanged.
+    const regressedJson = JSON.stringify({
+      issues: [
+        {
+          file: 'server/z.ts',
+          files: [{ name: 'server/z.ts' }],
+          exports: [],
+          types: [],
+          duplicates: [],
+        },
+        {
+          file: 'server/a.ts',
+          files: [],
+          exports: [{ name: 'deadFn' }, { name: 'newDeadFn' }],
+          types: [],
+          duplicates: [],
+        },
+      ],
+    });
+    const blocked = await runKnipCheck(tempRoot, {
+      updateRatchet: true,
+      executeKnip: async () => regressedJson,
+    });
+    assert.ok(blocked.errors.length > 0);
+    assert.ok(blocked.errors.some((line) => line.includes('--allow-increase')));
+    assert.deepEqual(JSON.parse(await readFile(ratchetPath, 'utf8')), {
+      unusedFiles: ['server/z.ts'],
+      unusedExports: { 'server/a.ts': 1 },
+      unusedTypes: {},
+      duplicates: {},
+    });
+
+    // Explicit allowIncrease permits updating the baseline.
+    const allowed = await runKnipCheck(tempRoot, {
+      updateRatchet: true,
+      allowIncrease: true,
+      executeKnip: async () => regressedJson,
+    });
+    assert.deepEqual(allowed.errors, []);
+    assert.deepEqual(JSON.parse(await readFile(ratchetPath, 'utf8')), {
+      unusedFiles: ['server/z.ts'],
+      unusedExports: { 'server/a.ts': 2 },
+      unusedTypes: {},
+      duplicates: {},
+    });
+
+    // Tightening update succeeds without allowIncrease.
+    const tightened = await runKnipCheck(tempRoot, {
+      updateRatchet: true,
+      executeKnip: executeBaseline,
+    });
+    assert.deepEqual(tightened.errors, []);
+    assert.deepEqual(JSON.parse(await readFile(ratchetPath, 'utf8')), {
+      unusedFiles: ['server/z.ts'],
+      unusedExports: { 'server/a.ts': 1 },
+      unusedTypes: {},
+      duplicates: {},
+    });
 
     // Corrupt ratchet file fails with contextual error.
-    await writeFile(join(tempRoot, 'scripts/checks/knip-ratchet.json'), '{corrupt', 'utf8');
+    await writeFile(ratchetPath, '{corrupt', 'utf8');
     await assert.rejects(
-      () => runKnipCheck(tempRoot, { executeKnip }),
+      () => runKnipCheck(tempRoot, { executeKnip: executeBaseline }),
       /Invalid scripts\/checks\/knip-ratchet\.json/i,
     );
   } finally {
