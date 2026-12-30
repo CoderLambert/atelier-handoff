@@ -2,6 +2,7 @@
 name: guardrail-driven-sprint
 description: Enforces steady, blind-spot-free feature and sprint delivery by pairing every feature increment with automated static contract checks, state lifecycle and failure-path tests, real-DOM dual-theme UI verification, and pre-push independent review. Use whenever planning or executing a development sprint, implementing multi-file client/worker features, hardening existing functionality, or continuing roadmap tasks so bugs are caught during implementation rather than piling up for post-hoc audits.
 ---
+
 # Guardrail-Driven Sprint
 
 Deliver feature sprints steadily without accumulating hidden regressions by embedding static contracts, behavioral tests, and real-DOM visual checks directly into each increment's definition of done.
@@ -18,6 +19,8 @@ Deliver feature sprints steadily without accumulating hidden regressions by embe
 
 Before writing code for a sprint item, explicitly list the contracts it touches so blind spots are surfaced up front rather than discovered after merge:
 
+- **5-Minute Design / ADR Red-Team Pre-Check**: For cross-module, core-runtime, or architectural increments, challenge the design before coding across four adversarial questions: (1) is any abstraction over-engineered or pseudo-microkernel; (2) who owns cleanup of child processes, PTYs, locks, and timers on mid-flight crash or disconnect; (3) are there cross-domain permission/gate bypasses; and (4) does a mature library or host primitive already solve this.
+
 - **Cross-boundary contracts**: Every client-to-worker/API RPC method, request/response payload shape, and persistence schema.
 - **State and concurrency invariants**: Tab/entity identity keys, optimistic update rollback behavior, async race conditions (such as in-flight requests finishing after local edits), and multi-case or multi-item isolation.
 - **Security and data boundaries**: Secret storage and redaction across all output surfaces (UI, history, exports, code snippets, logs), redirect/SSRF isolation, and input size or precision bounds.
@@ -32,6 +35,7 @@ Do not rely on manual code reading to catch wiring drift. Add or update automate
 - **RPC/API Wiring Check**: Parse all client call sites (for example `sdk.worker.call('<method>')`) and assert every called method exists in the worker or server handler registry.
 - **CSS Class and Token Check**: Parse all component class names matching the module prefix (for example `.as-*`) and assert every class is defined in the stylesheet; parse all `var(--*)` references and assert every non-host token is defined locally or belongs to the verified host token set.
 - **Boundary Checks**: Run existing repository lint, architecture, type-safety, UI semantics, and build-freshness checks after each increment.
+- **Mechanize & Prune Rules**: Whenever a recurring bug class can be enforced mechanically in `scripts/checks/`, `oxlint`, or `ast-rules`, add the automated check and prune duplicate prose rules so written guidelines stay concise and high-signal.
 
 ### 3. Write Behavioral Tests for Lifecycles, Not Just Happy Paths
 
@@ -40,6 +44,7 @@ Pure helper unit tests hide integration bugs in state stores and async flows. Fo
 - **Persistence and Failure Rollback**: Verify that async save or secret-write failures roll back optimistic UI state or surface the error cleanly without leaving stale dirty flags.
 - **Concurrency and Stale-Response Protection**: Verify that an in-flight async action (such as sending a request or refreshing data) does not overwrite newer local user edits made while the action was running.
 - **Identity and Cleanup**: Verify that switching, cloning, or deleting entities (tabs, cases, endpoints, items) preserves unique identifiers and prunes orphaned state.
+- **Sandbox Failure Diffing**: Never weaken production security guards for container-sandbox-only limitations, but always diff full-suite runs against known sandbox-only failures so any failure outside that known set immediately blocks delivery.
 - **Edge Inputs**: Verify malformed payloads, extreme numeric bounds, duplicate keys, and cross-origin or empty-value cases.
 
 ### 4. Verify Real DOM Behavior and Dual-Theme Visuals

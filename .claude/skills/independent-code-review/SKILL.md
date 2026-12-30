@@ -2,6 +2,7 @@
 name: independent-code-review
 description: Conducts an independent, full-context code review of git diffs, branches, or pull requests by dispatching an isolated reviewer subagent against requirements or ADRs and full modified files. Use whenever the user asks to review code changes, audit an implementation, review a PR or branch diff, or re-verify fixes before merging.
 ---
+
 # Independent Code Review
 
 Review code changes with an isolated reviewer subagent so findings are grounded in the actual work product rather than the author's session history.
@@ -37,6 +38,8 @@ Provide the subagent with only:
 Instruct the reviewer to follow these verification rules:
 
 - **Read full modified files, not isolated diff hunks**: Code that looks fine in a diff can break surrounding invariants, error swallowing, lease/transaction ordering, or React state lifecycles.
+- **Repo-Wide Contract & Caller Cross-Check**: Whenever the diff changes a shared contract, default registry or catalog (such as default LSP adapters, builtin skills, or MCP tool allowlists), shared types, or common UI primitives, grep across the entire repository for untouched callers and existing test baselines—do not stop at files inside the diff or newly added tests.
+- **Adversarial Red-Team Pass**: Beyond checking ADR/spec compliance, actively challenge the design and implementation from three adversarial angles: (1) _design & abstraction soundness_ (fragile assumptions, hidden coupling, pseudo-microkernel wrappers); (2) _abnormal termination & ownership_ (who cleans up child processes, PTYs, locks, timers, and partial state on mid-flight disconnect or cancellation); and (3) _cross-domain & permission bypasses_ (alternate entry points, degraded/fallback modes, or tool/IPC gates skipping validation or authorization).
 - **Mature-Solution-First / Anti-DIY Gate (Blocking)**: Flag any newly introduced hand-rolled wheel where a mature library in `package.json`, standard runtime/CLI tool, or proven reference IDE pattern applies — including custom file watchers (`fs.watch`), custom recursive directory/search walkers without `.gitignore`/ripgrep, custom diff or full-file replacement edits, hand-rolled HTML/AST/tag/CSS/config parsers, hardcoded protocol capability tables instead of dynamic negotiation, or deprecated editor/platform APIs (such as Monaco `deltaDecorations`). Treat unjustified DIY shortcuts on non-trivial infrastructure as **Important** (or **Critical** when they break real-world edge cases like atomic saves, undo/cursor preservation, or protocol compliance) and block merge until replaced or explicitly justified.
 - **Prioritize real bugs and broken contracts**: Check logic errors, swallowed errors or silent false positives, error-code mismatches across frontend and backend, race conditions/TOCTOU, state reset bugs, detached/empty edge cases, and degraded-mode early returns.
 - **Audit security via concrete exploit paths**: Verify input validation, trust boundaries, path traversal, and fail-closed behavior with concrete attacker-controlled inputs rather than generic warnings.
@@ -53,13 +56,13 @@ Require the reviewer to return a concise, matter-of-fact report without flattery
    - **Critical**: Must fix before merge (correctness bugs, silent failures, security boundary breaches, data loss).
    - **Important**: Should fix before merge (broken degraded modes, unjustified DIY shortcuts/deprecated APIs, edge-case bugs, misleading UX, missing failure-path tests).
    - **Minor**: Optional polish or maintainability improvements.
-   Each issue must include location (`file:line`), trigger scenario, root-cause analysis, and concrete fix guidance.
+     Each issue must include location (`file:line`), trigger scenario, root-cause analysis, and concrete fix guidance.
 3. **Spec / ADR Compliance Table**: Item-by-item pass/fail summary (including Mature-Solution-First compliance).
 4. **Strengths**: Brief factual highlights of solid patterns.
 
 ### 5. Act on Feedback and Re-Verify
 
-- Fix all Critical and Important issues (and chosen Minor items), add regression tests for each bug found, and run the project's full local verification gates.
+- Fix all Critical and Important issues (and chosen Minor items), add regression tests for each bug found, and run risk-tiered local verification gates (targeted tests + static checks for localized changes; full affected test suite whenever a PR modifies shared contracts, default registries/catalogs, or core runtime/architecture).
 - After committing fixes, dispatch a fresh review pass on the updated `BASE_SHA..HEAD_SHA` to confirm all issues are resolved and no regressions were introduced.
 
 ## Gotchas
