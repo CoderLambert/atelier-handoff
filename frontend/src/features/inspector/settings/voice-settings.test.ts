@@ -82,90 +82,92 @@ test(
     let current: ConfigInfo = structuredClone(initialConfig);
     const patches: Record<string, unknown>[] = [];
     let deletedPresets: string[] = [];
-    const server = createServer(async (req, res) => {
-      const path = req.url ?? '/';
-      const sendJson = (value: unknown, status = 200) => {
-        res.statusCode = status;
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify(value));
-      };
-      if (path === '/bundle.js') {
-        res.setHeader('Content-Type', 'text/javascript');
-        res.end(bundle);
-        return;
-      }
-      if (path === '/api/bootstrap') {
-        sendJson({
-          ...current,
-          csrfToken: 'fixture',
-          cursor: 0,
-          projects: [],
-          sessions: [],
-          runs: [],
-          artifacts: [],
-        });
-        return;
-      }
-      if (path === '/api/config' && req.method === 'GET') {
-        sendJson(current);
-        return;
-      }
-      if (path === '/api/config' && req.method === 'PATCH') {
-        const chunks: Buffer[] = [];
-        for await (const chunk of req) chunks.push(Buffer.from(chunk));
-        const body = JSON.parse(Buffer.concat(chunks).toString()) as Record<string, unknown>;
-        patches.push(body);
-        current = {
-          ...current,
-          config: { ...current.config, ...body },
+    const server = createServer((req, res) => {
+      void (async () => {
+        const path = req.url ?? '/';
+        const sendJson = (value: unknown, status = 200) => {
+          res.statusCode = status;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify(value));
         };
-        sendJson(current);
-        return;
-      }
-      if (path === '/api/config/voice-tts-test') {
-        const chunks: Buffer[] = [];
-        for await (const chunk of req) chunks.push(Buffer.from(chunk));
-        const body = JSON.parse(Buffer.concat(chunks).toString()) as {
-          voiceTts?: { engine?: string; voice?: string };
-        };
-        sendJson({
-          ok: true,
-          engine: body.voiceTts?.engine ?? 'google-gemini',
-          voice: body.voiceTts?.voice ?? 'Kore',
-          latencyMs: 12,
-        });
-        return;
-      }
-      if (path === '/api/config/voice-tts-discover') {
-        sendJson({
-          ok: true,
-          models: [{ id: 'auto' }],
-          voices: [
-            { id: 'alloy', name: 'alloy' },
-            ...(deletedPresets.includes('剑来_06_阿良')
-              ? []
-              : [{ id: '剑来_06_阿良', name: '剑来_06_阿良', engine: 'indextts-2.5' }]),
-          ],
-          backends: { qwen3_tts: { online: true }, indextts: { online: true } },
-        });
-        return;
-      }
-      if (path === '/api/config/voice-tts-preset-delete') {
-        const chunks: Buffer[] = [];
-        for await (const chunk of req) chunks.push(Buffer.from(chunk));
-        const body = JSON.parse(Buffer.concat(chunks).toString()) as { name?: string };
-        if (body.name) deletedPresets = [...deletedPresets, body.name];
-        sendJson({ ok: true, presetName: body.name });
-        return;
-      }
-      if (path === '/api/config/voice-stt-test') {
-        sendJson({ ok: true, protocol: 'openai-whisper', latencyMs: 8 });
-        return;
-      }
-      res.setHeader('Content-Type', 'text/html');
-      res.end(
-        '<!doctype html><html lang="zh"><head><meta charset="utf-8"></head><body><div id="app"></div><script type="module" src="/bundle.js"></script></body></html>',
-      );
+        if (path === '/bundle.js') {
+          res.setHeader('Content-Type', 'text/javascript');
+          res.end(bundle);
+          return;
+        }
+        if (path === '/api/bootstrap') {
+          sendJson({
+            ...current,
+            csrfToken: 'fixture',
+            cursor: 0,
+            projects: [],
+            sessions: [],
+            runs: [],
+            artifacts: [],
+          });
+          return;
+        }
+        if (path === '/api/config' && req.method === 'GET') {
+          sendJson(current);
+          return;
+        }
+        if (path === '/api/config' && req.method === 'PATCH') {
+          const chunks: Buffer[] = [];
+          for await (const chunk of req) chunks.push(Buffer.from(chunk));
+          const body = JSON.parse(Buffer.concat(chunks).toString()) as Record<string, unknown>;
+          patches.push(body);
+          current = {
+            ...current,
+            config: { ...current.config, ...body },
+          };
+          sendJson(current);
+          return;
+        }
+        if (path === '/api/config/voice-tts-test') {
+          const chunks: Buffer[] = [];
+          for await (const chunk of req) chunks.push(Buffer.from(chunk));
+          const body = JSON.parse(Buffer.concat(chunks).toString()) as {
+            voiceTts?: { engine?: string; voice?: string };
+          };
+          sendJson({
+            ok: true,
+            engine: body.voiceTts?.engine ?? 'google-gemini',
+            voice: body.voiceTts?.voice ?? 'Kore',
+            latencyMs: 12,
+          });
+          return;
+        }
+        if (path === '/api/config/voice-tts-discover') {
+          sendJson({
+            ok: true,
+            models: [{ id: 'auto' }],
+            voices: [
+              { id: 'alloy', name: 'alloy' },
+              ...(deletedPresets.includes('剑来_06_阿良')
+                ? []
+                : [{ id: '剑来_06_阿良', name: '剑来_06_阿良', engine: 'indextts-2.5' }]),
+            ],
+            backends: { qwen3_tts: { online: true }, indextts: { online: true } },
+          });
+          return;
+        }
+        if (path === '/api/config/voice-tts-preset-delete') {
+          const chunks: Buffer[] = [];
+          for await (const chunk of req) chunks.push(Buffer.from(chunk));
+          const body = JSON.parse(Buffer.concat(chunks).toString()) as { name?: string };
+          if (body.name) deletedPresets = [...deletedPresets, body.name];
+          sendJson({ ok: true, presetName: body.name });
+          return;
+        }
+        if (path === '/api/config/voice-stt-test') {
+          sendJson({ ok: true, protocol: 'openai-whisper', latencyMs: 8 });
+          return;
+        }
+        res.setHeader('Content-Type', 'text/html');
+        res.end(
+          '<!doctype html><html lang="zh"><head><meta charset="utf-8"></head><body><div id="app"></div><script type="module" src="/bundle.js"></script></body></html>',
+        );
+      })();
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();

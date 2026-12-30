@@ -1,7 +1,7 @@
 # Atelier Handoff 会话交接与项目上下文基线
 
 > **文档目的**：当清空历史会话或切换新 Agent 窗口时，只需让新会话先读取本文件与 `AGENTS.md`，即可在 1 轮内完整还原项目规范、系统架构、12 个自定义 Skills、个人协作习惯、已完成里程碑与剩余待办。
-> **基线时间**：2026-12-30（`main` 提交 `5496684`，里程碑 tag `v0.2.0-plugin-ratchet-zero`，含 PR #14–#219）
+> **基线时间**：2026-12-30（`main` 提交 `9b18458`，里程碑 tag `v0.2.0-plugin-ratchet-zero`，含 PR #14–#224）
 
 ---
 
@@ -10,7 +10,7 @@
 开新会话后直接粘贴以下内容即可恢复全部上下文：
 
 ```text
-请先读取仓库中的 `AGENTS.md` 与 `docs/session-handoff-and-context-baseline.md`，完整对齐项目规范、架构边界、我已沉淀的 12 个自定义 Skills、Git/PR 自动交付习惯以及当前最新基线（PR #219 / `v0.2.0-plugin-ratchet-zero`）。对齐后直接简短确认即可，随后我发本次具体任务。
+请先读取仓库中的 `AGENTS.md` 与 `docs/session-handoff-and-context-baseline.md`，完整对齐项目规范、架构边界、我已沉淀的 12 个自定义 Skills、Git/PR 自动交付习惯以及当前最新基线（PR #224 / `v0.2.0-plugin-ratchet-zero`）。对齐后直接简短确认即可，随后我发本次具体任务。
 ```
 
 ---
@@ -108,23 +108,18 @@
 | Todo Kanban v2 与 Tickets Board 重设计                 | PR #178, #179, #181                                        | 宿主级 `WorkspacePluginProjectBar`、iframe 按 `projectId` 隔离防竞态、Todo Kanban CSS `--tk-*` 作用域隔离、关闭时草稿 flush 保护与 SSE 回声过滤                                                                                                                                                                                                    |
 | Tooltip 迁移与 UI 债务清零                             | PR #200–#212 (`4f4fcea`)                                   | 统一 Toast / `--z-*` 层级 / `prefers-reduced-motion`；宿主机与 7 个官方插件原生 `title=` 全量迁至 `AppTooltip` / `HostTooltip`（`ui-tooltip-ratchet.json` 归零）；暴露宿主 `Checkbox`/`Textarea` 并消除 48 处原生插件控件；清除插件 172 处硬编码 hex 色值                                                                                          |
 | 插件棘轮彻底清零与独立复审收口                         | PR #214–#219 (`5496684`, tag `v0.2.0-plugin-ratchet-zero`) | Waves 1–3 拆分 24 个超大插件文件（`largeFiles: {}`）；PR #217 修复 7 项 Hook 生命周期/竞态与测试断言；PR #218 清零剩余 140 处 `nonNullAssertions` 与 7 处 `doubleAssertions`（`plugin-ratchet.json` 6 桶全部 `{}`）；PR #219 完成 PR #218 独立复审修复（`search-engine-runner.ts` 空 `livePaths` 守卫）                                            |
+| Snippet Studio v2 与全仓硬门禁收口                     | PR #213, #221–#224 (`9b18458`)                             | Snippet Studio v2 与按需 AI MCP 工具（`#213`）；`knip` 死代码棘轮接入默认 `npm run check`（`#221`、`#222`）；宿主机 `type-safety-legacy.json` 100% 归零、插件补齐 5 条 React Compiler 规则、统一 `normalizeHostCallResult`、Windows `install.mts` 接入 `ast-rules` 拷贝（`#223`）；`oxlint --type-aware` 扩至全仓 2,831 文件含前端与插件（`#224`） |
 
 ---
 
 ## 7. 剩余待办与后续路线图
 
-### P1：进行中与待收口事项
+### P1：顺手清理规则（Boy-Scout）与已完成清零项
 
-1. **Open PR 与进行中分支**：
-   - PR #213（`feat/snippet-studio-and-ai-tools`）：_Multi-language Snippet Studio v2 & on-demand AI MCP tools_（当前为 `OPEN` 状态）。
-   - `feat/type-aware-and-knip-guardrails`：将 `check:lint:type-aware` 接入默认 `scripts/run-check.mts`，并引入 `knip` 死代码棘轮。
-2. **React Compiler 剩余两条关闭规则（按需分批推进）**：
-   - `.oxlintrc.json` 中目前仅剩 `react/refs` 与 `react/set-state-in-effect` 处于 `"off"`。
-   - 建议先做轻量盘点与分类（类似 `docs/exhaustive-deps-plan.md`），按目录分 2–3 个 PR 消化后再升为 `"error"`。
-3. **Windows 安装打包接线**：
-   - 补齐 `scripts/windows/install.mts` 中 `WINDOWS_AST_RULES_ASSET_DIR`（`server/assets/ast-rules/`）的打包拷贝接线。
-4. **已完成清零项（保留参考）**：
-   - `scripts/checks/plugin-ratchet.json` 全部 6 个桶已于 PR #218（`90e2f28`）归零；`scripts/checks/ui-tooltip-ratchet.json` 已于 PR #209/#211 归零。
+1. **顺手清理原则（已写入 `.claude/rules/frontend.md`）**：
+   - `.oxlintrc.json` 中暂未开启的 `react/refs` 与 `react/set-state-in-effect`，以及 `scripts/checks/knip-ratchet.json` 中的存量死导出/死类型，不再做全仓大扫荡；**之后改动到相关文件时顺手清理**，不新增违规，债务下降后用 `npm run check:knip:update` 收紧基线，清零后再将两条规则升为 `"error"`。
+2. **已完成 100% 清零锁死项（保留参考）**：
+   - `scripts/checks/plugin-ratchet.json` 全部 6 个桶（PR #218）、`scripts/checks/ui-tooltip-ratchet.json` 双桶（PR #209/#211）、`scripts/checks/type-safety-legacy.json` 全部 3 个桶（PR #223）、全仓 2,831 文件 `oxlint --type-aware`（PR #224）、Windows `install.mts` 内置 `ast-rules` 拷贝接线（PR #223）。
 
 ### P2：桌面端深度问题与跨平台发行验收
 
@@ -222,7 +217,7 @@
    - 工程与代码规范（TypeScript 默认、TDD、SRP、成熟方案优先、小功能精简快车道、共享安全与 UI 原语、React 19 + React Compiler 门禁）
    - Git 与 PR 自动交付习惯（本地 VM 沙箱先验证、批处理 commit、直接 push 特性分支、自动 `gh pr create` + `gh pr merge --merge` 并快进 `main`，合并后保留源分支不删除）
    - 沟通与学习偏好（中文结论先行、严谨简洁、原理+生产案例+权衡；学习场景按「讲解 → 追问 → 纠偏复测 → 生成总结」）
-   - `atelier-handoff` 项目基线（架构边界、已完成里程碑 PR #14–#219 / `v0.2.0-plugin-ratchet-zero`、以及 P1/P2 剩余待办）
+   - `atelier-handoff` 项目基线（架构边界、已完成里程碑 PR #14–#224 / `v0.2.0-plugin-ratchet-zero`、以及 P1 顺手清理规则 / P2 桌面实机验收）
 4. 全部保存完毕后，列出已导入的 12 个 Skill 名称与写入的记忆清单供我核对。
 ```
 

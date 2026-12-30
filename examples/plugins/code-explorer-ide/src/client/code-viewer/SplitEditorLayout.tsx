@@ -149,15 +149,17 @@ export function SplitEditorLayout(props: SplitEditorLayoutProps) {
             <button
               type="button"
               className="ce-btn ce-btn-primary"
-              onClick={async () => {
-                const target = pendingClosePath;
-                const targetGroupId = pendingCloseGroupId ?? activeGroupId;
-                setPendingClosePath(null);
-                const buf = editorTabs.groupsState.buffers[target];
-                if (buf) {
-                  const ok = await saveTabContent(target, buf.draftContent, false);
-                  if (ok) editorTabs.closeTabInGroup(targetGroupId, target);
-                }
+              onClick={() => {
+                void (async () => {
+                  const target = pendingClosePath;
+                  const targetGroupId = pendingCloseGroupId ?? activeGroupId;
+                  setPendingClosePath(null);
+                  const buf = editorTabs.groupsState.buffers[target];
+                  if (buf) {
+                    const ok = await saveTabContent(target, buf.draftContent, false);
+                    if (ok) editorTabs.closeTabInGroup(targetGroupId, target);
+                  }
+                })();
               }}
             >
               {t('editor.saveAndClose')}

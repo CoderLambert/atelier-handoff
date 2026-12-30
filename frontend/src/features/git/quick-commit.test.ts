@@ -102,117 +102,121 @@ test(
     const version = 'b'.repeat(64);
     const oid = 'c'.repeat(40);
 
-    const server = createServer(async (req, res) => {
-      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-      if (url.pathname === '/bundle.js') {
-        res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' });
-        res.end(bundle);
-        return;
-      }
-      if (url.pathname === '/') {
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-        res.end(
-          '<!doctype html><html><body><div id="app"></div><script type="module" src="/bundle.js"></script></body></html>',
-        );
-        return;
-      }
-      const chunks: Buffer[] = [];
-      for await (const chunk of req) chunks.push(Buffer.from(chunk));
-      const payload = chunks.length
-        ? (JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>)
-        : {};
-
-      if (url.pathname === '/api/bootstrap') {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ csrfToken: 'fixture' }));
-        return;
-      }
-      if (url.pathname.endsWith('/status')) {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            files: [
-              { path: 'a.ts', index: '.', worktree: 'M', kind: 'tracked' },
-              { path: 'b.ts', index: '?', worktree: '?', kind: 'untracked' },
-            ],
-            ignored: [],
-            rebuildable: [],
-          }),
-        );
-        return;
-      }
-      if (url.pathname.endsWith('/commit-plan-pending')) {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ items: [] }));
-        return;
-      }
-      if (url.pathname.endsWith('/diff')) {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ text: '+hello\n', binary: false }));
-        return;
-      }
-      if (url.pathname.endsWith('/commit-summary')) {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            branch: 'feat/builtin-anthropic-bridge',
-            staged: { fileCount: 0, added: 0, removed: 0 },
-            all: { fileCount: 2, added: 953, removed: 24 },
-          }),
-        );
-        return;
-      }
-      if (url.pathname.endsWith('/commit-draft')) {
-        draftCalls.push(payload);
-        if (payload.generate) {
-          await new Promise<void>((resolve) => {
-            holdDraft = () => {
-              holdDraft = null;
-              resolve();
-            };
-            notifyDraftHeld?.();
-            notifyDraftHeld = null;
-            res.once('close', () => {
-              if (!res.writableEnded) {
-                holdDraft = null;
-                resolveAborted?.();
-                resolve();
-              }
-            });
-          });
-          if (res.destroyed || res.writableEnded) return;
-        }
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            version,
-            branch: 'feat/builtin-anthropic-bridge',
-            files: [{ path: 'a.ts', added: 953, removed: 24 }],
-            fileCount: 2,
-            added: 953,
-            removed: 24,
-            suggestion: payload.generate
-              ? { title: 'feat: auto generated commit', body: '' }
-              : null,
-            partial: false,
-          }),
-        );
-        return;
-      }
-      if (url.pathname.endsWith('/commit')) {
-        commitCalls.push(payload);
-        if (failNextCommit) {
-          failNextCommit = false;
-          res.writeHead(409, { 'content-type': 'application/json' });
-          res.end(JSON.stringify({ error: { code: 'GIT_COMMIT_IDENTITY', message: 'No ident' } }));
+    const server = createServer((req, res) => {
+      void (async () => {
+        const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+        if (url.pathname === '/bundle.js') {
+          res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' });
+          res.end(bundle);
           return;
         }
-        res.writeHead(201, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ oid }));
-        return;
-      }
-      res.writeHead(404, { 'content-type': 'application/json' });
-      res.end('{}');
+        if (url.pathname === '/') {
+          res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+          res.end(
+            '<!doctype html><html><body><div id="app"></div><script type="module" src="/bundle.js"></script></body></html>',
+          );
+          return;
+        }
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(Buffer.from(chunk));
+        const payload = chunks.length
+          ? (JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>)
+          : {};
+
+        if (url.pathname === '/api/bootstrap') {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ csrfToken: 'fixture' }));
+          return;
+        }
+        if (url.pathname.endsWith('/status')) {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              files: [
+                { path: 'a.ts', index: '.', worktree: 'M', kind: 'tracked' },
+                { path: 'b.ts', index: '?', worktree: '?', kind: 'untracked' },
+              ],
+              ignored: [],
+              rebuildable: [],
+            }),
+          );
+          return;
+        }
+        if (url.pathname.endsWith('/commit-plan-pending')) {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ items: [] }));
+          return;
+        }
+        if (url.pathname.endsWith('/diff')) {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ text: '+hello\n', binary: false }));
+          return;
+        }
+        if (url.pathname.endsWith('/commit-summary')) {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              branch: 'feat/builtin-anthropic-bridge',
+              staged: { fileCount: 0, added: 0, removed: 0 },
+              all: { fileCount: 2, added: 953, removed: 24 },
+            }),
+          );
+          return;
+        }
+        if (url.pathname.endsWith('/commit-draft')) {
+          draftCalls.push(payload);
+          if (payload.generate) {
+            await new Promise<void>((resolve) => {
+              holdDraft = () => {
+                holdDraft = null;
+                resolve();
+              };
+              notifyDraftHeld?.();
+              notifyDraftHeld = null;
+              res.once('close', () => {
+                if (!res.writableEnded) {
+                  holdDraft = null;
+                  resolveAborted?.();
+                  resolve();
+                }
+              });
+            });
+            if (res.destroyed || res.writableEnded) return;
+          }
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              version,
+              branch: 'feat/builtin-anthropic-bridge',
+              files: [{ path: 'a.ts', added: 953, removed: 24 }],
+              fileCount: 2,
+              added: 953,
+              removed: 24,
+              suggestion: payload.generate
+                ? { title: 'feat: auto generated commit', body: '' }
+                : null,
+              partial: false,
+            }),
+          );
+          return;
+        }
+        if (url.pathname.endsWith('/commit')) {
+          commitCalls.push(payload);
+          if (failNextCommit) {
+            failNextCommit = false;
+            res.writeHead(409, { 'content-type': 'application/json' });
+            res.end(
+              JSON.stringify({ error: { code: 'GIT_COMMIT_IDENTITY', message: 'No ident' } }),
+            );
+            return;
+          }
+          res.writeHead(201, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ oid }));
+          return;
+        }
+        res.writeHead(404, { 'content-type': 'application/json' });
+        res.end('{}');
+      })();
     });
 
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

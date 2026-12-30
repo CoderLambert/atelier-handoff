@@ -37,16 +37,18 @@ export function GitOpenInNvimButton({
 
         aria-label={t('diff.openInNvim')}
         disabled={opening}
-        onClick={async () => {
-          setOpening(true);
-          const ok = await openFileInTerminalNvim({
-            projectId,
-            path,
-            line,
-            column,
-          }).catch(() => false);
-          setOpening(false);
-          if (!ok) onOpenFailed?.(t('diff.openInNvimFailed'), 'error');
+        onClick={() => {
+          void (async () => {
+            setOpening(true);
+            const ok = await openFileInTerminalNvim({
+              projectId,
+              path,
+              line,
+              column,
+            }).catch(() => false);
+            setOpening(false);
+            if (!ok) onOpenFailed?.(t('diff.openInNvimFailed'), 'error');
+          })();
         }}
       >
         <TerminalSquare aria-hidden="true" />
@@ -79,13 +81,15 @@ export function GitRevealFileButton({
 
         aria-label={t('diff.revealFile')}
         disabled={revealing}
-        onClick={async () => {
-          setRevealing(true);
-          const shown = await bridge
-            .revealGitFile({ projectId, worktreeId, path })
-            .catch(() => false);
-          setRevealing(false);
-          if (!shown) onRevealFailed?.(t('diff.revealFailed'), 'error');
+        onClick={() => {
+          void (async () => {
+            setRevealing(true);
+            const shown = await bridge
+              .revealGitFile({ projectId, worktreeId, path })
+              .catch(() => false);
+            setRevealing(false);
+            if (!shown) onRevealFailed?.(t('diff.revealFailed'), 'error');
+          })();
         }}
       >
         <FolderOpen aria-hidden="true" />

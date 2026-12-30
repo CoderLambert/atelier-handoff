@@ -568,7 +568,7 @@ export function CodeViewerSurface({
         handleSave: lifecycle.handleSave,
         handleOpenLocation: nav.handleOpenLocation,
         handleNavigationJump: nav.handleNavigationJump,
-        handleFindReferences: nav.handleFindReferences,
+        handleFindReferences: (...args) => void nav.handleFindReferences(...args),
         handleEditorMarkersChange,
         executeHistoryNavigation: nav.executeHistoryNavigation,
         ...astInlineFix,

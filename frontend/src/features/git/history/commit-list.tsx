@@ -134,7 +134,9 @@ export function GitCommitList({
             graphRow={graphLayout.rows[index]}
             graphMaxLanes={graphLayout.maxLanes}
             onSelect={onSelectCommit}
-            onCopyHash={handleCopyHash}
+            onCopyHash={(e, hash) => {
+              void handleCopyHash(e, hash);
+            }}
             onContextMenu={onContextMenuCommit}
             onMouseEnter={handleMouseEnter}
             onMouseLeave={handleMouseLeave}

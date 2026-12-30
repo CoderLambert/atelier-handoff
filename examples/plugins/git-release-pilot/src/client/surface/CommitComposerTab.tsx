@@ -164,7 +164,12 @@ export function CommitComposerTab({
       </div>
 
       {/* Bottom Conventional Commit Composer Bar */}
-      <form onSubmit={handleStageAndCommit} className="grp-card-muted grp-composer-form">
+      <form
+        onSubmit={(e) => {
+          void handleStageAndCommit(e);
+        }}
+        className="grp-card-muted grp-composer-form"
+      >
         <div className="grp-composer-top">
           <div className="grp-type-group">
             {COMMIT_TYPES.map((t) => (

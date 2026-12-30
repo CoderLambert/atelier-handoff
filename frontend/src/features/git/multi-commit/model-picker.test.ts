@@ -100,307 +100,309 @@ test(
     let hold = false;
     let progressReads = 0;
     let revealProgress = false;
-    const server = createServer(async (req, res) => {
-      const path = req.url ?? '/';
-      if (path === '/bundle.js') {
-        res.setHeader('Content-Type', 'text/javascript');
-        res.end(bundle);
-        return;
-      }
-      if (!path.startsWith('/api/')) {
-        res.setHeader('Content-Type', 'text/html');
-        res.end(
-          '<!doctype html><html><head><meta charset="utf-8"></head><body><div id="app"></div><script type="module" src="/bundle.js"></script></body></html>',
-        );
-        return;
-      }
-      res.setHeader('Content-Type', 'application/json');
-      let input = '';
-      for await (const chunk of req) input += String(chunk);
-      const body = input ? (JSON.parse(input) as Record<string, unknown>) : {};
-      requests.push({ path, method: req.method ?? 'GET', body });
-      if (path === '/api/bootstrap') {
-        res.end(JSON.stringify({ csrfToken: 'fixture' }));
-        return;
-      }
-      if (path === '/api/settings/git-multi-commit-preferences') {
-        if (req.method === 'PATCH' && failPreferenceSave) {
-          res.statusCode = 503;
-          res.end(JSON.stringify({ error: { code: 'UNAVAILABLE' } }));
+    const server = createServer((req, res) => {
+      void (async () => {
+        const path = req.url ?? '/';
+        if (path === '/bundle.js') {
+          res.setHeader('Content-Type', 'text/javascript');
+          res.end(bundle);
           return;
         }
-        if (req.method === 'PATCH') {
-          const value = {
-            model: typeof body.model === 'string' ? body.model : null,
-            effort: typeof body.effort === 'string' ? body.effort : null,
-          };
-          if (holdPreferenceSave) {
-            holdPreferenceSave = false;
-            heldPreference = { response: res, value };
-            return;
-          }
-          savedPreferences = value;
-        }
-        res.end(JSON.stringify(savedPreferences));
-        return;
-      }
-      if (path === '/api/config') {
-        res.end(
-          JSON.stringify({
-            config: {
-              gateway: 'http://127.0.0.1:1',
-              model: 'workspace-default',
-              magpieEnabled: false,
-              maxTurns: 1,
-              timeoutMs: 1000,
-            },
-            capabilities: { commands: true },
-            connection: { available: true, message: 'fixture' },
-          }),
-        );
-        return;
-      }
-      if (path.startsWith('/api/models')) {
-        res.end(
-          JSON.stringify({
-            defaultModel: 'workspace-default',
-            routesAvailable: true,
-            models: [
-              { id: 'other-model', displayName: 'Other model' },
-              {
-                id: 'fixed-model',
-                displayName: 'Fixed model',
-                effort: 'high',
-                supportedEfforts: ['high'],
-              },
-              { id: 'magpie:disabled', source: 'magpie' },
-            ],
-            discovery: {
-              routes: { status: 'ready', modelCount: 1 },
-              codex: { status: 'ready', modelCount: 0 },
-            },
-          }),
-        );
-        return;
-      }
-      if (path.includes('/commit-analysis-progress?')) {
-        progressReads++;
-        res.end(
-          JSON.stringify({
-            progress: revealProgress
-              ? {
-                  stage: 'batch',
-                  batchCount: 1,
-                  completedBatchCount: 0,
-                  analyzed: 0,
-                  suggestedGroups: 0,
-                }
-              : null,
-          }),
-        );
-        return;
-      }
-      if (path.endsWith('/commit-plan-revise')) {
-        res.end(
-          JSON.stringify({
-            groups: [{ ...group, title: '对话修改后的标题' }],
-            excludedUnitIds: [],
-            note: '',
-          }),
-        );
-        return;
-      }
-      if (path.endsWith('/commit-plan')) {
-        if (failureReason && body.generate) {
+        if (!path.startsWith('/api/')) {
+          res.setHeader('Content-Type', 'text/html');
           res.end(
-            JSON.stringify({
-              ...snapshot,
-              suggestionStatus: 'partial',
-              suggestionReason: failureReason,
-              analysisModel: body.model ?? 'workspace-default',
-              analysis: {
-                id: body.analysisId,
-                state: 'partial',
-                reason: failureReason,
-                batchCount: 7,
-                completedBatchCount: 0,
-                completedUnitIds: [],
-                globalPass: 'pending',
-                canResume: true,
-                groupLimitReached: false,
-                expiresAt: '2099-01-01T00:00:00.000Z',
-              },
-            }),
+            '<!doctype html><html><head><meta charset="utf-8"></head><body><div id="app"></div><script type="module" src="/bundle.js"></script></body></html>',
           );
           return;
         }
-        if (issueMode) {
-          const regular = Array.from({ length: 240 }, (_, index) => ({
-            ...snapshot.units[0],
-            id: `regular-${index}`,
-            path: `src/file-${index}.ts`,
-          }));
-          const issues = [
-            {
-              ...snapshot.units[0],
-              id: 'secret-1',
-              path: 'tests/secret-one.ts',
-              credential: { rule: 'literal', location: { kind: 'addition', line: 12 } },
-            },
-            {
-              ...snapshot.units[0],
-              id: 'secret-2',
-              path: 'tests/secret-two.ts',
-              credential: { rule: 'format', location: { kind: 'addition', line: 3 } },
-            },
-            {
-              ...snapshot.units[0],
-              id: 'conflict-1',
-              path: 'conflict.ts',
-              kind: 'unsupported',
-              layer: 'conflict',
-              reason: 'conflict',
-            },
-            { ...snapshot.units[0], id: 'pending-1', path: 'pending.ts' },
-            {
-              ...snapshot.units[0],
-              id: 'pending-3',
-              path: 'pending.ts',
-              description: '@@ -21,3 +21,3 @@',
-            },
-            {
-              ...snapshot.units[0],
-              id: 'pending-2',
-              path: 'atomic.ts',
-              kind: 'atomic',
-              reason: 'diffLimit',
-            },
-          ];
-          const generated = body.generate === true;
-          res.end(
-            JSON.stringify({
-              ...snapshot,
-              units: [...regular, ...issues],
-              groups: generated ? [{ ...group, unitIds: regular.map((unit) => unit.id) }] : [],
-              modelCandidateIds: [
-                ...regular.map((unit) => unit.id),
-                'pending-1',
-                'pending-2',
-                'pending-3',
-              ],
-              unassignedUnitIds: generated
-                ? issues.map((unit) => unit.id)
-                : [...regular, ...issues].map((unit) => unit.id),
-              suggestionStatus: generated ? 'ready' : 'manual',
-              suggestionReason: generated ? null : 'manual',
-            }),
-          );
+        res.setHeader('Content-Type', 'application/json');
+        let input = '';
+        for await (const chunk of req) input += String(chunk);
+        const body = input ? (JSON.parse(input) as Record<string, unknown>) : {};
+        requests.push({ path, method: req.method ?? 'GET', body });
+        if (path === '/api/bootstrap') {
+          res.end(JSON.stringify({ csrfToken: 'fixture' }));
           return;
         }
-        if (partialMode) {
-          if (expireNext && body.resume) {
-            expireNext = false;
-            res.statusCode = 410;
-            res.end(JSON.stringify({ error: { code: 'GIT_PLAN_ANALYSIS_EXPIRED' } }));
-            return;
-          }
-          if (failRequests && (body.generate || body.resume)) {
-            failRequests--;
+        if (path === '/api/settings/git-multi-commit-preferences') {
+          if (req.method === 'PATCH' && failPreferenceSave) {
             res.statusCode = 503;
+            res.end(JSON.stringify({ error: { code: 'UNAVAILABLE' } }));
+            return;
+          }
+          if (req.method === 'PATCH') {
+            const value = {
+              model: typeof body.model === 'string' ? body.model : null,
+              effort: typeof body.effort === 'string' ? body.effort : null,
+            };
+            if (holdPreferenceSave) {
+              holdPreferenceSave = false;
+              heldPreference = { response: res, value };
+              return;
+            }
+            savedPreferences = value;
+          }
+          res.end(JSON.stringify(savedPreferences));
+          return;
+        }
+        if (path === '/api/config') {
+          res.end(
+            JSON.stringify({
+              config: {
+                gateway: 'http://127.0.0.1:1',
+                model: 'workspace-default',
+                magpieEnabled: false,
+                maxTurns: 1,
+                timeoutMs: 1000,
+              },
+              capabilities: { commands: true },
+              connection: { available: true, message: 'fixture' },
+            }),
+          );
+          return;
+        }
+        if (path.startsWith('/api/models')) {
+          res.end(
+            JSON.stringify({
+              defaultModel: 'workspace-default',
+              routesAvailable: true,
+              models: [
+                { id: 'other-model', displayName: 'Other model' },
+                {
+                  id: 'fixed-model',
+                  displayName: 'Fixed model',
+                  effort: 'high',
+                  supportedEfforts: ['high'],
+                },
+                { id: 'magpie:disabled', source: 'magpie' },
+              ],
+              discovery: {
+                routes: { status: 'ready', modelCount: 1 },
+                codex: { status: 'ready', modelCount: 0 },
+              },
+            }),
+          );
+          return;
+        }
+        if (path.includes('/commit-analysis-progress?')) {
+          progressReads++;
+          res.end(
+            JSON.stringify({
+              progress: revealProgress
+                ? {
+                    stage: 'batch',
+                    batchCount: 1,
+                    completedBatchCount: 0,
+                    analyzed: 0,
+                    suggestedGroups: 0,
+                  }
+                : null,
+            }),
+          );
+          return;
+        }
+        if (path.endsWith('/commit-plan-revise')) {
+          res.end(
+            JSON.stringify({
+              groups: [{ ...group, title: '对话修改后的标题' }],
+              excludedUnitIds: [],
+              note: '',
+            }),
+          );
+          return;
+        }
+        if (path.endsWith('/commit-plan')) {
+          if (failureReason && body.generate) {
             res.end(
-              JSON.stringify({ error: { code: 'UNAVAILABLE', message: 'fixture unavailable' } }),
+              JSON.stringify({
+                ...snapshot,
+                suggestionStatus: 'partial',
+                suggestionReason: failureReason,
+                analysisModel: body.model ?? 'workspace-default',
+                analysis: {
+                  id: body.analysisId,
+                  state: 'partial',
+                  reason: failureReason,
+                  batchCount: 7,
+                  completedBatchCount: 0,
+                  completedUnitIds: [],
+                  globalPass: 'pending',
+                  canResume: true,
+                  groupLimitReached: false,
+                  expiresAt: '2099-01-01T00:00:00.000Z',
+                },
+              }),
             );
             return;
           }
-          const units = [
-            ...snapshot.units,
-            { ...snapshot.units[0], id: 'u2', path: 'second.ts' },
-            {
+          if (issueMode) {
+            const regular = Array.from({ length: 240 }, (_, index) => ({
               ...snapshot.units[0],
-              id: 'u3',
-              path: 'blocked.ts',
-              credential: { rule: 'format', location: { kind: 'addition', line: 1 } },
-            },
-          ];
-          const nextGroup = {
-            ...group,
-            id: '22222222-2222-4222-8222-222222222222',
-            title: 'Second',
-            unitIds: ['u2'],
-          };
-          const resumed = body.resume === true && body.generate === true;
-          const hasAnalysis = Boolean(body.generate || body.resume);
-          const complete = resumed && !failFinal;
-          const reason = complete ? null : resumed ? 'http' : 'timeout';
-          const analysis = hasAnalysis
-            ? {
-                id: body.analysisId,
-                state: complete ? 'complete' : 'partial',
-                reason,
-                batchCount: 2,
-                completedBatchCount: resumed ? 2 : 1,
-                completedUnitIds: resumed ? ['u1', 'u2'] : ['u1'],
-                globalPass: complete ? 'completed' : 'pending',
-                canResume: !complete,
-                groupLimitReached: false,
-                expiresAt: '2099-01-01T00:00:00.000Z',
-              }
-            : undefined;
-          res.end(
-            JSON.stringify({
-              ...snapshot,
-              units,
-              modelCandidateIds: ['u1', 'u2'],
-              ...(analysis ? { analysis } : {}),
-              groups: hasAnalysis ? (resumed ? [group, nextGroup] : [group]) : [],
-              unassignedUnitIds: hasAnalysis
-                ? resumed
-                  ? ['u3']
-                  : ['u2', 'u3']
-                : ['u1', 'u2', 'u3'],
-              suggestionStatus: hasAnalysis ? (complete ? 'ready' : 'partial') : 'manual',
-              suggestionReason: hasAnalysis ? reason : 'manual',
-              coverage: {
-                analyzed: hasAnalysis ? (resumed ? 2 : 1) : 0,
-                metadataOnly: 0,
-                excluded: 0,
+              id: `regular-${index}`,
+              path: `src/file-${index}.ts`,
+            }));
+            const issues = [
+              {
+                ...snapshot.units[0],
+                id: 'secret-1',
+                path: 'tests/secret-one.ts',
+                credential: { rule: 'literal', location: { kind: 'addition', line: 12 } },
               },
-            }),
+              {
+                ...snapshot.units[0],
+                id: 'secret-2',
+                path: 'tests/secret-two.ts',
+                credential: { rule: 'format', location: { kind: 'addition', line: 3 } },
+              },
+              {
+                ...snapshot.units[0],
+                id: 'conflict-1',
+                path: 'conflict.ts',
+                kind: 'unsupported',
+                layer: 'conflict',
+                reason: 'conflict',
+              },
+              { ...snapshot.units[0], id: 'pending-1', path: 'pending.ts' },
+              {
+                ...snapshot.units[0],
+                id: 'pending-3',
+                path: 'pending.ts',
+                description: '@@ -21,3 +21,3 @@',
+              },
+              {
+                ...snapshot.units[0],
+                id: 'pending-2',
+                path: 'atomic.ts',
+                kind: 'atomic',
+                reason: 'diffLimit',
+              },
+            ];
+            const generated = body.generate === true;
+            res.end(
+              JSON.stringify({
+                ...snapshot,
+                units: [...regular, ...issues],
+                groups: generated ? [{ ...group, unitIds: regular.map((unit) => unit.id) }] : [],
+                modelCandidateIds: [
+                  ...regular.map((unit) => unit.id),
+                  'pending-1',
+                  'pending-2',
+                  'pending-3',
+                ],
+                unassignedUnitIds: generated
+                  ? issues.map((unit) => unit.id)
+                  : [...regular, ...issues].map((unit) => unit.id),
+                suggestionStatus: generated ? 'ready' : 'manual',
+                suggestionReason: generated ? null : 'manual',
+              }),
+            );
+            return;
+          }
+          if (partialMode) {
+            if (expireNext && body.resume) {
+              expireNext = false;
+              res.statusCode = 410;
+              res.end(JSON.stringify({ error: { code: 'GIT_PLAN_ANALYSIS_EXPIRED' } }));
+              return;
+            }
+            if (failRequests && (body.generate || body.resume)) {
+              failRequests--;
+              res.statusCode = 503;
+              res.end(
+                JSON.stringify({ error: { code: 'UNAVAILABLE', message: 'fixture unavailable' } }),
+              );
+              return;
+            }
+            const units = [
+              ...snapshot.units,
+              { ...snapshot.units[0], id: 'u2', path: 'second.ts' },
+              {
+                ...snapshot.units[0],
+                id: 'u3',
+                path: 'blocked.ts',
+                credential: { rule: 'format', location: { kind: 'addition', line: 1 } },
+              },
+            ];
+            const nextGroup = {
+              ...group,
+              id: '22222222-2222-4222-8222-222222222222',
+              title: 'Second',
+              unitIds: ['u2'],
+            };
+            const resumed = body.resume === true && body.generate === true;
+            const hasAnalysis = Boolean(body.generate || body.resume);
+            const complete = resumed && !failFinal;
+            const reason = complete ? null : resumed ? 'http' : 'timeout';
+            const analysis = hasAnalysis
+              ? {
+                  id: body.analysisId,
+                  state: complete ? 'complete' : 'partial',
+                  reason,
+                  batchCount: 2,
+                  completedBatchCount: resumed ? 2 : 1,
+                  completedUnitIds: resumed ? ['u1', 'u2'] : ['u1'],
+                  globalPass: complete ? 'completed' : 'pending',
+                  canResume: !complete,
+                  groupLimitReached: false,
+                  expiresAt: '2099-01-01T00:00:00.000Z',
+                }
+              : undefined;
+            res.end(
+              JSON.stringify({
+                ...snapshot,
+                units,
+                modelCandidateIds: ['u1', 'u2'],
+                ...(analysis ? { analysis } : {}),
+                groups: hasAnalysis ? (resumed ? [group, nextGroup] : [group]) : [],
+                unassignedUnitIds: hasAnalysis
+                  ? resumed
+                    ? ['u3']
+                    : ['u2', 'u3']
+                  : ['u1', 'u2', 'u3'],
+                suggestionStatus: hasAnalysis ? (complete ? 'ready' : 'partial') : 'manual',
+                suggestionReason: hasAnalysis ? reason : 'manual',
+                coverage: {
+                  analyzed: hasAnalysis ? (resumed ? 2 : 1) : 0,
+                  metadataOnly: 0,
+                  excluded: 0,
+                },
+              }),
+            );
+            return;
+          }
+          if (!body.generate) {
+            res.end(JSON.stringify(snapshot));
+            return;
+          }
+          analysisCount++;
+          if (hold) {
+            held = res;
+            return;
+          }
+          res.end(
+            JSON.stringify(
+              analysisCount === 1
+                ? {
+                    ...snapshot,
+                    suggestionReason: 'timeout',
+                    analysisModel: body.model ?? 'workspace-default',
+                  }
+                : {
+                    ...snapshot,
+                    analysisModel: body.model ?? 'workspace-default',
+                    groups: [group],
+                    unassignedUnitIds: [],
+                    suggestionStatus: 'ready',
+                    suggestionReason: null,
+                    coverage: { analyzed: 1, metadataOnly: 0, excluded: 0 },
+                  },
+            ),
           );
           return;
         }
-        if (!body.generate) {
-          res.end(JSON.stringify(snapshot));
-          return;
-        }
-        analysisCount++;
-        if (hold) {
-          held = res;
-          return;
-        }
-        res.end(
-          JSON.stringify(
-            analysisCount === 1
-              ? {
-                  ...snapshot,
-                  suggestionReason: 'timeout',
-                  analysisModel: body.model ?? 'workspace-default',
-                }
-              : {
-                  ...snapshot,
-                  analysisModel: body.model ?? 'workspace-default',
-                  groups: [group],
-                  unassignedUnitIds: [],
-                  suggestionStatus: 'ready',
-                  suggestionReason: null,
-                  coverage: { analyzed: 1, metadataOnly: 0, excluded: 0 },
-                },
-          ),
-        );
-        return;
-      }
-      res.statusCode = 404;
-      res.end('{}');
+        res.statusCode = 404;
+        res.end('{}');
+      })();
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();

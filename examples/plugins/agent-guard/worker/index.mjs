@@ -18,6 +18,20 @@ function createCodedError(message, code) {
   if (code) err.code = code;
   return err;
 }
+function normalizeHostCallResult(msg) {
+  if (typeof msg.id !== "string") return null;
+  const rawError = msg.error !== null && typeof msg.error === "object" && !Array.isArray(msg.error) ? msg.error : null;
+  const error = rawError ? {
+    ...typeof rawError.code === "string" ? { code: rawError.code } : {},
+    ...typeof rawError.message === "string" ? { message: rawError.message } : {}
+  } : void 0;
+  return {
+    id: msg.id,
+    ok: Boolean(msg.ok),
+    result: msg.result,
+    ...error ? { error } : {}
+  };
+}
 function createWorkerHostBridge(options) {
   const pending = /* @__PURE__ */ new Map();
   const prefix = options?.idPrefix?.trim() || "plugin-hc";
@@ -713,33 +727,25 @@ async function handleRpc(method, params) {
 process.on("disconnect", () => {
   bridge.dispose("Worker IPC channel disconnected.");
 });
-process.on("message", async (msg) => {
-  if (!isRecord(msg)) return;
-  if (msg.kind === "host-result" && typeof msg.id === "string") {
-    const rawError = isRecord(msg.error) ? msg.error : void 0;
-    const error = rawError ? {
-      ...typeof rawError.code === "string" ? { code: rawError.code } : {},
-      ...typeof rawError.message === "string" ? { message: rawError.message } : {}
-    } : void 0;
-    const hostResult = {
-      id: msg.id,
-      ok: Boolean(msg.ok),
-      result: msg.result,
-      ...error ? { error } : {}
-    };
-    bridge.handleHostResult(hostResult);
-    return;
-  }
-  if (typeof msg.id === "string" && typeof msg.method === "string") {
-    try {
-      const result = await handleRpc(msg.method, msg.params);
-      process.send?.({ id: msg.id, ok: true, result });
-    } catch (error) {
-      process.send?.({
-        id: msg.id,
-        ok: false,
-        error: { code: "WORKER_ERROR", message: getErrorMessage(error) }
-      });
+process.on("message", (msg) => {
+  void (async () => {
+    if (!isRecord(msg)) return;
+    if (msg.kind === "host-result") {
+      const hostResult = normalizeHostCallResult(msg);
+      if (hostResult) bridge.handleHostResult(hostResult);
+      return;
     }
-  }
+    if (typeof msg.id === "string" && typeof msg.method === "string") {
+      try {
+        const result = await handleRpc(msg.method, msg.params);
+        process.send?.({ id: msg.id, ok: true, result });
+      } catch (error) {
+        process.send?.({
+          id: msg.id,
+          ok: false,
+          error: { code: "WORKER_ERROR", message: getErrorMessage(error) }
+        });
+      }
+    }
+  })();
 });

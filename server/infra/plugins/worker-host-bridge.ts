@@ -49,6 +49,28 @@ function createCodedError(message: string, code?: string): HostBridgeError {
   return err;
 }
 
+export function normalizeHostCallResult(
+  msg: Record<string, unknown>,
+): HostCallResultMessage | null {
+  if (typeof msg.id !== 'string') return null;
+  const rawError =
+    msg.error !== null && typeof msg.error === 'object' && !Array.isArray(msg.error)
+      ? (msg.error as Record<string, unknown>)
+      : null;
+  const error: HostCallResultMessage['error'] = rawError
+    ? {
+        ...(typeof rawError.code === 'string' ? { code: rawError.code } : {}),
+        ...(typeof rawError.message === 'string' ? { message: rawError.message } : {}),
+      }
+    : undefined;
+  return {
+    id: msg.id,
+    ok: Boolean(msg.ok),
+    result: msg.result,
+    ...(error ? { error } : {}),
+  };
+}
+
 export function createWorkerHostBridge(options?: CreateWorkerHostBridgeOptions): WorkerHostBridge {
   const pending = new Map<string, PendingHostCall>();
   const prefix = options?.idPrefix?.trim() || 'plugin-hc';

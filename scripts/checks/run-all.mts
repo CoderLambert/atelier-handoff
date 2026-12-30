@@ -1,13 +1,14 @@
 /**
- * @file 单进程聚合执行全部 5 项静态检查自测与全仓静态边界检查。
- * @implementation 复用单一 SourceSnapshot 在进程内共享目录发现、文件读盘与只读 Babel AST 缓存，避免 6 次重复读盘与解析，并隔离汇总全部检查域的错误输出（含单文件语法错误）。
- * @updated 2026-12-28T03:28:00+08:00
+ * @file 单进程聚合执行全部 6 项静态检查自测与全仓静态边界检查。
+ * @implementation 复用单一 SourceSnapshot 在进程内共享目录发现、文件读盘与只读 Babel AST 缓存，避免重复读盘与解析，并隔离汇总全部检查域的错误输出（含单文件语法错误与 Knip 棘轮自测）。
+ * @updated 2026-12-30T00:05:00-08:00
  */
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { runArchitectureCheck, runArchitectureSelfTest } from './architecture.mjs';
 import { runI18nCheck } from './i18n.mjs';
 import { runImportBoundariesSelfTest } from './import-boundaries.mjs';
+import { runKnipSelfTest } from './knip.mjs';
 import { runQueryBoundariesCheck, runQueryBoundariesSelfTest } from './query-boundaries.mjs';
 import { createSourceSnapshot } from './shared-snapshot.mjs';
 import { runTypeSafetyCheck, runTypeSafetySelfTest } from './type-safety.mjs';
@@ -31,6 +32,7 @@ async function runSelfTests(): Promise<CheckSectionResult> {
     { name: 'query-boundaries:self-test', run: () => runQueryBoundariesSelfTest() },
     { name: 'type-safety:self-test', run: () => runTypeSafetySelfTest() },
     { name: 'ui:self-test', run: () => runUiSelfTest() },
+    { name: 'knip:self-test', run: () => runKnipSelfTest() },
   ];
 
   for (const suite of suites) {

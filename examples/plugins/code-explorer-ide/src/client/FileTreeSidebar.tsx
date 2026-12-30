@@ -496,22 +496,38 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           setContextMenu={setContextMenu}
           setCompareAnchorPath={setCompareAnchorPath}
           togglePin={togglePin}
-          startInlineCreate={startInlineCreate}
+          startInlineCreate={(...args) => {
+            void startInlineCreate(...args);
+          }}
           startInlineRename={startInlineRename}
           requestDelete={requestDelete}
           requestBatchDelete={requestBatchDelete}
           handleCut={handleCut}
           handleCopy={handleCopy}
           handlePaste={handlePaste}
-          handleDuplicate={handleDuplicate}
+          handleDuplicate={(...args) => {
+            void handleDuplicate(...args);
+          }}
           handleFindInFolder={handleFindInFolder}
-          handleRevealInFileManager={handleRevealInFileManager}
-          handleOpenInTerminal={handleOpenInTerminal}
-          handleAddToChat={handleAddToChat}
-          handleBatchAddToChat={handleBatchAddToChat}
+          handleRevealInFileManager={(path) => {
+            void handleRevealInFileManager(path);
+          }}
+          handleOpenInTerminal={(...args) => {
+            void handleOpenInTerminal(...args);
+          }}
+          handleAddToChat={(...args) => {
+            void handleAddToChat(...args);
+          }}
+          handleBatchAddToChat={(...args) => {
+            void handleBatchAddToChat(...args);
+          }}
           handleAskAiPrompt={handleAskAiPrompt}
-          handleRunTestInTerminal={handleRunTestInTerminal}
-          handleOpenCompare={handleOpenCompare}
+          handleRunTestInTerminal={(...args) => {
+            void handleRunTestInTerminal(...args);
+          }}
+          handleOpenCompare={(...args) => {
+            void handleOpenCompare(...args);
+          }}
           handleExpandSubfolders={handleExpandSubfolders}
           handleCollapseSubfolders={handleCollapseSubfolders}
           handleRefreshFolder={handleRefreshFolder}
@@ -544,7 +560,9 @@ export function FileTreeSidebar({ projectId, sdk, actions }: FileTreeSidebarProp
           lastTriggerPathRef={lastTriggerPathRef}
           focusTreeRow={focusTreeRow}
           setCompareModal={setCompareModal}
-          handleOpenCompare={handleOpenCompare}
+          handleOpenCompare={(...args) => {
+            void handleOpenCompare(...args);
+          }}
         />
       )}
     </div>

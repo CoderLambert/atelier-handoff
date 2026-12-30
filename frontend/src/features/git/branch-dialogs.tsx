@@ -98,7 +98,11 @@ export function GitCreateBranchModal({
   return (
     <Dialog open={open} onOpenChange={(o) => !loading && onOpenChange(o)}>
       <DialogContent className="max-w-md">
-        <form onSubmit={handleSubmit}>
+        <form
+          onSubmit={(e) => {
+            void handleSubmit(e);
+          }}
+        >
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <GitBranch className="w-4 h-4" aria-hidden="true" />
@@ -219,7 +223,11 @@ export function GitRenameBranchModal({
   return (
     <Dialog open={open} onOpenChange={(o) => !loading && onOpenChange(o)}>
       <DialogContent className="max-w-md">
-        <form onSubmit={handleSubmit}>
+        <form
+          onSubmit={(e) => {
+            void handleSubmit(e);
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{t('branch.renameTitle')}</DialogTitle>
             <DialogDescription className="text-xs pt-1">

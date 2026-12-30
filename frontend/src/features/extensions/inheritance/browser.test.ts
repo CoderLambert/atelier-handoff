@@ -136,98 +136,100 @@ test(
     });
     const mutations: { scope: string; patch: SkillInheritancePatch }[] = [];
     const queries: string[] = [];
-    const server = createServer(async (request, response) => {
-      const url = new URL(request.url ?? '/', 'http://127.0.0.1');
-      function json(value: unknown, status = 200) {
-        response.writeHead(status, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify(value));
-      }
-      if (url.pathname === '/bundle.js') {
-        response.writeHead(200, { 'Content-Type': 'text/javascript' });
-        response.end(bundle);
-      } else if (url.pathname === '/fixture.css') {
-        response.writeHead(200, { 'Content-Type': 'text/css' });
-        // The fixture bundles no Tailwind utilities; provide the shared Dialog positioning classes.
-        response.end(`${css}
+    const server = createServer((request, response) => {
+      void (async () => {
+        const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+        function json(value: unknown, status = 200) {
+          response.writeHead(status, { 'Content-Type': 'application/json' });
+          response.end(JSON.stringify(value));
+        }
+        if (url.pathname === '/bundle.js') {
+          response.writeHead(200, { 'Content-Type': 'text/javascript' });
+          response.end(bundle);
+        } else if (url.pathname === '/fixture.css') {
+          response.writeHead(200, { 'Content-Type': 'text/css' });
+          // The fixture bundles no Tailwind utilities; provide the shared Dialog positioning classes.
+          response.end(`${css}
 *, ::before, ::after { box-sizing: border-box; }
           p { margin: 0; } .react-dialog, .react-dialog-overlay { position: fixed; }
           .react-dialog-overlay { inset: 0; }`);
-      } else if (url.pathname === '/api/skill-inheritance') {
-        if (request.method === 'PATCH') {
-          let body = '';
-          for await (const chunk of request) body += chunk;
-          const patch: SkillInheritancePatch = JSON.parse(body);
-          mutations.push({ scope: url.search, patch });
-          if (patch.type === 'global') enabled = patch.enabled;
-          if (patch.type === 'host') mode = patch.mode;
-          if (patch.type === 'session') {
-            if (failOnce) {
-              failOnce = false;
-              json({ error: { code: 'CONFLICT' } }, 409);
-              return;
+        } else if (url.pathname === '/api/skill-inheritance') {
+          if (request.method === 'PATCH') {
+            let body = '';
+            for await (const chunk of request) body += chunk;
+            const patch: SkillInheritancePatch = JSON.parse(body);
+            mutations.push({ scope: url.search, patch });
+            if (patch.type === 'global') enabled = patch.enabled;
+            if (patch.type === 'host') mode = patch.mode;
+            if (patch.type === 'session') {
+              if (failOnce) {
+                failOnce = false;
+                json({ error: { code: 'CONFLICT' } }, 409);
+                return;
+              }
+              if (patch.id === legacy.id) legacyOverride = patch.mode;
+              else if (patch.id === host.id) override = patch.mode;
             }
-            if (patch.id === legacy.id) legacyOverride = patch.mode;
-            else if (patch.id === host.id) override = patch.mode;
+          } else {
+            queries.push(url.search);
           }
+          const session = url.searchParams.has('sessionId');
+          const automatic = url.searchParams.has('automatic');
+          const native = url.searchParams.has('native');
+          if (automatic && native) return json({ error: { code: 'CONFLICT' } }, 400);
+          if (automatic && failAutomaticPreview && request.method === 'GET') {
+            await automaticPreviewGate;
+            return json({ error: { code: 'CONFLICT' } }, 503);
+          }
+          const reason = !enabled
+            ? 'global-off'
+            : session && !native
+              ? 'not-native'
+              : mode === 'off'
+                ? 'disabled'
+                : session && override === 'off'
+                  ? 'session-off'
+                  : undefined;
+          const item: SkillInheritanceItem = {
+            ...host,
+            mode,
+            effective: reason ? 'off' : session && override === 'manual' ? 'manual' : mode,
+            override: session ? override : 'follow',
+            reason,
+          };
+          json({
+            enabled,
+            projectMode: 'follow',
+            items:
+              emptyAutomaticPreview && automatic
+                ? []
+                : session
+                  ? [
+                      item,
+                      {
+                        ...legacy,
+                        mode: 'auto',
+                        override: legacyOverride,
+                        effective: legacyOverride === 'off' ? 'off' : 'auto',
+                        reason: legacyOverride === 'off' ? 'session-off' : undefined,
+                      },
+                      { ...installed, auto: false, mode: 'manual', effective: 'manual' },
+                    ]
+                  : [item],
+          });
+        } else if (url.pathname === '/api/bootstrap') {
+          json({ csrfToken: 'fixture-only', config: { gateway: 'http://localhost:1' } });
+        } else if (url.pathname === '/api/config') {
+          json({ config: { gateway: 'http://localhost:1' } });
+        } else if (url.pathname.startsWith('/api/')) {
+          json({ items: [] });
         } else {
-          queries.push(url.search);
+          response.writeHead(200, { 'Content-Type': 'text/html' });
+          response.end(
+            '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/fixture.css"><div id="app"></div><script type="module" src="/bundle.js"></script>',
+          );
         }
-        const session = url.searchParams.has('sessionId');
-        const automatic = url.searchParams.has('automatic');
-        const native = url.searchParams.has('native');
-        if (automatic && native) return json({ error: { code: 'CONFLICT' } }, 400);
-        if (automatic && failAutomaticPreview && request.method === 'GET') {
-          await automaticPreviewGate;
-          return json({ error: { code: 'CONFLICT' } }, 503);
-        }
-        const reason = !enabled
-          ? 'global-off'
-          : session && !native
-            ? 'not-native'
-            : mode === 'off'
-              ? 'disabled'
-              : session && override === 'off'
-                ? 'session-off'
-                : undefined;
-        const item: SkillInheritanceItem = {
-          ...host,
-          mode,
-          effective: reason ? 'off' : session && override === 'manual' ? 'manual' : mode,
-          override: session ? override : 'follow',
-          reason,
-        };
-        json({
-          enabled,
-          projectMode: 'follow',
-          items:
-            emptyAutomaticPreview && automatic
-              ? []
-              : session
-                ? [
-                    item,
-                    {
-                      ...legacy,
-                      mode: 'auto',
-                      override: legacyOverride,
-                      effective: legacyOverride === 'off' ? 'off' : 'auto',
-                      reason: legacyOverride === 'off' ? 'session-off' : undefined,
-                    },
-                    { ...installed, auto: false, mode: 'manual', effective: 'manual' },
-                  ]
-                : [item],
-        });
-      } else if (url.pathname === '/api/bootstrap') {
-        json({ csrfToken: 'fixture-only', config: { gateway: 'http://localhost:1' } });
-      } else if (url.pathname === '/api/config') {
-        json({ config: { gateway: 'http://localhost:1' } });
-      } else if (url.pathname.startsWith('/api/')) {
-        json({ items: [] });
-      } else {
-        response.writeHead(200, { 'Content-Type': 'text/html' });
-        response.end(
-          '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/fixture.css"><div id="app"></div><script type="module" src="/bundle.js"></script>',
-        );
-      }
+      })();
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();

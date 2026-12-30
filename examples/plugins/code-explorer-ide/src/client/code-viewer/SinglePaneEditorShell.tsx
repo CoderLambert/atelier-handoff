@@ -217,7 +217,9 @@ export function SinglePaneEditorShell({
             onOpenDiff={() => actions.openDiffSurface(filePath)}
             onQuoteToChat={() => void handleQuoteToChat()}
             onTogglePin={() => togglePin(filePath)}
-            onCopyPath={handleCopyPath}
+            onCopyPath={() => {
+              void handleCopyPath();
+            }}
             onOpenPreview={() =>
               void sdk.workbench.files.openPreview({
                 path: filePath,

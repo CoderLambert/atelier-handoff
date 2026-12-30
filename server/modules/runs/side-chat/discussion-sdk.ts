@@ -37,7 +37,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function canEmitStreamEvent(
   eventType: string | undefined,
   parsed: Record<string, unknown>,
-): boolean {
+): parsed is Record<string, unknown> & SDKPartialAssistantMessage['event'] {
   if (eventType === 'message_start') return isRecord(parsed.message);
   if (eventType === 'content_block_start') {
     return isRecord(parsed.content_block) && typeof parsed.content_block.type === 'string';
@@ -228,12 +228,13 @@ export async function* isolatedDiscussion({
       if (typeof usage?.output_tokens === 'number') outputTokens = usage.output_tokens;
     }
 
-    if (canEmitStreamEvent(eventType, parsed)) {
-      const eventPayload = parsed.type === eventType ? parsed : { ...parsed, type: eventType };
+    const eventPayload: Record<string, unknown> =
+      parsed.type === eventType ? parsed : { ...parsed, type: eventType };
+    if (canEmitStreamEvent(eventType, eventPayload)) {
       const streamFrame: SDKPartialAssistantMessage = {
         type: 'stream_event',
         // Compatible proxies may send minimal Anthropic SSE payloads that omit nullable Beta fields.
-        event: eventPayload as unknown as SDKPartialAssistantMessage['event'],
+        event: eventPayload,
         parent_tool_use_id: null,
         uuid: randomUUID(),
         session_id: sessionId,

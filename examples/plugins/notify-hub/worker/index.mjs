@@ -2,9 +2,6 @@
 import { createRequire as __atelierCreateRequire } from 'node:module';
 const require = __atelierCreateRequire(import.meta.url);
 
-// examples/plugins/notify-hub/src/worker/credentials.ts
-import { randomUUID } from "node:crypto";
-
 // shared/security/url-guard.ts
 var CLOUD_METADATA_HOSTNAMES = /* @__PURE__ */ new Set([
   "metadata.google.internal",
@@ -234,6 +231,20 @@ function createCodedError(message, code) {
   if (code) err.code = code;
   return err;
 }
+function normalizeHostCallResult(msg) {
+  if (typeof msg.id !== "string") return null;
+  const rawError = msg.error !== null && typeof msg.error === "object" && !Array.isArray(msg.error) ? msg.error : null;
+  const error = rawError ? {
+    ...typeof rawError.code === "string" ? { code: rawError.code } : {},
+    ...typeof rawError.message === "string" ? { message: rawError.message } : {}
+  } : void 0;
+  return {
+    id: msg.id,
+    ok: Boolean(msg.ok),
+    result: msg.result,
+    ...error ? { error } : {}
+  };
+}
 function createWorkerHostBridge(options) {
   const pending = /* @__PURE__ */ new Map();
   const prefix = options?.idPrefix?.trim() || "plugin-hc";
@@ -341,6 +352,9 @@ function createWorkerHostBridge(options) {
   }
   return bridge2;
 }
+
+// examples/plugins/notify-hub/src/worker/credentials.ts
+import { randomUUID } from "node:crypto";
 
 // examples/plugins/notify-hub/src/worker/types.ts
 var PLUGIN_ID = "community.notify-hub";
@@ -1310,37 +1324,29 @@ async function handleRpc(method, params) {
 process.on("disconnect", () => {
   bridge.dispose("Worker IPC channel disconnected.");
 });
-process.on("message", async (rawMsg) => {
-  if (!rawMsg || typeof rawMsg !== "object") return;
-  const msg = rawMsg;
-  if (msg.kind === "host-result" && typeof msg.id === "string") {
-    const rawError = msg.error && typeof msg.error === "object" ? msg.error : null;
-    const error = rawError ? {
-      ...typeof rawError.code === "string" ? { code: rawError.code } : {},
-      ...typeof rawError.message === "string" ? { message: rawError.message } : {}
-    } : void 0;
-    const hostResult = {
-      id: msg.id,
-      ok: Boolean(msg.ok),
-      result: msg.result,
-      ...error ? { error } : {}
-    };
-    bridge.handleHostResult(hostResult);
-    return;
-  }
-  if (typeof msg.id === "string" && typeof msg.method === "string") {
-    try {
-      const result = await handleRpc(msg.method, msg.params);
-      process.send?.({ id: msg.id, ok: true, result });
-    } catch (error) {
-      process.send?.({
-        id: msg.id,
-        ok: false,
-        error: {
-          code: "WORKER_ERROR",
-          message: error instanceof Error ? error.message : String(error)
-        }
-      });
+process.on("message", (rawMsg) => {
+  void (async () => {
+    if (!rawMsg || typeof rawMsg !== "object") return;
+    const msg = rawMsg;
+    if (msg.kind === "host-result") {
+      const hostResult = normalizeHostCallResult(msg);
+      if (hostResult) bridge.handleHostResult(hostResult);
+      return;
     }
-  }
+    if (typeof msg.id === "string" && typeof msg.method === "string") {
+      try {
+        const result = await handleRpc(msg.method, msg.params);
+        process.send?.({ id: msg.id, ok: true, result });
+      } catch (error) {
+        process.send?.({
+          id: msg.id,
+          ok: false,
+          error: {
+            code: "WORKER_ERROR",
+            message: error instanceof Error ? error.message : String(error)
+          }
+        });
+      }
+    }
+  })();
 });

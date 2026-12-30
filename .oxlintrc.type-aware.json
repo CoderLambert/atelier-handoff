@@ -1,6 +1,12 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "ignorePatterns": ["**/node_modules/**", "**/dist/**", "**/.cache/**"],
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/.cache/**",
+    "examples/plugins/*/dist/**",
+    "examples/plugins/*/worker/index.mjs"
+  ],
   "plugins": ["typescript"],
   "categories": {
     "correctness": "off"
