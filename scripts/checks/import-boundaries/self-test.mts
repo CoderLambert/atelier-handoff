@@ -101,12 +101,12 @@ export function runImportBoundariesSelfTest(): void {
   assert.equal(newScriptOver.tier, 'ratchet');
 
   // Baselined script stays info at ceiling and fails when growing
-  const baselinedScriptOk = evaluateLineLimit('scripts/linux/package.mts', 1581);
+  const baselinedScriptOk = evaluateLineLimit('scripts/p1-smoke/driver.mts', 2387);
   assert.equal(baselinedScriptOk.error, undefined);
   assert.equal(baselinedScriptOk.tier, 'info');
 
-  const baselinedScriptOver = evaluateLineLimit('scripts/linux/package.mts', 1582);
-  assert.ok(baselinedScriptOver.error?.includes('scripts ratchet ceiling (1581)'));
+  const baselinedScriptOver = evaluateLineLimit('scripts/p1-smoke/driver.mts', 2388);
+  assert.ok(baselinedScriptOver.error?.includes('scripts ratchet ceiling (2387)'));
   assert.equal(baselinedScriptOver.tier, 'ratchet');
 
   // Tier 2 (>600 unbaselined error)
