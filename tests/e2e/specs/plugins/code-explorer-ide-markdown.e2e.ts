@@ -3,7 +3,7 @@
  * @implementation 启动真实 Atelier Web 运行时并安装 code-explorer-ide 插件，在真实 Chromium + Monaco + @atelier/markdown 中通过真实键盘、鼠标与系统剪贴板（Control+v）验证三态视图、Frontmatter 偏移锚点、双向滚动同步、行内格式快捷键、真实粘贴 URL 成链、单步撤销、列表续行/缩进/退缩/空项退出、任务勾选、代码块退避、Vim Normal 拦截与 Insert 放行、Markdown Snippet 补全、大纲过滤、大纲在预览模式下点击跳转、[TOC] 目录预览跳转、相对路径链接无 [blocked] 以及单容器代码块 UI 视觉与几何断言。
  * @updated 2026-12-30T09:56:00-08:00
  */
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '#e2e/fixtures.js';
 
@@ -69,6 +69,34 @@ function buildFixtureMarkdown(): string {
     sections.push('');
   }
 
+  sections.push('## 权限模型与演示');
+  sections.push('');
+  sections.push('![Git 工作流演示：查看差异、快捷入口调起 AI 提交](docs/assets/demo.png)');
+  sections.push('');
+  sections.push(
+    '<p align="center"><sub>动图演示：在右侧 Git 工作区查看文件差异并浏览提交历史</sub></p>',
+  );
+  sections.push('');
+  sections.push(
+    '| 权限档位 | 文件读取 / 搜索 | 文件写入 / 编辑 | Shell 命令 | Skill `` !`cmd` `` 注入 | 适用场景 |',
+  );
+  sections.push('| :--- | :---: | :---: | :---: | :---: | :--- |');
+  sections.push(
+    '| **只读（`readonly`）** | 自动（项目内） | 禁止 | 禁止 | 禁用 | 代码阅读、架构分析、方案规划 |',
+  );
+  sections.push(
+    '| **逐次审批（`approval`）** | 自动（项目内） | 逐次审批 | 逐次审批 | 禁用 | 谨慎修改代码与受控排错 |',
+  );
+  sections.push(
+    '| **自动改代码（`auto_edits`）** | 自动（项目内） | 自动放行（项目内） | 逐次审批 | 禁用 | 高频编码迭代，同时守住命令执行边界 |',
+  );
+  sections.push(
+    '| **本机信任（`trusted`）** | 当前用户权限 | 当前用户权限 | 当前用户权限 | 原生执行 | 深度本机开发与完全对齐 Claude CLI |',
+  );
+  sections.push('');
+  sections.push('> 受控模式依赖路径校验与审批前后基线复核，手动停止任务不会回滚已落盘的文件修改。');
+  sections.push('');
+
   return sections.join('\n');
 }
 
@@ -91,6 +119,11 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
       '# Atelier 协作规则\n\n请遵循严格类型安全与真实浏览器 E2E 闭环验证。\n',
       'utf8',
     );
+    await mkdir(join(project.path, 'docs', 'assets'), { recursive: true });
+    const repoDemoPng = await readFile(
+      join(process.cwd(), 'docs', 'assets', 'design-reference.png'),
+    );
+    await writeFile(join(project.path, 'docs', 'assets', 'demo.png'), repoDemoPng);
 
     await step(
       'install code-explorer-ide plugin and open README.md in Code Workbench',
@@ -501,7 +534,7 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         // 4. Outline (`大纲`) filters frontmatter/code headings AND clicking an outline item scrolls Reading Preview!
         const outlineSection = appPage.locator('.ce-outline-section').first();
         await expect(outlineSection).toBeVisible({ timeout: 10_000 });
-        await expect(outlineSection).toContainText('20');
+        await expect(outlineSection).toContainText('21');
         const outlineToggle = outlineSection.locator('button').first();
         await outlineToggle.click();
         await expect(outlineSection).toContainText('Atelier Markdown E2E', { timeout: 5_000 });
@@ -537,6 +570,71 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
             },
           )
           .toBeGreaterThan(200);
+      },
+    );
+
+    await step(
+      'verify Reading Preview renders workspace images, safe HTML captions, wide prose, and uncrushed 6-column table',
+      async () => {
+        const previewHost = appPage.locator('.ce-md-reading-host').first();
+        const caption = previewHost.locator('p[align="center"] sub').first();
+        await caption.scrollIntoViewIfNeeded();
+        await expect(caption).toBeVisible({ timeout: 10_000 });
+        await expect(caption).toContainText('动图演示：在右侧 Git 工作区查看文件差异');
+
+        // Raw HTML must NEVER leak as visible literal text
+        const hostText = (await previewHost.textContent()) ?? '';
+        expect(hostText).not.toContain('<p align=');
+        expect(hostText).not.toContain('<sub>');
+
+        // Workspace image from docs/assets/demo.png must load with real dimensions
+        const demoImg = previewHost.locator('img.atelier-md-image').first();
+        await expect(demoImg).toBeVisible({ timeout: 10_000 });
+        await expect
+          .poll(
+            async () =>
+              demoImg.evaluate((el) => {
+                const img = el as HTMLImageElement;
+                return img.complete && img.naturalWidth > 100 && img.naturalHeight > 50;
+              }),
+            { timeout: 10_000 },
+          )
+          .toBe(true);
+
+        // Prose width on 1440px viewport must not be squished to ~520px, and table col 1 must stay on 1 crisp line
+        const layoutMetrics = await appPage.evaluate(() => {
+          const host = document.querySelector<HTMLElement>('.ce-md-reading-host');
+          const prose = document.querySelector<HTMLElement>('.ce-md-reading-host .fv-prose');
+          const firstCell = document.querySelector<HTMLElement>(
+            ".ce-md-reading-host [data-streamdown='table-wrapper'] tbody tr:first-child td:first-child",
+          );
+          const tableRect = document
+            .querySelector<HTMLElement>(
+              ".ce-md-reading-host [data-streamdown='table-wrapper'] table",
+            )
+            ?.getBoundingClientRect();
+          const wrapperRect = document
+            .querySelector<HTMLElement>(".ce-md-reading-host [data-streamdown='table-wrapper']")
+            ?.getBoundingClientRect();
+          const hostWidth = host?.getBoundingClientRect().width ?? 0;
+          const proseWidth = prose?.getBoundingClientRect().width ?? 0;
+          return {
+            hostWidth,
+            proseWidth,
+            maxWidthStyle: prose ? getComputedStyle(prose).maxWidth : '',
+            firstCellHeight: firstCell?.getBoundingClientRect().height ?? 999,
+            tableBottomClipped:
+              tableRect && wrapperRect ? tableRect.bottom - wrapperRect.bottom > 4 : true,
+          };
+        });
+        expect(layoutMetrics.maxWidthStyle).toBe('960px');
+        expect(layoutMetrics.proseWidth).toBeGreaterThanOrEqual(
+          Math.min(960, layoutMetrics.hostWidth) * 0.78,
+        );
+        expect(layoutMetrics.firstCellHeight).toBeLessThanOrEqual(52);
+        expect(layoutMetrics.tableBottomClipped).toBe(false);
+
+        await captureThemes('code-explorer-markdown-readme-polish');
       },
     );
 
@@ -669,6 +767,78 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
             },
           )
           .toBe(true);
+      },
+    );
+
+    await step(
+      'verify clipboard image paste ALSO works when Vim mode is ON (Normal mode) and OS provides empty MIME type',
+      async () => {
+        const vimToggle = appPage.locator('button:visible').filter({ hasText: /^Vim$/ }).first();
+        await expect(vimToggle).toBeVisible({ timeout: 5_000 });
+        await vimToggle.click();
+        await appPage.waitForTimeout(300);
+
+        const splitEditor = appPage
+          .locator('.ce-md-split-editor .monaco-editor .view-lines')
+          .first();
+        await splitEditor.click();
+        await appPage.keyboard.press('Escape');
+        await appPage.waitForTimeout(150);
+
+        const vimBlocking = await appPage.evaluate(
+          () =>
+            document
+              .querySelector('.ce-md-split-editor .monaco-editor')
+              ?.getAttribute('data-atelier-vim-blocking') ?? null,
+        );
+        expect(vimBlocking).toBe('true');
+
+        // Dispatch paste with empty MIME type (simulating Linux file manager copy) while in Vim Normal mode
+        const dispatched = await appPage.evaluate(async () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 20;
+          canvas.height = 20;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return false;
+          ctx.fillStyle = '#10b981';
+          ctx.fillRect(0, 0, 20, 20);
+          const blob = await new Promise<Blob | null>((resolve) => {
+            canvas.toBlob(resolve, 'image/png');
+          });
+          if (!blob) return false;
+          const file = new File([blob], 'vim-shot.png', { type: '' });
+          const dt = new DataTransfer();
+          dt.items.add(file);
+          const target =
+            document.querySelector<HTMLElement>('.ce-md-split-editor .monaco-editor textarea') ??
+            document.querySelector<HTMLElement>('.ce-md-split-editor .monaco-editor');
+          if (!target) return false;
+          target.dispatchEvent(
+            new ClipboardEvent('paste', {
+              bubbles: true,
+              cancelable: true,
+              clipboardData: dt,
+            }),
+          );
+          return true;
+        });
+        expect(dispatched).toBe(true);
+
+        await expect
+          .poll(
+            async () => {
+              const entries = await readdir(join(project.path, 'assets'));
+              return entries.filter((name) => name.startsWith('pasted-') && name.endsWith('.png'));
+            },
+            {
+              timeout: 10_000,
+              message: 'Second PNG pasted under Vim Normal mode must be written to assets/',
+            },
+          )
+          .toHaveLength(2);
+
+        await vimToggle.click();
+        await appPage.waitForTimeout(150);
       },
     );
 

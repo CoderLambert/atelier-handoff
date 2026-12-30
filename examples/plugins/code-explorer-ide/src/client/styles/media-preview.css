@@ -265,9 +265,32 @@
 
 [data-plugin-id='community.code-explorer-ide'] .ce-md-reading-host .fv-markdown__preview {
   width: 100%;
-  max-width: 80ch;
+  max-width: none;
+  margin: 0;
+  padding: 28px clamp(24px, 4vw, 56px) 56px;
+  box-sizing: border-box;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-md-reading-host .fv-markdown__preview .fv-prose {
+  width: 100%;
+  max-width: 960px;
   margin: 0 auto;
-  padding: 20px 28px 36px;
+  padding: 0;
+}
+
+[data-plugin-id='community.code-explorer-ide']
+  .ce-md-split-preview-scroll
+  .ce-md-reading-host
+  .fv-markdown__preview {
+  padding: 20px 24px 40px;
+}
+
+[data-plugin-id='community.code-explorer-ide']
+  .ce-md-split-preview-scroll
+  .ce-md-reading-host
+  .fv-markdown__preview
+  .fv-prose {
+  max-width: 100%;
 }
 
 [data-plugin-id='community.code-explorer-ide'] .ce-md-split-large-banner {

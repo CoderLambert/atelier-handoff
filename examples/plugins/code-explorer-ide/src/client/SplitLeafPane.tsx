@@ -25,6 +25,7 @@ import {
 import { EditorTabBar } from './EditorTabBar';
 import { usePluginI18n } from './i18n';
 import { loadTabFileFast } from './code-viewer/load-tab-file';
+import { buildPastedImageTarget } from './code-viewer/markdown-image-paste';
 import { inferLanguage, type EditorTabsActions } from './types';
 import { HostTooltip } from './host-ui-registry';
 
@@ -214,6 +215,39 @@ export function SplitLeafPane({
     editorTabs.focusGroup(group.id);
   }, [editorTabs, group.id]);
 
+  const handlePasteImage = useCallback(
+    async (file: {
+      readonly name: string;
+      readonly mimeType: string;
+      readonly dataBase64: string;
+    }): Promise<{ readonly markdownPath: string; readonly alt?: string } | null> => {
+      if (!projectId || !activePath || isReadOnly) return null;
+      const target = buildPastedImageTarget(activePath, file.mimeType, file.name);
+      if (!target) return null;
+      try {
+        await sdk.worker.call(
+          'fs.writeBinaryFile',
+          { path: target.workspacePath, contentBase64: file.dataBase64 },
+          { projectId },
+        );
+        sdk.ui.toast({
+          message: target.workspacePath,
+          tone: 'success',
+          durationMs: 2200,
+        });
+        return { markdownPath: target.markdownPath, alt: target.alt };
+      } catch (err) {
+        sdk.ui.toast({
+          message: err instanceof Error ? err.message : String(err),
+          tone: 'error',
+          durationMs: 3200,
+        });
+        return null;
+      }
+    },
+    [activePath, isReadOnly, projectId, sdk],
+  );
+
   return (
     <div
       role="group"
@@ -321,6 +355,11 @@ export function SplitLeafPane({
                 onFindReferences={onFindReferences}
                 onMarkersChange={
                   onMarkersChange ? (markers) => onMarkersChange(activePath, markers) : undefined
+                }
+                onPasteImage={
+                  inferLanguage(activePath) === 'markdown' && !isReadOnly
+                    ? handlePasteImage
+                    : undefined
                 }
                 onVimCommand={isActiveGroup ? onVimCommand : undefined}
               />
