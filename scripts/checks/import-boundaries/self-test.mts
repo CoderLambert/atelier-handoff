@@ -1,7 +1,7 @@
 /**
  * @file 提供导入边界检查器的自测套件。
  * @implementation 断言行数分级棘轮、死正则清理、SRP 复合命名、插件导入隔离（含模板字面量动态 import 回归）、feature 自穿透及基于 Babel AST 的大小写不敏感 shared Schema 重复定义守卫。
- * @updated 2026-12-30T11:20:00+08:00
+ * @updated 2026-12-30T14:25:00+08:00
  */
 import assert from 'node:assert/strict';
 import { parse } from '@babel/parser';
@@ -20,6 +20,7 @@ import {
   SCRIPTS_LINE_RATCHET,
   SCRIPTS_RATCHET_LIMIT,
   SOFT_LINE_RATCHET,
+  isTest,
 } from './rules.mjs';
 
 function parseTs(source: string, filename = 'shared/demo.ts') {
@@ -346,6 +347,11 @@ export function runImportBoundariesSelfTest(): void {
       'server/infra/storage.test.ts:1: "#server/modules/git/index.js"',
     )?.includes('server/infra modules cannot import server/modules'),
   );
+
+  // isTest recognizes .test., .spec., and .e2e. suites while keeping helper modules governed
+  assert.equal(isTest('tests/e2e/specs/host/workspace-theme-persistence.e2e.ts'), true);
+  assert.equal(isTest('tests/e2e/specs/plugins/sample.e2e.tsx'), true);
+  assert.equal(isTest('tests/e2e/drivers/web-runtime.ts'), false);
 
   console.log('Import boundaries self-test passed.');
 }

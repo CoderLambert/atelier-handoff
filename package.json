@@ -6,7 +6,8 @@
   "imports": {
     "#server/*": "./server/*",
     "#shared/*": "./shared/*",
-    "#desktop/*": "./desktop/*"
+    "#desktop/*": "./desktop/*",
+    "#e2e/*": "./tests/e2e/*"
   },
   "engines": {
     "node": ">=24"
@@ -14,8 +15,8 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env --import tsx server/main.ts",
     "dev": "vite --config frontend/vite.config.ts",
-    "format": "oxfmt --write \"{desktop,server,shared,scripts,tests}/**/*.{ts,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" knip.json .oxfmtrc.json .oxlintrc.json .oxlintrc.type-aware.json \"frontend/**/*.{tsx,ts,css,html,json}\" \"examples/plugins/*/src/**/*.{ts,tsx,css}\"",
-    "format:check": "oxfmt --check \"{desktop,server,shared,scripts,tests}/**/*.{ts,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" knip.json .oxfmtrc.json .oxlintrc.json .oxlintrc.type-aware.json \"frontend/**/*.{tsx,ts,css,html,json}\" \"examples/plugins/*/src/**/*.{ts,tsx,css}\"",
+    "format": "oxfmt --write \"{desktop,server,shared,scripts,tests}/**/*.{ts,tsx,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" knip.json .oxfmtrc.json .oxlintrc.json .oxlintrc.type-aware.json \"frontend/**/*.{tsx,ts,css,html,json}\" \"examples/plugins/*/src/**/*.{ts,tsx,css}\"",
+    "format:check": "oxfmt --check \"{desktop,server,shared,scripts,tests}/**/*.{ts,tsx,mts,cts,js,mjs}\" packages/markdown/scripts/*.mts package.json \"tsconfig*.json\" knip.json .oxfmtrc.json .oxlintrc.json .oxlintrc.type-aware.json \"frontend/**/*.{tsx,ts,css,html,json}\" \"examples/plugins/*/src/**/*.{ts,tsx,css}\"",
     "check": "tsx scripts/run-check.mts",
     "test": "node --import tsx scripts/run-backend-tests.mts && npm run test:frontend && npm run test:plugins",
     "test:cross-platform": "tsx --test tests/platform-primitives.test.ts tests/macos-seatbelt.test.ts tests/desktop-tray.test.ts tests/architecture-boundaries.test.ts tests/windows-install.test.ts tests/window-permissions.test.ts",
@@ -67,7 +68,11 @@
     "check:lint:type-aware": "oxlint --type-aware -c .oxlintrc.type-aware.json server shared desktop frontend/src examples/plugins",
     "hooks:install": "git config core.hooksPath .githooks",
     "check:knip": "tsx scripts/checks/knip.mts --self-test && tsx scripts/checks/knip.mts",
-    "check:knip:update": "tsx scripts/checks/knip.mts --update-ratchet"
+    "check:knip:update": "tsx scripts/checks/knip.mts --update-ratchet",
+    "test:e2e": "playwright test --config tests/e2e/playwright.config.ts --project=web",
+    "test:e2e:desktop": "playwright test --config tests/e2e/playwright.config.ts --project=desktop",
+    "test:browser": "playwright test --config tests/e2e/playwright.config.ts --project=component",
+    "test:e2e:report": "playwright show-report playwright-report"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.93",
@@ -145,6 +150,7 @@
   "devDependencies": {
     "@babel/parser": "7.29.14",
     "@babel/types": "7.29.14",
+    "@playwright/test": "1.66.0-alpha-2026-11-18",
     "@storybook/react-vite": "^11.0.4",
     "@swc/core": "^1.16.22",
     "@tailwindcss/node": "4.3.5",

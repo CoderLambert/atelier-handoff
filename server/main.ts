@@ -1,7 +1,7 @@
 /**
  * @file 启动和关闭工作台服务。
  * @implementation 配对桌面宿主并独占数据目录，生成并注入本机自动化令牌，响应开发重启探测，统一释放运行时资源。
- * @updated 2026-12-27T05:23:00-08:00
+ * @updated 2026-12-30T14:36:00+08:00
  */
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
@@ -67,8 +67,8 @@ function exit(): void {
 }
 
 try {
-  if (!/^(0|[1-9]\d{0,4})$/.test(portSetting) || port > 65535 || (port === 0 && !host))
-    throw new Error('ATELIER_PORT must be a valid port; 0 requires desktop IPC.');
+  if (!/^(0|[1-9]\d{0,4})$/.test(portSetting) || port > 65535)
+    throw new Error('ATELIER_PORT must be a valid port (0-65535).');
   release = acquireDataOwner(data);
   const automationToken = randomBytes(32).toString('hex');
   const app = await createApp({

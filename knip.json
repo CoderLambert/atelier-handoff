@@ -15,7 +15,10 @@
     "server/infra/plugins/worker-host-bridge.ts!",
     "server/infra/net/safe-http.ts!",
     "scripts/**/*.{ts,mts,cts}",
-    "tests/**/*.{ts,mts}",
+    "tests/**/*.test.{ts,mts}",
+    "tests/fixtures/**/*.{ts,mts}",
+    "tests/e2e/reporters/*.ts!",
+    "tests/e2e/specs/**/*.e2e.ts",
     "**/*.test.{ts,tsx,mts}",
     "**/*.spec.{ts,tsx,mts}"
   ],
@@ -24,7 +27,8 @@
     "shared/**/*.{ts,mts,cts}",
     "desktop/**/*.{ts,mts,cts}",
     "frontend/src/**/*.{ts,tsx}",
-    "packages/markdown/src/**/*.{ts,tsx}"
+    "packages/markdown/src/**/*.{ts,tsx}",
+    "tests/e2e/**/*.ts"
   ],
   "ignore": [
     "**/node_modules/**",
@@ -49,6 +53,10 @@
     "@/*": ["./frontend/src/*"],
     "@features/*": ["./frontend/src/features/*"],
     "@components/*": ["./frontend/src/components/*"],
-    "@shared/*": ["./shared/*"]
+    "@shared/*": ["./shared/*"],
+    "#e2e/*": ["./tests/e2e/*"]
+  },
+  "playwright": {
+    "config": ["tests/e2e/playwright.config.ts"]
   }
 }

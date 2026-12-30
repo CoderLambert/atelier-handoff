@@ -2,13 +2,20 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "noUncheckedIndexedAccess": true
+    "noUncheckedIndexedAccess": true,
+    "paths": {
+      "#e2e/*": ["./tests/e2e/*"],
+      "#server/*": ["./server/*"],
+      "#shared/*": ["./shared/*"],
+      "#desktop/*": ["./desktop/*"]
+    }
   },
   "include": [
     "scripts/**/*.mts",
     "scripts/**/*.cts",
     "scripts/linux/**/*.ts",
     "scripts/p1-smoke/**/*.ts",
-    "packages/markdown/scripts/**/*.mts"
+    "packages/markdown/scripts/**/*.mts",
+    "tests/e2e/**/*.ts"
   ]
 }
