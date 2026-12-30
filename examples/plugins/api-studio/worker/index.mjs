@@ -20256,48 +20256,9 @@ function toEndpointIndexItem(ep) {
   };
 }
 
-// examples/plugins/api-studio/src/worker/storage/sqlite/collections-repo.ts
-function createCollectionsRepo(ctx) {
+// examples/plugins/api-studio/src/worker/storage/sqlite/collections-repo/collection-mutations.ts
+function createCollectionMutations(ctx) {
   const { db, runInTransaction } = ctx;
-  function loadFoldersForCollection(collectionId) {
-    const rows = db.prepare(
-      "SELECT id, name, parent_id, source_json, defaults_json FROM folders WHERE collection_id = ? ORDER BY sort_order ASC"
-    ).all(collectionId);
-    return rows.map((r) => {
-      const source = r.source_json ? safeJsonParse(r.source_json, void 0) : void 0;
-      const defaults = r.defaults_json ? safeJsonParse(r.defaults_json, void 0) : void 0;
-      return {
-        id: r.id,
-        name: r.name,
-        ...r.parent_id !== null ? { parentId: r.parent_id } : { parentId: null },
-        ...defaults ? { defaults } : {},
-        ...source ? { source } : {}
-      };
-    });
-  }
-  function buildCollectionSummaryFromRow(row) {
-    const meta = safeJsonParse(row.meta_json, {});
-    const folders = loadFoldersForCollection(row.id);
-    const endpointCount = typeof row.endpoint_count === "number" ? row.endpoint_count : Number(
-      db.prepare("SELECT COUNT(*) AS cnt FROM endpoints WHERE collection_id = ?").get(row.id)?.cnt ?? 0
-    );
-    return {
-      id: row.id,
-      name: row.name,
-      ...row.version ? { version: row.version } : {},
-      ...row.description ? { description: row.description } : {},
-      ...meta.servers ? { servers: meta.servers } : {},
-      ...meta.defaults ? { defaults: meta.defaults } : {},
-      folders,
-      ...meta.wsSessions ? { wsSessions: meta.wsSessions } : {},
-      ...meta.source ? { source: meta.source } : {},
-      endpointCount,
-      schemaCount: Number(
-        db.prepare("SELECT COUNT(*) AS cnt FROM schemas WHERE collection_id = ?").get(row.id)?.cnt ?? 0
-      ),
-      updatedAt: row.updated_at
-    };
-  }
   function upsertCollectionInternal(collection, sortOrder) {
     const existingOrderRow = db.prepare("SELECT sort_order FROM collections WHERE id = ?").get(collection.id);
     const resolvedOrder = sortOrder !== void 0 ? sortOrder : existingOrderRow?.sort_order !== void 0 ? existingOrderRow.sort_order : Number(
@@ -20427,120 +20388,8 @@ function createCollectionsRepo(ctx) {
       });
     }
   }
-  const repo = {
+  return {
     upsertCollectionInternal,
-    listCollectionSummaries() {
-      const rows = db.prepare(
-        `SELECT c.id, c.name, c.version, c.description, c.meta_json, c.updated_at,
-                  (SELECT COUNT(*) FROM endpoints e WHERE e.collection_id = c.id) AS endpoint_count
-           FROM collections c
-           ORDER BY c.sort_order ASC, c.updated_at DESC`
-      ).all();
-      return rows.map((row) => buildCollectionSummaryFromRow(row));
-    },
-    getCollectionIndex(collectionId) {
-      const row = db.prepare(
-        `SELECT c.id, c.name, c.version, c.description, c.meta_json, c.updated_at,
-                  (SELECT COUNT(*) FROM endpoints e WHERE e.collection_id = c.id) AS endpoint_count
-           FROM collections c WHERE c.id = ?`
-      ).get(collectionId);
-      if (!row) return null;
-      const summary = buildCollectionSummaryFromRow(row);
-      const epRows = db.prepare(
-        `SELECT id, folder_id, name, method, url, description, tags_json, cases_summary_json,
-                  has_response_schema, updated_at
-           FROM endpoints
-           WHERE collection_id = ?
-           ORDER BY sort_order ASC`
-      ).all(collectionId);
-      const endpoints = epRows.map((r) => {
-        const tags = safeJsonParse(r.tags_json, []);
-        const cases = safeJsonParse(r.cases_summary_json, []);
-        return {
-          id: r.id,
-          folderId: r.folder_id,
-          name: r.name,
-          method: r.method,
-          url: r.url,
-          ...r.description ? { description: r.description.slice(0, 160) } : {},
-          ...tags.length > 0 ? { tags } : {},
-          hasResponseSchema: r.has_response_schema === 1,
-          ...cases.length > 0 ? { caseCount: cases.length, cases } : {},
-          updatedAt: r.updated_at
-        };
-      });
-      const schemaRows = db.prepare(
-        `SELECT id, collection_id, name, folder_path, description, root_type, updated_at
-           FROM schemas
-           WHERE collection_id = ?
-           ORDER BY sort_order ASC, name ASC`
-      ).all(collectionId);
-      const schemas = schemaRows.map((r) => ({
-        id: r.id,
-        collectionId: r.collection_id,
-        name: r.name,
-        ...r.folder_path ? { folderPath: r.folder_path } : {},
-        ...r.description ? { description: r.description.slice(0, 160) } : {},
-        rootType: r.root_type || "object",
-        updatedAt: r.updated_at
-      }));
-      return { collection: summary, endpoints, schemas };
-    },
-    getFullCollection(collectionId) {
-      const row = db.prepare(
-        "SELECT id, name, version, description, meta_json, updated_at FROM collections WHERE id = ?"
-      ).get(collectionId);
-      if (!row) return null;
-      const summary = buildCollectionSummaryFromRow(row);
-      const epRows = db.prepare(
-        "SELECT definition_json FROM endpoints WHERE collection_id = ? ORDER BY sort_order ASC"
-      ).all(collectionId);
-      const endpoints = epRows.map((r) => safeJsonParse(r.definition_json, null)).filter((ep) => ep !== null);
-      return {
-        id: summary.id,
-        name: summary.name,
-        ...summary.version ? { version: summary.version } : {},
-        ...summary.description ? { description: summary.description } : {},
-        ...summary.servers ? { servers: summary.servers } : {},
-        ...summary.defaults ? { defaults: summary.defaults } : {},
-        folders: summary.folders,
-        endpoints,
-        ...(() => {
-          const sRows = db.prepare(
-            `SELECT id, collection_id, name, folder_path, description, schema_json, source_json, updated_at
-               FROM schemas
-               WHERE collection_id = ?
-               ORDER BY sort_order ASC, name ASC`
-          ).all(collectionId);
-          const loadedSchemas = sRows.map((r) => ({
-            id: r.id,
-            collectionId: r.collection_id,
-            name: r.name,
-            ...r.folder_path ? { folderPath: r.folder_path } : {},
-            ...r.description ? { description: r.description } : {},
-            schema: safeJsonParse(r.schema_json, {
-              type: "object",
-              properties: {}
-            }),
-            ...r.source_json ? { source: safeJsonParse(r.source_json, void 0) } : {},
-            updatedAt: r.updated_at
-          }));
-          return loadedSchemas.length > 0 ? { schemas: loadedSchemas } : {};
-        })(),
-        ...summary.wsSessions ? { wsSessions: summary.wsSessions } : {},
-        ...summary.source ? { source: summary.source } : {},
-        updatedAt: summary.updatedAt
-      };
-    },
-    loadAllFullCollections() {
-      const rows = db.prepare("SELECT id FROM collections ORDER BY sort_order ASC, updated_at DESC").all();
-      const results = [];
-      for (const row of rows) {
-        const col = repo.getFullCollection(row.id);
-        if (col) results.push(col);
-      }
-      return results;
-    },
     upsertCollection(collection) {
       runInTransaction(() => {
         upsertCollectionInternal(collection);
@@ -20614,7 +20463,194 @@ function createCollectionsRepo(ctx) {
         const res = db.prepare("DELETE FROM collections WHERE id = ?").run(collectionId);
         return Number(res.changes ?? 0) > 0;
       });
+    }
+  };
+}
+
+// examples/plugins/api-studio/src/worker/storage/sqlite/collections-repo/row-mappers.ts
+function loadFoldersForCollection(db, collectionId) {
+  const rows = db.prepare(
+    "SELECT id, name, parent_id, source_json, defaults_json FROM folders WHERE collection_id = ? ORDER BY sort_order ASC"
+  ).all(collectionId);
+  return rows.map((r) => {
+    const source = r.source_json ? safeJsonParse(r.source_json, void 0) : void 0;
+    const defaults = r.defaults_json ? safeJsonParse(r.defaults_json, void 0) : void 0;
+    return {
+      id: r.id,
+      name: r.name,
+      ...r.parent_id !== null ? { parentId: r.parent_id } : { parentId: null },
+      ...defaults ? { defaults } : {},
+      ...source ? { source } : {}
+    };
+  });
+}
+function buildCollectionSummaryFromRow(db, row) {
+  const meta = safeJsonParse(row.meta_json, {});
+  const folders = loadFoldersForCollection(db, row.id);
+  const endpointCount = typeof row.endpoint_count === "number" ? row.endpoint_count : Number(
+    db.prepare("SELECT COUNT(*) AS cnt FROM endpoints WHERE collection_id = ?").get(row.id)?.cnt ?? 0
+  );
+  return {
+    id: row.id,
+    name: row.name,
+    ...row.version ? { version: row.version } : {},
+    ...row.description ? { description: row.description } : {},
+    ...meta.servers ? { servers: meta.servers } : {},
+    ...meta.defaults ? { defaults: meta.defaults } : {},
+    folders,
+    ...meta.wsSessions ? { wsSessions: meta.wsSessions } : {},
+    ...meta.source ? { source: meta.source } : {},
+    endpointCount,
+    schemaCount: Number(
+      db.prepare("SELECT COUNT(*) AS cnt FROM schemas WHERE collection_id = ?").get(row.id)?.cnt ?? 0
+    ),
+    updatedAt: row.updated_at
+  };
+}
+function mapEndpointIndexRow(r) {
+  const tags = safeJsonParse(r.tags_json, []);
+  const cases = safeJsonParse(r.cases_summary_json, []);
+  return {
+    id: r.id,
+    folderId: r.folder_id,
+    name: r.name,
+    method: r.method,
+    url: r.url,
+    ...r.description ? { description: r.description.slice(0, 160) } : {},
+    ...tags.length > 0 ? { tags } : {},
+    hasResponseSchema: r.has_response_schema === 1,
+    ...cases.length > 0 ? { caseCount: cases.length, cases } : {},
+    updatedAt: r.updated_at
+  };
+}
+function mapSchemaIndexRow(r) {
+  return {
+    id: r.id,
+    collectionId: r.collection_id,
+    name: r.name,
+    ...r.folder_path ? { folderPath: r.folder_path } : {},
+    ...r.description ? { description: r.description.slice(0, 160) } : {},
+    rootType: r.root_type || "object",
+    updatedAt: r.updated_at
+  };
+}
+function mapFullSchemaRow(r) {
+  return {
+    id: r.id,
+    collectionId: r.collection_id,
+    name: r.name,
+    ...r.folder_path ? { folderPath: r.folder_path } : {},
+    ...r.description ? { description: r.description } : {},
+    schema: safeJsonParse(r.schema_json, {
+      type: "object",
+      properties: {}
+    }),
+    ...r.source_json ? { source: safeJsonParse(r.source_json, void 0) } : {},
+    updatedAt: r.updated_at
+  };
+}
+function mapFtsEndpointSearchRow(r) {
+  return {
+    collectionId: r.collection_id,
+    collectionName: r.collection_name,
+    endpointId: r.endpoint_id,
+    name: r.name,
+    method: r.method,
+    url: r.url,
+    ...r.description ? { description: r.description } : {},
+    hasResponseSchema: r.has_response_schema === 1
+  };
+}
+
+// examples/plugins/api-studio/src/worker/storage/sqlite/collections-repo/collection-queries.ts
+function createCollectionQueries(ctx) {
+  const { db } = ctx;
+  const queries = {
+    listCollectionSummaries() {
+      const rows = db.prepare(
+        `SELECT c.id, c.name, c.version, c.description, c.meta_json, c.updated_at,
+                  (SELECT COUNT(*) FROM endpoints e WHERE e.collection_id = c.id) AS endpoint_count
+           FROM collections c
+           ORDER BY c.sort_order ASC, c.updated_at DESC`
+      ).all();
+      return rows.map((row) => buildCollectionSummaryFromRow(db, row));
     },
+    getCollectionIndex(collectionId) {
+      const row = db.prepare(
+        `SELECT c.id, c.name, c.version, c.description, c.meta_json, c.updated_at,
+                  (SELECT COUNT(*) FROM endpoints e WHERE e.collection_id = c.id) AS endpoint_count
+           FROM collections c WHERE c.id = ?`
+      ).get(collectionId);
+      if (!row) return null;
+      const summary = buildCollectionSummaryFromRow(db, row);
+      const epRows = db.prepare(
+        `SELECT id, folder_id, name, method, url, description, tags_json, cases_summary_json,
+                  has_response_schema, updated_at
+           FROM endpoints
+           WHERE collection_id = ?
+           ORDER BY sort_order ASC`
+      ).all(collectionId);
+      const schemaRows = db.prepare(
+        `SELECT id, collection_id, name, folder_path, description, root_type, updated_at
+           FROM schemas
+           WHERE collection_id = ?
+           ORDER BY sort_order ASC, name ASC`
+      ).all(collectionId);
+      return {
+        collection: summary,
+        endpoints: epRows.map(mapEndpointIndexRow),
+        schemas: schemaRows.map(mapSchemaIndexRow)
+      };
+    },
+    getFullCollection(collectionId) {
+      const row = db.prepare(
+        "SELECT id, name, version, description, meta_json, updated_at FROM collections WHERE id = ?"
+      ).get(collectionId);
+      if (!row) return null;
+      const summary = buildCollectionSummaryFromRow(db, row);
+      const epRows = db.prepare(
+        "SELECT definition_json FROM endpoints WHERE collection_id = ? ORDER BY sort_order ASC"
+      ).all(collectionId);
+      const endpoints = epRows.map((r) => safeJsonParse(r.definition_json, null)).filter((ep) => ep !== null);
+      const sRows = db.prepare(
+        `SELECT id, collection_id, name, folder_path, description, schema_json, source_json, updated_at
+           FROM schemas
+           WHERE collection_id = ?
+           ORDER BY sort_order ASC, name ASC`
+      ).all(collectionId);
+      const loadedSchemas = sRows.map(mapFullSchemaRow);
+      return {
+        id: summary.id,
+        name: summary.name,
+        ...summary.version ? { version: summary.version } : {},
+        ...summary.description ? { description: summary.description } : {},
+        ...summary.servers ? { servers: summary.servers } : {},
+        ...summary.defaults ? { defaults: summary.defaults } : {},
+        folders: summary.folders,
+        endpoints,
+        ...loadedSchemas.length > 0 ? { schemas: loadedSchemas } : {},
+        ...summary.wsSessions ? { wsSessions: summary.wsSessions } : {},
+        ...summary.source ? { source: summary.source } : {},
+        updatedAt: summary.updatedAt
+      };
+    },
+    loadAllFullCollections() {
+      const rows = db.prepare("SELECT id FROM collections ORDER BY sort_order ASC, updated_at DESC").all();
+      const results = [];
+      for (const row of rows) {
+        const col = queries.getFullCollection(row.id);
+        if (col) results.push(col);
+      }
+      return results;
+    }
+  };
+  return queries;
+}
+
+// examples/plugins/api-studio/src/worker/storage/sqlite/collections-repo/endpoint-ops.ts
+function createEndpointOps(ctx) {
+  const { db, runInTransaction } = ctx;
+  return {
     getEndpoint(endpointId) {
       const row = db.prepare(
         `SELECT e.collection_id, c.name AS collection_name, e.definition_json
@@ -20742,16 +20778,7 @@ function createCollectionsRepo(ctx) {
              LIMIT ?`
         ).all(...params2);
         if (rows2.length > 0) {
-          return rows2.map((r) => ({
-            collectionId: r.collection_id,
-            collectionName: r.collection_name,
-            endpointId: r.endpoint_id,
-            name: r.name,
-            method: r.method,
-            url: r.url,
-            ...r.description ? { description: r.description } : {},
-            hasResponseSchema: r.has_response_schema === 1
-          }));
+          return rows2.map(mapFtsEndpointSearchRow);
         }
       }
       const conditions = [];
@@ -20783,19 +20810,18 @@ function createCollectionsRepo(ctx) {
            ORDER BY c.sort_order ASC, e.sort_order ASC
            LIMIT ?`
       ).all(...params);
-      return rows.map((r) => ({
-        collectionId: r.collection_id,
-        collectionName: r.collection_name,
-        endpointId: r.endpoint_id,
-        name: r.name,
-        method: r.method,
-        url: r.url,
-        ...r.description ? { description: r.description } : {},
-        hasResponseSchema: r.has_response_schema === 1
-      }));
+      return rows.map(mapFtsEndpointSearchRow);
     }
   };
-  return repo;
+}
+
+// examples/plugins/api-studio/src/worker/storage/sqlite/collections-repo.ts
+function createCollectionsRepo(ctx) {
+  return {
+    ...createCollectionMutations(ctx),
+    ...createCollectionQueries(ctx),
+    ...createEndpointOps(ctx)
+  };
 }
 
 // examples/plugins/api-studio/src/worker/storage/sqlite/types.ts
