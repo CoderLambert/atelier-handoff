@@ -1,7 +1,7 @@
 # Atelier Handoff 会话交接与项目上下文基线
 
 > **文档目的**：当清空历史会话或切换新 Agent 窗口时，只需让新会话先读取本文件与 `AGENTS.md`，即可在 1 轮内完整还原项目规范、系统架构、12 个自定义 Skills、个人协作习惯、已完成里程碑与剩余待办。
-> **基线时间**：2026-12-28（`main` 提交 `8ef3811b`，含 PR #14–#119）
+> **基线时间**：2026-12-30（`main` 提交 `5496684`，里程碑 tag `v0.2.0-plugin-ratchet-zero`，含 PR #14–#219）
 
 ---
 
@@ -10,7 +10,7 @@
 开新会话后直接粘贴以下内容即可恢复全部上下文：
 
 ```text
-请先读取仓库中的 `AGENTS.md` 与 `docs/session-handoff-and-context-baseline.md`，完整对齐项目规范、架构边界、我已沉淀的 12 个自定义 Skills、Git/PR 自动交付习惯以及当前最新基线（PR #119）。对齐后直接简短确认即可，随后我发本次具体任务。
+请先读取仓库中的 `AGENTS.md` 与 `docs/session-handoff-and-context-baseline.md`，完整对齐项目规范、架构边界、我已沉淀的 12 个自定义 Skills、Git/PR 自动交付习惯以及当前最新基线（PR #219 / `v0.2.0-plugin-ratchet-zero`）。对齐后直接简短确认即可，随后我发本次具体任务。
 ```
 
 ---
@@ -82,42 +82,49 @@
 - **沟通风格**：中文交流、结论先行、严谨简洁、直击重点，不需要寒暄铺垫或冗长总结；技术讨论优先讲底层原理、生产级案例与明确权衡取舍。
 - **学习节奏**：在专题学习或深度机制探讨场景下，按「原理讲解 → 追问检验 → 纠偏与复测 → 生成专题总结（支持 HTML 可视化）」的节奏推进。
 - **验证优先**：所有代码改动先在本地 VM 沙箱完成构建、门禁与测试验证，不依赖远端 CI 做首次排错。
-- **Git 与 PR 全自动闭环**：本地验证通过后直接批处理 `git commit`、推送到特性分支，并自动执行 `gh pr create` + `gh pr merge --merge --delete-branch` + 快进本地 `main`（除非明确要求保留 PR 待人工审阅）；禁止直接 push 到 `origin/main`。
+- **Git 与 PR 全自动闭环**：本地验证通过后直接批处理 `git commit`、推送到特性分支，并自动执行 `gh pr create` + `gh pr merge --merge` + 快进本地 `main`（除非明确要求保留 PR 待人工审阅）；**严禁在 PR 合并后删除源分支**；禁止直接 push 到 `origin/main`。
 - **子代理纪律**：并行调研或独立复审派发只读子代理，明确禁止子代理执行任何 `git` 写操作，由主会话统一掌控提交与合流。
 - **避免过度仪式**：小修复走精简快车道，大重构/核心链路才拉满独立复审与全量验证。
 
 ---
 
-## 6. 已完成里程碑账本（截至 2026-12-28）
+## 6. 已完成里程碑账本（截至 2026-12-30）
 
-| 阶段 / 主题                                            | PR 范围与关键提交                   | 核心交付成果                                                                                                                                                                                                                                                                                                                                       |
-| ------------------------------------------------------ | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 路线图 Waves 1–4 与架构/交叉审计治理                   | PR #14–#50 (`cafb2f37`)             | 安全与运行时加固、统一 `better-sqlite3`、`HOST_ATELIER_LITERAL_LIMITS` 清零、43 处 `use-query/` 统一、5 个 check `--self-test` 接入 `npm run check`                                                                                                                                                                                                |
-| `api-studio` 治理与脚手架对齐                          | PR #51–#54                          | 清除 867 处硬编码色值、拆分 12 个超长文件、补齐 Schema-first 门禁、对齐 `create-plugin.mts` esbuild 配置                                                                                                                                                                                                                                           |
-| AST-grep 规则库、AI 内联修复与增量 Check               | PR #55–#69 (`1d8aa417`)             | 内置 `@ast-grep/cli`、YAML 规则目录、`lsp.ast-grep` 三级降级、`/api/projects/:id/ast-fix` SSE、SQLite Migration `0034`、`AstRulesModal`、增量 `npm run check` 提速 7.5×                                                                                                                                                                            |
-| AST 结构化搜索 UX 与验收                               | PR #76–#85 (`bb10e1a`)              | Portal `AstLanguagePicker`、容器查询 CSS、替换后静默同步未脏打开 Tab、text/ast 引擎态隔离、键盘导航                                                                                                                                                                                                                                                |
-| Advisors 提示词与插件命令双语化                        | PR #86–#87 (`4a29f488`, `e12a5243`) | Markdown 一键复制提示词、3 个精选 UI 顾问技能、7 个官方插件双语命令契约                                                                                                                                                                                                                                                                            |
-| Cloud Task Launch 根因修复                             | PR #89 (`faf4f858`)                 | `withAttachedTabView`、`dependsOnTaskIds` 门禁、中文任务模式匹配与 `has_other_text` 兜底                                                                                                                                                                                                                                                           |
-| AST-grep 护栏重构 Waves 1–2                            | PR #90–#93 (`06f59b01`)             | 拆分内置与 CI AST 规则、桌面打包内置规则目录、用 11 条 AST 规则替换 `architecture.mts` 正则、清零 `!` 断言、引入 `plugin-ratchet.json`                                                                                                                                                                                                             |
-| Oxfmt 全仓与运行时编辑器 LSP 迁移                      | PR #94–#96 (`26848b3b`)             | 仓库格式化从 Prettier 迁移至 `oxfmt@0.85.0`（提速 55×–67×）；IDE 默认切换 `formatter.oxfmt`（驻留 LSP 池 + 项目配置优先 + 锁步平台绑定）；独立复审收口并落地 ADR                                                                                                                                                                                   |
-| Oxlint 工作区扫描与一键发 AI 修复                      | PR #105, #107 (`34f98ee5`)          | Problems 面板接入 `oxlint-workspace` 全仓扫描，Monaco Hover / Quick Fix / Problems 一键发 AI 修复，并完成独立复审全部 4 Important + 2 Minor 收口                                                                                                                                                                                                   |
-| React Hooks 治理 + React Compiler 启用 + Renovate 分组 | PR #111, #113–#119 (`8ef3811b`)     | 分 3 批清零全部 86 个 `react-hooks/exhaustive-deps` 警告（附 `docs/exhaustive-deps-plan.md`）；开启 Vite 8 Oxc React Compiler；将 `react/exhaustive-deps` 与 `react/preserve-manual-memoization` 升为 `error`（修复全部 12 处诊断）；精确锁定编译器依赖版本；完成两轮独立回归复审（0 Critical / 0 Important）；补充 `renovate.json` 三组工具链分组 |
+| 阶段 / 主题                                            | PR 范围与关键提交                                          | 核心交付成果                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------ | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 路线图 Waves 1–4 与架构/交叉审计治理                   | PR #14–#50 (`cafb2f37`)                                    | 安全与运行时加固、统一 `better-sqlite3`、`HOST_ATELIER_LITERAL_LIMITS` 清零、43 处 `use-query/` 统一、5 个 check `--self-test` 接入 `npm run check`                                                                                                                                                                                                |
+| `api-studio` 治理与脚手架对齐                          | PR #51–#54                                                 | 清除 867 处硬编码色值、拆分 12 个超长文件、补齐 Schema-first 门禁、对齐 `create-plugin.mts` esbuild 配置                                                                                                                                                                                                                                           |
+| AST-grep 规则库、AI 内联修复与增量 Check               | PR #55–#69 (`1d8aa417`)                                    | 内置 `@ast-grep/cli`、YAML 规则目录、`lsp.ast-grep` 三级降级、`/api/projects/:id/ast-fix` SSE、SQLite Migration `0034`、`AstRulesModal`、增量 `npm run check` 提速 7.5×                                                                                                                                                                            |
+| AST 结构化搜索 UX 与验收                               | PR #76–#85 (`bb10e1a`)                                     | Portal `AstLanguagePicker`、容器查询 CSS、替换后静默同步未脏打开 Tab、text/ast 引擎态隔离、键盘导航                                                                                                                                                                                                                                                |
+| Advisors 提示词与插件命令双语化                        | PR #86–#87 (`4a29f488`, `e12a5243`)                        | Markdown 一键复制提示词、3 个精选 UI 顾问技能、7 个官方插件双语命令契约                                                                                                                                                                                                                                                                            |
+| Cloud Task Launch 根因修复                             | PR #89 (`faf4f858`)                                        | `withAttachedTabView`、`dependsOnTaskIds` 门禁、中文任务模式匹配与 `has_other_text` 兜底                                                                                                                                                                                                                                                           |
+| AST-grep 护栏重构 Waves 1–2                            | PR #90–#93 (`06f59b01`)                                    | 拆分内置与 CI AST 规则、桌面打包内置规则目录、用 11 条 AST 规则替换 `architecture.mts` 正则、清零 `!` 断言、引入 `plugin-ratchet.json`                                                                                                                                                                                                             |
+| Oxfmt 全仓与运行时编辑器 LSP 迁移                      | PR #94–#96 (`26848b3b`)                                    | 仓库格式化从 Prettier 迁移至 `oxfmt@0.85.0`（提速 55×–67×）；IDE 默认切换 `formatter.oxfmt`（驻留 LSP 池 + 项目配置优先 + 锁步平台绑定）；独立复审收口并落地 ADR                                                                                                                                                                                   |
+| Oxlint 工作区扫描与一键发 AI 修复                      | PR #105, #107 (`34f98ee5`)                                 | Problems 面板接入 `oxlint-workspace` 全仓扫描，Monaco Hover / Quick Fix / Problems 一键发 AI 修复，并完成独立复审全部 4 Important + 2 Minor 收口                                                                                                                                                                                                   |
+| React Hooks 治理 + React Compiler 启用 + Renovate 分组 | PR #111, #113–#119 (`8ef3811b`)                            | 分 3 批清零全部 86 个 `react-hooks/exhaustive-deps` 警告（附 `docs/exhaustive-deps-plan.md`）；开启 Vite 8 Oxc React Compiler；将 `react/exhaustive-deps` 与 `react/preserve-manual-memoization` 升为 `error`（修复全部 12 处诊断）；精确锁定编译器依赖版本；完成两轮独立回归复审（0 Critical / 0 Important）；补充 `renovate.json` 三组工具链分组 |
+| Model Picker、Git 面板与模块化拆分 Waves A–C           | PR #125–#155                                               | Git commit 详情 UI/a11y/nvim 桥接、SQLite v35 commit reviews 持久化（`#154`）、Model Picker 计费/筛选/提示优化、模块化拆分 Waves A–C                                                                                                                                                                                                               |
+| HTTP 层解耦与护栏 / AST-grep T07                       | PR #156–#170                                               | `server/http/**` 业务路由移除直接 `store.repos.*` 与 `#server/db/*` 依赖，统一走 `server/modules/<domain>/`；Phase 1–3 护栏、`pre-commit`/`pre-push` hooks、`execAstGrepProcess` 统一                                                                                                                                                              |
+| Vim Leader / KeyScope / Shunt 0.66.2                   | PR #166–#168, #171–#176 (`7f9cef7`)                        | Vim Leader / which-key / Activity Rail KeyTips、`KeyScope` 引擎与 Hint 模式、Plugin Shell Runtime 沙箱透传；Shunt 升级至 `0.66.2`                                                                                                                                                                                                                  |
+| Todo Kanban v2 与 Tickets Board 重设计                 | PR #178, #179, #181                                        | 宿主级 `WorkspacePluginProjectBar`、iframe 按 `projectId` 隔离防竞态、Todo Kanban CSS `--tk-*` 作用域隔离、关闭时草稿 flush 保护与 SSE 回声过滤                                                                                                                                                                                                    |
+| Tooltip 迁移与 UI 债务清零                             | PR #200–#212 (`4f4fcea`)                                   | 统一 Toast / `--z-*` 层级 / `prefers-reduced-motion`；宿主机与 7 个官方插件原生 `title=` 全量迁至 `AppTooltip` / `HostTooltip`（`ui-tooltip-ratchet.json` 归零）；暴露宿主 `Checkbox`/`Textarea` 并消除 48 处原生插件控件；清除插件 172 处硬编码 hex 色值                                                                                          |
+| 插件棘轮彻底清零与独立复审收口                         | PR #214–#219 (`5496684`, tag `v0.2.0-plugin-ratchet-zero`) | Waves 1–3 拆分 24 个超大插件文件（`largeFiles: {}`）；PR #217 修复 7 项 Hook 生命周期/竞态与测试断言；PR #218 清零剩余 140 处 `nonNullAssertions` 与 7 处 `doubleAssertions`（`plugin-ratchet.json` 6 桶全部 `{}`）；PR #219 完成 PR #218 独立复审修复（`search-engine-runner.ts` 空 `livePaths` 守卫）                                            |
 
 ---
 
 ## 7. 剩余待办与后续路线图
 
-### P1：工具链与护栏延续
+### P1：进行中与待收口事项
 
-1. **React Compiler 剩余两条关闭规则（按需分批推进）**：
-   - `.oxlintrc.json` 中目前仅剩 `react/refs`（存量 104 处）与 `react/set-state-in-effect`（存量 142 处）处于 `"off"`。
+1. **Open PR 与进行中分支**：
+   - PR #213（`feat/snippet-studio-and-ai-tools`）：_Multi-language Snippet Studio v2 & on-demand AI MCP tools_（当前为 `OPEN` 状态）。
+   - `feat/type-aware-and-knip-guardrails`：将 `check:lint:type-aware` 接入默认 `scripts/run-check.mts`，并引入 `knip` 死代码棘轮。
+2. **React Compiler 剩余两条关闭规则（按需分批推进）**：
+   - `.oxlintrc.json` 中目前仅剩 `react/refs` 与 `react/set-state-in-effect` 处于 `"off"`。
    - 建议先做轻量盘点与分类（类似 `docs/exhaustive-deps-plan.md`），按目录分 2–3 个 PR 消化后再升为 `"error"`。
-2. **AST-grep 护栏重构 Wave 3 收口**：
-   - 已推送分支：T06（`b96bda80`）、T08（`bf224e03`），待验收合流。
-   - 待实施：T07（统一 `execAstGrepProcess` 与 HTTP 只读路径防穿越守卫）。
-3. **存量棘轮与打包接线**：
-   - 逐步消化 `plugin-ratchet.json` 剩余存量条目。
-   - 补齐 `scripts/windows/install.mts` 中 `server/assets/ast-rules/` 的打包拷贝接线。
+3. **Windows 安装打包接线**：
+   - 补齐 `scripts/windows/install.mts` 中 `WINDOWS_AST_RULES_ASSET_DIR`（`server/assets/ast-rules/`）的打包拷贝接线。
+4. **已完成清零项（保留参考）**：
+   - `scripts/checks/plugin-ratchet.json` 全部 6 个桶已于 PR #218（`90e2f28`）归零；`scripts/checks/ui-tooltip-ratchet.json` 已于 PR #209/#211 归零。
 
 ### P2：桌面端深度问题与跨平台发行验收
 
@@ -213,9 +220,9 @@
    - ui-ux-interaction-audit
 3. 将 `docs/session-handoff-and-context-baseline.md` 中的以下 4 类长期上下文写入我的长期记忆：
    - 工程与代码规范（TypeScript 默认、TDD、SRP、成熟方案优先、小功能精简快车道、共享安全与 UI 原语、React 19 + React Compiler 门禁）
-   - Git 与 PR 自动交付习惯（本地 VM 沙箱先验证、批处理 commit、直接 push 特性分支、自动 `gh pr create` + `gh pr merge --merge --delete-branch` 并快进 `main`）
+   - Git 与 PR 自动交付习惯（本地 VM 沙箱先验证、批处理 commit、直接 push 特性分支、自动 `gh pr create` + `gh pr merge --merge` 并快进 `main`，合并后保留源分支不删除）
    - 沟通与学习偏好（中文结论先行、严谨简洁、原理+生产案例+权衡；学习场景按「讲解 → 追问 → 纠偏复测 → 生成总结」）
-   - `atelier-handoff` 项目基线（架构边界、已完成里程碑 PR #14–#122、以及 P1/P2 剩余待办）
+   - `atelier-handoff` 项目基线（架构边界、已完成里程碑 PR #14–#219 / `v0.2.0-plugin-ratchet-zero`、以及 P1/P2 剩余待办）
 4. 全部保存完毕后，列出已导入的 12 个 Skill 名称与写入的记忆清单供我核对。
 ```
 
