@@ -90,6 +90,7 @@ export interface PluginHostFsPort {
     projectId: string,
     relativePath: string,
     content: string,
+    encoding?: 'utf8' | 'base64',
   ): Promise<{ bytesWritten: number }>;
   mkdir(pluginId: string, projectId: string, relativePath: string): Promise<void>;
   rename(pluginId: string, projectId: string, fromPath: string, toPath: string): Promise<void>;
@@ -298,7 +299,11 @@ export interface ScopedPluginFsFacade {
     relativePath: string,
     onEvent: (event: PluginFsWatchEvent) => void,
   ): Promise<PluginFsWatchHandle>;
-  writeFile(relativePath: string, content: string): Promise<{ bytesWritten: number }>;
+  writeFile(
+    relativePath: string,
+    content: string,
+    encoding?: 'utf8' | 'base64',
+  ): Promise<{ bytesWritten: number }>;
   mkdir(relativePath: string): Promise<void>;
   rename(fromPath: string, toPath: string): Promise<void>;
   copy?(

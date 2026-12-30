@@ -25,6 +25,8 @@ export interface MarkdownSplitViewProps {
   readonly reloadNonce: number;
   readonly editorTopLine?: number;
   readonly onPreviewScrollLine?: (line: number) => void;
+  readonly onMarkdownLinkClick?: (url: string) => void;
+  readonly resolveMarkdownImageSrc?: (src: string) => string | undefined;
   readonly editorNode: ReactNode;
   readonly FilePreview: ComponentType<AtelierHostFilePreviewProps> | undefined;
   readonly SplitPane: ComponentType<AtelierHostSplitPaneProps> | undefined;
@@ -38,6 +40,8 @@ export function MarkdownSplitView({
   reloadNonce,
   editorTopLine,
   onPreviewScrollLine,
+  onMarkdownLinkClick,
+  resolveMarkdownImageSrc,
   editorNode,
   FilePreview,
   SplitPane,
@@ -146,6 +150,8 @@ export function MarkdownSplitView({
             fileType="markdown"
             hideViewModeToggle={true}
             sourceLineMap={true}
+            onLinkClick={onMarkdownLinkClick}
+            resolveImageSrc={resolveMarkdownImageSrc}
             className="ce-media-preview-host ce-md-reading-host"
           />
         </div>

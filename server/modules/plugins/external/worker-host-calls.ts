@@ -126,9 +126,12 @@ export function createWorkerHostCallSession(options: {
         return { ok: true };
       }
       if (method === 'writeFile') {
+        const rawEncoding = optionalStringField(params, 'encoding');
+        const encoding = rawEncoding === 'base64' ? 'base64' : 'utf8';
         return scoped.fs.writeFile(
           requireStringField(params, 'path'),
           requireStringField(params, 'content'),
+          encoding,
         );
       }
       if (method === 'mkdir') {

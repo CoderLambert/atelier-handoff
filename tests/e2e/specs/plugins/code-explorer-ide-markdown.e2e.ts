@@ -3,7 +3,7 @@
  * @implementation 启动真实 Atelier Web 运行时并安装 code-explorer-ide 插件，在真实 Chromium + Monaco + @atelier/markdown 中通过真实键盘、鼠标与系统剪贴板（Control+v）验证三态视图、Frontmatter 偏移锚点、双向滚动同步、行内格式快捷键、真实粘贴 URL 成链、单步撤销、列表续行/缩进/退缩/空项退出、任务勾选、代码块退避、Vim Normal 拦截与 Insert 放行、Markdown Snippet 补全、大纲过滤、大纲在预览模式下点击跳转、[TOC] 目录预览跳转、相对路径链接无 [blocked] 以及单容器代码块 UI 视觉与几何断言。
  * @updated 2026-12-30T09:56:00-08:00
  */
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from '#e2e/fixtures.js';
 
@@ -86,6 +86,11 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
     const project = await seedProject({ name: 'md-workbench-e2e', createSession: true });
     const readmePath = join(project.path, 'README.md');
     await writeFile(readmePath, buildFixtureMarkdown(), 'utf8');
+    await writeFile(
+      join(project.path, 'AGENTS.md'),
+      '# Atelier 协作规则\n\n请遵循严格类型安全与真实浏览器 E2E 闭环验证。\n',
+      'utf8',
+    );
 
     await step(
       'install code-explorer-ide plugin and open README.md in Code Workbench',
@@ -293,11 +298,15 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         for (let i = 0; i < 9; i += 1) await appPage.keyboard.press('ArrowDown');
         await appPage.keyboard.press('End');
         await appPage.keyboard.press('Enter');
-        await appPage.keyboard.type('beta item');
+        await appPage.waitForTimeout(80);
+        await appPage.keyboard.insertText('beta item');
+        await appPage.waitForTimeout(80);
         await appPage.keyboard.press('Enter');
+        await appPage.waitForTimeout(80);
         // Now on empty `- ` line: pressing Enter again must exit the list (clear `- `)
         await appPage.keyboard.press('Enter');
-        await appPage.keyboard.type('afterListExit');
+        await appPage.waitForTimeout(80);
+        await appPage.keyboard.insertText('afterListExit');
 
         // Now move down to `- indent target` -> Tab indents to `  - indent target`
         await appPage.keyboard.press('ArrowDown');
@@ -318,7 +327,7 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         for (let i = 0; i < 6; i += 1) await appPage.keyboard.press('ArrowDown');
         await appPage.keyboard.press('End');
         await appPage.keyboard.press('Enter');
-        await appPage.keyboard.type('plainCodeLine');
+        await appPage.keyboard.insertText('plainCodeLine');
 
         // Save to disk and verify every single edit persisted!
         await appPage.keyboard.press('Control+s');
@@ -531,16 +540,137 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
       },
     );
 
-    await step('verify Ctrl+Alt+V returns to Split View with live debounced content', async () => {
-      await appPage.keyboard.press('Control+Alt+v');
-      await expect(appPage.locator('.ce-md-split-shell')).toBeVisible({ timeout: 5_000 });
-      await expect(appPage.locator('.ce-md-split-preview')).toContainText('beta item', {
-        timeout: 5_000,
-      });
-      await expect(appPage.locator('.ce-md-split-preview nav.atelier-md-toc')).toBeVisible({
-        timeout: 5_000,
-      });
-    });
+    await step(
+      'verify clicking relative Markdown link opens target workspace file (AGENTS.md) in Code Explorer',
+      async () => {
+        const relativeLink = appPage
+          .locator('.ce-md-reading-host a.atelier-md-relative-link[href="AGENTS.md"]')
+          .first();
+        await relativeLink.scrollIntoViewIfNeeded();
+        await relativeLink.click();
+
+        // Code Explorer must open AGENTS.md as a tab and show its content
+        await expect(
+          appPage
+            .locator(
+              '.ce-tab-bar [role="tab"][aria-selected="true"], [role="tab"][aria-selected="true"]',
+            )
+            .filter({ hasText: 'AGENTS.md' })
+            .first(),
+        ).toContainText('AGENTS.md', { timeout: 10_000 });
+        await expect(
+          appPage.locator('.ce-editor-shell, .ce-md-reading-host').first(),
+        ).toContainText('Atelier 协作规则', { timeout: 10_000 });
+
+        // Switch back to README.md tab for Split View & image paste verification
+        const readmeTab = appPage.locator('[role="tab"]').filter({ hasText: 'README.md' }).first();
+        await readmeTab.click();
+        await expect(appPage.locator('.ce-md-reading-host')).toBeVisible({ timeout: 10_000 });
+      },
+    );
+
+    await step(
+      'verify Ctrl+Alt+V Split View, real clipboard image paste to assets/, and live workspace image preview',
+      async () => {
+        await appPage.keyboard.press('Control+Alt+v');
+        await expect(appPage.locator('.ce-md-split-shell')).toBeVisible({ timeout: 5_000 });
+        await expect(appPage.locator('.ce-md-split-preview')).toContainText('beta item', {
+          timeout: 5_000,
+        });
+        await expect(appPage.locator('.ce-md-split-preview nav.atelier-md-toc')).toBeVisible({
+          timeout: 5_000,
+        });
+
+        // Focus Monaco in Split View and paste a real 16x16 PNG image via ClipboardEvent
+        const splitEditor = appPage
+          .locator('.ce-md-split-editor .monaco-editor .view-lines')
+          .first();
+        await splitEditor.click();
+        await appPage.keyboard.press('Control+Home');
+        for (let i = 0; i < 6; i += 1) await appPage.keyboard.press('ArrowDown');
+        await appPage.keyboard.press('End');
+        await appPage.keyboard.press('Enter');
+
+        // Dispatch a real ClipboardEvent('paste') with a valid 16x16 PNG File in DataTransfer
+        const dispatched = await appPage.evaluate(async () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 16;
+          canvas.height = 16;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return false;
+          ctx.fillStyle = '#3b82f6';
+          ctx.fillRect(0, 0, 16, 16);
+          const blob = await new Promise<Blob | null>((resolve) => {
+            canvas.toBlob(resolve, 'image/png');
+          });
+          if (!blob) return false;
+          const file = new File([blob], 'diagram.png', { type: 'image/png' });
+          const dt = new DataTransfer();
+          dt.items.add(file);
+          const target =
+            document.querySelector<HTMLElement>('.ce-md-split-editor .monaco-editor textarea') ??
+            document.querySelector<HTMLElement>('.ce-md-split-editor .monaco-editor');
+          if (!target) return false;
+          const ev = new ClipboardEvent('paste', {
+            bubbles: true,
+            cancelable: true,
+            clipboardData: dt,
+          });
+          target.dispatchEvent(ev);
+          return true;
+        });
+        expect(dispatched).toBe(true);
+
+        // Save README.md and verify the image markdown link + binary PNG file on disk
+        await expect
+          .poll(
+            async () => {
+              const assetsDir = join(project.path, 'assets');
+              try {
+                const entries = await readdir(assetsDir);
+                return entries.filter(
+                  (name) => name.startsWith('pasted-') && name.endsWith('.png'),
+                );
+              } catch {
+                return [];
+              }
+            },
+            { timeout: 10_000, message: 'Pasted PNG file must be written into assets/ on disk' },
+          )
+          .toHaveLength(1);
+
+        const assetFiles = await readdir(join(project.path, 'assets'));
+        const pastedPngName = assetFiles.find((n) => n.startsWith('pasted-') && n.endsWith('.png'));
+        if (!pastedPngName) {
+          throw new Error('Expected pasted PNG filename in assets/');
+        }
+        const pngBytes = await readFile(join(project.path, 'assets', pastedPngName));
+        // PNG magic header: 89 50 4E 47
+        expect(Array.from(pngBytes.subarray(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+
+        await appPage.keyboard.press('Control+s');
+        await expect
+          .poll(async () => readFile(readmePath, 'utf8'), { timeout: 10_000 })
+          .toContain(`![diagram](./assets/${pastedPngName})`);
+
+        // Verify the pasted image ACTUALLY loads and renders in the live Split Preview!
+        const renderedImg = appPage.locator('.ce-md-split-preview img.atelier-md-image').first();
+        await expect(renderedImg).toBeVisible({ timeout: 10_000 });
+        await expect
+          .poll(
+            async () =>
+              renderedImg.evaluate((el) => {
+                const img = el as HTMLImageElement;
+                return img.complete && img.naturalWidth === 16 && img.naturalHeight === 16;
+              }),
+            {
+              timeout: 10_000,
+              message: 'Rendered workspace image must load with 16x16 natural dimensions',
+            },
+          )
+          .toBe(true);
+      },
+    );
 
     await captureThemes('code-explorer-markdown-split');
   });

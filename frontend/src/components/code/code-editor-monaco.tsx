@@ -46,6 +46,7 @@ import { useViewState } from './monaco/use-view-state';
 import { applyInlineDiffEdits, MonacoInlineDiffOverlay } from './monaco-inline-diff';
 import { useMonacoMountAndServices } from './monaco/use-monaco-mount';
 import { useVimMode } from './monaco/use-vim-mode';
+import { useMonacoImagePaste } from './monaco/use-image-paste';
 
 export default function CodeEditorMonaco({
   value,
@@ -84,6 +85,7 @@ export default function CodeEditorMonaco({
   onRefineInlineDiff,
   onRegenerateInlineDiff,
   onEscalateInlineDiff,
+  onPasteImage,
 }: AtelierHostCodeEditorProps) {
   const monacoRef = useRef<PrunedMonaco | null>(null);
   const [modelVersionId, setModelVersionId] = useState<number | null>(null);
@@ -120,6 +122,7 @@ export default function CodeEditorMonaco({
   const onMarkersChangeRef = useRef(onMarkersChange);
   const onVimCommandRef = useRef(onVimCommand);
   const onFocusRef = useRef(onFocus);
+  const onPasteImageRef = useRef(onPasteImage);
   const viewStateKeyRef = useRef(viewStateKey);
   const focusDisposablesRef = useRef<Monaco.IDisposable[]>([]);
   const filePathRef = useRef(filePath);
@@ -138,6 +141,7 @@ export default function CodeEditorMonaco({
   onMarkersChangeRef.current = onMarkersChange;
   onVimCommandRef.current = onVimCommand;
   onFocusRef.current = onFocus;
+  onPasteImageRef.current = onPasteImage;
   viewStateKeyRef.current = viewStateKey;
   filePathRef.current = filePath;
   projectIdRef.current = projectId;
@@ -410,6 +414,14 @@ export default function CodeEditorMonaco({
     const targetLine = Math.max(1, Math.min(maxLine, Math.round(scrollToLineRequest.line)));
     editor.revealLineNearTop(targetLine);
   }, [editorMounted, scrollToLineRequest]);
+
+  useMonacoImagePaste({
+    editorMounted,
+    editorRef,
+    monacoRef,
+    readOnlyRef,
+    onPasteImageRef,
+  });
 
   const editorOptions = useMemo(
     () => buildMonacoEditorOptions({ readOnly, wrapLines, minimap }),
