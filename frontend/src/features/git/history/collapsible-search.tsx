@@ -8,6 +8,7 @@ import { Search, X } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { Input } from '@components/ui/input';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function GitCollapsibleSearch({
   label,
@@ -63,30 +64,34 @@ export function GitCollapsibleSearch({
             value={value}
             onChange={(event) => onValueChange(event.target.value)}
           />
+          <AppTooltip content={t('diff.searchClose')} side="top">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('diff.searchClose')}
+
+              onClick={closeSearch}
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </AppTooltip>
+        </>
+      ) : (
+        <AppTooltip content={label} side="top">
           <Button
+            ref={triggerRef}
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label={t('diff.searchClose')}
-            title={t('diff.searchClose')}
-            onClick={closeSearch}
+            aria-expanded={false}
+            aria-label={label}
+
+            onClick={() => setExpanded(true)}
           >
-            <X aria-hidden="true" />
+            <Search aria-hidden="true" />
           </Button>
-        </>
-      ) : (
-        <Button
-          ref={triggerRef}
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-expanded={false}
-          aria-label={label}
-          title={label}
-          onClick={() => setExpanded(true)}
-        >
-          <Search aria-hidden="true" />
-        </Button>
+        </AppTooltip>
       )}
     </div>
   );

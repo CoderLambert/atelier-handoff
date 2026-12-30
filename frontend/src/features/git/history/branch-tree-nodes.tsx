@@ -10,6 +10,7 @@ import type { BranchTreeNode } from './branch-tree';
 import { GitBranchItem } from './branch-item';
 import { highlightSegmentMatch } from './highlight-match';
 import { resolveRemoteCheckoutTarget } from './branch-sort';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface GitBranchTreeNodesProps {
   scope: 'local' | 'remote';
@@ -93,30 +94,37 @@ export const GitBranchTreeNodes = memo(function GitBranchTreeNodes({
         const isCollapsed = forceExpand ? false : collapsedFolders.has(node.key);
         return (
           <li key={node.key} className="m-0 list-none p-0">
-            <button
-              type="button"
-              className="git-branch-folder-btn"
-              aria-expanded={!isCollapsed}
-              aria-disabled={forceExpand || undefined}
-              title={node.name}
-              onClick={forceExpand ? undefined : () => onToggleFolder(node.key)}
-            >
-              <span className="flex min-w-0 items-center gap-1.5">
-                <ChevronDown
-                  className={`git-branch-folder-chevron ${isCollapsed ? 'collapsed' : ''}`}
-                  aria-hidden="true"
-                />
-                {isCollapsed ? (
-                  <Folder className="git-branch-folder-icon" aria-hidden="true" />
-                ) : (
-                  <FolderOpen className="git-branch-folder-icon" aria-hidden="true" />
-                )}
-                <span className="truncate">
-                  {highlightSegmentMatch(node.branchNames, node.segStart, node.segEnd, searchQuery)}
+            <AppTooltip content={node.name} side="top">
+              <button
+                type="button"
+                className="git-branch-folder-btn"
+                aria-expanded={!isCollapsed}
+                aria-disabled={forceExpand || undefined}
+
+                onClick={forceExpand ? undefined : () => onToggleFolder(node.key)}
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <ChevronDown
+                    className={`git-branch-folder-chevron ${isCollapsed ? 'collapsed' : ''}`}
+                    aria-hidden="true"
+                  />
+                  {isCollapsed ? (
+                    <Folder className="git-branch-folder-icon" aria-hidden="true" />
+                  ) : (
+                    <FolderOpen className="git-branch-folder-icon" aria-hidden="true" />
+                  )}
+                  <span className="truncate">
+                    {highlightSegmentMatch(
+                      node.branchNames,
+                      node.segStart,
+                      node.segEnd,
+                      searchQuery,
+                    )}
+                  </span>
                 </span>
-              </span>
-              <span className="git-branch-folder-count">{node.branchCount}</span>
-            </button>
+                <span className="git-branch-folder-count">{node.branchCount}</span>
+              </button>
+            </AppTooltip>
             {!isCollapsed && (
               <ul className="git-branch-folder-children">
                 <GitBranchTreeNodes

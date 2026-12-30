@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { ChevronRight } from 'lucide-react';
 import { computeContextMenuCoords } from './coords';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export { computeContextMenuCoords };
 
@@ -107,21 +108,22 @@ function SubmenuPanel({
         }
         const ChildIcon = child.icon;
         return (
-          <button
-            key={`${child.label}-${childIdx}`}
-            type="button"
-            role="menuitem"
-            className={`git-context-menu-item ${child.danger ? 'danger' : ''}`}
-            disabled={child.disabled}
-            title={child.hint}
-            onClick={() => {
-              onCloseAll();
-              child.onClick?.();
-            }}
-          >
-            {ChildIcon && <ChildIcon className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />}
-            <span className="truncate flex-1">{child.label}</span>
-          </button>
+          <AppTooltip key={`${child.label}-${childIdx}`} content={child.hint} side="top">
+            <button
+              type="button"
+              role="menuitem"
+              className={`git-context-menu-item ${child.danger ? 'danger' : ''}`}
+              disabled={child.disabled}
+
+              onClick={() => {
+                onCloseAll();
+                child.onClick?.();
+              }}
+            >
+              {ChildIcon && <ChildIcon className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />}
+              <span className="truncate flex-1">{child.label}</span>
+            </button>
+          </AppTooltip>
         );
       })}
     </div>
@@ -240,45 +242,46 @@ export function GitContextMenu({ x, y, items, onClose }: GitContextMenuProps) {
           const isOpen = submenu?.index === index;
 
           return (
-            <button
-              key={`${item.label}-${index}`}
-              type="button"
-              role="menuitem"
-              aria-haspopup={hasChildren ? 'menu' : undefined}
-              aria-expanded={hasChildren ? isOpen : undefined}
-              className={`git-context-menu-item ${item.danger ? 'danger' : ''} ${
-                isOpen ? 'submenu-open' : ''
-              }`}
-              disabled={item.disabled}
-              title={item.hint}
-              onMouseEnter={(e) => {
-                if (hasChildren && item.children && !item.disabled) {
-                  openSubmenuFor(index, item.children, e.currentTarget);
-                } else {
-                  scheduleSubmenuClose();
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowRight' && hasChildren && item.children && !item.disabled) {
-                  e.preventDefault();
-                  openSubmenuFor(index, item.children, e.currentTarget, true);
-                }
-              }}
-              onClick={(e) => {
-                if (hasChildren && item.children && !item.disabled) {
-                  openSubmenuFor(index, item.children, e.currentTarget);
-                  return;
-                }
-                onClose();
-                item.onClick?.();
-              }}
-            >
-              {Icon && <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />}
-              <span className="truncate flex-1">{item.label}</span>
-              {hasChildren && (
-                <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden={true} />
-              )}
-            </button>
+            <AppTooltip key={`${item.label}-${index}`} content={item.hint} side="top">
+              <button
+                type="button"
+                role="menuitem"
+                aria-haspopup={hasChildren ? 'menu' : undefined}
+                aria-expanded={hasChildren ? isOpen : undefined}
+                className={`git-context-menu-item ${item.danger ? 'danger' : ''} ${
+                  isOpen ? 'submenu-open' : ''
+                }`}
+                disabled={item.disabled}
+
+                onMouseEnter={(e) => {
+                  if (hasChildren && item.children && !item.disabled) {
+                    openSubmenuFor(index, item.children, e.currentTarget);
+                  } else {
+                    scheduleSubmenuClose();
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowRight' && hasChildren && item.children && !item.disabled) {
+                    e.preventDefault();
+                    openSubmenuFor(index, item.children, e.currentTarget, true);
+                  }
+                }}
+                onClick={(e) => {
+                  if (hasChildren && item.children && !item.disabled) {
+                    openSubmenuFor(index, item.children, e.currentTarget);
+                    return;
+                  }
+                  onClose();
+                  item.onClick?.();
+                }}
+              >
+                {Icon && <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />}
+                <span className="truncate flex-1">{item.label}</span>
+                {hasChildren && (
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden={true} />
+                )}
+              </button>
+            </AppTooltip>
           );
         })}
       </div>

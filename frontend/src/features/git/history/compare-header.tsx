@@ -21,6 +21,7 @@ import { useGitCompareFilePair } from '@/use-query/git/use-git-compare-file-pair
 import type { CompareAiReviewResponse } from '@/use-query/git/use-git-compare-ai-review';
 import type { GitCommit, GitCommitFileSummary } from '@shared/git/git-workbench';
 import { ComparePreReviewPanel } from '../ai-review/compare-pre-review-panel';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export type CompareSubTab = 'files' | 'commits';
 
@@ -74,29 +75,31 @@ export function CompareHeader({
       <div className="git-compare-header-top">
         <div className="git-compare-header-title">
           <GitCompareArrows className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="git-compare-ref-pill" title={baseRef}>
-            {baseRef}
-          </span>
+          <AppTooltip content={baseRef} side="top">
+            <span className="git-compare-ref-pill">{baseRef}</span>
+          </AppTooltip>
           {onSwap ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              data-hint-weight="110"
-              aria-label={t('compare.swapRefs')}
-              title={t('compare.swapRefs')}
-              onClick={onSwap}
-            >
-              <ArrowLeftRight className="size-3.5" aria-hidden="true" />
-            </Button>
+            <AppTooltip content={t('compare.swapRefs')} side="top">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                data-hint-weight="110"
+                aria-label={t('compare.swapRefs')}
+
+                onClick={onSwap}
+              >
+                <ArrowLeftRight className="size-3.5" aria-hidden="true" />
+              </Button>
+            </AppTooltip>
           ) : (
             <span className="text-xs text-muted-foreground" aria-hidden="true">
               ...
             </span>
           )}
-          <span className="git-compare-ref-pill" title={headRef}>
-            {headRef}
-          </span>
+          <AppTooltip content={headRef} side="top">
+            <span className="git-compare-ref-pill">{headRef}</span>
+          </AppTooltip>
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -116,31 +119,38 @@ export function CompareHeader({
             </Button>
           )}
           {onToggleFullscreen && (
+            <AppTooltip
+              content={t(isFullscreen ? 'diff.fullscreenExit' : 'diff.fullscreenEnter')}
+              side="top"
+            >
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t(isFullscreen ? 'diff.fullscreenExit' : 'diff.fullscreenEnter')}
+
+                onClick={onToggleFullscreen}
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="size-3.5" aria-hidden="true" />
+                )}
+              </Button>
+            </AppTooltip>
+          )}
+          <AppTooltip content={t('compare.close')} side="top">
             <Button
               type="button"
               variant="ghost"
               size="icon-xs"
-              aria-label={t(isFullscreen ? 'diff.fullscreenExit' : 'diff.fullscreenEnter')}
-              title={t(isFullscreen ? 'diff.fullscreenExit' : 'diff.fullscreenEnter')}
-              onClick={onToggleFullscreen}
+              aria-label={t('compare.close')}
+
+              onClick={onClose}
             >
-              {isFullscreen ? (
-                <Minimize2 className="size-3.5" aria-hidden="true" />
-              ) : (
-                <Maximize2 className="size-3.5" aria-hidden="true" />
-              )}
+              <X className="size-3.5" aria-hidden="true" />
             </Button>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t('compare.close')}
-            title={t('compare.close')}
-            onClick={onClose}
-          >
-            <X className="size-3.5" aria-hidden="true" />
-          </Button>
+          </AppTooltip>
         </div>
       </div>
 

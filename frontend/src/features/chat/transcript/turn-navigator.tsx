@@ -17,6 +17,7 @@ import {
   formatTurnCounter,
   formatTurnIndex,
 } from './turn-navigator-model';
+import { AppTooltip } from '@components/ui/tooltip';
 
 interface TurnNavigatorProps {
   messages: readonly Message[];
@@ -182,18 +183,20 @@ export function TurnNavigator({
   return (
     <div className="chat-turn-nav-anchor">
       <div className="chat-turn-nav" role="navigation" aria-label={t('conversation.turnNavLabel')}>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="chat-turn-nav-step"
-          disabled={clampedActive <= 0}
-          aria-label={t('conversation.prevPrompt')}
-          title={t('conversation.prevPrompt')}
-          onClick={() => step(-1)}
-        >
-          <ChevronUp aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('conversation.prevPrompt')} side="top">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="chat-turn-nav-step"
+            disabled={clampedActive <= 0}
+            aria-label={t('conversation.prevPrompt')}
+
+            onClick={() => step(-1)}
+          >
+            <ChevronUp aria-hidden="true" />
+          </Button>
+        </AppTooltip>
         <Popover
           open={open}
           onOpenChange={(nextOpen) => {
@@ -204,19 +207,20 @@ export function TurnNavigator({
             setOpen(nextOpen);
           }}
         >
-          <PopoverTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              className="chat-turn-nav-trigger"
-              aria-label={t('conversation.promptOutline')}
-              title={t('conversation.promptOutline')}
-            >
-              <ListTree className="size-3.5" aria-hidden="true" />
-              <span className="chat-turn-nav-count">{counterText}</span>
-            </Button>
-          </PopoverTrigger>
+          <AppTooltip content={t('conversation.promptOutline')} side="top">
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="chat-turn-nav-trigger"
+                aria-label={t('conversation.promptOutline')}
+              >
+                <ListTree className="size-3.5" aria-hidden="true" />
+                <span className="chat-turn-nav-count">{counterText}</span>
+              </Button>
+            </PopoverTrigger>
+          </AppTooltip>
           <PopoverContent
             align="end"
             sideOffset={6}
@@ -252,18 +256,20 @@ export function TurnNavigator({
             </ol>
           </PopoverContent>
         </Popover>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="chat-turn-nav-step"
-          disabled={clampedActive >= items.length - 1}
-          aria-label={t('conversation.nextPrompt')}
-          title={t('conversation.nextPrompt')}
-          onClick={() => step(1)}
-        >
-          <ChevronDown aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('conversation.nextPrompt')} side="top">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="chat-turn-nav-step"
+            disabled={clampedActive >= items.length - 1}
+            aria-label={t('conversation.nextPrompt')}
+
+            onClick={() => step(1)}
+          >
+            <ChevronDown aria-hidden="true" />
+          </Button>
+        </AppTooltip>
       </div>
     </div>
   );

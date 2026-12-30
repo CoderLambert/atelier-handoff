@@ -11,6 +11,7 @@ import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import type { useSessionCommands } from '../hooks/use-session-commands';
 import { commandError } from './errors';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export type SessionCommandsHandle = ReturnType<typeof useSessionCommands>;
 
@@ -101,17 +102,19 @@ export function SessionCommandOverlay({
         ) : null}
       </div>
       {transient && (commandArgument !== undefined || pickedPlan) ? (
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          aria-label={t('commands.close')}
-          title={t('commands.close')}
-          disabled={planPending}
-          onClick={onExit}
-        >
-          <X aria-hidden="true" />
-        </Button>
+        <AppTooltip content={t('commands.close')} side="top">
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={t('commands.close')}
+
+            disabled={planPending}
+            onClick={onExit}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </AppTooltip>
       ) : null}
     </div>
   );

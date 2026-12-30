@@ -23,6 +23,7 @@ import type { PanelLayoutActions } from '@/panel-sdk';
 import type { Project } from '@shared/types';
 import type { QuoteGitCode } from './code-selection';
 import './styles/workspace-shell.css';
+import { AppTooltip } from '@components/ui/tooltip';
 
 class GitLazyBoundary extends Component<
   { children: ReactNode; fallback: ReactNode },
@@ -203,23 +204,27 @@ export default function GitWorkspace({
         <div className="git-board-title">
           <GitBranch aria-hidden="true" />
           <h2 id={id + '-title'}>{t('workspace.title')}</h2>
-          <Button
-            ref={selector}
-            type="button"
-            className="git-board-project min-w-0"
-            variant="ghost"
-            size="xs"
-            title={project?.path}
-            aria-label={
-              project ? t('workspace.switchCurrent', { name: project.name }) : t('workspace.switch')
-            }
-            aria-haspopup="dialog"
-            disabled={busy}
-            onClick={() => setChoosing(true)}
-          >
-            <span className="truncate">{project?.name ?? t('workspace.switch')}</span>
-            <ChevronDown data-icon="inline-end" aria-hidden="true" />
-          </Button>
+          <AppTooltip content={project?.path} side="top">
+            <Button
+              ref={selector}
+              type="button"
+              className="git-board-project min-w-0"
+              variant="ghost"
+              size="xs"
+
+              aria-label={
+                project
+                  ? t('workspace.switchCurrent', { name: project.name })
+                  : t('workspace.switch')
+              }
+              aria-haspopup="dialog"
+              disabled={busy}
+              onClick={() => setChoosing(true)}
+            >
+              <span className="truncate">{project?.name ?? t('workspace.switch')}</span>
+              <ChevronDown data-icon="inline-end" aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         </div>
         <div className="git-board-actions">
           <PanelLayoutButtons

@@ -19,6 +19,7 @@ import { useUiTranslation } from '@/i18n';
 import { useDecidePlan } from '@/use-query/sessions/use-decide-plan';
 import type { OpenPlanPreview } from './preview-target';
 import { commandError } from '../commands/errors';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const stateLabels = {
   review: 'commands.planReview',
@@ -176,16 +177,18 @@ function RevisionCard({
     </Badge>
   );
   const preview = onOpen ? (
-    <Button
-      type="button"
-      size="icon-sm"
-      variant={actionable ? 'outline' : 'ghost'}
-      aria-label={t('commands.openRevision', { number, title })}
-      title={t('commands.previewTitle')}
-      onClick={(event) => onOpen({ sessionId, runId, revision }, event.currentTarget)}
-    >
-      <PanelRightOpen aria-hidden="true" />
-    </Button>
+    <AppTooltip content={t('commands.previewTitle')} side="top">
+      <Button
+        type="button"
+        size="icon-sm"
+        variant={actionable ? 'outline' : 'ghost'}
+        aria-label={t('commands.openRevision', { number, title })}
+
+        onClick={(event) => onOpen({ sessionId, runId, revision }, event.currentTarget)}
+      >
+        <PanelRightOpen aria-hidden="true" />
+      </Button>
+    </AppTooltip>
   ) : null;
   if (!actionable) {
     return (
@@ -193,9 +196,9 @@ function RevisionCard({
         <span className="shrink-0 text-muted-foreground">
           {t('commands.revisionNumber', { number })}
         </span>
-        <span className="min-w-0 flex-1 truncate" title={title}>
-          {title}
-        </span>
+        <AppTooltip content={title} side="top">
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+        </AppTooltip>
         {status}
         {preview}
       </div>

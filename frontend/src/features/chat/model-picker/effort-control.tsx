@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@components/ui/select';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const DEFAULT_VALUE = 'workspace-default';
 
@@ -86,44 +87,51 @@ export function EffortControl({
     }
 
     return (
-      <div
-        id={id}
-        role="radiogroup"
-        aria-label={ariaLabel}
-        aria-describedby={helpId}
-        aria-disabled={disabled || undefined}
-        title={title}
-        className={cn(
-          'inline-flex shrink-0 items-center gap-0.5 rounded-md border border-border-subtle bg-muted p-0.5',
-          disabled && 'opacity-60',
-        )}
-      >
-        {options.map((option, index) => {
-          const checked = option.value === value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              role="radio"
-              aria-checked={checked}
-              disabled={disabled}
-              tabIndex={index === activeIndex ? 0 : -1}
-              title={option.hint ? `${option.label} · ${option.hint}` : option.label}
-              onClick={() => commitValue(option.value)}
-              onKeyDown={(event) => handleKeyDown(event, index)}
-              className={cn(
-                'rounded-sm px-2 py-1 text-xs font-medium whitespace-nowrap transition-colors',
-                checked
-                  ? 'bg-card text-primary shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground',
-                disabled && 'cursor-not-allowed',
-              )}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
+      <AppTooltip content={title} side="top">
+        <div
+          id={id}
+          role="radiogroup"
+          aria-label={ariaLabel}
+          aria-describedby={helpId}
+          aria-disabled={disabled || undefined}
+
+          className={cn(
+            'inline-flex shrink-0 items-center gap-0.5 rounded-md border border-border-subtle bg-muted p-0.5',
+            disabled && 'opacity-60',
+          )}
+        >
+          {options.map((option, index) => {
+            const checked = option.value === value;
+            return (
+              <AppTooltip
+                key={option.value}
+                content={option.hint ? `${option.label} · ${option.hint}` : option.label}
+                side="top"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  disabled={disabled}
+                  tabIndex={index === activeIndex ? 0 : -1}
+
+                  onClick={() => commitValue(option.value)}
+                  onKeyDown={(event) => handleKeyDown(event, index)}
+                  className={cn(
+                    'rounded-sm px-2 py-1 text-xs font-medium whitespace-nowrap transition-colors',
+                    checked
+                      ? 'bg-card text-primary shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground',
+                    disabled && 'cursor-not-allowed',
+                  )}
+                >
+                  {option.label}
+                </button>
+              </AppTooltip>
+            );
+          })}
+        </div>
+      </AppTooltip>
     );
   }
 

@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { Cloud, Folder, GitBranch as BranchIcon, GitCommitHorizontal } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
 import type { GitBranch } from '@shared/git/git-workbench';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface GitBranchHoverCardProps {
   branch: GitBranch;
@@ -59,9 +60,9 @@ export function GitBranchHoverCard({
           ) : (
             <BranchIcon className="w-4 h-4 git-card-branch-local shrink-0" aria-hidden="true" />
           )}
-          <span className="truncate" title={branch.name}>
-            {branch.name}
-          </span>
+          <AppTooltip content={branch.name} side="top">
+            <span className="truncate">{branch.name}</span>
+          </AppTooltip>
         </span>
       </div>
 
@@ -100,9 +101,9 @@ export function GitBranchHoverCard({
             <Folder className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{t('card.worktreePath')}:</span>
           </span>
-          <div className="git-card-path font-mono text-2xs" title={worktreePath}>
-            {worktreePath}
-          </div>
+          <AppTooltip content={worktreePath} side="top">
+            <div className="git-card-path font-mono text-2xs">{worktreePath}</div>
+          </AppTooltip>
         </div>
       )}
 

@@ -20,6 +20,7 @@ import { Input } from '@components/ui/input';
 import { useUiTranslation } from '@/i18n';
 import type { Project } from '@shared/types';
 import { useGitRepositoryPicker } from './hooks/use-git-repository-picker';
+import { AppTooltip } from '@components/ui/tooltip';
 
 interface RepositoryDialogProps {
   open: boolean;
@@ -80,21 +81,25 @@ function RepositoryPicker({
             >
               {repositories.map((project) => (
                 <li key={project.id}>
-                  <Button
-                    type="button"
-                    variant={activeId === project.id ? 'secondary' : 'ghost'}
-                    aria-current={activeId === project.id || undefined}
-                    className="h-auto min-h-9 w-full min-w-0 justify-start py-1.5 text-left"
-                    title={project.path}
-                    disabled={picker.busy}
-                    onClick={() => choose(project)}
-                  >
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="truncate">{project.name}</span>
-                      <span className="truncate text-xs text-muted-foreground">{project.path}</span>
-                    </span>
-                    {activeId === project.id && <Check aria-hidden="true" />}
-                  </Button>
+                  <AppTooltip content={project.path} side="top">
+                    <Button
+                      type="button"
+                      variant={activeId === project.id ? 'secondary' : 'ghost'}
+                      aria-current={activeId === project.id || undefined}
+                      className="h-auto min-h-9 w-full min-w-0 justify-start py-1.5 text-left"
+
+                      disabled={picker.busy}
+                      onClick={() => choose(project)}
+                    >
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="truncate">{project.name}</span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {project.path}
+                        </span>
+                      </span>
+                      {activeId === project.id && <Check aria-hidden="true" />}
+                    </Button>
+                  </AppTooltip>
                 </li>
               ))}
             </ul>

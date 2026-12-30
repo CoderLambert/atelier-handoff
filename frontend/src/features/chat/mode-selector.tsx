@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from '@components/ui/select';
 import { isLiveApprovalMode, type ComposerMode } from './run/mode';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const modes = {
   native: { labelKey: 'mode.native', descriptionKey: 'mode.nativeDescription', icon: Monitor },
@@ -73,19 +74,21 @@ export function ComposerModeSelector({
     const lockedTooltip = t('mode.advisoryLockedTooltip', { mode: t(selected.labelKey) });
     return (
       <div className="flex max-w-full items-center gap-2">
-        <button
-          type="button"
-          aria-disabled="true"
-          className="composer-mode-trigger composer-mode-locked"
-          data-mode="advisory-locked"
-          aria-label={`${t('mode.advisoryLocked')} · ${lockedTooltip}`}
-          aria-describedby={helpId}
-          title={lockedTooltip}
-          onClick={(event) => event.preventDefault()}
-        >
-          <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">{t('mode.advisoryLocked')}</span>
-        </button>
+        <AppTooltip content={lockedTooltip} side="top">
+          <button
+            type="button"
+            aria-disabled="true"
+            className="composer-mode-trigger composer-mode-locked"
+            data-mode="advisory-locked"
+            aria-label={`${t('mode.advisoryLocked')} · ${lockedTooltip}`}
+            aria-describedby={helpId}
+
+            onClick={(event) => event.preventDefault()}
+          >
+            <Lock className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{t('mode.advisoryLocked')}</span>
+          </button>
+        </AppTooltip>
       </div>
     );
   }

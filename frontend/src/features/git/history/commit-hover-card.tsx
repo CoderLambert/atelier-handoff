@@ -10,6 +10,7 @@ import { useUiTranslation } from '@/i18n';
 import { resolveDesktopGitBridge as desktopGitBridge } from '@/desktop-rpc/git';
 import type { GitCommitStats } from '@shared/desktop/git';
 import type { GitCommit } from '@shared/git/git-workbench';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const commitStatsCache = new Map<string, GitCommitStats>();
 
@@ -108,19 +109,21 @@ export function GitCommitHoverCard({ commit, rect, cwd, dateFormat }: GitCommitH
     >
       <div className="git-card-header">
         <h4 className="git-card-title">{commit.subject || t('history.untitled')}</h4>
-        <button
-          type="button"
-          className="git-card-copy-btn"
-          title={copied ? t('history.hashCopied') : t('history.copyHash')}
-          onClick={handleCopyHash}
-        >
-          {copied ? (
-            <Check className="git-copy-icon git-card-copied-icon" aria-hidden="true" />
-          ) : (
-            <Copy className="git-copy-icon" aria-hidden="true" />
-          )}
-          <span className="font-mono text-2xs">{commit.oid.slice(0, 10)}</span>
-        </button>
+        <AppTooltip content={copied ? t('history.hashCopied') : t('history.copyHash')} side="top">
+          <button
+            type="button"
+            className="git-card-copy-btn"
+
+            onClick={handleCopyHash}
+          >
+            {copied ? (
+              <Check className="git-copy-icon git-card-copied-icon" aria-hidden="true" />
+            ) : (
+              <Copy className="git-copy-icon" aria-hidden="true" />
+            )}
+            <span className="font-mono text-2xs">{commit.oid.slice(0, 10)}</span>
+          </button>
+        </AppTooltip>
       </div>
 
       {/* 提交正文（最多 4 行截断） */}
@@ -147,9 +150,9 @@ export function GitCommitHoverCard({ commit, rect, cwd, dateFormat }: GitCommitH
       <div className="git-card-footer">
         <span className="git-card-author">{commit.author}</span>
         <span>·</span>
-        <span className="git-card-date" title={fullDate}>
-          {dateFormat.format(new Date(commit.date))}
-        </span>
+        <AppTooltip content={fullDate} side="top">
+          <span className="git-card-date">{dateFormat.format(new Date(commit.date))}</span>
+        </AppTooltip>
       </div>
     </div>,
     document.body,

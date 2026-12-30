@@ -22,6 +22,7 @@ import {
 import { GitReaderSearchBar } from './reader-search-bar';
 import { MarkdownPreviewViewport, SourceViewport } from './reader-viewports';
 import { findLineMatches, isMarkdownPath } from './search';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export type { GitReaderScroll } from './reader-helpers';
 
@@ -204,31 +205,32 @@ export function GitFileReader({
     >
       <div className="git-reader-toolbar">
         <div className="git-reader-location">
-          <span
-            className="git-reader-version"
-            title={revision ? sourceLabel + ' · ' + revision : sourceLabel}
-          >
-            {sourceLabel}
-            {revision ? ' ' + revision.slice(0, 8) : ''}
-          </span>
-          <span className="git-reader-path" title={target.path}>
-            {target.path}
-          </span>
+          <AppTooltip content={revision ? sourceLabel + ' · ' + revision : sourceLabel} side="top">
+            <span className="git-reader-version">
+              {sourceLabel}
+              {revision ? ' ' + revision.slice(0, 8) : ''}
+            </span>
+          </AppTooltip>
+          <AppTooltip content={target.path} side="top">
+            <span className="git-reader-path">{target.path}</span>
+          </AppTooltip>
         </div>
         <div className="git-file-actions">
           {canQuote && selection ? (
-            <Button
-              type="button"
-              variant="secondary"
-              size="xs"
-              onMouseDown={(event) => event.preventDefault()}
-              aria-keyshortcuts="Alt+Shift+Q"
-              title={t('diff.quoteCodeHint')}
-              onClick={quoteCode}
-            >
-              <Quote data-icon="inline-start" aria-hidden="true" />
-              {t('diff.quoteCode')}
-            </Button>
+            <AppTooltip content={t('diff.quoteCodeHint')} side="top">
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                onMouseDown={(event) => event.preventDefault()}
+                aria-keyshortcuts="Alt+Shift+Q"
+
+                onClick={quoteCode}
+              >
+                <Quote data-icon="inline-start" aria-hidden="true" />
+                {t('diff.quoteCode')}
+              </Button>
+            </AppTooltip>
           ) : null}
           {isMarkdown ? (
             <div className="git-reader-mode-group" role="group" aria-label={t('diff.viewMode')}>
@@ -255,63 +257,73 @@ export function GitFileReader({
             </div>
           ) : null}
           {viewMode === 'source' ? (
+            <AppTooltip content={t('diff.wordWrap')} side="top">
+              <Button
+                type="button"
+                variant={wordWrap ? 'secondary' : 'ghost'}
+                size="icon-xs"
+                aria-pressed={wordWrap}
+
+                aria-label={t('diff.wordWrap')}
+                onClick={() => setWordWrap((current) => !current)}
+              >
+                <WrapText aria-hidden="true" />
+              </Button>
+            </AppTooltip>
+          ) : null}
+          <AppTooltip content={t('diff.searchFileHint')} side="top">
+            <Button
+              ref={searchToggleRef}
+              type="button"
+              variant={searchOpen ? 'secondary' : 'ghost'}
+              size="icon-xs"
+              aria-pressed={searchOpen}
+              aria-keyshortcuts="Control+F Meta+F"
+
+              aria-label={t('diff.searchFile')}
+              onClick={() => (searchOpen ? closeSearch() : openSearch())}
+            >
+              <Search aria-hidden="true" />
+            </Button>
+          </AppTooltip>
+          <AppTooltip content={t('diff.copyPath')} side="top">
             <Button
               type="button"
-              variant={wordWrap ? 'secondary' : 'ghost'}
+              variant="ghost"
               size="icon-xs"
-              aria-pressed={wordWrap}
-              title={t('diff.wordWrap')}
-              aria-label={t('diff.wordWrap')}
-              onClick={() => setWordWrap((current) => !current)}
+
+              aria-label={t('diff.copyPath')}
+              onClick={() => void copy(target.path, 'path')}
             >
-              <WrapText aria-hidden="true" />
+              <Link2 aria-hidden="true" />
             </Button>
-          ) : null}
-          <Button
-            ref={searchToggleRef}
-            type="button"
-            variant={searchOpen ? 'secondary' : 'ghost'}
-            size="icon-xs"
-            aria-pressed={searchOpen}
-            aria-keyshortcuts="Control+F Meta+F"
-            title={t('diff.searchFileHint')}
-            aria-label={t('diff.searchFile')}
-            onClick={() => (searchOpen ? closeSearch() : openSearch())}
-          >
-            <Search aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            title={t('diff.copyPath')}
-            aria-label={t('diff.copyPath')}
-            onClick={() => void copy(target.path, 'path')}
-          >
-            <Link2 aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            title={t('diff.copyFile')}
-            aria-label={t('diff.copyFile')}
-            disabled={!content.data}
-            onClick={() => content.data && void copy(content.data.text, 'file')}
-          >
-            <Copy aria-hidden="true" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            title={t('diff.refreshFile')}
-            aria-label={t('diff.refreshFile')}
-            disabled={content.isFetching}
-            onClick={() => void content.refetch()}
-          >
-            <RefreshCw aria-hidden="true" />
-          </Button>
+          </AppTooltip>
+          <AppTooltip content={t('diff.copyFile')} side="top">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+
+              aria-label={t('diff.copyFile')}
+              disabled={!content.data}
+              onClick={() => content.data && void copy(content.data.text, 'file')}
+            >
+              <Copy aria-hidden="true" />
+            </Button>
+          </AppTooltip>
+          <AppTooltip content={t('diff.refreshFile')} side="top">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+
+              aria-label={t('diff.refreshFile')}
+              disabled={content.isFetching}
+              onClick={() => void content.refetch()}
+            >
+              <RefreshCw aria-hidden="true" />
+            </Button>
+          </AppTooltip>
           <GitOpenInNvimButton projectId={projectId} path={revealPath} onOpenFailed={showToast} />
           <GitRevealFileButton
             projectId={projectId}

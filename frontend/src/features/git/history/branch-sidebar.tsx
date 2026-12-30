@@ -35,6 +35,7 @@ import {
   writeBranchSortMode,
   type BranchSortMode,
 } from './branch-sort';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface GitBranchSidebarProps {
   projectId: string;
@@ -374,22 +375,26 @@ export function GitBranchSidebar({
             onValueChange={setBranchQuery}
           />
         </div>
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          className="h-7 shrink-0 gap-1 px-1.5 text-2xs text-muted-foreground hover:text-foreground"
-          onClick={toggleSortMode}
-          aria-label={t(sortMode === 'time' ? 'branch.sortByTime' : 'branch.sortByName')}
-          title={t(sortMode === 'time' ? 'branch.sortByTime' : 'branch.sortByName')}
+        <AppTooltip
+          content={t(sortMode === 'time' ? 'branch.sortByTime' : 'branch.sortByName')}
+          side="top"
         >
-          {sortMode === 'time' ? (
-            <Clock className="size-3.5" aria-hidden="true" />
-          ) : (
-            <ArrowDownAZ className="size-3.5" aria-hidden="true" />
-          )}
-          <span>{t(sortMode === 'time' ? 'branch.sortTimeLabel' : 'branch.sortNameLabel')}</span>
-        </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="h-7 shrink-0 gap-1 px-1.5 text-2xs text-muted-foreground hover:text-foreground"
+            onClick={toggleSortMode}
+            aria-label={t(sortMode === 'time' ? 'branch.sortByTime' : 'branch.sortByName')}
+          >
+            {sortMode === 'time' ? (
+              <Clock className="size-3.5" aria-hidden="true" />
+            ) : (
+              <ArrowDownAZ className="size-3.5" aria-hidden="true" />
+            )}
+            <span>{t(sortMode === 'time' ? 'branch.sortTimeLabel' : 'branch.sortNameLabel')}</span>
+          </Button>
+        </AppTooltip>
       </div>
 
       {/* 2. HEAD 状态卡片 */}
@@ -416,20 +421,21 @@ export function GitBranchSidebar({
                 isCollapsed={isLocalCollapsed}
                 onToggleCollapse={toggleLocal}
                 action={
-                  <Button
-                    type="button"
-                    size="icon-xs"
-                    variant="ghost"
-                    className="h-6 w-6"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onOpenCreateBranch?.();
-                    }}
-                    aria-label={t('branch.newBranch')}
-                    title={t('branch.newBranch')}
-                  >
-                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  </Button>
+                  <AppTooltip content={t('branch.newBranch')} side="top">
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      className="h-6 w-6"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenCreateBranch?.();
+                      }}
+                      aria-label={t('branch.newBranch')}
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </Button>
+                  </AppTooltip>
                 }
               >
                 <GitBranchTreeNodes

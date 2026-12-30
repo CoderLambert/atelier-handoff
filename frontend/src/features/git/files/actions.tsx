@@ -10,6 +10,7 @@ import { openFileInTerminalNvim } from '@/app/terminal/open-in-nvim';
 import { resolveDesktopFilesBridge as desktopFilesBridge } from '@/desktop-rpc/files';
 import { useUiTranslation } from '@/i18n';
 import type { GitOpenFile } from '../open-file';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function GitOpenInNvimButton({
   projectId,
@@ -28,27 +29,29 @@ export function GitOpenInNvimButton({
   const [opening, setOpening] = useState(false);
   if (!path) return null;
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      title={t('diff.openInNvim')}
-      aria-label={t('diff.openInNvim')}
-      disabled={opening}
-      onClick={async () => {
-        setOpening(true);
-        const ok = await openFileInTerminalNvim({
-          projectId,
-          path,
-          line,
-          column,
-        }).catch(() => false);
-        setOpening(false);
-        if (!ok) onOpenFailed?.(t('diff.openInNvimFailed'), 'error');
-      }}
-    >
-      <TerminalSquare aria-hidden="true" />
-    </Button>
+    <AppTooltip content={t('diff.openInNvim')} side="top">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+
+        aria-label={t('diff.openInNvim')}
+        disabled={opening}
+        onClick={async () => {
+          setOpening(true);
+          const ok = await openFileInTerminalNvim({
+            projectId,
+            path,
+            line,
+            column,
+          }).catch(() => false);
+          setOpening(false);
+          if (!ok) onOpenFailed?.(t('diff.openInNvimFailed'), 'error');
+        }}
+      >
+        <TerminalSquare aria-hidden="true" />
+      </Button>
+    </AppTooltip>
   );
 }
 
@@ -68,24 +71,26 @@ export function GitRevealFileButton({
   const bridge = desktopFilesBridge();
   if (!bridge?.revealGitFile || !path) return null;
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      title={t('diff.revealFile')}
-      aria-label={t('diff.revealFile')}
-      disabled={revealing}
-      onClick={async () => {
-        setRevealing(true);
-        const shown = await bridge
-          .revealGitFile({ projectId, worktreeId, path })
-          .catch(() => false);
-        setRevealing(false);
-        if (!shown) onRevealFailed?.(t('diff.revealFailed'), 'error');
-      }}
-    >
-      <FolderOpen aria-hidden="true" />
-    </Button>
+    <AppTooltip content={t('diff.revealFile')} side="top">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+
+        aria-label={t('diff.revealFile')}
+        disabled={revealing}
+        onClick={async () => {
+          setRevealing(true);
+          const shown = await bridge
+            .revealGitFile({ projectId, worktreeId, path })
+            .catch(() => false);
+          setRevealing(false);
+          if (!shown) onRevealFailed?.(t('diff.revealFailed'), 'error');
+        }}
+      >
+        <FolderOpen aria-hidden="true" />
+      </Button>
+    </AppTooltip>
   );
 }
 
@@ -106,16 +111,18 @@ export function GitFileActions({
   const { t } = useUiTranslation('git');
   return (
     <div className="git-file-actions">
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        title={t('diff.fullFile')}
-        aria-label={t('diff.fullFile')}
-        onClick={() => onOpenFile({ target, worktreeId, revealPath })}
-      >
-        <FileText aria-hidden="true" />
-      </Button>
+      <AppTooltip content={t('diff.fullFile')} side="top">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+
+          aria-label={t('diff.fullFile')}
+          onClick={() => onOpenFile({ target, worktreeId, revealPath })}
+        >
+          <FileText aria-hidden="true" />
+        </Button>
+      </AppTooltip>
       <GitOpenInNvimButton
         projectId={projectId}
         path={revealPath}

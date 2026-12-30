@@ -16,6 +16,7 @@ import { canLiveSwitchRunPermissionMode, type ComposerMode } from '../run/mode';
 import { SideChatToggle, type SideChatToggleProps } from '../side-chat-toggle';
 import { ComposerStopButton } from './stop-button';
 import { VoiceInputButton } from '../voice-input-button';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface ComposerToolbarProps {
   workspaceFree: boolean;
@@ -104,24 +105,26 @@ export function ComposerToolbar({
     <div className="composer-toolbar">
       <div className="composer-toolbar-left">
         {!workspaceFree ? (
-          <Button
-            ref={commandLauncher}
-            variant="ghost"
-            size="icon-sm"
-            className="composer-command-launcher"
-            aria-label={t('composer.openCommands')}
-            title={t('composer.openCommands')}
-            aria-haspopup="listbox"
-            aria-expanded={commandMenuOpen}
-            aria-controls={commandMenuOpen ? `${commandMenuId}-list` : undefined}
-            disabled={launcherDisabled}
-            onMouseDown={(event) => {
-              if (event.button === 0) event.preventDefault();
-            }}
-            onClick={onToggleCommandMenu}
-          >
-            <Plus aria-hidden="true" />
-          </Button>
+          <AppTooltip content={t('composer.openCommands')} side="top">
+            <Button
+              ref={commandLauncher}
+              variant="ghost"
+              size="icon-sm"
+              className="composer-command-launcher"
+              aria-label={t('composer.openCommands')}
+
+              aria-haspopup="listbox"
+              aria-expanded={commandMenuOpen}
+              aria-controls={commandMenuOpen ? `${commandMenuId}-list` : undefined}
+              disabled={launcherDisabled}
+              onMouseDown={(event) => {
+                if (event.button === 0) event.preventDefault();
+              }}
+              onClick={onToggleCommandMenu}
+            >
+              <Plus aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         ) : (
           <span className="px-2 text-xs text-muted-foreground">
             {t('composer.workspaceFreeReadonly')}
@@ -172,16 +175,20 @@ export function ComposerToolbar({
           onError={onVoiceError}
           onTranscript={onVoiceTranscript}
         />
-        <Button
-          type="submit"
-          size="icon"
-          className="composer-send-button shrink-0"
-          disabled={!canSend || nativeConflict}
-          aria-label={sendLabel}
-          title={sendLabel + (insertRunId ? t('composer.insertShortcut') : '')}
+        <AppTooltip
+          content={sendLabel + (insertRunId ? t('composer.insertShortcut') : '')}
+          side="top"
         >
-          <ArrowUp aria-hidden="true" className="size-[17px]" />
-        </Button>
+          <Button
+            type="submit"
+            size="icon"
+            className="composer-send-button shrink-0"
+            disabled={!canSend || nativeConflict}
+            aria-label={sendLabel}
+          >
+            <ArrowUp aria-hidden="true" className="size-[17px]" />
+          </Button>
+        </AppTooltip>
       </div>
     </div>
   );

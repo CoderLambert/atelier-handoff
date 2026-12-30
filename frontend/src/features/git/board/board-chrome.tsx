@@ -35,6 +35,7 @@ import { GitSyncButton } from '../sync-button';
 import { CreatePrDialog } from '../widgets/create-pr-dialog';
 import { PrStatusPill } from '../widgets/pr-status-pill';
 import type { GitOpenFile } from '../open-file';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export type OpenFileTab = GitOpenFile & { key: string };
 
@@ -74,43 +75,50 @@ export function GitBoardFileTabs({
             key={file.key}
             data-selected={selected || undefined}
           >
-            <Button
-              role="tab"
-              type="button"
-              variant="ghost"
-              size="sm"
-              id={id}
-              aria-controls={id + '-panel'}
-              aria-label={label}
-              title={label}
-              aria-selected={selected}
-              aria-keyshortcuts="Delete"
-              tabIndex={selected ? 0 : -1}
-              disabled={busy}
-              onClick={() => selectFile(file.key)}
-              onKeyDown={(event) => {
-                if (event.key !== 'Delete') return;
-                event.preventDefault();
-                closeFile(file.key);
-              }}
+            <AppTooltip content={label} side="top">
+              <Button
+                role="tab"
+                type="button"
+                variant="ghost"
+                size="sm"
+                id={id}
+                aria-controls={id + '-panel'}
+                aria-label={label}
+
+                aria-selected={selected}
+                aria-keyshortcuts="Delete"
+                tabIndex={selected ? 0 : -1}
+                disabled={busy}
+                onClick={() => selectFile(file.key)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Delete') return;
+                  event.preventDefault();
+                  closeFile(file.key);
+                }}
+              >
+                <FileCode2 aria-hidden="true" />
+                <span className="git-reader-tab-name">{file.target.path.split('/').at(-1)}</span>
+                <small className="git-reader-tab-version">{version}</small>
+              </Button>
+            </AppTooltip>
+            <AppTooltip
+              content={t('diff.closeFileTab', { path: file.target.path, version })}
+              side="top"
             >
-              <FileCode2 aria-hidden="true" />
-              <span className="git-reader-tab-name">{file.target.path.split('/').at(-1)}</span>
-              <small className="git-reader-tab-version">{version}</small>
-            </Button>
-            <Button
-              type="button"
-              className="git-reader-tab-close"
-              variant="ghost"
-              size="icon-xs"
-              tabIndex={-1}
-              aria-label={t('diff.closeFileTab', { path: file.target.path, version })}
-              title={t('diff.closeFileTab', { path: file.target.path, version })}
-              disabled={busy}
-              onClick={() => closeFile(file.key)}
-            >
-              <X aria-hidden="true" />
-            </Button>
+              <Button
+                type="button"
+                className="git-reader-tab-close"
+                variant="ghost"
+                size="icon-xs"
+                tabIndex={-1}
+                aria-label={t('diff.closeFileTab', { path: file.target.path, version })}
+
+                disabled={busy}
+                onClick={() => closeFile(file.key)}
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </AppTooltip>
           </div>
         );
       })}
@@ -138,19 +146,21 @@ export function GitBoardOpenFilesMenu({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          size="icon-xs"
-          variant="ghost"
-          className="git-reader-tab-menu"
-          aria-label={t('diff.openFiles')}
-          title={t('diff.openFiles')}
-          disabled={busy}
-        >
-          <ChevronDown aria-hidden="true" />
-        </Button>
-      </DropdownMenuTrigger>
+      <AppTooltip content={t('diff.openFiles')} side="top">
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            className="git-reader-tab-menu"
+            aria-label={t('diff.openFiles')}
+
+            disabled={busy}
+          >
+            <ChevronDown aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+      </AppTooltip>
       <DropdownMenuContent className="max-h-[min(50vh,360px)] max-w-[min(80vw,540px)] overflow-auto">
         {items.map((file) => (
           <DropdownMenuItem
@@ -161,9 +171,9 @@ export function GitBoardOpenFilesMenu({
             }}
           >
             <FileCode2 size={14} aria-hidden="true" />
-            <span className="min-w-0 truncate" title={file.target.path}>
-              {file.target.path}
-            </span>
+            <AppTooltip content={file.target.path} side="top">
+              <span className="min-w-0 truncate">{file.target.path}</span>
+            </AppTooltip>
             <span className="shrink-0 text-muted-foreground">{fileVersion(file)}</span>
             {active === file.key ? <Check size={14} aria-hidden="true" /> : null}
           </DropdownMenuItem>
@@ -243,17 +253,19 @@ export function GitBoardActionsToolbar({
         onRefreshAll={onRefreshAll}
         showToast={showToast}
       />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        disabled={busy || isFetching}
-        aria-label={t('board.refresh')}
-        title={t('board.refresh')}
-        onClick={onTriggerRefresh}
-      >
-        <RefreshCw aria-hidden="true" />
-      </Button>
+      <AppTooltip content={t('board.refresh')} side="top">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          disabled={busy || isFetching}
+          aria-label={t('board.refresh')}
+
+          onClick={onTriggerRefresh}
+        >
+          <RefreshCw aria-hidden="true" />
+        </Button>
+      </AppTooltip>
       <Button
         type="button"
         variant="outline"

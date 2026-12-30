@@ -15,6 +15,7 @@ import {
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { GitPrCheckItem, GitPrCurrentResponse } from '@shared/git/git-workbench';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const PASS_VALUES = new Set(['SUCCESS', 'NEUTRAL', 'SKIPPED']);
 const FAIL_VALUES = new Set([
@@ -96,49 +97,51 @@ export function PrStatusPill({ data, onCreatePr, className }: PrStatusPillProps)
   if (!isSafeHttpUrl(pr.url)) return null;
 
   return (
-    <a
-      href={pr.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      title={pr.title || `#${pr.number}`}
-      className={[
-        'inline-flex h-6 items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted',
-        className ?? '',
-      ]
-        .filter(Boolean)
-        .join(' ')}
-    >
-      <StateIcon className="size-3 shrink-0" aria-hidden="true" />
-      <span className="tabular-nums">#{pr.number}</span>
-      <span className="text-muted-foreground">{stateLabel}</span>
-      {summary.passed > 0 && (
-        <span
-          className="inline-flex items-center gap-0.5 tabular-nums text-[var(--ui-success)]"
-          aria-label={t('pr.checks.passed', { count: summary.passed })}
-        >
-          <CheckCircle2 className="size-3" aria-hidden="true" />
-          {summary.passed}
-        </span>
-      )}
-      {summary.failed > 0 && (
-        <span
-          className="inline-flex items-center gap-0.5 tabular-nums text-destructive"
-          aria-label={t('pr.checks.failed', { count: summary.failed })}
-        >
-          <XCircle className="size-3" aria-hidden="true" />
-          {summary.failed}
-        </span>
-      )}
-      {summary.pending > 0 && (
-        <span
-          className="inline-flex items-center gap-0.5 tabular-nums text-[var(--ui-warning)]"
-          aria-label={t('pr.checks.pending', { count: summary.pending })}
-        >
-          <Clock className="size-3" aria-hidden="true" />
-          {summary.pending}
-        </span>
-      )}
-      <ExternalLink className="size-2.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-    </a>
+    <AppTooltip content={pr.title || `#${pr.number}`} side="top">
+      <a
+        href={pr.url}
+        target="_blank"
+        rel="noopener noreferrer"
+
+        className={[
+          'inline-flex h-6 items-center gap-1.5 rounded-full border border-border bg-muted/60 px-2 text-xs font-medium text-foreground transition-colors hover:bg-muted',
+          className ?? '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        <StateIcon className="size-3 shrink-0" aria-hidden="true" />
+        <span className="tabular-nums">#{pr.number}</span>
+        <span className="text-muted-foreground">{stateLabel}</span>
+        {summary.passed > 0 && (
+          <span
+            className="inline-flex items-center gap-0.5 tabular-nums text-[var(--ui-success)]"
+            aria-label={t('pr.checks.passed', { count: summary.passed })}
+          >
+            <CheckCircle2 className="size-3" aria-hidden="true" />
+            {summary.passed}
+          </span>
+        )}
+        {summary.failed > 0 && (
+          <span
+            className="inline-flex items-center gap-0.5 tabular-nums text-destructive"
+            aria-label={t('pr.checks.failed', { count: summary.failed })}
+          >
+            <XCircle className="size-3" aria-hidden="true" />
+            {summary.failed}
+          </span>
+        )}
+        {summary.pending > 0 && (
+          <span
+            className="inline-flex items-center gap-0.5 tabular-nums text-[var(--ui-warning)]"
+            aria-label={t('pr.checks.pending', { count: summary.pending })}
+          >
+            <Clock className="size-3" aria-hidden="true" />
+            {summary.pending}
+          </span>
+        )}
+        <ExternalLink className="size-2.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </a>
+    </AppTooltip>
   );
 }

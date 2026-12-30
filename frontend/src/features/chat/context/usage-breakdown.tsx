@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import type { ContextUsage, contextStats } from '@shared/run/context-usage';
 import type { ResolvedContextWindow } from '@shared/types';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const categoryEntries = [
   ['system_prompt', 'window.systemPrompt'],
@@ -51,16 +52,18 @@ function categoryTone(id: string | undefined) {
 function Metric({ label, children, tone }: { label: string; children: ReactNode; tone?: string }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2 py-0.5">
-      <dt className="truncate text-muted-foreground" title={label}>
-        {tone && (
-          <span
-            data-context-tone={tone}
-            className="me-1.5 inline-block size-2 rounded-full"
-            aria-hidden="true"
-          />
-        )}
-        {label}
-      </dt>
+      <AppTooltip content={label} side="top">
+        <dt className="truncate text-muted-foreground">
+          {tone && (
+            <span
+              data-context-tone={tone}
+              className="me-1.5 inline-block size-2 rounded-full"
+              aria-hidden="true"
+            />
+          )}
+          {label}
+        </dt>
+      </AppTooltip>
       <dd className="text-right font-medium tabular-nums">{children}</dd>
     </div>
   );
@@ -196,12 +199,14 @@ export function ContextUsageBreakdown({
         </section>
       )}
       <div className="grid gap-0.5 border-t border-border pt-2 text-xs text-muted-foreground">
-        <p className="m-0 truncate" title={context.model}>
-          {t(previous ? 'window.previousSample' : 'window.sample', {
-            model: context.model,
-            time: time.format(new Date(context.capturedAt)),
-          })}
-        </p>
+        <AppTooltip content={context.model} side="top">
+          <p className="m-0 truncate">
+            {t(previous ? 'window.previousSample' : 'window.sample', {
+              model: context.model,
+              time: time.format(new Date(context.capturedAt)),
+            })}
+          </p>
+        </AppTooltip>
         <p className="m-0">{t('window.estimated')}</p>
       </div>
     </div>

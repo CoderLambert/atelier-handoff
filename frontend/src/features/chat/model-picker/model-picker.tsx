@@ -29,6 +29,7 @@ import {
 import { ModelHoverStrip, ModelListPane, ModelProviderRail } from './model-list-pane';
 import { EffortControl, type EffortOptionItem } from './effort-control';
 import { ManualModelDialog } from './manual-model-dialog';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const defaultValue = 'workspace-default';
 
@@ -280,48 +281,53 @@ export function ModelPicker({
           }
         }}
       >
-        <PopoverTrigger asChild>
-          <Button
-            ref={triggerRef}
-            id={`${id}-model`}
-            type="button"
-            size="sm"
-            variant="ghost"
-            aria-label={t('model.settings')}
-            aria-describedby={modelUnavailable ? `${id}-model-help` : undefined}
-            title={
-              modelUnavailable
-                ? magpieNotice
-                : t('model.triggerTitle', {
-                    model:
-                      currentProviderLabel &&
-                      !currentModel.toLowerCase().includes(currentProviderLabel.toLowerCase())
-                        ? `${currentModel} (${currentProviderLabel})`
-                        : currentModel,
-                    defaultNote: model === undefined ? t('model.defaultNote') : '',
-                  })
-            }
-            disabled={disabled}
-            className={cn(
-              'min-w-0 border border-border/60 bg-background/50 text-xs font-medium hover:bg-accent/70 data-[state=open]:bg-accent',
-              compact ? 'composer-model-trigger max-w-40 gap-1 px-2' : 'max-w-56 gap-1.5 px-2.5',
-            )}
-          >
-            {compact ? null : (
-              <Cpu className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            )}
-            <span className="truncate">{triggerDisplayLabel}</span>
-            {showEffortSuffix ? (
-              <span className="composer-effort-suffix shrink-0" aria-hidden="true">
-                {t('model.effortSummary', { effort: effortLabel })}
-              </span>
-            ) : null}
-            <ChevronDown
-              className="size-3 shrink-0 text-muted-foreground transition-transform"
-              aria-hidden="true"
-            />
-          </Button>
-        </PopoverTrigger>
+        <AppTooltip
+          content={
+            modelUnavailable
+              ? magpieNotice
+              : t('model.triggerTitle', {
+                  model:
+                    currentProviderLabel &&
+                    !currentModel.toLowerCase().includes(currentProviderLabel.toLowerCase())
+                      ? `${currentModel} (${currentProviderLabel})`
+                      : currentModel,
+                  defaultNote: model === undefined ? t('model.defaultNote') : '',
+                })
+          }
+          side="top"
+        >
+          <PopoverTrigger asChild>
+            <Button
+              ref={triggerRef}
+              id={`${id}-model`}
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label={t('model.settings')}
+              aria-describedby={modelUnavailable ? `${id}-model-help` : undefined}
+
+              disabled={disabled}
+              className={cn(
+                'min-w-0 border border-border/60 bg-background/50 text-xs font-medium hover:bg-accent/70 data-[state=open]:bg-accent',
+                compact ? 'composer-model-trigger max-w-40 gap-1 px-2' : 'max-w-56 gap-1.5 px-2.5',
+              )}
+            >
+              {compact ? null : (
+                <Cpu className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              )}
+              <span className="truncate">{triggerDisplayLabel}</span>
+              {showEffortSuffix ? (
+                <span className="composer-effort-suffix shrink-0" aria-hidden="true">
+                  {t('model.effortSummary', { effort: effortLabel })}
+                </span>
+              ) : null}
+              <ChevronDown
+                className="size-3 shrink-0 text-muted-foreground transition-transform"
+                aria-hidden="true"
+              />
+            </Button>
+          </PopoverTrigger>
+        </AppTooltip>
 
         <PopoverContent
           side="top"
@@ -376,30 +382,34 @@ export function ModelPicker({
               ) : null}
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              <Button
-                type="button"
-                size="icon-xs"
-                variant="ghost"
-                aria-label={t('model.refresh')}
-                title={t('model.refresh')}
-                disabled={catalog.isFetching}
-                onClick={() => void catalog.refresh()}
-              >
-                <RefreshCw
-                  className={cn('size-3.5', catalog.isFetching && 'animate-spin')}
-                  aria-hidden="true"
-                />
-              </Button>
-              <Button
-                type="button"
-                size="icon-xs"
-                variant="ghost"
-                aria-label={t('model.manualTitle')}
-                title={t('model.manualTitle')}
-                onClick={() => openManualWith(model ?? '')}
-              >
-                <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-              </Button>
+              <AppTooltip content={t('model.refresh')} side="top">
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={t('model.refresh')}
+
+                  disabled={catalog.isFetching}
+                  onClick={() => void catalog.refresh()}
+                >
+                  <RefreshCw
+                    className={cn('size-3.5', catalog.isFetching && 'animate-spin')}
+                    aria-hidden="true"
+                  />
+                </Button>
+              </AppTooltip>
+              <AppTooltip content={t('model.manualTitle')} side="top">
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={t('model.manualTitle')}
+
+                  onClick={() => openManualWith(model ?? '')}
+                >
+                  <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+                </Button>
+              </AppTooltip>
             </div>
           </div>
 
@@ -452,9 +462,9 @@ export function ModelPicker({
             <div className="flex items-center justify-between gap-3 border-t border-border-subtle px-3.5 py-2">
               <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground">
                 <Zap className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span className="truncate" title={effortTitle}>
-                  {t('model.effort')}
-                </span>
+                <AppTooltip content={effortTitle} side="top">
+                  <span className="truncate">{t('model.effort')}</span>
+                </AppTooltip>
               </div>
               <EffortControl
                 id={`${id}-effort`}

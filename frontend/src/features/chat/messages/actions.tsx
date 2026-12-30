@@ -21,6 +21,7 @@ import {
 import { hasMessageForkAnchor, type CopyFeedback, type MessageDraftAction } from './actions-model';
 import { Textarea } from '@components/ui/textarea';
 import { ReadAloudButton } from '@features/voice-tts';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export {
   hasMessageForkAnchor,
@@ -92,21 +93,26 @@ export function MessageActions({
       data-forking={forking || undefined}
     >
       <div className="message-action-buttons" role="group" aria-label={t('message.actions')}>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={copyLabel}
-          title={feedback?.status === 'copied' ? t('message.copiedAtClick') : copyLabel}
-          disabled={feedback?.status === 'pending'}
-          onClick={() => void copy()}
+        <AppTooltip
+          content={feedback?.status === 'copied' ? t('message.copiedAtClick') : copyLabel}
+          side="top"
         >
-          {feedback?.status === 'copied' ? (
-            <Check data-icon="inline-start" aria-hidden="true" />
-          ) : (
-            <Copy data-icon="inline-start" aria-hidden="true" />
-          )}
-        </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={copyLabel}
+
+            disabled={feedback?.status === 'pending'}
+            onClick={() => void copy()}
+          >
+            {feedback?.status === 'copied' ? (
+              <Check data-icon="inline-start" aria-hidden="true" />
+            ) : (
+              <Copy data-icon="inline-start" aria-hidden="true" />
+            )}
+          </Button>
+        </AppTooltip>
         {assistant && !streaming && message.text.trim().length > 0 ? (
           <ReadAloudButton
             messageId={message.id}
@@ -115,67 +121,77 @@ export function MessageActions({
           />
         ) : null}
         {assistant && onQuote ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('message.quote')}
-            title={t('message.quote')}
-            disabled={disabled}
-            onClick={(event) => onQuote(message, event.currentTarget)}
-          >
-            <Quote data-icon="inline-start" aria-hidden="true" />
-          </Button>
+          <AppTooltip content={t('message.quote')} side="top">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('message.quote')}
+
+              disabled={disabled}
+              onClick={(event) => onQuote(message, event.currentTarget)}
+            >
+              <Quote data-icon="inline-start" aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         ) : !assistant && onEdit ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('message.editAndSend')}
-            title={t('message.editAndSend')}
-            disabled={disabled}
-            onClick={(event) => onEdit(message, event.currentTarget)}
-          >
-            <Pencil data-icon="inline-start" aria-hidden="true" />
-          </Button>
+          <AppTooltip content={t('message.editAndSend')} side="top">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('message.editAndSend')}
+
+              disabled={disabled}
+              onClick={(event) => onEdit(message, event.currentTarget)}
+            >
+              <Pencil data-icon="inline-start" aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         ) : null}
         {onStartSideChat ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('sideChat.anchorAction')}
-            title={t('sideChat.anchorAction')}
-            onClick={() => onStartSideChat(message.id)}
-          >
-            <MessageSquarePlus aria-hidden="true" />
-          </Button>
+          <AppTooltip content={t('sideChat.anchorAction')} side="top">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('sideChat.anchorAction')}
+
+              onClick={() => onStartSideChat(message.id)}
+            >
+              <MessageSquarePlus aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         ) : null}
         {hasMessageForkAnchor(message) && onFork ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('message.fork')}
-            title={forking ? t('message.forking') : t('message.fork')}
-            disabled={forkDisabled}
-            onClick={() => onFork(message.id)}
-          >
-            <GitFork data-icon="inline-start" aria-hidden="true" />
-          </Button>
+          <AppTooltip content={forking ? t('message.forking') : t('message.fork')} side="top">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('message.fork')}
+
+              disabled={forkDisabled}
+              onClick={() => onFork(message.id)}
+            >
+              <GitFork data-icon="inline-start" aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         ) : null}
         {hasMessageForkAnchor(message) && onRewind && subsequentMessageCount > 0 ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t('message.rewind')}
-            title={rewindDisabledReason || t('message.rewind')}
-            disabled={Boolean(rewindDisabledReason)}
-            onClick={(event) => onRewind(message, event.currentTarget)}
-          >
-            <RotateCcw data-icon="inline-start" aria-hidden="true" />
-          </Button>
+          <AppTooltip content={rewindDisabledReason || t('message.rewind')} side="top">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t('message.rewind')}
+
+              disabled={Boolean(rewindDisabledReason)}
+              onClick={(event) => onRewind(message, event.currentTarget)}
+            >
+              <RotateCcw data-icon="inline-start" aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         ) : null}
         <span className="message-copy-status" role="status">
           {feedback?.status === 'pending'

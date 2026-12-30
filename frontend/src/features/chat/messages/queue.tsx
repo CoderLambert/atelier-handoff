@@ -18,6 +18,7 @@ import {
 } from '@components/ui/dialog';
 import { findInsertableRunId } from '../composer/policy';
 import { useSessionMessageQueue } from '../hooks/use-session-message-queue';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function MessageQueue({
   sessionId,
@@ -94,17 +95,18 @@ export function MessageQueue({
                 </span>
                 <div className="chat-message-queue-copy">
                   <details>
-                    <summary
-                      title={item.text}
-                      aria-label={t('queue.viewMessage', { number: index + 1, text: item.text })}
-                    >
-                      <ChevronRight
-                        data-icon="inline-start"
-                        className="chat-message-queue-chevron"
-                        aria-hidden="true"
-                      />
-                      <span className="truncate">{item.text}</span>
-                    </summary>
+                    <AppTooltip content={item.text} side="top">
+                      <summary
+                        aria-label={t('queue.viewMessage', { number: index + 1, text: item.text })}
+                      >
+                        <ChevronRight
+                          data-icon="inline-start"
+                          className="chat-message-queue-chevron"
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{item.text}</span>
+                      </summary>
+                    </AppTooltip>
                     <p className="chat-message-queue-text">{item.text}</p>
                   </details>
                   {item.error ? (
