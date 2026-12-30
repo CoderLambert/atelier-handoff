@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台结构、导航工具栏与面板。
  * @implementation 管理分隔条、工具栏、响应式布局及右侧工具的全屏定位和共享按钮区。
- * @updated 2026-12-14T21:49:00-08:00
+ * @updated 2026-12-29T21:32:00-08:00
  */
 @layer components {
   .react-workspace .main {
@@ -337,29 +337,6 @@
 .workspace-session-tabs .session-tab:focus-visible {
   outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
   outline-offset: -2px;
-}
-
-.workspace-session-tabs .session-tab::after {
-  content: attr(aria-label);
-  position: absolute;
-  z-index: 10;
-  inset-block-start: calc(100% + 8px);
-  inset-inline-end: 0;
-  padding: 5px 8px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-sm);
-  background: var(--ui-popover);
-  color: var(--ui-popover-foreground);
-  box-shadow: var(--ui-shadow-overlay);
-  font-size: var(--text-xs);
-  font-weight: 400;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-}
-
-.workspace-session-tabs .session-tab:is(:hover, :focus-visible)::after {
-  opacity: 1;
 }
 
 .breadcrumb-slash {
