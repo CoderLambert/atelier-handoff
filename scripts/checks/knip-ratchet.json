@@ -245,7 +245,6 @@
     "server/modules/git/commit-plan/snapshot.ts": 6,
     "server/modules/git/compare-ai-review.ts": 4,
     "server/modules/git/development-worktrees.ts": 1,
-    "server/modules/git/git-tags.ts": 1,
     "server/modules/git/github-pr.ts": 1,
     "server/modules/git/index.ts": 33,
     "server/modules/git/worktree/lifecycle.ts": 1,

@@ -1,7 +1,7 @@
 /**
  * @file 组合 Git 分支侧栏、提交筛选工具栏、提交历史列表与差异详情。
  * @implementation 协调分支选择、提交列表右键菜单、新建分支与 Reset/Revert/Cherry-pick 对话框。
- * @updated 2026-12-29T20:52:00-08:00
+ * @updated 2026-12-30T04:38:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GitBranch as BranchIcon } from 'lucide-react';
@@ -88,7 +88,6 @@ export function GitHistoryView({
   const [isDetailFullscreen, setIsDetailFullscreen] = useState(false);
   const [compareTarget, setCompareTarget] = useState<GitCommitDetailCompareTarget | null>(null);
   const [comparePickerOpen, setComparePickerOpen] = useState(false);
-  const [firstParent, setFirstParent] = useState(false);
   const [selectedTagName, setSelectedTagName] = useState<string | undefined>(undefined);
   const [createTagState, setCreateTagState] = useState<{
     open: boolean;
@@ -158,11 +157,7 @@ export function GitHistoryView({
     if (commit) detailPane.current?.focus({ preventScroll: true });
   }, [commit]);
 
-  const historyFilters = useMemo(
-    () => (firstParent ? { ...filters, firstParent: true } : filters),
-    [filters, firstParent],
-  );
-  const history = useGitHistory(projectId, anchor, historyFilters);
+  const history = useGitHistory(projectId, anchor, filters);
   const dateFormat = useMemo(
     () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }),
     [locale],
@@ -435,8 +430,6 @@ export function GitHistoryView({
           onTimeFilterChange={setTimeFilter}
           hasActiveFilters={hasActiveFilters}
           onResetFilters={resetFilters}
-          firstParent={firstParent}
-          onToggleFirstParent={() => setFirstParent((prev) => !prev)}
           onOpenCompare={() => setComparePickerOpen(true)}
         />
 

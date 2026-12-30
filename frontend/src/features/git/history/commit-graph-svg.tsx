@@ -31,7 +31,7 @@ export const CommitGraphCell = memo(function CommitGraphCell({
   row,
   maxLanes,
   height = 44,
-  laneWidth = 14,
+  laneWidth = 13,
 }: CommitGraphCellProps) {
   const effectiveLanes = Math.min(MAX_VISIBLE_GRAPH_LANES, Math.max(1, maxLanes));
   const width = effectiveLanes * laneWidth + 6;
