@@ -107,7 +107,7 @@ export function buildSnippetDocumentation(
     const exampleText = Array.isArray(snippet.example)
       ? snippet.example.join('\n')
       : snippet.example;
-    sections.push(`**Example**\n${buildSafeCodeFence(exampleText, fenceLang)}`);
+    sections.push(`**Example**\n\n${buildSafeCodeFence(exampleText, fenceLang)}`);
   }
 
   const rawDocsUrl = snippet.docsUrl ?? pack.docsUrl;
