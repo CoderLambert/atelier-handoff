@@ -1,7 +1,7 @@
 /**
  * @file 计算 Git 提交历史的 O(n) 泳道布局拓扑数据。
- * @implementation 维护活跃泳道目标 OID 数组，为每一行分配节点泳道、透传竖线、汇聚入边与去重后的分支/合并边。
- * @updated 2026-12-29T21:40:00-06:00
+ * @implementation 维护活跃泳道目标 OID 数组，仅对当前可见集合内存在的父提交分配泳道，防止 --first-parent、筛选或分页截断时出现永不回收的悬空泳道。
+ * @updated 2026-12-30T04:22:00-08:00
  */
 
 export interface CommitGraphInput {
@@ -52,6 +52,11 @@ export function computeCommitGraphLayout(commits: readonly CommitGraphInput[]): 
     return { rows: [], maxLanes: 0 };
   }
 
+  const presentOids = new Set<string>();
+  for (const commit of commits) {
+    presentOids.add(commit.oid);
+  }
+
   const lanes: Array<string | null> = [];
   const rows: CommitGraphRowLayout[] = [];
   let maxLanes = 0;
@@ -84,7 +89,7 @@ export function computeCommitGraphLayout(commits: readonly CommitGraphInput[]): 
 
     const edgesToNext: CommitGraphEdge[] = [];
     const [firstParent, ...secondaryParents] = parents;
-    if (firstParent === undefined) {
+    if (firstParent === undefined || !presentOids.has(firstParent)) {
       lanes[lane] = null;
     } else {
       const existingFirst = lanes.findIndex(
@@ -108,7 +113,7 @@ export function computeCommitGraphLayout(commits: readonly CommitGraphInput[]): 
 
       const seenSecondary = new Set<string>([firstParent]);
       for (const parentOid of secondaryParents) {
-        if (seenSecondary.has(parentOid)) continue;
+        if (seenSecondary.has(parentOid) || !presentOids.has(parentOid)) continue;
         seenSecondary.add(parentOid);
         const existingLane = lanes.indexOf(parentOid);
         const targetLane = existingLane !== -1 ? existingLane : allocateLane(lanes, parentOid);

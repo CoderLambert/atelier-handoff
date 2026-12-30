@@ -1,10 +1,12 @@
 /**
  * @file 渲染单行提交图 SVG 拓扑单元格（节点圆点、透传竖线与平滑分支/合并贝塞尔曲线）。
- * @implementation 仅使用语义 CSS 变量着色并标记 aria-hidden="true"，避免硬编码颜色或干扰屏幕阅读器。
- * @updated 2026-12-29T21:35:00-06:00
+ * @implementation 仅使用语义 CSS 变量着色并标记 aria-hidden="true"，限制最大可见泳道宽度并使用 overflow-hidden 防止挤压提交标题。
+ * @updated 2026-12-30T04:22:00-08:00
  */
 import { memo } from 'react';
 import type { CommitGraphRowLayout } from './commit-graph-layout';
+
+const MAX_VISIBLE_GRAPH_LANES = 8;
 
 const LANE_COLORS = [
   'var(--ui-primary)',
@@ -31,7 +33,7 @@ export const CommitGraphCell = memo(function CommitGraphCell({
   height = 44,
   laneWidth = 14,
 }: CommitGraphCellProps) {
-  const effectiveLanes = Math.max(1, maxLanes);
+  const effectiveLanes = Math.min(MAX_VISIBLE_GRAPH_LANES, Math.max(1, maxLanes));
   const width = effectiveLanes * laneWidth + 6;
   const midY = height / 2;
   const laneX = (lane: number) => lane * laneWidth + laneWidth / 2 + 3;
@@ -43,10 +45,11 @@ export const CommitGraphCell = memo(function CommitGraphCell({
       width={width}
       height={height}
       viewBox={`0 0 ${width} ${height}`}
-      className="shrink-0 overflow-visible"
+      className="shrink-0 overflow-hidden"
       aria-hidden="true"
     >
       {row.passThroughLanes.map((lane) => {
+        if (lane >= effectiveLanes) return null;
         const x = laneX(lane);
         return (
           <line
@@ -63,6 +66,7 @@ export const CommitGraphCell = memo(function CommitGraphCell({
       })}
 
       {row.incomingFromLanes.map((fromLane) => {
+        if (fromLane >= effectiveLanes && row.lane >= effectiveLanes) return null;
         const x1 = laneX(fromLane);
         const d =
           fromLane === row.lane
@@ -81,6 +85,7 @@ export const CommitGraphCell = memo(function CommitGraphCell({
       })}
 
       {row.edgesToNext.map((edge, idx) => {
+        if (edge.fromLane >= effectiveLanes && edge.toLane >= effectiveLanes) return null;
         const x1 = laneX(edge.fromLane);
         const x2 = laneX(edge.toLane);
         const d =
@@ -99,28 +104,29 @@ export const CommitGraphCell = memo(function CommitGraphCell({
         );
       })}
 
-      {row.isMerge ? (
-        <>
+      {row.lane < effectiveLanes &&
+        (row.isMerge ? (
+          <>
+            <circle
+              cx={nodeX}
+              cy={midY}
+              r={5}
+              fill="var(--ui-background)"
+              stroke={nodeColor}
+              strokeWidth={2}
+            />
+            <circle cx={nodeX} cy={midY} r={2} fill={nodeColor} />
+          </>
+        ) : (
           <circle
             cx={nodeX}
             cy={midY}
-            r={5}
-            fill="var(--ui-background)"
-            stroke={nodeColor}
-            strokeWidth={2}
+            r={3.5}
+            fill={nodeColor}
+            stroke="var(--ui-background)"
+            strokeWidth={1.25}
           />
-          <circle cx={nodeX} cy={midY} r={2} fill={nodeColor} />
-        </>
-      ) : (
-        <circle
-          cx={nodeX}
-          cy={midY}
-          r={3.5}
-          fill={nodeColor}
-          stroke="var(--ui-background)"
-          strokeWidth={1.25}
-        />
-      )}
+        ))}
     </svg>
   );
 });
