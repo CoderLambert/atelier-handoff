@@ -1,0 +1,167 @@
+name: Local E2E (Self-Hosted)
+
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: E2E suite to execute on the local self-hosted runner
+        type: choice
+        default: all
+        options:
+          - all
+          - component
+          - web
+          - desktop
+      workers:
+        description: Playwright worker count for L2 component tests (1-8)
+        type: string
+        default: '4'
+
+permissions: {}
+
+concurrency:
+  group: local-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-e2e:
+    name: Local E2E (${{ inputs.suite || 'all' }})
+    # Defense-in-depth for a public repository:
+    # 1. Never use pull_request_target; only repository owner can trigger.
+    # 2. For PR triggers, require the explicit `run-local-e2e` label and same-repo head branch (blocks all forks).
+    if: >-
+      github.actor == github.repository_owner &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          contains(github.event.pull_request.labels.*.name, 'run-local-e2e') &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        )
+      )
+    runs-on: [self-hosted, atelier-local]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out repository (preserve local caches)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          clean: false
+
+      - name: Clean stale workspace files while keeping warm caches
+        run: |
+          git clean -fdx \
+            -e node_modules \
+            -e test-results/.component-vendor-cache
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+
+      - name: Sync locked dependencies (skip npm ci when lockfile unchanged)
+        run: |
+          LOCK_HASH="$(node -e '
+            const fs = require("node:fs");
+            const crypto = require("node:crypto");
+            process.stdout.write(crypto.createHash("sha256").update(fs.readFileSync("package-lock.json")).digest("hex"));
+          ')"
+          MARKER="node_modules/.atelier-lock-sha256"
+          if [[ -d node_modules && -f "${MARKER}" && "$(cat "${MARKER}")" == "${LOCK_HASH}" ]]; then
+            echo "package-lock.json unchanged (${LOCK_HASH:0:12}); reusing warm node_modules."
+          else
+            echo "Installing locked dependencies (${LOCK_HASH:0:12})..."
+            npm ci --no-audit --no-fund --prefer-offline
+            printf '%s' "${LOCK_HASH}" > "${MARKER}"
+          fi
+
+      - name: Resolve suite and worker settings
+        id: plan
+        env:
+          INPUT_SUITE: ${{ inputs.suite }}
+          INPUT_WORKERS: ${{ inputs.workers }}
+        run: |
+          SUITE="${INPUT_SUITE:-all}"
+          RAW_WORKERS="${INPUT_WORKERS:-4}"
+          if [[ ! "${RAW_WORKERS}" =~ ^[1-8]$ ]]; then
+            RAW_WORKERS="4"
+          fi
+          {
+            echo "suite=${SUITE}"
+            echo "workers=${RAW_WORKERS}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "Planned suite=${SUITE}, component workers=${RAW_WORKERS}"
+
+      - name: Run L2 component browser suite
+        if: ${{ steps.plan.outputs.suite == 'all' || steps.plan.outputs.suite == 'component' }}
+        env:
+          ATELIER_E2E_WORKERS: ${{ steps.plan.outputs.workers }}
+        run: |
+          npx playwright test \
+            --config tests/e2e/playwright.config.ts \
+            --project=component \
+            --workers="${ATELIER_E2E_WORKERS}"
+
+      - name: Append L2 summary to step summary
+        if: ${{ always() && (steps.plan.outputs.suite == 'all' || steps.plan.outputs.suite == 'component') }}
+        run: |
+          if [[ -f test-results/e2e-summary.md ]]; then
+            {
+              echo "## L2 Component Browser Suite"
+              cat test-results/e2e-summary.md
+              echo ""
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Run L3 web E2E suite
+        if: ${{ steps.plan.outputs.suite == 'all' || steps.plan.outputs.suite == 'web' }}
+        run: npm run test:e2e
+
+      - name: Append L3 web summary to step summary
+        if: ${{ always() && (steps.plan.outputs.suite == 'all' || steps.plan.outputs.suite == 'web') }}
+        run: |
+          if [[ -f test-results/e2e-summary.md ]]; then
+            {
+              echo "## L3 Web E2E Suite"
+              cat test-results/e2e-summary.md
+              echo ""
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Run L3 desktop E2E suite
+        if: ${{ steps.plan.outputs.suite == 'desktop' }}
+        run: npm run test:e2e:desktop
+
+      - name: Append L3 desktop summary to step summary
+        if: ${{ always() && steps.plan.outputs.suite == 'desktop' }}
+        run: |
+          if [[ -f test-results/e2e-summary.md ]]; then
+            {
+              echo "## L3 Desktop E2E Suite"
+              cat test-results/e2e-summary.md
+              echo ""
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
+      - name: Upload failure artifacts and reports
+        if: ${{ failure() && !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: local-e2e-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            test-results/e2e-summary.md
+            test-results/playwright-artifacts
+            playwright-report
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Clean transient test artifacts on runner
+        if: ${{ always() }}
+        run: rm -rf test-results/playwright-artifacts playwright-report

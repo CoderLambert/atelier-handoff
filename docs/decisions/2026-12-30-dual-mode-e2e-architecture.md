@@ -302,3 +302,9 @@ test('my feature handles async submit and keyboard escape', async ({ page, mount
   await expect(page.getByText('已保存')).toBeVisible();
 });
 ```
+
+### 9.5 本机 Self-Hosted Runner 协作闭环
+
+- **工作流与指南**：`.github/workflows/local-e2e.yml`、`docs/guides/local-e2e-runner.md`。
+- **触发方式**：对同仓库 PR 打上 `run-local-e2e` 标签（或通过 `workflow_dispatch` 指定 `suite` 与 `workers`），仅允许仓库所有者（`github.actor == github.repository_owner`）且非 Fork 分支触发，顶层 `permissions: {}`，`persist-credentials: false`。
+- **加速与回传**：本机 Runner 复用 `node_modules`（按 `package-lock.json` SHA-256 校验跳过重复 `npm ci`）与 `test-results/.component-vendor-cache/`，通过 `ATELIER_E2E_WORKERS` 多核并行运行 L2 并将 `e2e-summary.md` 写入 `GITHUB_STEP_SUMMARY`、失败产物上传至 Artifacts。
