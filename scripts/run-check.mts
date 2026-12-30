@@ -1,7 +1,7 @@
 /**
- * @file 并行编排全量 npm run check 验收门禁（含原生 oxfmt 全仓格式校验、oxlint 全仓 Lint 与循环依赖检测、配置指纹缓存守卫、信号收尾与双信号量调度）。
- * @implementation 先内联执行 ensureMarkdownBuild 与 .cache/check-manifest.json 配置指纹失效校验，再按硬件自适应双信号量调度全仓 oxfmt --check、oxlint（含 import/no-cycle 与 React/A11y/Node 分域规则）、共享 AST 静态检查、5 路原生增量 tsc、插件 bundle 校验与内置 ast-grep 扫描；直接解析 JS 入口与原生二进制绕过跨平台 .cmd 垫片，处理 SIGINT/SIGTERM 清理全部在途子进程，并在缓存启用时开启 NODE_COMPILE_CACHE。
- * @updated 2026-12-28T13:02:00-08:00
+ * @file 并行编排全量 npm run check 验收门禁（含原生 oxfmt、oxlint、type-aware 异步 Lint、Knip 死代码棘轮、配置指纹缓存守卫与双信号量调度）。
+ * @implementation 先内联执行 ensureMarkdownBuild 与 .cache/check-manifest.json 配置指纹失效校验，再按硬件自适应双信号量调度共享 AST 静态检查、Knip 死代码零噪声棘轮、oxlint --type-aware（server/shared/desktop）、全仓 oxfmt --check、oxlint、5 路原生增量 tsc、插件 bundle 校验与内置 ast-grep 扫描；直接解析 JS 入口与原生二进制绕过跨平台 .cmd 垫片，处理 SIGINT/SIGTERM 清理全部在途子进程，并在缓存启用时开启 NODE_COMPILE_CACHE。
+ * @updated 2026-12-30T00:05:00-08:00
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -26,11 +26,27 @@ export const FORMAT_GLOBS: readonly string[] = [
   'packages/markdown/scripts/*.mts',
   'package.json',
   'tsconfig*.json',
+  'knip.json',
   '.oxfmtrc.json',
   '.oxlintrc.json',
   '.oxlintrc.type-aware.json',
   'frontend/**/*.{tsx,ts,css,html,json}',
   'examples/plugins/*/src/**/*.{ts,tsx,css}',
+];
+
+export const DEFAULT_RUN_CHECK_TASK_IDS: readonly string[] = [
+  'checks:static',
+  'check:knip',
+  'lint:type-aware',
+  'tsc:frontend',
+  'tsc:root',
+  'lint:oxlint',
+  'plugins:bundle',
+  'tsc:tools',
+  'tsc:desktop',
+  'tsc:plugins',
+  'ast-rules',
+  'format:check',
 ];
 
 interface SpawnCommandSpec {
@@ -263,6 +279,44 @@ async function main(): Promise<void> {
       ),
   };
 
+  const oxlintTypeAwareTask: ScheduledTask = {
+    id: 'lint:type-aware',
+    lane: 'tsc',
+    run: (signal) =>
+      runCommandAsync(
+        {
+          command: process.execPath,
+          args: [
+            oxlintEntry,
+            '--type-aware',
+            '-c',
+            '.oxlintrc.type-aware.json',
+            '--threads',
+            oxlintThreads,
+            'server',
+            'shared',
+            'desktop',
+          ],
+          env: childEnv,
+        },
+        signal,
+      ),
+  };
+
+  const knipTask: ScheduledTask = {
+    id: 'check:knip',
+    lane: 'node',
+    run: (signal) =>
+      runCommandAsync(
+        {
+          command: process.execPath,
+          args: ['--import', 'tsx', join(REPO_ROOT, 'scripts/checks/knip.mts')],
+          env: childEnv,
+        },
+        signal,
+      ),
+  };
+
   const astRulesTask: ScheduledTask = {
     id: 'ast-rules',
     lane: 'node',
@@ -288,9 +342,11 @@ async function main(): Promise<void> {
       ),
   };
 
-  // LPT (Longest Processing Time first) ordering: start checks:static and heaviest tsc immediately; oxfmt finishes in <1s.
+  // LPT (Longest Processing Time first) ordering: start checks:static, check:knip, lint:type-aware and heaviest tsc immediately; oxfmt finishes in <1s.
   const tasks: readonly ScheduledTask[] = [
     staticChecksTask,
+    knipTask,
+    oxlintTypeAwareTask,
     makeTscTask('tsc:frontend', ['-p', 'frontend/tsconfig.json'], paths.tscBuildInfo.frontend),
     makeTscTask('tsc:root', [], paths.tscBuildInfo.root),
     oxlintTask,
@@ -317,6 +373,16 @@ async function main(): Promise<void> {
     astRulesTask,
     formatTask,
   ];
+
+  const actualTaskIds = tasks.map((task) => task.id);
+  if (
+    actualTaskIds.length !== DEFAULT_RUN_CHECK_TASK_IDS.length ||
+    actualTaskIds.some((id, index) => id !== DEFAULT_RUN_CHECK_TASK_IDS[index])
+  ) {
+    throw new Error(
+      `DEFAULT_RUN_CHECK_TASK_IDS mismatch: expected [${DEFAULT_RUN_CHECK_TASK_IDS.join(', ')}], got [${actualTaskIds.join(', ')}]`,
+    );
+  }
 
   const shutdownController = new AbortController();
   let interruptedExitCode: number | undefined;
@@ -368,4 +434,6 @@ async function main(): Promise<void> {
   }
 }
 
-await main();
+if (import.meta.main) {
+  await main();
+}
