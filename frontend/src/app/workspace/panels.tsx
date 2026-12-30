@@ -1,7 +1,7 @@
 /**
  * @file 管理工作区分栏和右侧面板尺寸。
  * @implementation 限制分隔条拖动范围并保留分栏宽度；左右栏折叠时均以 0px + inert + Activity 隐藏以保留组件状态与筛选上下文并暂停副作用，布局变化通知原生网页更新坐标。
- * @updated 2026-12-14T23:06:00-08:00
+ * @updated 2026-12-30T23:59:00+08:00
  */
 import {
   Activity,
@@ -197,7 +197,11 @@ export function WorkspacePanels({
           groupResizeBehavior="preserve-pixel-size"
         >
           <Activity mode={rightCollapsed ? 'hidden' : 'visible'}>
-            <div className="workspace-right-tool" data-expanded={focusRight || undefined}>
+            <div
+              className="workspace-right-tool"
+              data-right-panel=""
+              data-expanded={focusRight || undefined}
+            >
               {right}
             </div>
           </Activity>

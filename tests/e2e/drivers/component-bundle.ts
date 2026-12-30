@@ -1,12 +1,12 @@
 /**
  * @file 为 L2 组件浏览器测试提供统一的 esbuild 打包与本地回环挂载驱动。
- * @implementation 复用于 Playwright project: component，统一封装 frontend/tsconfig.json 打包、127.0.0.1 临时 HTTP 服务（含可选 WebSocket 挂载）及内联页面注入，并在发生 pageerror 时实时打印以加速排障。
+ * @implementation 复用于 Playwright project: component，统一封装 frontend/tsconfig.json 打包、可选 esbuild 插件、127.0.0.1 临时 HTTP 服务（含可选 WebSocket 挂载与初始路径导航）及内联页面注入，并在发生 pageerror 时实时打印以加速排障。
  * @updated 2026-12-30T23:59:00+08:00
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { build, type Format, type Loader } from 'esbuild';
+import { build, type Format, type Loader, type Plugin } from 'esbuild';
 import { REPO_ROOT } from '#e2e/drivers/env.js';
 
 export const FRONTEND_ROOT = path.join(REPO_ROOT, 'frontend');
@@ -24,6 +24,8 @@ export interface MountComponentBundleOptions {
   readonly htmlLang?: string;
   readonly headHtml?: string;
   readonly bodyHtml?: string;
+  readonly initialPath?: string;
+  readonly esbuildPlugins?: readonly Plugin[];
   readonly serveHttp?: boolean;
   readonly onRequest?: ComponentRouteHandler;
   readonly onServerCreated?: (server: Server) => void | Promise<void>;
@@ -60,6 +62,7 @@ async function compileFrontendBundle(
   entryCode: string,
   loader: Loader,
   format: Format,
+  esbuildPlugins?: readonly Plugin[],
 ): Promise<string> {
   const compiled = await build({
     absWorkingDir: FRONTEND_ROOT,
@@ -74,6 +77,7 @@ async function compileFrontendBundle(
     format,
     platform: 'browser',
     loader: { '.css': 'empty' },
+    plugins: esbuildPlugins ? [...esbuildPlugins] : undefined,
     alias: {
       'monaco-editor/esm/vs/editor/editor.api': path.join(
         REPO_ROOT,
@@ -103,7 +107,12 @@ export async function mountComponentBundle(
   const langAttr = options.htmlLang ? ` lang="${options.htmlLang}"` : '';
   const headHtml = options.headHtml ?? '';
   const bodyHtml = options.bodyHtml ?? '<div id="app"></div>';
-  const bundleText = await compileFrontendBundle(options.entryCode, loader, format);
+  const bundleText = await compileFrontendBundle(
+    options.entryCode,
+    loader,
+    format,
+    options.esbuildPlugins,
+  );
 
   const pageErrors: string[] = [];
   const onPageError = (error: Error): void => {
@@ -192,7 +201,7 @@ export async function mountComponentBundle(
   }
 
   const origin = `http://127.0.0.1:${String(address.port)}`;
-  await page.goto(`${origin}/`);
+  await page.goto(`${origin}${options.initialPath ?? '/'}`);
 
   return {
     origin,
