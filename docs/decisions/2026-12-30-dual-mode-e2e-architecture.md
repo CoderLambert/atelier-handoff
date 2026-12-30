@@ -306,5 +306,6 @@ test('my feature handles async submit and keyboard escape', async ({ page, mount
 ### 9.5 本机 Self-Hosted Runner 协作闭环
 
 - **工作流与指南**：`.github/workflows/local-e2e.yml`、`docs/guides/local-e2e-runner.md`。
-- **触发方式**：对同仓库 PR 打上 `run-local-e2e` 标签（或通过 `workflow_dispatch` 指定 `suite` 与 `workers`），仅允许仓库所有者（`github.actor == github.repository_owner`）且非 Fork 分支触发，顶层 `permissions: {}`，`persist-credentials: false`。
+- **受影响筛选与三档节奏**：`scripts/e2e/select-affected-tests.mts`（配合 `npm run test:browser:affected` / `npm run test:e2e:affected`）按 11 级优先级矩阵 + 三域（`feature` / `app` / `query`）全文正则（含 `ENTRY_CODE`）与多跳 BFS 反向闭包筛选变更影响面。
+- **触发方式**：PR 打 `run-local-e2e`（默认 `affected`）或 `run-local-e2e-full`（强制 `all`）、`push: branches: [main]` 主干合入后智能全量兜底（纯文档秒跳），以及 `workflow_dispatch`；仅允许仓库所有者（`github.actor == github.repository_owner`）且非 Fork 分支触发，顶层 `permissions: {}`，`persist-credentials: false`。
 - **加速与回传**：本机 Runner 复用 `node_modules`（按 `package-lock.json` SHA-256 校验跳过重复 `npm ci`）与 `test-results/.component-vendor-cache/`，通过 `ATELIER_E2E_WORKERS` 多核并行运行 L2 并将 `e2e-summary.md` 写入 `GITHUB_STEP_SUMMARY`、失败产物上传至 Artifacts。

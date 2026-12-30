@@ -1,6 +1,6 @@
 /**
  * @file Atelier 双模式（Web / Desktop / Component）Playwright 测试总配置。
- * @implementation 声明 web、desktop 与 component（frontend/src 下 .browser.test.ts/.tsx）三个项目，支持 ATELIER_E2E_WORKERS 并发覆盖，统一启用 reducedMotion 减少浮层过渡抖动，接入官方 HTML 与自定义 Markdown 摘要双报告器，并自动解析本机或沙盒 Chromium 路径。
+ * @implementation 声明 web、desktop 与 component（frontend/src 下 .browser.test.ts/.tsx）三个项目，支持 ATELIER_E2E_WORKERS 并发覆盖与 ATELIER_E2E_SUMMARY_FILE 独立摘要路径，统一启用 reducedMotion 减少浮层过渡抖动，接入官方 HTML 与自定义 Markdown 摘要双报告器，并自动解析本机或沙盒 Chromium 路径。
  * @updated 2026-12-30T23:59:00+08:00
  */
 import path from 'node:path';
@@ -24,6 +24,10 @@ function resolvePlaywrightWorkers(): number {
   }
   return Math.min(parsed, 16);
 }
+
+const summaryOutputFile =
+  process.env.ATELIER_E2E_SUMMARY_FILE?.trim() ||
+  path.join(REPO_ROOT, 'test-results', 'e2e-summary.md');
 
 export default defineConfig<Record<string, never>, { e2eMode: E2EMode }>({
   testDir: path.join(E2E_DIR, 'specs'),
@@ -49,7 +53,7 @@ export default defineConfig<Record<string, never>, { e2eMode: E2EMode }>({
     [
       path.join(E2E_DIR, 'reporters', 'markdown-summary.ts'),
       {
-        outputFile: path.join(REPO_ROOT, 'test-results', 'e2e-summary.md'),
+        outputFile: summaryOutputFile,
       },
     ],
   ],
