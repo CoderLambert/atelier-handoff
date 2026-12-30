@@ -242,3 +242,9 @@
     color: var(--ui-foreground);
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .status-dot.running {
+    animation: none;
+  }
+}

@@ -265,4 +265,10 @@
     outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
     outline-offset: 2px;
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    .git-hover-card-portal {
+      animation: none;
+    }
+  }
 }

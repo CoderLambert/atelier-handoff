@@ -407,3 +407,9 @@
   height: 1px;
   background: var(--ui-border);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .genui-streaming-bar {
+    animation: none;
+  }
+}

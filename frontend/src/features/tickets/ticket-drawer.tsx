@@ -3,7 +3,7 @@
  * @implementation 通过工作区注入的 SessionChat 完整复用主会话 Markdown、工具轨迹、审批与富输入器，同时提供阶段切换、Gate 审批、打回 Fix、Diff 审阅与 Worktree 清理。
  * @updated 2026-12-17T22:05:00+08:00
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Copy, GitMerge, Play, X } from 'lucide-react';
 import type { TicketDetail } from '@shared/tickets/types';
 import { cn } from '@components/ui/utils';
@@ -13,6 +13,7 @@ import { useUiTranslation } from '@/i18n';
 import type { Snapshot } from '@/api/types';
 import { useSessionSnapshot } from '@/use-query/sessions/use-session-snapshot';
 import type { TicketActionName } from '@/use-query/tickets/use-ticket-action';
+import { captureReturnFocus, focusDrawerSurface, restoreReturnFocus } from './drawer-focus';
 import { TicketDiffView } from './ticket-diff-view';
 import './ticket-drawer.css';
 
@@ -46,6 +47,7 @@ export function TicketDrawer({
   const [fixFeedback, setFixFeedback] = useState('');
   const [copied, setCopied] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   const activeStageIndex = ticket
     ? ticket.stages.findIndex(
@@ -77,13 +79,18 @@ export function TicketDrawer({
 
   useEffect(() => {
     if (!ticketId) return;
+    const returnFocusTarget = captureReturnFocus();
+    focusDrawerSurface(panelRef.current);
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented) {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      restoreReturnFocus(returnFocusTarget);
+    };
   }, [onClose, ticketId]);
 
   const activeStage = ticket ? (ticket.stages[stageIdx] ?? ticket.stages[0]) : undefined;
@@ -116,7 +123,7 @@ export function TicketDrawer({
         if (event.key === 'Escape') onClose();
       }}
     >
-      <div className="ticket-drawer-panel">
+      <div ref={panelRef} tabIndex={-1} className="ticket-drawer-panel">
         <header className="ticket-drawer-header">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">

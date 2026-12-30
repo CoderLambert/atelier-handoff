@@ -488,3 +488,10 @@
 .chat-composer .chat-upload-error {
   color: var(--ui-destructive);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-composer .composer-stop-button[data-status='running'],
+  .chat-composer .composer-stop-spinner {
+    animation: none;
+  }
+}

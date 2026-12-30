@@ -482,3 +482,10 @@
   color: var(--ui-foreground);
   white-space: pre-line;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-conversation .run-progress-loading-inline .model-loading-dot {
+    animation: none;
+    opacity: 0.65;
+  }
+}
