@@ -1,7 +1,7 @@
 /**
  * @file 提供基于真实 UiTheme 契约（obsidian / midnight）的双主题切换校验与截屏取证。
- * @implementation 同步 localStorage、可选桌面主题 RPC 与 documentElement.dataset.theme，断言计算后背景色与 uiThemeBackgroundColors 预期明暗反差一致，等待双帧渲染稳定后保存并 attach 截图，随后恢复原主题。
- * @updated 2026-12-30T14:45:00+08:00
+ * @implementation 同步 localStorage、可选桌面主题 RPC（uiTheme.set）与 documentElement.dataset.theme，断言计算后背景色与 uiThemeBackgroundColors 预期明暗反差一致，等待双帧渲染稳定后保存并 attach 截图，随后恢复原主题。
+ * @updated 2026-12-30T23:10:00+08:00
  */
 import { expect, type Page, type TestInfo } from '@playwright/test';
 import { DEFAULT_CAPTURE_THEMES, type ThemeCaptureList } from '#e2e/contracts/evidence.js';
@@ -35,21 +35,13 @@ function parseCssRgb(value: string): readonly [number, number, number] | null {
 async function applyUiThemeInPage(page: Page, theme: UiTheme): Promise<string> {
   return page.evaluate(
     async ({ nextTheme, storageKey }: { nextTheme: UiTheme; storageKey: string }) => {
-      try {
-        window.localStorage.setItem(storageKey, nextTheme);
-      } catch {
-        // Ignore storage-restricted contexts.
-      }
+      window.localStorage.setItem(storageKey, nextTheme);
       document.documentElement.dataset.theme = nextTheme;
       const rpc = (
         window as { atelierRpc?: { invoke?: (ch: string, payload?: unknown) => Promise<unknown> } }
       ).atelierRpc;
       if (rpc && typeof rpc.invoke === 'function') {
-        try {
-          await rpc.invoke('atelier-ui-theme:set', nextTheme);
-        } catch {
-          // Non-fatal in Web mode or stubbed contexts.
-        }
+        await rpc.invoke('uiTheme.set', nextTheme);
       }
       await new Promise<void>((resolveFrame) => {
         requestAnimationFrame(() => {

@@ -1,17 +1,16 @@
 /**
  * @file Playwright E2E 全局前置构建与产物新鲜度检查。
- * @implementation 当 dist/client 或目标示例插件构建产物缺失时按需触发构建；支持通过 ATELIER_E2E_SKIP_BUILD=1 跳过构建以加速重复调试。
- * @updated 2026-12-30T15:12:00+08:00
+ * @implementation 按需构建 dist/client 与示例插件产物，并执行 build-plugins.mts --check 校验插件产物新鲜度；支持通过 ATELIER_E2E_SKIP_BUILD=1 跳过构建以加速重复调试。
+ * @updated 2026-12-30T23:10:00+08:00
  */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT } from '#e2e/drivers/env.js';
 
-function runNpmScript(scriptName: string): Promise<void> {
+function runCommand(command: string, args: readonly string[]): Promise<number> {
   return new Promise((resolve, reject) => {
-    const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-    const child = spawn(npmBin, ['run', scriptName], {
+    const child = spawn(command, [...args], {
       cwd: REPO_ROOT,
       env: process.env,
       stdio: 'inherit',
@@ -20,17 +19,27 @@ function runNpmScript(scriptName: string): Promise<void> {
 
     child.once('error', reject);
     child.once('exit', (code, signal) => {
-      if (code === 0) {
-        resolve();
+      if (code !== null) {
+        resolve(code);
         return;
       }
       reject(
         new Error(
-          `npm run ${scriptName} failed during E2E global setup (code=${String(code)}, signal=${String(signal)}).`,
+          `Command "${command} ${args.join(' ')}" terminated by signal ${String(signal)} during E2E global setup.`,
         ),
       );
     });
   });
+}
+
+async function runNpmScript(scriptName: string): Promise<void> {
+  const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  const exitCode = await runCommand(npmBin, ['run', scriptName]);
+  if (exitCode !== 0) {
+    throw new Error(
+      `npm run ${scriptName} failed during E2E global setup (code=${String(exitCode)}).`,
+    );
+  }
 }
 
 const REQUIRED_CLIENT_ARTIFACT = path.join(REPO_ROOT, 'dist', 'client', 'index.html');
@@ -45,13 +54,24 @@ export default async function globalSetup(): Promise<void> {
   }
 
   if (!existsSync(REQUIRED_CLIENT_ARTIFACT)) {
-    await runNpmScript('build:client');
+    await runNpmScript('build:frontend');
   }
 
   const missingPluginBundle = REQUIRED_PLUGIN_ARTIFACTS.some((artifactPath) => {
     return !existsSync(artifactPath);
   });
   if (missingPluginBundle) {
-    await runNpmScript('build:example-plugins');
+    await runNpmScript('build:plugins');
+    return;
+  }
+
+  const checkExitCode = await runCommand(process.execPath, [
+    '--import',
+    'tsx',
+    path.join(REPO_ROOT, 'scripts', 'build-plugins.mts'),
+    '--check',
+  ]);
+  if (checkExitCode !== 0) {
+    await runNpmScript('build:plugins');
   }
 }
