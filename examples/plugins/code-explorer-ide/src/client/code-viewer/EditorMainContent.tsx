@@ -201,6 +201,8 @@ export function EditorMainContent({
         error={error}
         isDirty={isDirty}
         reloadNonce={reloadNonce}
+        revealLine={revealLine}
+        revealSeq={revealSeq}
         mediaOversized={mediaOversized}
         mediaError={mediaError}
         mediaLoading={mediaLoading}
