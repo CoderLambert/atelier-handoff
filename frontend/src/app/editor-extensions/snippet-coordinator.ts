@@ -1,7 +1,7 @@
 /**
  * @file 协调 Monaco 编辑器按语言两阶段懒加载服务端四源合并代码片段、SSE 热刷新与编辑器右键「将选区沉淀为代码片段」动作。
- * @implementation 仅在编辑器打开对应语言时拉取 /api/editor-extensions/snippets/resolved 并注册 Provider；收到 editor-extensions.snippets-updated 后仅重载已激活语言并释放旧 Disposable。
- * @updated 2026-12-30T16:52:00+08:00
+ * @implementation 仅在编辑器打开对应语言时拉取 /api/editor-extensions/snippets/resolved 并注册 Provider；收到 editor-extensions.snippets-updated 后仅重载已激活语言并释放旧 Disposable，非取消类加载失败输出告警便于排障。
+ * @updated 2026-12-30T02:40:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import { escapeSelectionForSnippetBody } from '@shared/editor-extensions';
@@ -68,7 +68,10 @@ export function createSnippetCoordinator(
       }
       slot.disposables = nextDisposables;
       slot.revision = resolved.revision;
-    } catch {
+    } catch (err) {
+      if (!controller.signal.aborted && !disposed) {
+        console.warn(`[snippet-coordinator] Failed to load snippets for "${slot.language}":`, err);
+      }
       // Evict uninitialized slot on failed initial load so subsequent editor opens can retry.
       if (!slot.revision) {
         slots.delete(`${slot.projectId ?? 'global'}::${slot.language}`);

@@ -1,7 +1,7 @@
 /**
  * @file 定义代码片段 v2 统一跨端契约、四源分层模型、安全路径/预算限制与 HTTP/MCP 请求响应 Zod Schema。
- * @implementation 基于 zod@4.6.7 使用 z.strictObject 与 z.iso.datetime，完全向后兼容 PR #199 内联片段包并新增 path 懒加载引用、稳定 id / overridesId 覆盖锚点及 AI 检索元信息。
- * @updated 2026-12-30T14:20:00+08:00
+ * @implementation 基于 zod@4.6.7 使用 z.strictObject 与 z.iso.datetime，完全向后兼容 PR #199 内联片段包并新增 path 懒加载引用、稳定 id / overridesId 覆盖锚点、已解析四源合并响应 Schema 及 AI 检索元信息。
+ * @updated 2026-12-30T02:40:00-08:00
  */
 import { z } from 'zod';
 
@@ -169,6 +169,33 @@ export const pluginSnippetPackContributionSchema = z
   });
 
 export type PluginSnippetPackContribution = z.infer<typeof pluginSnippetPackContributionSchema>;
+
+/**
+ * Resolved snippet item & pack schemas returned by GET /api/editor-extensions/snippets/resolved.
+ * Qualified pack IDs (`builtin:react-snippets`, `plugin:foo:bar`) and derived canonical snippet
+ * IDs (`user:my-pack:foo#0`) contain `:` / `#` and therefore validate against SAFE_CANONICAL_ID_REGEX.
+ */
+const resolvedSnippetItemSchema = pluginSnippetItemSchema.extend({
+  id: z.string().regex(SAFE_CANONICAL_ID_REGEX).optional(),
+});
+
+const resolvedSnippetPackSchema = z.strictObject({
+  id: z.string().regex(SAFE_CANONICAL_ID_REGEX),
+  kind: z.literal('snippet-pack'),
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(240).optional(),
+  previewLanguage: safePreviewLanguageSchema.optional(),
+  docsUrl: safeDocsUrlSchema.optional(),
+  languages: z.array(z.string().trim().min(1).max(32)).min(1).max(16),
+  snippets: z.array(resolvedSnippetItemSchema).min(1).max(MAX_SNIPPETS_PER_PACK),
+});
+
+export const resolvedLanguageSnippetsResponseSchema = z.strictObject({
+  language: z.string().trim().min(1).max(32),
+  revision: z.string(),
+  packs: z.array(resolvedSnippetPackSchema),
+  totalSnippets: z.number().int().min(0),
+});
 
 export function normalizeSnippetPrefixes(prefix: string | readonly string[]): readonly string[] {
   const rawList = Array.isArray(prefix) ? prefix : [prefix];
