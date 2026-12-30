@@ -1,12 +1,13 @@
 /**
  * @file examples/plugins/project-memory/src/client/studio/MemoryForm.tsx
  * @implementation Project Memory 内联新增与编辑表单组件。
- * @updated 2026-12-29T22:26:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import type { FormEvent } from 'react';
 import { X } from 'lucide-react';
 import { FORM_CATEGORIES, type HostUiComponents, type MemoryCategory } from '../types';
+import { HostTooltip } from '../host-tooltip';
 
 export interface MemoryFormProps {
   readonly editingId: string | null;
@@ -51,18 +52,19 @@ export function MemoryForm({
     <form className="pm-card pm-form-card" onSubmit={(e) => void handleSubmit(e)}>
       <div className="pm-form-header">
         <span className="pm-form-heading">{editingId ? 'Edit Memory' : 'New Project Memory'}</span>
-        <button
-          type="button"
-          className="pm-icon-btn"
-          onClick={() => {
-            setFormOpen(false);
-            resetForm();
-          }}
-          title="Close form"
-          aria-label="Close form"
-        >
-          <X size={13} aria-hidden="true" />
-        </button>
+        <HostTooltip content="Close form">
+          <button
+            type="button"
+            className="pm-icon-btn"
+            onClick={() => {
+              setFormOpen(false);
+              resetForm();
+            }}
+            aria-label="Close form"
+          >
+            <X size={13} aria-hidden="true" />
+          </button>
+        </HostTooltip>
       </div>
 
       <div className="pm-form-row">

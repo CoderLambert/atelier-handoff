@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 侧栏底部可折叠、可上下拖拽调整高度的 VS Code 风格时间线（Timeline）面板。
  * @implementation 支持当前文件（--follow）与整个工作区两种作用域切换、分页加载、键盘导航与点击提交查看分栏/统一 Diff（支持查看本次提交变更、与当前工作区对比及二进制文件提示）。
- * @updated 2026-12-28T12:57:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import {
   useCallback,
@@ -47,6 +47,7 @@ import {
   writeStoredTimelineHeight,
 } from './timeline-utils';
 import { basename, copyText, PLUGIN_ID } from './types';
+import { HostTooltip } from './host-ui-registry';
 export interface TimelinePanelProps {
   readonly activePath: string | null;
   readonly sdk: AtelierHostSDK;
@@ -55,7 +56,6 @@ export interface TimelinePanelProps {
 }
 const KEYBOARD_RESIZE_STEP = 24;
 const PAGE_SIZE = 30;
-
 interface CommitDiffModalState {
   readonly commit: TimelineCommitEntry;
   readonly scopePath: string | null;
@@ -66,7 +66,6 @@ interface CommitDiffModalState {
   readonly files: readonly TimelineCommitDiffFile[];
   readonly binary: boolean;
 }
-
 export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: TimelinePanelProps) {
   const { locale, t } = usePluginI18n();
   const [expanded, setExpanded] = useState(false);
@@ -88,7 +87,6 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
   const [resizing, setResizing] = useState(false);
   const [diffModal, setDiffModal] = useState<CommitDiffModalState | null>(null);
   const [expandedDiffFiles, setExpandedDiffFiles] = useState<ReadonlySet<string>>(() => new Set());
-
   const sectionRef = useRef<HTMLElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const bodyHeightRef = useRef(bodyHeight);
@@ -96,17 +94,14 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
   const resizeCleanupRef = useRef<(() => void) | null>(null);
   const reqGenRef = useRef(0);
   const diffReqGenRef = useRef(0);
-
   const effectiveScope = resolveTimelineScope(preferredScope, activePath);
   const queryPath = effectiveScope === 'file' && activePath ? activePath : undefined;
   const canUseFileScope = Boolean(activePath && !activePath.startsWith('@external/'));
-
   const closeDiffModal = useCallback(() => {
     diffReqGenRef.current += 1;
     setDiffModal(null);
     setExpandedDiffFiles(new Set());
   }, []);
-
   useEffect(() => {
     return () => {
       reqGenRef.current += 1;
@@ -115,7 +110,6 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
       resizeCleanupRef.current = null;
     };
   }, []);
-
   // Reset timeline state immediately when switching project or active query scope,
   // even while the panel is collapsed, so stale commits/badges never linger.
   useEffect(() => {
@@ -127,14 +121,12 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
     setLoading(false);
     setLoadingMore(false);
   }, [projectId, queryPath]);
-
   // Close any open commit diff modal when switching projects.
   useEffect(() => {
     diffReqGenRef.current += 1;
     setDiffModal(null);
     setExpandedDiffFiles(new Set());
   }, [projectId]);
-
   const computeMaxHeight = useCallback((): number => {
     const parentHeight = sectionRef.current?.parentElement?.clientHeight ?? 0;
     if (parentHeight > 180) {
@@ -142,7 +134,6 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
     }
     return FALLBACK_MAX_TIMELINE_HEIGHT;
   }, []);
-
   const fetchCommits = useCallback(
     async (opts?: { readonly append?: boolean; readonly skip?: number }) => {
       if (!projectId) {
@@ -400,21 +391,22 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
   return (
     <section ref={sectionRef} className="ce-timeline-section" aria-label={t('timeline.title')}>
       {expanded && (
-        <div
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label={t('timeline.resizeAria')}
-          aria-valuemin={MIN_TIMELINE_HEIGHT}
-          aria-valuemax={computeMaxHeight()}
-          aria-valuenow={bodyHeight}
-          tabIndex={0}
-          title={t('timeline.resizeTitle')}
-          className="ce-timeline-resizer"
-          data-resizing={resizing || undefined}
-          onPointerDown={handleResizePointerDown}
-          onDoubleClick={handleResizeDoubleClick}
-          onKeyDown={handleResizeKeyDown}
-        />
+        <HostTooltip content={t('timeline.resizeTitle')}>
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label={t('timeline.resizeAria')}
+            aria-valuemin={MIN_TIMELINE_HEIGHT}
+            aria-valuemax={computeMaxHeight()}
+            aria-valuenow={bodyHeight}
+            tabIndex={0}
+            className="ce-timeline-resizer"
+            data-resizing={resizing || undefined}
+            onPointerDown={handleResizePointerDown}
+            onDoubleClick={handleResizeDoubleClick}
+            onKeyDown={handleResizeKeyDown}
+          />
+        </HostTooltip>
       )}
       <div className="ce-timeline-header-row">
         <button
@@ -430,51 +422,55 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
           )}
           <History size={12} aria-hidden="true" />
           <span className="ce-timeline-title">{t('timeline.title')}</span>
-          <span className="ce-timeline-scope-tag" title={queryPath || t('timeline.scopeWorkspace')}>
-            {scopeLabel}
-          </span>
+          <HostTooltip content={queryPath || t('timeline.scopeWorkspace')}>
+            <span className="ce-timeline-scope-tag">{scopeLabel}</span>
+          </HostTooltip>
         </button>
         <div className="ce-timeline-header-actions">
           {expanded && (
             <>
               {canUseFileScope && (
+                <HostTooltip
+                  content={
+                    effectiveScope === 'file'
+                      ? t('timeline.switchToWorkspace')
+                      : t('timeline.switchToFile')
+                  }
+                >
+                  <button
+                    type="button"
+                    className="ce-timeline-action-btn"
+                    data-active={effectiveScope === 'workspace' || undefined}
+                    aria-label={
+                      effectiveScope === 'file'
+                        ? t('timeline.switchToWorkspace')
+                        : t('timeline.switchToFile')
+                    }
+                    onClick={handleToggleScope}
+                  >
+                    {effectiveScope === 'file' ? (
+                      <FolderGit2 size={12} aria-hidden="true" />
+                    ) : (
+                      <FileCode2 size={12} aria-hidden="true" />
+                    )}
+                  </button>
+                </HostTooltip>
+              )}
+              <HostTooltip content={t('timeline.refresh')}>
                 <button
                   type="button"
                   className="ce-timeline-action-btn"
-                  data-active={effectiveScope === 'workspace' || undefined}
-                  aria-label={
-                    effectiveScope === 'file'
-                      ? t('timeline.switchToWorkspace')
-                      : t('timeline.switchToFile')
-                  }
-                  title={
-                    effectiveScope === 'file'
-                      ? t('timeline.switchToWorkspace')
-                      : t('timeline.switchToFile')
-                  }
-                  onClick={handleToggleScope}
+                  aria-label={t('timeline.refresh')}
+                  disabled={loading}
+                  onClick={() => void fetchCommits({ append: false, skip: 0 })}
                 >
-                  {effectiveScope === 'file' ? (
-                    <FolderGit2 size={12} aria-hidden="true" />
-                  ) : (
-                    <FileCode2 size={12} aria-hidden="true" />
-                  )}
+                  <RefreshCw
+                    size={12}
+                    className={loading ? 'ce-spin' : undefined}
+                    aria-hidden="true"
+                  />
                 </button>
-              )}
-              <button
-                type="button"
-                className="ce-timeline-action-btn"
-                aria-label={t('timeline.refresh')}
-                title={t('timeline.refresh')}
-                disabled={loading}
-                onClick={() => void fetchCommits({ append: false, skip: 0 })}
-              >
-                <RefreshCw
-                  size={12}
-                  className={loading ? 'ce-spin' : undefined}
-                  aria-hidden="true"
-                />
-              </button>
+              </HostTooltip>
             </>
           )}
           {commits.length > 0 && <span className="ce-timeline-count">{commits.length}</span>}
@@ -508,27 +504,27 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
                   const isActive = idx === safeActiveIndex;
                   const tooltip = `${shortOid} · ${commit.summary}\n${commit.author} · ${commit.authoredAt}`;
                   return (
-                    <button
-                      key={commit.oid}
-                      type="button"
-                      role="option"
-                      aria-selected={isActive}
-                      data-active={isActive || undefined}
-                      className="ce-timeline-item"
-                      title={tooltip}
-                      onClick={() => {
-                        setActiveIndex(idx);
-                        void openCommitDiff(commit, queryPath ?? null, false);
-                      }}
-                    >
-                      <GitCommitHorizontal
-                        size={13}
-                        className="ce-timeline-commit-icon"
-                        aria-hidden="true"
-                      />
-                      <span className="ce-timeline-summary">{commit.summary || shortOid}</span>
-                      <span className="ce-timeline-meta">{relTime || commit.author}</span>
-                    </button>
+                    <HostTooltip key={commit.oid} content={tooltip}>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={isActive}
+                        data-active={isActive || undefined}
+                        className="ce-timeline-item"
+                        onClick={() => {
+                          setActiveIndex(idx);
+                          void openCommitDiff(commit, queryPath ?? null, false);
+                        }}
+                      >
+                        <GitCommitHorizontal
+                          size={13}
+                          className="ce-timeline-commit-icon"
+                          aria-hidden="true"
+                        />
+                        <span className="ce-timeline-summary">{commit.summary || shortOid}</span>
+                        <span className="ce-timeline-meta">{relTime || commit.author}</span>
+                      </button>
+                    </HostTooltip>
                   );
                 })}
                 {hasMore && (
@@ -574,13 +570,15 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
                 <div className="ce-compare-title-group">
                   <GitCommitHorizontal size={14} aria-hidden="true" />
                   <span className="ce-timeline-diff-oid">{diffModal.commit.oid.slice(0, 8)}</span>
-                  <span className="ce-compare-path" title={diffModal.commit.summary}>
-                    {diffModal.commit.summary}
-                  </span>
+                  <HostTooltip content={diffModal.commit.summary}>
+                    <span className="ce-compare-path">{diffModal.commit.summary}</span>
+                  </HostTooltip>
                   {diffModal.scopePath ? (
-                    <span className="ce-timeline-diff-scope" title={diffModal.scopePath}>
-                      {basename(diffModal.scopePath)}
-                    </span>
+                    <HostTooltip content={diffModal.scopePath}>
+                      <span className="ce-timeline-diff-scope">
+                        {basename(diffModal.scopePath)}
+                      </span>
+                    </HostTooltip>
                   ) : diffModal.files.length > 0 ? (
                     <span className="ce-timeline-diff-scope">
                       {t('timeline.filesCount', { count: diffModal.files.length })}
@@ -623,15 +621,16 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
                     <Copy size={12} aria-hidden="true" />
                     <span>{t('timeline.copyHash')}</span>
                   </button>
-                  <button
-                    type="button"
-                    className="ce-icon-btn"
-                    aria-label={t('explorer.compareClose')}
-                    title={t('explorer.compareClose')}
-                    onClick={closeDiffModal}
-                  >
-                    <X size={14} aria-hidden="true" />
-                  </button>
+                  <HostTooltip content={t('explorer.compareClose')}>
+                    <button
+                      type="button"
+                      className="ce-icon-btn"
+                      aria-label={t('explorer.compareClose')}
+                      onClick={closeDiffModal}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </HostTooltip>
                 </div>
               </div>
 
@@ -715,18 +714,19 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
                               </span>
                             </button>
                             {onOpenFile && statusCode !== 'D' && (
-                              <button
-                                type="button"
-                                className="ce-icon-btn ce-icon-btn--sm"
-                                title={t('timeline.openFile')}
-                                aria-label={t('timeline.openFile')}
-                                onClick={() => {
-                                  onOpenFile(section.path);
-                                  closeDiffModal();
-                                }}
-                              >
-                                <ExternalLink size={12} aria-hidden="true" />
-                              </button>
+                              <HostTooltip content={t('timeline.openFile')}>
+                                <button
+                                  type="button"
+                                  className="ce-icon-btn ce-icon-btn--sm"
+                                  aria-label={t('timeline.openFile')}
+                                  onClick={() => {
+                                    onOpenFile(section.path);
+                                    closeDiffModal();
+                                  }}
+                                >
+                                  <ExternalLink size={12} aria-hidden="true" />
+                                </button>
+                              </HostTooltip>
                             )}
                           </div>
                           {isOpen && (

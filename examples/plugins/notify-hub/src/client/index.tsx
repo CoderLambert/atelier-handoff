@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/notify-hub/src/client/index.tsx
  * @implementation Notify Hub 客户端入口：注入样式、注册状态栏插槽、控制台面板与命令。
- * @updated 2026-12-26
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import type { ComponentType } from 'react';
@@ -18,6 +18,7 @@ import { createNotifyConfigClient, PLUGIN_ID } from './config-client';
 import { NotifyConsoleSurface } from './console/NotifyConsoleSurface';
 import { NotifyStatusItem } from './NotifyStatusItem';
 import stylesText from './styles.css';
+import { clearPluginHostTooltip, setPluginHostTooltip } from './host-tooltip';
 
 function injectStyles(): () => void {
   if (typeof document === 'undefined') return () => {};
@@ -39,6 +40,7 @@ function injectStyles(): () => void {
 let cleanupStyles: (() => void) | null = null;
 
 export function activate(sdk: AtelierHostSDK): void {
+  setPluginHostTooltip(sdk);
   cleanupStyles = injectStyles();
 
   const HostButton = sdk.ui.components.Button as ComponentType<AtelierHostButtonProps>;
@@ -97,6 +99,7 @@ export function activate(sdk: AtelierHostSDK): void {
 }
 
 export function deactivate(): void {
+  clearPluginHostTooltip();
   cleanupStyles?.();
   cleanupStyles = null;
 }

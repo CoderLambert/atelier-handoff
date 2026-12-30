@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/git-release-pilot/src/client/surface/CommitComposerTab.tsx
  * @implementation Git Release Pilot 变更文件列表、Diff 预览与 Conventional Commit 编写面板。
- * @updated 2026-12-29T22:26:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import type { ComponentType, FormEvent } from 'react';
@@ -14,6 +14,7 @@ import type {
 } from '@atelier/plugin-sdk';
 import { COMMIT_TYPES, gitStatusBadge } from '../format';
 import type { CommitTypeKey, GitFileStatus } from '../types';
+import { HostTooltip } from '../host-tooltip';
 
 export interface CommitComposerTabProps {
   readonly Button: ComponentType<AtelierHostButtonProps>;
@@ -132,15 +133,16 @@ export function CommitComposerTab({
                       onCheckedChange={() => toggleFileSelection(file.path)}
                       aria-label={`Select ${file.path} for commit`}
                     />
-                    <button
-                      type="button"
-                      className="grp-sidebar-file-btn"
-                      onClick={() => setActiveFilePath(file.path)}
-                      title={`${file.path} (${badge.label})`}
-                    >
-                      <span className={`grp-pill ${badge.toneClass}`}>{badge.code}</span>
-                      <span className="grp-row-path">{file.path}</span>
-                    </button>
+                    <HostTooltip content={`${file.path} (${badge.label})`}>
+                      <button
+                        type="button"
+                        className="grp-sidebar-file-btn"
+                        onClick={() => setActiveFilePath(file.path)}
+                      >
+                        <span className={`grp-pill ${badge.toneClass}`}>{badge.code}</span>
+                        <span className="grp-row-path">{file.path}</span>
+                      </button>
+                    </HostTooltip>
                   </div>
                 );
               })
@@ -166,22 +168,22 @@ export function CommitComposerTab({
         <div className="grp-composer-top">
           <div className="grp-type-group">
             {COMMIT_TYPES.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                className="grp-chip-btn"
-                data-active={commitType === t.key}
-                onClick={() => setCommitType(t.key)}
-                title={t.desc}
-              >
-                {t.label}
-              </button>
+              <HostTooltip key={t.key} content={t.desc}>
+                <button
+                  type="button"
+                  className="grp-chip-btn"
+                  data-active={commitType === t.key}
+                  onClick={() => setCommitType(t.key)}
+                >
+                  {t.label}
+                </button>
+              </HostTooltip>
             ))}
           </div>
           {formattedCommitMessage && (
-            <span className="grp-preview-msg" title={formattedCommitMessage}>
-              {formattedCommitMessage}
-            </span>
+            <HostTooltip content={formattedCommitMessage}>
+              <span className="grp-preview-msg">{formattedCommitMessage}</span>
+            </HostTooltip>
           )}
         </div>
 

@@ -1,7 +1,7 @@
 /**
  * @file API Studio Tier 2 Trusted Host 前端插件入口（TypeScript + React 19 JSX）。
  * @implementation 注册主工作台 Surface（api-studio，支持全屏路由）、命令面板命令（open-studio）与低噪音 status-bar Mock 状态徽章；组装极简顶栏、可折叠侧栏、跨模式常驻多标签栏、单标签页子视图栏（调试 | 文档预览 | Mock）、可拖拽分割的请求/响应区与底部状态栏。
- * @updated 2026-12-29T22:28:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -43,12 +43,10 @@ import {
   type EndpointSubView,
 } from './store.js';
 import { stylesText } from './styles/index.js';
-
+import { clearPluginHostTooltip, HostTooltip, setPluginHostTooltip } from './host-tooltip.js';
 const STYLE_ATTR = 'data-atelier-plugin';
-
 let cleanupStyles: (() => void) | null = null;
 let activeStore: ApiStudioStoreController | null = null;
-
 function injectStyles(): () => void {
   if (typeof document === 'undefined') return () => {};
   const selector = `style[${STYLE_ATTR}="${PLUGIN_ID}"]`;
@@ -66,15 +64,13 @@ function injectStyles(): () => void {
     if (existing) existing.remove();
   };
 }
-
 export function activate(sdk: AtelierHostSDK): () => void {
+  setPluginHostTooltip(sdk);
   cleanupStyles = injectStyles();
   const storeController = createApiStudioStore(sdk);
   activeStore = storeController;
   const { actions, useStore } = storeController;
-
   const ui = createHostUiKit(sdk);
-
   const openStudioSurface = () => {
     sdk.ui.openSurface({
       surfaceId: 'api-studio',
@@ -82,7 +78,6 @@ export function activate(sdk: AtelierHostSDK): () => void {
       title: 'API Studio',
     });
   };
-
   /* ── 1. Low-noise Status Bar Slot ── */
   function MockStatusSlot({ projectId }: PluginSlotRenderProps): React.ReactElement {
     const store = useStore(projectId);
@@ -92,32 +87,33 @@ export function activate(sdk: AtelierHostSDK): () => void {
         .replace('{url}', store.mock.baseUrl ?? '')
         .replace('{count}', String(store.mock.routeCount));
       return (
-        <button
-          type="button"
-          className="as-scope as-status-pill"
-          data-running="true"
-          onClick={openStudioSurface}
-          title={runningTitle}
-        >
-          <span className="as-mock-dot" aria-hidden="true" />
-          <span>API · Mock :{store.mock.port}</span>
-        </button>
+        <HostTooltip content={runningTitle}>
+          <button
+            type="button"
+            className="as-scope as-status-pill"
+            data-running="true"
+            onClick={openStudioSurface}
+          >
+            <span className="as-mock-dot" aria-hidden="true" />
+            <span>API · Mock :{store.mock.port}</span>
+          </button>
+        </HostTooltip>
       );
     }
     return (
-      <button
-        type="button"
-        className="as-scope as-status-pill"
-        data-running="false"
-        onClick={openStudioSurface}
-        title={t('openStudioTooltip')}
-      >
-        <Webhook size={11} aria-hidden="true" />
-        <span>{t('appTitle')}</span>
-      </button>
+      <HostTooltip content={t('openStudioTooltip')}>
+        <button
+          type="button"
+          className="as-scope as-status-pill"
+          data-running="false"
+          onClick={openStudioSurface}
+        >
+          <Webhook size={11} aria-hidden="true" />
+          <span>{t('appTitle')}</span>
+        </button>
+      </HostTooltip>
     );
   }
-
   /* ── 2. Main API Studio Surface ── */
   function ApiStudioSurface({ projectId }: PluginSurfaceRenderProps): React.ReactElement {
     const store = useStore(projectId);
@@ -127,7 +123,6 @@ export function activate(sdk: AtelierHostSDK): () => void {
     const dragCleanupRef = useRef<(() => void) | null>(null);
     const tabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
     const subModeRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-
     useEffect(() => {
       return () => {
         dragCleanupRef.current?.();
@@ -137,14 +132,12 @@ export function activate(sdk: AtelierHostSDK): () => void {
     const activeSchemaTab = store.activeSchemaTabId
       ? (store.schemaTabs.find((st) => st.tabId === store.activeSchemaTabId) ?? null)
       : null;
-
     const triggerFocusSearch = useCallback(() => {
       if (store.sidebarCollapsed) {
         actions.toggleSidebar();
       }
       setFocusSearchSeq((seq) => seq + 1);
     }, [store.sidebarCollapsed]);
-
     const handleRootKeyDown = useCallback(
       (e: React.KeyboardEvent<HTMLDivElement>) => {
         if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
@@ -155,7 +148,6 @@ export function activate(sdk: AtelierHostSDK): () => void {
       },
       [triggerFocusSearch],
     );
-
     const handleSplitterPointerDown = useCallback(
       (e: React.PointerEvent<HTMLDivElement>) => {
         const container = splitContainerRef.current;
@@ -192,7 +184,6 @@ export function activate(sdk: AtelierHostSDK): () => void {
       },
       [store.splitDirection],
     );
-
     const handleSplitterKeyDown = useCallback(
       (e: React.KeyboardEvent<HTMLDivElement>) => {
         const isHorizontal = store.splitDirection === 'horizontal';
@@ -212,7 +203,6 @@ export function activate(sdk: AtelierHostSDK): () => void {
       },
       [store.splitDirection, store.splitRatio],
     );
-
     if (!activeTab && !activeSchemaTab) {
       return (
         <div role="group" className="as-scope as-root" tabIndex={-1} onKeyDown={handleRootKeyDown}>
@@ -232,7 +222,6 @@ export function activate(sdk: AtelierHostSDK): () => void {
         </div>
       );
     }
-
     const subViewTabs: ReadonlyArray<{
       id: EndpointSubView;
       label: string;
@@ -243,10 +232,8 @@ export function activate(sdk: AtelierHostSDK): () => void {
       { id: 'doc', label: t('subViewDoc'), icon: <BookOpen size={12} aria-hidden="true" /> },
       { id: 'mock', label: t('subViewMock'), icon: <Radio size={12} aria-hidden="true" /> },
     ];
-
     const firstPanePct = `${(store.splitRatio * 100).toFixed(2)}%`;
     const secondPanePct = `${((1 - store.splitRatio) * 100).toFixed(2)}%`;
-
     return (
       <div role="group" className="as-scope as-root" tabIndex={-1} onKeyDown={handleRootKeyDown}>
         <TopBar
@@ -256,16 +243,13 @@ export function activate(sdk: AtelierHostSDK): () => void {
           t={t}
           onFocusSearch={triggerFocusSearch}
         />
-
         {store.error && (
           <div className="as-diag-banner" role="alert">
             <span>{store.error}</span>
           </div>
         )}
-
         <div className="as-body">
           <Sidebar store={store} actions={actions} ui={ui} t={t} focusSearchSeq={focusSearchSeq} />
-
           <main className="as-main">
             {/* Persistent Multi-Tab Bar */}
             <div
@@ -312,7 +296,11 @@ export function activate(sdk: AtelierHostSDK): () => void {
                       <span className="as-tree-label">
                         {tab.endpoint.name || t('unsavedRequest')}
                       </span>
-                      {tab.dirty && <span className="as-dirty-dot" title="Unsaved changes" />}
+                      {tab.dirty && (
+                        <HostTooltip content="Unsaved changes">
+                          <span className="as-dirty-dot" />
+                        </HostTooltip>
+                      )}
                     </button>
                     <button
                       type="button"
@@ -339,7 +327,11 @@ export function activate(sdk: AtelierHostSDK): () => void {
                     >
                       <Box size={11} aria-hidden="true" className="as-schema-tab-icon" />
                       <span className="as-tree-label font-mono">{sTab.model.name || 'Model'}</span>
-                      {sTab.dirty && <span className="as-dirty-dot" title="Unsaved changes" />}
+                      {sTab.dirty && (
+                        <HostTooltip content="Unsaved changes">
+                          <span className="as-dirty-dot" />
+                        </HostTooltip>
+                      )}
                     </button>
                     <button
                       type="button"
@@ -352,16 +344,17 @@ export function activate(sdk: AtelierHostSDK): () => void {
                   </div>
                 );
               })}
-              <button
-                type="button"
-                className="as-icon-btn"
-                style={{ height: 24, padding: '0 6px', marginBottom: 3 }}
-                title="New Scratch Request"
-                aria-label="New Scratch Request"
-                onClick={() => actions.openScratchTab({ name: t('unsavedRequest') })}
-              >
-                <Plus size={12} />
-              </button>
+              <HostTooltip content="New Scratch Request">
+                <button
+                  type="button"
+                  className="as-icon-btn"
+                  style={{ height: 24, padding: '0 6px', marginBottom: 3 }}
+                  aria-label="New Scratch Request"
+                  onClick={() => actions.openScratchTab({ name: t('unsavedRequest') })}
+                >
+                  <Plus size={12} />
+                </button>
+              </HostTooltip>
             </div>
 
             {/* Per-Endpoint Sub-View Switcher (调试 | 文档预览 | Mock) */}
@@ -412,44 +405,48 @@ export function activate(sdk: AtelierHostSDK): () => void {
 
                 <div className="as-submode-actions">
                   {activeTab.subView === 'doc' && (
-                    <button
-                      type="button"
-                      className="as-icon-btn"
-                      style={{ height: 24, fontSize: 12 }}
-                      data-active={store.tryItDrawerOpen}
-                      onClick={() => actions.toggleTryItDrawer()}
-                      title={t('tryItOut')}
-                      aria-label={t('tryItOut')}
-                      aria-pressed={store.tryItDrawerOpen}
-                    >
-                      {store.tryItDrawerOpen ? (
-                        <PanelRightClose size={12} aria-hidden="true" />
-                      ) : (
-                        <PanelRightOpen size={12} aria-hidden="true" />
-                      )}
-                      <span>{t('tryItOut')}</span>
-                    </button>
+                    <HostTooltip content={t('tryItOut')}>
+                      <button
+                        type="button"
+                        className="as-icon-btn"
+                        style={{ height: 24, fontSize: 12 }}
+                        data-active={store.tryItDrawerOpen}
+                        onClick={() => actions.toggleTryItDrawer()}
+                        aria-label={t('tryItOut')}
+                        aria-pressed={store.tryItDrawerOpen}
+                      >
+                        {store.tryItDrawerOpen ? (
+                          <PanelRightClose size={12} aria-hidden="true" />
+                        ) : (
+                          <PanelRightOpen size={12} aria-hidden="true" />
+                        )}
+                        <span>{t('tryItOut')}</span>
+                      </button>
+                    </HostTooltip>
                   )}
 
                   {activeTab.subView === 'debug' && (
-                    <button
-                      type="button"
-                      className="as-icon-btn"
-                      style={{ height: 24, padding: '0 6px' }}
-                      onClick={actions.toggleSplitDirection}
-                      title={
+                    <HostTooltip
+                      content={
                         store.splitDirection === 'vertical'
                           ? t('splitHorizontal')
                           : t('splitVertical')
                       }
-                      aria-label="Toggle Split Layout"
                     >
-                      {store.splitDirection === 'vertical' ? (
-                        <Columns2 size={12} aria-hidden="true" />
-                      ) : (
-                        <Rows2 size={12} aria-hidden="true" />
-                      )}
-                    </button>
+                      <button
+                        type="button"
+                        className="as-icon-btn"
+                        style={{ height: 24, padding: '0 6px' }}
+                        onClick={actions.toggleSplitDirection}
+                        aria-label="Toggle Split Layout"
+                      >
+                        {store.splitDirection === 'vertical' ? (
+                          <Columns2 size={12} aria-hidden="true" />
+                        ) : (
+                          <Rows2 size={12} aria-hidden="true" />
+                        )}
+                      </button>
+                    </HostTooltip>
                   )}
                 </div>
               </div>
@@ -516,25 +513,26 @@ export function activate(sdk: AtelierHostSDK): () => void {
                     t={t}
                   />
                 </div>
-                <div
-                  role="separator"
-                  tabIndex={0}
-                  aria-orientation={
-                    store.splitDirection === 'horizontal' ? 'vertical' : 'horizontal'
-                  }
-                  aria-valuenow={Math.round(store.splitRatio * 100)}
-                  aria-valuemin={20}
-                  aria-valuemax={80}
-                  aria-label="Resize request and response panes"
-                  title={t('splitResetTooltip')}
-                  className="as-split-handle"
-                  data-dir={store.splitDirection}
-                  onPointerDown={handleSplitterPointerDown}
-                  onDoubleClick={() => actions.setSplitRatio(0.5)}
-                  onKeyDown={handleSplitterKeyDown}
-                >
-                  <span className="as-split-grip" aria-hidden="true" />
-                </div>
+                <HostTooltip content={t('splitResetTooltip')}>
+                  <div
+                    role="separator"
+                    tabIndex={0}
+                    aria-orientation={
+                      store.splitDirection === 'horizontal' ? 'vertical' : 'horizontal'
+                    }
+                    aria-valuenow={Math.round(store.splitRatio * 100)}
+                    aria-valuemin={20}
+                    aria-valuemax={80}
+                    aria-label="Resize request and response panes"
+                    className="as-split-handle"
+                    data-dir={store.splitDirection}
+                    onPointerDown={handleSplitterPointerDown}
+                    onDoubleClick={() => actions.setSplitRatio(0.5)}
+                    onKeyDown={handleSplitterKeyDown}
+                  >
+                    <span className="as-split-grip" aria-hidden="true" />
+                  </div>
+                </HostTooltip>
                 <div
                   className="as-split-pane"
                   style={{ flexBasis: secondPanePct, flexGrow: 1, flexShrink: 1 }}
@@ -593,6 +591,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
 }
 
 export function deactivate(): void {
+  clearPluginHostTooltip();
   activeStore?.dispose();
   activeStore = null;
   cleanupStyles?.();

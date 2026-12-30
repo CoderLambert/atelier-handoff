@@ -1,7 +1,7 @@
 /**
  * @file 兼容重导出 Host SDK 契约（已拆分至 shared/plugins/host-sdk/）。
  * @implementation 仅作为历史路径薄转发层，显式重导出 host-sdk/index.ts 全部公开符号，零 export *。
- * @updated 2026-12-29T22:25:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 export {
   ATELIER_HOST_SDK_VERSION,
@@ -54,6 +54,7 @@ export {
   type AtelierHostCheckboxProps,
   type AtelierHostSwitchProps,
   type AtelierHostTextareaProps,
+  type AtelierHostTooltipProps,
   type AtelierHostUiApi,
   type AtelierHostUiPrimitives,
   type AtelierHostWorkerApi,

@@ -30,6 +30,7 @@ const stylesText = [
 import { HistoryListPane, OutputViewport, TaskListPane } from './components';
 import { createTaskStore, type TaskStoreController } from './store';
 import type { HostUiComponents, StatusTone } from './types';
+import { clearPluginHostTooltip, HostTooltip, setPluginHostTooltip } from './host-tooltip';
 
 const PLUGIN_ID = 'community.task-runner';
 const STYLE_ATTR = 'data-atelier-plugin';
@@ -56,6 +57,7 @@ function injectStyles(): () => void {
 }
 
 export function activate(sdk: AtelierHostSDK): () => void {
+  setPluginHostTooltip(sdk);
   cleanupStyles = injectStyles();
   const storeController = createTaskStore(sdk);
   activeStore = storeController;
@@ -128,22 +130,25 @@ export function activate(sdk: AtelierHostSDK): () => void {
     }
 
     return (
-      <button
-        type="button"
-        className="tr-scope tr-status-btn"
-        data-tone={tone}
-        onClick={openConsoleSurface}
-        title={
+      <HostTooltip
+        content={
           latestRun ? `Open Task Runner Console (${latestRun.command})` : 'Open Task Runner Console'
         }
       >
-        {tone === 'running' && <Loader2 size={12} className="tr-spin" aria-hidden="true" />}
-        {tone === 'passed' && <CheckCircle2 size={12} aria-hidden="true" />}
-        {tone === 'failed' && <XCircle size={12} aria-hidden="true" />}
-        {tone === 'stopped' && <Square size={10} aria-hidden="true" />}
-        {tone === 'idle' && <Terminal size={12} aria-hidden="true" />}
-        <span className="tr-status-label">{label}</span>
-      </button>
+        <button
+          type="button"
+          className="tr-scope tr-status-btn"
+          data-tone={tone}
+          onClick={openConsoleSurface}
+        >
+          {tone === 'running' && <Loader2 size={12} className="tr-spin" aria-hidden="true" />}
+          {tone === 'passed' && <CheckCircle2 size={12} aria-hidden="true" />}
+          {tone === 'failed' && <XCircle size={12} aria-hidden="true" />}
+          {tone === 'stopped' && <Square size={10} aria-hidden="true" />}
+          {tone === 'idle' && <Terminal size={12} aria-hidden="true" />}
+          <span className="tr-status-label">{label}</span>
+        </button>
+      </HostTooltip>
     );
   }
 
@@ -332,6 +337,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
 }
 
 export function deactivate(): void {
+  clearPluginHostTooltip();
   activeStore?.dispose();
   activeStore = null;
   cleanupStyles?.();

@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 单实例工作台的横向多文件标签栏与右键菜单。
  * @implementation 遵循 DESIGN.md Operate 模式与 WAI-ARIA tablist/menu 规范，支持同名文件父目录消歧、键盘左右切换、中键关闭、未保存脏圆点、文件级诊断指示，以及 Portal 右键菜单（关闭其他/右侧/已保存、置顶、定位文件树、系统文件管理器显示、复制路径/名称）。
- * @updated 2026-12-23T20:28:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import type { DragEvent, KeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -27,7 +27,7 @@ import { computeTabDisambiguation, type EditorTabEntry } from './editor-tabs-sto
 import { usePluginI18n } from './i18n';
 import { shouldRenderTabBar, shouldShowTabBarOverflow } from './keyboard-navigation';
 import { basename, fileAccentClass, PLUGIN_ID } from './types';
-
+import { HostTooltip } from './host-ui-registry';
 export interface EditorTabBarProps {
   readonly tabs: readonly EditorTabEntry[];
   readonly activePath: string | null;
@@ -59,15 +59,12 @@ export interface EditorTabBarProps {
   readonly onCloseGroup?: () => void;
   readonly onMoveTab?: (fromGroupId: string, filePath: string, targetIndex?: number) => void;
 }
-
 const TAB_DRAG_MIME = 'application/x-atelier-editor-tab';
-
 interface TabContextMenuState {
   readonly x: number;
   readonly y: number;
   readonly path: string;
 }
-
 export function EditorTabBar({
   tabs,
   activePath,
@@ -111,15 +108,12 @@ export function EditorTabBar({
   const [menuPos, setMenuPos] = useState<{ readonly left: number; readonly top: number } | null>(
     null,
   );
-
   const disambiguation = useMemo(() => computeTabDisambiguation(tabs.map((t) => t.path)), [tabs]);
   const portalRoot = typeof document !== 'undefined' ? document.body : null;
-
   useEffect(() => {
     if (!activePath) return;
     tabRefs.current.get(activePath)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [activePath]);
-
   useEffect(() => {
     if (!menuOpen) return;
     const onPointerDown = (event: MouseEvent) => {
@@ -141,7 +135,6 @@ export function EditorTabBar({
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [menuOpen]);
-
   useEffect(() => {
     if (!contextMenu) return;
     const targetPath = contextMenu.path;
@@ -314,26 +307,28 @@ export function EditorTabBar({
     >
       {(onNavigateBack || onNavigateForward) && (
         <div className="ce-nav-history-group" role="group" aria-label={t('editor.navBack')}>
-          <button
-            type="button"
-            className="ce-icon-btn ce-nav-history-btn"
-            disabled={!backTarget}
-            title={backTooltip}
-            aria-label={backTooltip}
-            onClick={() => onNavigateBack?.()}
-          >
-            <ArrowLeft size={13} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="ce-icon-btn ce-nav-history-btn"
-            disabled={!forwardTarget}
-            title={forwardTooltip}
-            aria-label={forwardTooltip}
-            onClick={() => onNavigateForward?.()}
-          >
-            <ArrowRight size={13} aria-hidden="true" />
-          </button>
+          <HostTooltip content={backTooltip}>
+            <button
+              type="button"
+              className="ce-icon-btn ce-nav-history-btn"
+              disabled={!backTarget}
+              aria-label={backTooltip}
+              onClick={() => onNavigateBack?.()}
+            >
+              <ArrowLeft size={13} aria-hidden="true" />
+            </button>
+          </HostTooltip>
+          <HostTooltip content={forwardTooltip}>
+            <button
+              type="button"
+              className="ce-icon-btn ce-nav-history-btn"
+              disabled={!forwardTarget}
+              aria-label={forwardTooltip}
+              onClick={() => onNavigateForward?.()}
+            >
+              <ArrowRight size={13} aria-hidden="true" />
+            </button>
+          </HostTooltip>
         </div>
       )}
       <div
@@ -389,58 +384,59 @@ export function EditorTabBar({
                 }
               }}
             >
-              <button
-                ref={(el) => {
-                  if (el) tabRefs.current.set(tab.path, el);
-                  else tabRefs.current.delete(tab.path);
-                }}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                tabIndex={active ? 0 : -1}
-                className="ce-editor-tab"
-                title={tab.path}
-                onClick={() => onSelectTab(tab.path)}
-              >
-                <FileCode2
-                  size={12}
-                  className={`ce-file-icon ${fileAccentClass(name)}`}
-                  aria-hidden="true"
-                />
-                {isExternalReadOnly && (
-                  <Lock size={11} className="ce-tab-readonly-icon" aria-label="Read-only" />
-                )}
-                <span className="ce-editor-tab-label">{name}</span>
-                {dirHint && <span className="ce-editor-tab-dir">{dirHint}</span>}
-                {!isExternalReadOnly && tab.isDirty && (
-                  <span className="ce-tab-dirty-dot" title="Unsaved changes" aria-label="Unsaved" />
-                )}
-                {hasError && (
-                  <span className="ce-tab-diag ce-tab-diag--error" title={`${diag?.errors} errors`}>
-                    {diag?.errors}
-                  </span>
-                )}
-                {hasWarning && (
-                  <span
-                    className="ce-tab-diag ce-tab-diag--warning"
-                    title={`${diag?.warnings} warnings`}
-                  >
-                    {diag?.warnings}
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
-                className="ce-editor-tab-close"
-                aria-label={`Close ${name}`}
-                title={`Close ${name}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onRequestCloseTab(tab.path);
-                }}
-              >
-                <X size={11} aria-hidden="true" />
-              </button>
+              <HostTooltip content={tab.path}>
+                <button
+                  ref={(el) => {
+                    if (el) tabRefs.current.set(tab.path, el);
+                    else tabRefs.current.delete(tab.path);
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  tabIndex={active ? 0 : -1}
+                  className="ce-editor-tab"
+                  onClick={() => onSelectTab(tab.path)}
+                >
+                  <FileCode2
+                    size={12}
+                    className={`ce-file-icon ${fileAccentClass(name)}`}
+                    aria-hidden="true"
+                  />
+                  {isExternalReadOnly && (
+                    <Lock size={11} className="ce-tab-readonly-icon" aria-label="Read-only" />
+                  )}
+                  <span className="ce-editor-tab-label">{name}</span>
+                  {dirHint && <span className="ce-editor-tab-dir">{dirHint}</span>}
+                  {!isExternalReadOnly && tab.isDirty && (
+                    <HostTooltip content="Unsaved changes">
+                      <span className="ce-tab-dirty-dot" aria-label="Unsaved" />
+                    </HostTooltip>
+                  )}
+                  {hasError && (
+                    <HostTooltip content={`${diag?.errors} errors`}>
+                      <span className="ce-tab-diag ce-tab-diag--error">{diag?.errors}</span>
+                    </HostTooltip>
+                  )}
+                  {hasWarning && (
+                    <HostTooltip content={`${diag?.warnings} warnings`}>
+                      <span className="ce-tab-diag ce-tab-diag--warning">{diag?.warnings}</span>
+                    </HostTooltip>
+                  )}
+                </button>
+              </HostTooltip>
+              <HostTooltip content={`Close ${name}`}>
+                <button
+                  type="button"
+                  className="ce-editor-tab-close"
+                  aria-label={`Close ${name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onRequestCloseTab(tab.path);
+                  }}
+                >
+                  <X size={11} aria-hidden="true" />
+                </button>
+              </HostTooltip>
             </div>
           );
         })}
@@ -449,39 +445,42 @@ export function EditorTabBar({
       {(onSplitRight || onSplitDown || (isSplit && onCloseGroup)) && (
         <div className="ce-split-actions" role="group" aria-label={t('tabs.splitActions')}>
           {onSplitRight && (
-            <button
-              type="button"
-              className="ce-icon-btn ce-split-action-btn"
-              disabled={!activePath}
-              title={t('tabs.splitRight')}
-              aria-label={t('tabs.splitRight')}
-              onClick={() => onSplitRight(activePath ?? undefined)}
-            >
-              <Columns2 size={13} aria-hidden="true" />
-            </button>
+            <HostTooltip content={t('tabs.splitRight')}>
+              <button
+                type="button"
+                className="ce-icon-btn ce-split-action-btn"
+                disabled={!activePath}
+                aria-label={t('tabs.splitRight')}
+                onClick={() => onSplitRight(activePath ?? undefined)}
+              >
+                <Columns2 size={13} aria-hidden="true" />
+              </button>
+            </HostTooltip>
           )}
           {onSplitDown && (
-            <button
-              type="button"
-              className="ce-icon-btn ce-split-action-btn"
-              disabled={!activePath}
-              title={t('tabs.splitDown')}
-              aria-label={t('tabs.splitDown')}
-              onClick={() => onSplitDown(activePath ?? undefined)}
-            >
-              <Rows2 size={13} aria-hidden="true" />
-            </button>
+            <HostTooltip content={t('tabs.splitDown')}>
+              <button
+                type="button"
+                className="ce-icon-btn ce-split-action-btn"
+                disabled={!activePath}
+                aria-label={t('tabs.splitDown')}
+                onClick={() => onSplitDown(activePath ?? undefined)}
+              >
+                <Rows2 size={13} aria-hidden="true" />
+              </button>
+            </HostTooltip>
           )}
           {isSplit && onCloseGroup && (
-            <button
-              type="button"
-              className="ce-icon-btn ce-split-action-btn"
-              title={t('tabs.closeGroup')}
-              aria-label={t('tabs.closeGroup')}
-              onClick={() => onCloseGroup()}
-            >
-              <X size={13} aria-hidden="true" />
-            </button>
+            <HostTooltip content={t('tabs.closeGroup')}>
+              <button
+                type="button"
+                className="ce-icon-btn ce-split-action-btn"
+                aria-label={t('tabs.closeGroup')}
+                onClick={() => onCloseGroup()}
+              >
+                <X size={13} aria-hidden="true" />
+              </button>
+            </HostTooltip>
           )}
         </div>
       )}
@@ -493,18 +492,19 @@ export function EditorTabBar({
       }) &&
         (onCloseOtherTabs || onCloseCleanTabs || onReopenLastClosedTab || onSaveAllDirtyTabs) && (
           <div ref={menuWrapRef} className="ce-tabs-overflow">
-            <button
-              ref={menuBtnRef}
-              type="button"
-              className="ce-icon-btn"
-              aria-label="Tab actions"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              title={`Tab actions (${tabs.length} open)`}
-              onClick={() => setMenuOpen((v) => !v)}
-            >
-              <MoreHorizontal size={13} aria-hidden="true" />
-            </button>
+            <HostTooltip content={`Tab actions (${tabs.length} open)`}>
+              <button
+                ref={menuBtnRef}
+                type="button"
+                className="ce-icon-btn"
+                aria-label="Tab actions"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((v) => !v)}
+              >
+                <MoreHorizontal size={13} aria-hidden="true" />
+              </button>
+            </HostTooltip>
             {menuOpen && (
               <div className="ce-popover-menu" role="menu" aria-label="Tab actions">
                 <div className="ce-popover-header">{`${tabs.length} open tabs`}</div>

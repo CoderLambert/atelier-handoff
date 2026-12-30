@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/notify-hub/src/client/NotifyStatusItem.tsx
  * @implementation Notify Hub 状态栏铃铛指示器插槽组件。
- * @updated 2026-12-26
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import { useEffect, useState } from 'react';
@@ -9,6 +9,7 @@ import type { AtelierHostSDK, PluginSlotRenderProps } from '@atelier/plugin-sdk'
 import { Bell, BellRing } from 'lucide-react';
 import type { NotifyConfigClient } from './config-client';
 import type { NotifyConfig } from './types';
+import { HostTooltip } from './host-tooltip';
 
 export interface NotifyStatusItemProps extends PluginSlotRenderProps {
   readonly sdk: AtelierHostSDK;
@@ -60,21 +61,18 @@ export function NotifyStatusItem({
   const dotState = !isOn ? 'off' : activeCount > 0 ? 'active' : 'idle';
 
   return (
-    <button
-      type="button"
-      className="nh-status-btn"
-      onClick={onOpenConsole}
-      title="Open Notify Hub — Configure Webhooks & Notifications"
-    >
-      {isOn && activeCount > 0 ? (
-        <BellRing size={12} aria-hidden="true" />
-      ) : (
-        <Bell size={12} aria-hidden="true" />
-      )}
-      <span className="nh-status-dot" data-state={dotState} />
-      <span className="nh-status-label" data-muted={!isOn}>
-        {isOn ? `Notify: On (${activeCount})` : 'Notify: Off'}
-      </span>
-    </button>
+    <HostTooltip content="Open Notify Hub — Configure Webhooks & Notifications">
+      <button type="button" className="nh-status-btn" onClick={onOpenConsole}>
+        {isOn && activeCount > 0 ? (
+          <BellRing size={12} aria-hidden="true" />
+        ) : (
+          <Bell size={12} aria-hidden="true" />
+        )}
+        <span className="nh-status-dot" data-state={dotState} />
+        <span className="nh-status-label" data-muted={!isOn}>
+          {isOn ? `Notify: On (${activeCount})` : 'Notify: Off'}
+        </span>
+      </button>
+    </HostTooltip>
   );
 }

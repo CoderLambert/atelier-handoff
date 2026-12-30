@@ -1,13 +1,14 @@
 /**
  * @file examples/plugins/api-studio/src/client/components/websocket/WsComposer.tsx
  * @implementation 渲染 WebSocket 报文编辑区（Text/JSON 切换、JSON 格式化、Ctrl/Cmd+Enter 发送与错误提示）。
- * @updated 2026-12-29T22:28:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 
 import React from 'react';
 import { Send, Sparkles } from 'lucide-react';
 import type { StudioMessageKey } from '../../i18n.js';
 import type { HostUiKit } from '../ui-types.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 export type WsPayloadMode = 'text' | 'json';
 
@@ -65,15 +66,12 @@ export function WsComposer({
 
         <div className="as-ws-composer-actions">
           {payloadMode === 'json' && (
-            <button
-              type="button"
-              className="as-icon-btn"
-              onClick={onFormatJson}
-              title={t('wsFormatJson')}
-            >
-              <Sparkles size={11} aria-hidden="true" />
-              <span>{t('wsFormatJson')}</span>
-            </button>
+            <HostTooltip content={t('wsFormatJson')}>
+              <button type="button" className="as-icon-btn" onClick={onFormatJson}>
+                <Sparkles size={11} aria-hidden="true" />
+                <span>{t('wsFormatJson')}</span>
+              </button>
+            </HostTooltip>
           )}
           <Button
             type="button"

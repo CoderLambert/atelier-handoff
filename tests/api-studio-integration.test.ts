@@ -467,6 +467,7 @@ paths:
           Switch: stubComponent as never,
           Checkbox: stubComponent as never,
           Textarea: stubComponent as never,
+          Tooltip: ((p: { children?: React.ReactNode }) => p.children ?? null) as never,
           CodeViewer: ((p: { code: string }) => React.createElement('pre', null, p.code)) as never,
           CodeEditor: (p: { readonly value: string }) => React.createElement('pre', null, p.value),
           LogStreamViewer: (p: { readonly text: string }) =>

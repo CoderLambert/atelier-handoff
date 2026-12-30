@@ -1,7 +1,7 @@
 /**
  * @file 渲染 TryItDrawer 底部的紧凑实时响应预览区域。
  * @implementation 支持 Pretty/Raw 响应体切换、响应头与校验结果标签页及复制/下载操作。
- * @updated 2026-12-28T13:17:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React from 'react';
 import { Check, Copy, Download, Sparkles } from 'lucide-react';
@@ -9,6 +9,7 @@ import type { ApiEndpoint, HttpResponseRecord } from '../../../shared/types.js';
 import type { StudioMessageKey } from '../../i18n.js';
 import type { HostUiKit } from '../ui-types.js';
 import type { ParsedCookie } from '../../../shared/exporters.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 export type TryItRespTab = 'body' | 'cookies' | 'headers' | 'schema';
 
@@ -176,29 +177,31 @@ export function TryItResponsePane({
             </span>
             <span className="as-muted">{resp.durationMs}ms</span>
             <span className="as-muted">{formatBytes(resp.sizeBytes)}</span>
-            <button
-              type="button"
-              className="as-tryit-del-btn"
-              onClick={handleDownloadBody}
-              title={t('respDownload')}
-              aria-label={t('respDownload')}
-            >
-              <Download size={11} aria-hidden="true" />
-            </button>
-            {resp.redactedCurl && (
+            <HostTooltip content={t('respDownload')}>
               <button
                 type="button"
                 className="as-tryit-del-btn"
-                onClick={handleCopyCurl}
-                title={t('copyCurl')}
-                aria-label={t('copyCurl')}
+                onClick={handleDownloadBody}
+                aria-label={t('respDownload')}
               >
-                {copiedCurl ? (
-                  <Check size={11} aria-hidden="true" />
-                ) : (
-                  <Copy size={11} aria-hidden="true" />
-                )}
+                <Download size={11} aria-hidden="true" />
               </button>
+            </HostTooltip>
+            {resp.redactedCurl && (
+              <HostTooltip content={t('copyCurl')}>
+                <button
+                  type="button"
+                  className="as-tryit-del-btn"
+                  onClick={handleCopyCurl}
+                  aria-label={t('copyCurl')}
+                >
+                  {copiedCurl ? (
+                    <Check size={11} aria-hidden="true" />
+                  ) : (
+                    <Copy size={11} aria-hidden="true" />
+                  )}
+                </button>
+              </HostTooltip>
             )}
           </div>
         )}

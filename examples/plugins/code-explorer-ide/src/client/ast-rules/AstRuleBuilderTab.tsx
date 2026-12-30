@@ -1,7 +1,7 @@
 /**
  * @file AST Before/After 造规则双栏工作区组件（左侧高亮编辑 + 右侧实时改写与影响面预览）。
  * @implementation 左侧提供紧凑元信息、实时语法高亮 Before/After（含删除命中代码 fix:'' 模式）与错误/正确高亮示例编辑；右侧常驻展示测试状态、修改过期提示、Before→After 示例改写预览、YAML 定义、测试日志与工作区命中样本。
- * @updated 2026-12-27T13:18:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import {
@@ -22,6 +22,7 @@ import { AstCodeBlock } from './AstCodeBlock';
 import { AstCodeEditor } from './AstCodeEditor';
 import { AST_RULE_LANGUAGES, splitExamples, type AstRuleBuilderDraft } from './ast-rules-state';
 import { classifyTestOutputLine } from './ast-syntax-highlight';
+import { HostTooltip } from '../host-ui-registry';
 
 export interface AstRuleBuilderTabProps {
   readonly draft: AstRuleBuilderDraft;
@@ -123,18 +124,18 @@ export function AstRuleBuilderTab({
             aria-label={t('astRules.fieldLanguage')}
           >
             {AST_RULE_LANGUAGES.map((lang) => (
-              <button
-                key={lang}
-                type="button"
-                role="radio"
-                aria-checked={draft.language === lang}
-                title={lang}
-                className="ce-ast-seg-btn"
-                data-active={draft.language === lang}
-                onClick={() => setDraft((prev) => ({ ...prev, language: lang }))}
-              >
-                {LANGUAGE_SHORT_LABELS[lang]}
-              </button>
+              <HostTooltip key={lang} content={lang}>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={draft.language === lang}
+                  className="ce-ast-seg-btn"
+                  data-active={draft.language === lang}
+                  onClick={() => setDraft((prev) => ({ ...prev, language: lang }))}
+                >
+                  {LANGUAGE_SHORT_LABELS[lang]}
+                </button>
+              </HostTooltip>
             ))}
           </div>
         </div>

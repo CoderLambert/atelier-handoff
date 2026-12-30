@@ -1,7 +1,7 @@
 /**
  * @file 渲染 API Studio 侧边栏数据模型（Schemas）分组列表与虚拟滚动视图。
  * @implementation 支持按目录分组、关键词过滤、大数据量虚拟窗口渲染以及快速新建/复制/删除模型。
- * @updated 2026-12-26T19:56:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React from 'react';
 import { Copy, Folder, Plus, Trash2 } from 'lucide-react';
@@ -9,6 +9,7 @@ import { SIDEBAR_ROW_HEIGHT, computeVirtualWindow } from '../../../shared/sideba
 import type { StudioMessageKey } from '../../i18n.js';
 import type { ApiStudioStoreController, ApiStudioStoreState } from '../../store.js';
 import type { HostUiKit } from '../ui-types.js';
+import { HostTooltip } from '../../host-tooltip.js';
 
 export interface SidebarSchemasPaneProps {
   store: ApiStudioStoreState;
@@ -155,42 +156,45 @@ export function SidebarSchemasPane({
         data-active={isSelected}
         style={useVirtual ? { height: SIDEBAR_ROW_HEIGHT } : undefined}
       >
-        <button
-          type="button"
-          className="as-tree-ep-btn"
-          title={m.description ? `${m.name} — ${m.description}` : m.name}
-          onClick={() => void actions.openSchemaTab(colId, m.id)}
-        >
-          <span className="as-schema-type-pill font-mono" data-type={m.rootType}>
-            {shortTypeLabel(m.rootType)}
-          </span>
-          <span className="as-tree-label font-mono">{m.name}</span>
-        </button>
+        <HostTooltip content={m.description ? `${m.name} — ${m.description}` : m.name}>
+          <button
+            type="button"
+            className="as-tree-ep-btn"
+            onClick={() => void actions.openSchemaTab(colId, m.id)}
+          >
+            <span className="as-schema-type-pill font-mono" data-type={m.rootType}>
+              {shortTypeLabel(m.rootType)}
+            </span>
+            <span className="as-tree-label font-mono">{m.name}</span>
+          </button>
+        </HostTooltip>
         <div className="as-schema-row-actions">
-          <button
-            type="button"
-            className="as-icon-btn"
-            title={t('schemaDuplicateBtn')}
-            aria-label={t('schemaDuplicateBtn')}
-            onClick={(ev) => {
-              ev.stopPropagation();
-              void actions.duplicateSchema(colId, m.id);
-            }}
-          >
-            <Copy size={11} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="as-icon-btn"
-            title={t('delete')}
-            aria-label={t('delete')}
-            onClick={(ev) => {
-              ev.stopPropagation();
-              void actions.deleteSchema(colId, m.id);
-            }}
-          >
-            <Trash2 size={11} aria-hidden="true" />
-          </button>
+          <HostTooltip content={t('schemaDuplicateBtn')}>
+            <button
+              type="button"
+              className="as-icon-btn"
+              aria-label={t('schemaDuplicateBtn')}
+              onClick={(ev) => {
+                ev.stopPropagation();
+                void actions.duplicateSchema(colId, m.id);
+              }}
+            >
+              <Copy size={11} aria-hidden="true" />
+            </button>
+          </HostTooltip>
+          <HostTooltip content={t('delete')}>
+            <button
+              type="button"
+              className="as-icon-btn"
+              aria-label={t('delete')}
+              onClick={(ev) => {
+                ev.stopPropagation();
+                void actions.deleteSchema(colId, m.id);
+              }}
+            >
+              <Trash2 size={11} aria-hidden="true" />
+            </button>
+          </HostTooltip>
         </div>
       </div>
     );

@@ -1,7 +1,7 @@
 /**
  * @file AST 结构化搜索专属控制栏组件（双引擎切换、Portal 分组语言选择器、按需模板浮层、空态模板卡片与规则沉淀按钮）。
  * @implementation 严格遵循组件单一职责与无原生 select 规范，使用 Portal + 自动翻转定位、完整键盘无障碍导航、语义 Lucide 图标与 --ce-* 主题令牌适配亮/暗双主题及窄侧栏断点。
- * @updated 2026-12-27T21:35:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -17,6 +17,7 @@ import {
   type AstSearchPreset,
   type PopoverPositionResult,
 } from './ast-search-helpers';
+import { HostTooltip } from '../host-ui-registry';
 
 const PLUGIN_ROOT_SELECTOR = "[data-plugin-id='community.code-explorer-ide']";
 
@@ -220,26 +221,29 @@ export function AstLanguagePicker({ language, isAuto, onChange }: AstLanguagePic
 
   return (
     <div className="ce-ast-lang-picker" ref={rootRef}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className="ce-btn ce-btn-outline ce-ast-lang-trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={t('search.astLanguageLabel')}
-        title={`${activeOption.label}${isAuto ? ` (${t('search.astAutoBadge')})` : ''}`}
-        onClick={() => setOpen((prev) => !prev)}
+      <HostTooltip
+        content={`${activeOption.label}${isAuto ? ` (${t('search.astAutoBadge')})` : ''}`}
       >
-        <span className="ce-ast-lang-label">{activeOption.label}</span>
-        <span className="ce-ast-lang-short">{activeOption.shortLabel}</span>
-        {isAuto && (
-          <>
-            <span className="ce-ast-lang-auto">{t('search.astAutoBadge')}</span>
-            <span className="ce-ast-lang-auto-dot" aria-hidden="true" />
-          </>
-        )}
-        <ChevronDown size={11} aria-hidden="true" />
-      </button>
+        <button
+          ref={triggerRef}
+          type="button"
+          className="ce-btn ce-btn-outline ce-ast-lang-trigger"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          aria-label={t('search.astLanguageLabel')}
+          onClick={() => setOpen((prev) => !prev)}
+        >
+          <span className="ce-ast-lang-label">{activeOption.label}</span>
+          <span className="ce-ast-lang-short">{activeOption.shortLabel}</span>
+          {isAuto && (
+            <>
+              <span className="ce-ast-lang-auto">{t('search.astAutoBadge')}</span>
+              <span className="ce-ast-lang-auto-dot" aria-hidden="true" />
+            </>
+          )}
+          <ChevronDown size={11} aria-hidden="true" />
+        </button>
+      </HostTooltip>
       {open &&
         pos &&
         portalContainer &&
@@ -371,19 +375,20 @@ export function AstTemplatesPopoverButton({
 
   return (
     <>
-      <button
-        ref={triggerRef}
-        type="button"
-        className="ce-icon-btn ce-search-toolbar-icon-btn"
-        data-active={open}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={t('search.astTemplatesMenuTitle')}
-        title={t('search.astTemplatesMenuTitle')}
-        onClick={() => setOpen((prev) => !prev)}
-      >
-        <LayoutTemplate size={13} aria-hidden="true" />
-      </button>
+      <HostTooltip content={t('search.astTemplatesMenuTitle')}>
+        <button
+          ref={triggerRef}
+          type="button"
+          className="ce-icon-btn ce-search-toolbar-icon-btn"
+          data-active={open}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={t('search.astTemplatesMenuTitle')}
+          onClick={() => setOpen((prev) => !prev)}
+        >
+          <LayoutTemplate size={13} aria-hidden="true" />
+        </button>
+      </HostTooltip>
       {open &&
         pos &&
         portalContainer &&
@@ -486,16 +491,17 @@ export interface SaveAsAstRuleButtonProps {
 export function SaveAsAstRuleButton({ disabled, onClick }: SaveAsAstRuleButtonProps) {
   const { t } = usePluginI18n();
   return (
-    <button
-      type="button"
-      className="ce-btn ce-btn-outline ce-ast-save-rule-btn"
-      disabled={disabled}
-      onClick={onClick}
-      title={t('search.astSaveAsRuleTitle')}
-      aria-label={t('search.astSaveAsRule')}
-    >
-      <ShieldPlus size={12} aria-hidden="true" />
-      <span className="ce-ast-save-rule-label">{t('search.astSaveAsRule')}</span>
-    </button>
+    <HostTooltip content={t('search.astSaveAsRuleTitle')}>
+      <button
+        type="button"
+        className="ce-btn ce-btn-outline ce-ast-save-rule-btn"
+        disabled={disabled}
+        onClick={onClick}
+        aria-label={t('search.astSaveAsRule')}
+      >
+        <ShieldPlus size={12} aria-hidden="true" />
+        <span className="ce-ast-save-rule-label">{t('search.astSaveAsRule')}</span>
+      </button>
+    </HostTooltip>
   );
 }

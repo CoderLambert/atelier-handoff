@@ -1,7 +1,7 @@
 /**
  * @file 渲染文档模式右侧可折叠「在线运行」（Try-It-Out）调试抽屉。
  * @implementation 对齐 Apifox 文档页右侧在线运行体验，提供精简鉴权输入（支持密文显隐与切换接口自动复位）、Query/Header/Body 快捷编辑、实时发送与复用宿主 CodeViewer/SchemaViewer 的紧凑响应区。
- * @updated 2026-12-29T22:28:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -17,6 +17,7 @@ import { TryItAuthSection } from './try-it/TryItAuthSection.js';
 import { TryItKvSection } from './try-it/TryItKvSection.js';
 import { TryItSendBar } from './try-it/TryItSendBar.js';
 import { useTryItCookies } from './try-it/useTryItCookies.js';
+import { HostTooltip } from '../host-tooltip.js';
 
 interface TryItDrawerProps {
   activeTab: RequestTabState;
@@ -229,17 +230,16 @@ export function TryItDrawer({
             </div>
             {effectivePathParams.map((row) => (
               <div key={row.key} className="as-tryit-kv-row">
-                <div
-                  className="as-path-param-key as-path-param-key-compact"
-                  title={row.description ? `${row.key}: ${row.description}` : row.key}
-                >
-                  <span className="font-mono">{`{${row.key}}`}</span>
-                  {row.required !== false && (
-                    <span className="as-path-param-req" aria-hidden="true">
-                      *
-                    </span>
-                  )}
-                </div>
+                <HostTooltip content={row.description ? `${row.key}: ${row.description}` : row.key}>
+                  <div className="as-path-param-key as-path-param-key-compact">
+                    <span className="font-mono">{`{${row.key}}`}</span>
+                    {row.required !== false && (
+                      <span className="as-path-param-req" aria-hidden="true">
+                        *
+                      </span>
+                    )}
+                  </div>
+                </HostTooltip>
                 <Input
                   value={row.value}
                   placeholder={row.description || t('tryItValuePlaceholder')}

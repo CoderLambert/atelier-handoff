@@ -27,6 +27,7 @@ import {
   type PersistedGuardPolicy,
   type PolicySnapshot,
 } from './types';
+import { clearPluginHostTooltip, HostTooltip, setPluginHostTooltip } from './host-tooltip';
 
 function injectStyles(): () => void {
   if (typeof document === 'undefined') return () => {};
@@ -48,6 +49,7 @@ let cleanupStyles: (() => void) | null = null;
 let cleanupDisposables: Array<() => void> = [];
 
 export function activate(sdk: AtelierHostSDK): void {
+  setPluginHostTooltip(sdk);
   cleanupStyles = injectStyles();
   cleanupDisposables = [];
 
@@ -360,16 +362,17 @@ export function activate(sdk: AtelierHostSDK): void {
 
     return (
       <div data-plugin-id={PLUGIN_ID} className="ag-slot-row">
-        <button
-          type="button"
-          className="ag-pill-btn"
-          data-mode={snap.mode}
-          onClick={() => void cycleMode()}
-          title={`Agent Guard (${meta.label}) — click to cycle mode`}
-        >
-          <ModeIcon mode={snap.mode} size={12} />
-          <span>{`Guard: ${meta.shortLabel}`}</span>
-        </button>
+        <HostTooltip content={`Agent Guard (${meta.label}) — click to cycle mode`}>
+          <button
+            type="button"
+            className="ag-pill-btn"
+            data-mode={snap.mode}
+            onClick={() => void cycleMode()}
+          >
+            <ModeIcon mode={snap.mode} size={12} />
+            <span>{`Guard: ${meta.shortLabel}`}</span>
+          </button>
+        </HostTooltip>
         <HostButton
           type="button"
           variant="ghost"
@@ -392,23 +395,22 @@ export function activate(sdk: AtelierHostSDK): void {
 
     return (
       <div data-plugin-id={PLUGIN_ID} className="ag-slot-row">
-        <button
-          type="button"
-          className="ag-status-btn"
-          onClick={openAuditConsole}
-          title={`Agent Guard (${meta.label}) · ${blocked} blocked tool call(s). Click to open Audit Console.`}
+        <HostTooltip
+          content={`Agent Guard (${meta.label}) · ${blocked} blocked tool call(s). Click to open Audit Console.`}
         >
-          {blocked > 0 ? (
-            <ShieldAlert size={12} className="ag-tone-strict" aria-hidden="true" />
-          ) : (
-            <ModeIcon mode={snap.mode} size={12} className={`ag-tone-${snap.mode}`} />
-          )}
-          <span className="ag-status-label">{`Shield · ${meta.shortLabel}`}</span>
-          <span className="ag-status-sep">·</span>
-          <span className="ag-status-count" data-alert={blocked > 0}>
-            {`${blocked} blocked`}
-          </span>
-        </button>
+          <button type="button" className="ag-status-btn" onClick={openAuditConsole}>
+            {blocked > 0 ? (
+              <ShieldAlert size={12} className="ag-tone-strict" aria-hidden="true" />
+            ) : (
+              <ModeIcon mode={snap.mode} size={12} className={`ag-tone-${snap.mode}`} />
+            )}
+            <span className="ag-status-label">{`Shield · ${meta.shortLabel}`}</span>
+            <span className="ag-status-sep">·</span>
+            <span className="ag-status-count" data-alert={blocked > 0}>
+              {`${blocked} blocked`}
+            </span>
+          </button>
+        </HostTooltip>
       </div>
     );
   }
@@ -462,6 +464,7 @@ export function activate(sdk: AtelierHostSDK): void {
 }
 
 export function deactivate(): void {
+  clearPluginHostTooltip();
   for (const dispose of cleanupDisposables) {
     try {
       dispose?.();

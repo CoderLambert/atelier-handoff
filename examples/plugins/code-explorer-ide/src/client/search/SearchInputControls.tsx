@@ -1,11 +1,11 @@
 /**
  * @file 工作区搜索面板的可清空代码输入框与路径筛选抽屉组件。
  * @implementation 从 WorkspaceSearchSurface 拆离重复输入与筛选表单渲染，统一单/多行高度对齐与清空按钮无障碍语义。
- * @updated 2026-12-29T22:27:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react';
 import { X } from 'lucide-react';
-import { HostTextarea } from '../host-ui-registry';
+import { HostTextarea, HostTooltip } from '../host-ui-registry';
 import { usePluginI18n } from '../i18n';
 
 export interface ClearableCodeInputProps {
@@ -61,15 +61,16 @@ export function ClearableCodeInput({
         spellCheck={false}
       />
       {value && !disabled && (
-        <button
-          type="button"
-          className="ce-search-input-clear"
-          aria-label={t('search.clearQuery')}
-          title={t('search.clearQuery')}
-          onClick={onClear}
-        >
-          <X size={12} aria-hidden="true" />
-        </button>
+        <HostTooltip content={t('search.clearQuery')}>
+          <button
+            type="button"
+            className="ce-search-input-clear"
+            aria-label={t('search.clearQuery')}
+            onClick={onClear}
+          >
+            <X size={12} aria-hidden="true" />
+          </button>
+        </HostTooltip>
       )}
     </div>
   );
@@ -137,36 +138,39 @@ export function TextSearchFlags({
   const { t } = usePluginI18n();
   return (
     <>
-      <button
-        type="button"
-        className="ce-btn ce-btn-outline ce-search-flag-btn"
-        data-active={caseSensitive}
-        aria-pressed={caseSensitive}
-        onClick={onToggleCase}
-        title={t('search.caseSensitive')}
-      >
-        Aa
-      </button>
-      <button
-        type="button"
-        className="ce-btn ce-btn-outline ce-search-flag-btn"
-        data-active={wholeWord}
-        aria-pressed={wholeWord}
-        onClick={onToggleWholeWord}
-        title={t('search.wholeWord')}
-      >
-        <span className="ce-search-word-glyph">ab</span>
-      </button>
-      <button
-        type="button"
-        className="ce-btn ce-btn-outline ce-search-flag-btn"
-        data-active={useRegex}
-        aria-pressed={useRegex}
-        onClick={onToggleRegex}
-        title={t('search.regex')}
-      >
-        .*
-      </button>
+      <HostTooltip content={t('search.caseSensitive')}>
+        <button
+          type="button"
+          className="ce-btn ce-btn-outline ce-search-flag-btn"
+          data-active={caseSensitive}
+          aria-pressed={caseSensitive}
+          onClick={onToggleCase}
+        >
+          Aa
+        </button>
+      </HostTooltip>
+      <HostTooltip content={t('search.wholeWord')}>
+        <button
+          type="button"
+          className="ce-btn ce-btn-outline ce-search-flag-btn"
+          data-active={wholeWord}
+          aria-pressed={wholeWord}
+          onClick={onToggleWholeWord}
+        >
+          <span className="ce-search-word-glyph">ab</span>
+        </button>
+      </HostTooltip>
+      <HostTooltip content={t('search.regex')}>
+        <button
+          type="button"
+          className="ce-btn ce-btn-outline ce-search-flag-btn"
+          data-active={useRegex}
+          aria-pressed={useRegex}
+          onClick={onToggleRegex}
+        >
+          .*
+        </button>
+      </HostTooltip>
     </>
   );
 }

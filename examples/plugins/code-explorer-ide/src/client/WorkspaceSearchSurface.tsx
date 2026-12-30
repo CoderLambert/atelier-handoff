@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 工作区双引擎（文本 / AST 结构）全局搜索与安全替换视图（同时适配 ide-sidebar 与 ide-main 槽位）。
  * @implementation 复用统一快捷键、结果树与脏标签保护，支持文本正则/全词与 ast-grep 结构化搜索、真实重写预览、单条/单文件/全量安全替换及一键存为项目 AST 规则。
- * @updated 2026-12-27T20:32:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -42,14 +42,13 @@ import {
 } from './search/SearchInputControls';
 import { SearchResultsTree } from './search/SearchResultsTree';
 import { basename, PLUGIN_ID, type CodeExplorerActions, type SearchMatch } from './types';
-
+import { HostTooltip } from './host-ui-registry';
 export interface WorkspaceSearchSurfaceProps {
   readonly projectId: string | null;
   readonly sdk: AtelierHostSDK;
   readonly actions: CodeExplorerActions;
   readonly variant?: 'sidebar' | 'surface';
 }
-
 export function WorkspaceSearchSurface({
   projectId,
   sdk,
@@ -139,24 +138,19 @@ export function WorkspaceSearchSurface({
           executedParams.wholeWord !== wholeWord ||
           executedParams.useRegex !== useRegex)),
   );
-
   useEffect(() => {
     if (isResultStale && pendingReplaceAll) setPendingReplaceAll(null);
   }, [isResultStale, pendingReplaceAll]);
-
   useEffect(() => {
     syncTextareaHeight(searchInputRef.current);
   }, [query]);
-
   useEffect(() => {
     if (showReplace) syncTextareaHeight(replaceInputRef.current);
   }, [replaceQuery, showReplace]);
-
   useEffect(() => {
     if (!pendingReplaceAll) return;
     requestAnimationFrame(() => confirmCancelRef.current?.focus());
   }, [pendingReplaceAll]);
-
   const executeSearch = useCallback(
     async (
       explicitQuery?: string,
@@ -171,12 +165,10 @@ export function WorkspaceSearchSurface({
           return;
         }
       }
-
       const gen = ++searchGenRef.current;
       astAbortRef.current?.abort();
       const controller = isAstEngine ? new AbortController() : null;
       astAbortRef.current = controller;
-
       setLoading(true);
       setPendingReplaceAll(null);
       searchPanel.setError('');
@@ -225,14 +217,12 @@ export function WorkspaceSearchSurface({
       wholeWord,
     ],
   );
-
   useEffect(() => {
     if (lastEngineRef.current === engine) return;
     lastEngineRef.current = engine;
     setActiveMatchIndex(-1);
     if (query.trim()) void executeSearch(query);
   }, [engine, executeSearch, query]);
-
   // Debounce AST rewrite preview refresh when replaceQuery or delete mode changes.
   useEffect(() => {
     if (!isAstEngine || !showReplace || !result || !executedParams) return;
@@ -267,7 +257,6 @@ export function WorkspaceSearchSurface({
     result,
     showReplace,
   ]);
-
   const runSearch = (e?: FormEvent) => {
     e?.preventDefault();
     setReplaceSummary('');
@@ -558,23 +547,24 @@ export function WorkspaceSearchSurface({
 
       <form className="ce-search-form" onSubmit={runSearch}>
         <div className="ce-search-row">
-          <button
-            type="button"
-            className="ce-icon-btn ce-search-toggle-replace"
-            aria-expanded={showReplace}
-            aria-label={t('search.toggleReplace')}
-            title={t('search.toggleReplace')}
-            onClick={() => {
-              searchPanel.setShowReplace(!showReplace);
-              setPendingReplaceAll(null);
-            }}
-          >
-            {showReplace ? (
-              <ChevronDown size={13} aria-hidden="true" />
-            ) : (
-              <ChevronRight size={13} aria-hidden="true" />
-            )}
-          </button>
+          <HostTooltip content={t('search.toggleReplace')}>
+            <button
+              type="button"
+              className="ce-icon-btn ce-search-toggle-replace"
+              aria-expanded={showReplace}
+              aria-label={t('search.toggleReplace')}
+              onClick={() => {
+                searchPanel.setShowReplace(!showReplace);
+                setPendingReplaceAll(null);
+              }}
+            >
+              {showReplace ? (
+                <ChevronDown size={13} aria-hidden="true" />
+              ) : (
+                <ChevronRight size={13} aria-hidden="true" />
+              )}
+            </button>
+          </HostTooltip>
           <ClearableCodeInput
             inputRef={searchInputRef}
             className="ce-input ce-input--search"
@@ -626,31 +616,35 @@ export function WorkspaceSearchSurface({
               }}
             />
             {isAstEngine && (
+              <HostTooltip content={t('search.astDeleteNodeTitle')}>
+                <button
+                  type="button"
+                  className="ce-btn ce-btn-outline ce-search-delete-node-btn"
+                  data-active={astDeleteMatch}
+                  aria-pressed={astDeleteMatch}
+                  aria-label={t('search.astDeleteNode')}
+                  onClick={() => searchPanel.setAstDeleteMatch(!astDeleteMatch)}
+                >
+                  <Eraser size={12} aria-hidden="true" />
+                </button>
+              </HostTooltip>
+            )}
+            <HostTooltip
+              content={isResultStale ? t('search.replaceStaleTitle') : t('search.replaceAllTitle')}
+            >
               <button
                 type="button"
-                className="ce-btn ce-btn-outline ce-search-delete-node-btn"
-                data-active={astDeleteMatch}
-                aria-pressed={astDeleteMatch}
-                title={t('search.astDeleteNodeTitle')}
-                aria-label={t('search.astDeleteNode')}
-                onClick={() => searchPanel.setAstDeleteMatch(!astDeleteMatch)}
+                className="ce-btn ce-btn-primary ce-search-replace-all-btn"
+                disabled={
+                  replacing || loading || grouped.length === 0 || !query.trim() || isResultStale
+                }
+                onClick={handleRequestReplaceAll}
+                aria-label={t('search.replaceAll')}
               >
-                <Eraser size={12} aria-hidden="true" />
+                <ArrowUpDown size={12} aria-hidden="true" />
+                <span className="ce-replace-all-label">{t('search.replaceAll')}</span>
               </button>
-            )}
-            <button
-              type="button"
-              className="ce-btn ce-btn-primary ce-search-replace-all-btn"
-              disabled={
-                replacing || loading || grouped.length === 0 || !query.trim() || isResultStale
-              }
-              onClick={handleRequestReplaceAll}
-              title={isResultStale ? t('search.replaceStaleTitle') : t('search.replaceAllTitle')}
-              aria-label={t('search.replaceAll')}
-            >
-              <ArrowUpDown size={12} aria-hidden="true" />
-              <span className="ce-replace-all-label">{t('search.replaceAll')}</span>
-            </button>
+            </HostTooltip>
           </div>
         )}
 
@@ -680,17 +674,18 @@ export function WorkspaceSearchSurface({
                 onToggleRegex={() => searchPanel.setUseRegex(!useRegex)}
               />
             )}
-            <button
-              type="button"
-              className="ce-icon-btn ce-search-toolbar-icon-btn"
-              data-active={showFilters || hasActiveFilters}
-              aria-expanded={showFilters}
-              aria-label={t('search.toggleFilters')}
-              onClick={() => searchPanel.setShowFilters(!showFilters)}
-              title={t('search.toggleFilters')}
-            >
-              <SlidersHorizontal size={13} aria-hidden="true" />
-            </button>
+            <HostTooltip content={t('search.toggleFilters')}>
+              <button
+                type="button"
+                className="ce-icon-btn ce-search-toolbar-icon-btn"
+                data-active={showFilters || hasActiveFilters}
+                aria-expanded={showFilters}
+                aria-label={t('search.toggleFilters')}
+                onClick={() => searchPanel.setShowFilters(!showFilters)}
+              >
+                <SlidersHorizontal size={13} aria-hidden="true" />
+              </button>
+            </HostTooltip>
           </div>
           <div className="ce-search-toolbar-right">
             {isAstEngine && (
@@ -700,15 +695,20 @@ export function WorkspaceSearchSurface({
                 onApplyPreset={handleApplyAstPreset}
               />
             )}
-            <button
-              type="submit"
-              className="ce-icon-btn ce-search-toolbar-icon-btn"
-              disabled={loading || replacing || !query.trim()}
-              aria-label={loading ? t('search.searching') : t('search.rerunSearch')}
-              title={loading ? t('search.searching') : t('search.rerunSearch')}
-            >
-              <RefreshCw size={13} className={loading ? 'ce-spin' : undefined} aria-hidden="true" />
-            </button>
+            <HostTooltip content={loading ? t('search.searching') : t('search.rerunSearch')}>
+              <button
+                type="submit"
+                className="ce-icon-btn ce-search-toolbar-icon-btn"
+                disabled={loading || replacing || !query.trim()}
+                aria-label={loading ? t('search.searching') : t('search.rerunSearch')}
+              >
+                <RefreshCw
+                  size={13}
+                  className={loading ? 'ce-spin' : undefined}
+                  aria-hidden="true"
+                />
+              </button>
+            </HostTooltip>
           </div>
         </div>
 

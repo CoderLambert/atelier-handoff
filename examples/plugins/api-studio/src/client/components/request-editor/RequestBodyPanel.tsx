@@ -1,7 +1,7 @@
 /**
  * @file 渲染 API Studio 请求体编辑面板（JSON/GraphQL/Form-Data/URL-Encoded/Binary/Raw）。
  * @implementation 支持 GraphQL Schema Explorer 联动、multipart 文件上传与大小校验、以及表单键值行管理。
- * @updated 2026-12-29T22:28:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import React from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -22,7 +22,7 @@ import type {
 import { GraphqlSchemaExplorer } from '../GraphqlSchemaExplorer.js';
 import { StudioSelect } from '../StudioSelect.js';
 import type { HostUiKit } from '../ui-types.js';
-
+import { HostTooltip } from '../../host-tooltip.js';
 export interface RequestBodyPanelProps {
   store: ApiStudioStoreState;
   activeTab: RequestTabState;
@@ -35,7 +35,6 @@ export interface RequestBodyPanelProps {
   setGqlExplorerOpen: React.Dispatch<React.SetStateAction<boolean>>;
   makeRowId: (prefix: string) => string;
 }
-
 export function RequestBodyPanel({
   store,
   activeTab,
@@ -76,7 +75,6 @@ export function RequestBodyPanel({
     };
     reader.readAsDataURL(file);
   };
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%' }}>
       <div
@@ -198,28 +196,29 @@ export function RequestBodyPanel({
                     }))
                   }
                 />
-                <button
-                  type="button"
-                  className="as-icon-btn"
-                  title={t('gqlIntrospectTooltip')}
-                  onClick={() =>
-                    actions.updateActiveEndpoint((cur) => ({
-                      ...cur,
-                      method: cur.method === 'GET' ? 'POST' : cur.method,
-                      body: {
-                        ...cur.body,
-                        mode: 'graphql',
-                        graphql: {
-                          query: GRAPHQL_INTROSPECTION_QUERY,
-                          variables: cur.body.graphql?.variables ?? '',
-                          operationName: 'IntrospectionQuery',
+                <HostTooltip content={t('gqlIntrospectTooltip')}>
+                  <button
+                    type="button"
+                    className="as-icon-btn"
+                    onClick={() =>
+                      actions.updateActiveEndpoint((cur) => ({
+                        ...cur,
+                        method: cur.method === 'GET' ? 'POST' : cur.method,
+                        body: {
+                          ...cur.body,
+                          mode: 'graphql',
+                          graphql: {
+                            query: GRAPHQL_INTROSPECTION_QUERY,
+                            variables: cur.body.graphql?.variables ?? '',
+                            operationName: 'IntrospectionQuery',
+                          },
                         },
-                      },
-                    }))
-                  }
-                >
-                  <span>{t('gqlIntrospectBtn')}</span>
-                </button>
+                      }))
+                    }
+                  >
+                    <span>{t('gqlIntrospectBtn')}</span>
+                  </button>
+                </HostTooltip>
                 <button
                   type="button"
                   className={`as-icon-btn ${gqlExplorerOpen ? 'as-gql-schema-btn-active' : ''}`}
@@ -548,9 +547,11 @@ export function RequestBodyPanel({
                     />
                   </label>
                   {row.fileName ? (
-                    <span className="as-file-chip as-tabular" title={row.fileName}>
-                      {row.fileName} ({Math.max(1, Math.round((row.sizeBytes ?? 0) / 1024))} KB)
-                    </span>
+                    <HostTooltip content={row.fileName}>
+                      <span className="as-file-chip as-tabular">
+                        {row.fileName} ({Math.max(1, Math.round((row.sizeBytes ?? 0) / 1024))} KB)
+                      </span>
+                    </HostTooltip>
                   ) : (
                     <span className="as-muted-text" style={{ fontSize: 11 }}>
                       {t('formDataNoFile')}

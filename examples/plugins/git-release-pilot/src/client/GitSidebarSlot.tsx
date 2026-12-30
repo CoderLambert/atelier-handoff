@@ -1,7 +1,7 @@
 /**
  * @file Git Release Pilot 工作台左侧栏（ide-sidebar）紧凑变更与快捷提交视图。
  * @implementation 面向 200-380px 窄侧栏的 Operate 模式布局：展示分支与脏文件计数、可勾选变更列表（点击直达 ide-main Diff 视图）以及底部快捷 Conventional Commit 表单；按 projectId 隔离并分离 overview/project 代次，杜绝并发刷新锁死提交态。
- * @updated 2026-12-29T22:26:00-08:00
+ * @updated 2026-12-29T22:45:00-08:00
  */
 import type { ComponentType, FormEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -19,6 +19,7 @@ import type {
   GitStatusBadgeInfo,
   StageAndCommitResult,
 } from './types';
+import { HostTooltip } from './host-tooltip';
 
 export interface GitSidebarSlotProps {
   readonly pluginId: string;
@@ -203,11 +204,13 @@ export function GitSidebarSlot({
   return (
     <div data-plugin-id={pluginId} className="grp-sidebar-root">
       <div className="grp-sidebar-header">
-        <div className="grp-sidebar-branch" title={`Branch: ${branch}`}>
-          <GitBranch size={12} aria-hidden="true" />
-          <span className="grp-sidebar-branch-name">{branch}</span>
-          <span className="grp-pill grp-pill-warning">{files.length}</span>
-        </div>
+        <HostTooltip content={`Branch: ${branch}`}>
+          <div className="grp-sidebar-branch">
+            <GitBranch size={12} aria-hidden="true" />
+            <span className="grp-sidebar-branch-name">{branch}</span>
+            <span className="grp-pill grp-pill-warning">{files.length}</span>
+          </div>
+        </HostTooltip>
         <div className="grp-sidebar-actions">
           <Button
             type="button"
@@ -290,18 +293,19 @@ export function GitSidebarSlot({
                   onCheckedChange={() => togglePath(file.path)}
                   aria-label={`Select ${file.path} for commit`}
                 />
-                <button
-                  type="button"
-                  className="grp-sidebar-file-btn"
-                  onClick={() => onOpenDiff(file.path, projectId)}
-                  title={`${file.path} (${badge.label}) — click to view diff`}
-                >
-                  <span className={`grp-pill ${badge.toneClass}`}>{badge.code}</span>
-                  <span className="grp-sidebar-file-meta">
-                    <span className="grp-row-path">{name}</span>
-                    {dir && <span className="grp-sidebar-file-dir">{dir}</span>}
-                  </span>
-                </button>
+                <HostTooltip content={`${file.path} (${badge.label}) — click to view diff`}>
+                  <button
+                    type="button"
+                    className="grp-sidebar-file-btn"
+                    onClick={() => onOpenDiff(file.path, projectId)}
+                  >
+                    <span className={`grp-pill ${badge.toneClass}`}>{badge.code}</span>
+                    <span className="grp-sidebar-file-meta">
+                      <span className="grp-row-path">{name}</span>
+                      {dir && <span className="grp-sidebar-file-dir">{dir}</span>}
+                    </span>
+                  </button>
+                </HostTooltip>
               </div>
             );
           })
@@ -311,16 +315,16 @@ export function GitSidebarSlot({
       <form onSubmit={(e) => void handleQuickCommit(e)} className="grp-sidebar-composer">
         <div className="grp-type-group">
           {commitTypes.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              className="grp-chip-btn grp-chip-btn--compact"
-              data-active={commitType === t.key}
-              onClick={() => setCommitType(t.key)}
-              title={t.desc}
-            >
-              {t.label}
-            </button>
+            <HostTooltip key={t.key} content={t.desc}>
+              <button
+                type="button"
+                className="grp-chip-btn grp-chip-btn--compact"
+                data-active={commitType === t.key}
+                onClick={() => setCommitType(t.key)}
+              >
+                {t.label}
+              </button>
+            </HostTooltip>
           ))}
         </div>
         <Input
