@@ -12,7 +12,7 @@ import {
   type EditorTabsState,
   removePathFromRecentlyClosed,
   withRecentlyClosed,
-} from './types';
+} from './types.js';
 
 let globalRevealRequestSeq = 0;
 

@@ -4,7 +4,7 @@
  * @updated 2026-12-29T23:25:00-08:00
  */
 
-import { openOrActivateTab } from './lifecycle';
+import { openOrActivateTab } from './lifecycle.js';
 import {
   type EditorTabEntry,
   type EditorTabsState,
@@ -14,7 +14,7 @@ import {
   matchesPathOrPrefix,
   normalizeTabPath,
   withRecentlyClosed,
-} from './types';
+} from './types.js';
 
 export function closeEditorTab(
   state: EditorTabsState,

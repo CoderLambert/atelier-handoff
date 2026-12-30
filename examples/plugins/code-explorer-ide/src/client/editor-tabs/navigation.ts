@@ -13,7 +13,7 @@ import {
   type SaveAllDirtyTabsResult,
   isTransientExternalTabPath,
   withRecentlyClosed,
-} from './types';
+} from './types.js';
 
 export function cycleEditorTab(
   state: EditorTabsState,
