@@ -281,7 +281,7 @@ async function main(): Promise<void> {
 
   const oxlintTypeAwareTask: ScheduledTask = {
     id: 'lint:type-aware',
-    lane: 'node',
+    lane: 'tsc',
     run: (signal) =>
       runCommandAsync(
         {

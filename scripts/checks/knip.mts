@@ -1,7 +1,7 @@
 /**
  * @file 机械拦截全仓死代码（未引用文件、未用导出、未用类型与重复导出）的零噪声棘轮门禁。
- * @implementation 调用本地 knip 二进制以 JSON 报告模式扫描宿主代码（knip.json），经 Zod 校验后与 scripts/checks/knip-ratchet.json 逐文件比对：任何新增孤儿文件或计数上升立即红灯，债务下降时要求通过 --update-ratchet 同步收紧基线；内置 --self-test 回归自测。
- * @updated 2026-12-30T00:05:00-08:00
+ * @implementation 调用本地 knip 二进制以 JSON 报告模式扫描宿主代码（knip.json），经 Zod 校验后与 scripts/checks/knip-ratchet.json 逐文件比对：任何新增孤儿文件或计数上升立即红灯，债务下降时要求通过 --update-ratchet 同步收紧基线；支持 AbortSignal 与 SIGINT/SIGTERM 级联终止子进程，并内置 --self-test 回归自测。
+ * @updated 2026-12-30T00:23:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -42,9 +42,19 @@ export interface KnipEvaluation {
   readonly summary: string;
 }
 
+export interface RunKnipCheckOptions {
+  readonly updateRatchet?: boolean;
+  readonly signal?: AbortSignal;
+  readonly executeKnip?: (repoRoot: string, signal?: AbortSignal) => Promise<string>;
+}
+
 type CountCategory = 'unusedExports' | 'unusedTypes' | 'duplicates';
 
 const COUNT_CATEGORIES: readonly CountCategory[] = ['unusedExports', 'unusedTypes', 'duplicates'];
+
+function normalizePath(filePath: string): string {
+  return filePath.replaceAll('\\', '/');
+}
 
 function sortRecord(input: Record<string, number>): Record<string, number> {
   const sorted: Record<string, number> = {};
@@ -57,15 +67,48 @@ function sortRecord(input: Record<string, number>): Record<string, number> {
   return sorted;
 }
 
-function readExecErrorField(
-  error: unknown,
-  key: 'stdout' | 'stderr' | 'message',
-): string | undefined {
+function normalizeRecordPaths(input: Record<string, number>): Record<string, number> {
+  const normalized: Record<string, number> = {};
+  for (const [key, val] of Object.entries(input)) {
+    const normKey = normalizePath(key);
+    normalized[normKey] = (normalized[normKey] ?? 0) + val;
+  }
+  return sortRecord(normalized);
+}
+
+function readExecField(error: unknown, key: string): unknown {
   if (typeof error !== 'object' || error === null || !(key in error)) {
     return undefined;
   }
-  const value = Reflect.get(error, key);
-  return typeof value === 'string' ? value : undefined;
+  return Reflect.get(error, key);
+}
+
+export function extractKnipExecStdout(error: unknown): string {
+  const code = readExecField(error, 'code');
+  const killed = readExecField(error, 'killed');
+  const signal = readExecField(error, 'signal');
+  const stdout = readExecField(error, 'stdout');
+  const stderr = readExecField(error, 'stderr');
+  const message = readExecField(error, 'message');
+
+  // Knip exits with code 1 when issues are reported; stdout still carries the JSON payload.
+  const isNormalIssueExit =
+    code === 1 && killed !== true && (signal === undefined || signal === null);
+  if (isNormalIssueExit && typeof stdout === 'string' && stdout.trim().startsWith('{')) {
+    return stdout;
+  }
+
+  const stderrText = typeof stderr === 'string' ? stderr.trim() : '';
+  const messageText = typeof message === 'string' ? message.trim() : '';
+  const exitMeta = [
+    code !== undefined ? `code=${String(code)}` : undefined,
+    signal !== undefined && signal !== null ? `signal=${String(signal)}` : undefined,
+    killed === true ? 'killed=true' : undefined,
+  ]
+    .filter((part): part is string => part !== undefined)
+    .join(', ');
+  const detail = stderrText || messageText || String(error);
+  throw new Error(`Failed to execute knip${exitMeta ? ` (${exitMeta})` : ''}: ${detail}`);
 }
 
 export function parseKnipJsonReport(rawJson: string): KnipSnapshot {
@@ -88,7 +131,7 @@ export function parseKnipJsonReport(rawJson: string): KnipSnapshot {
   const duplicates: Record<string, number> = {};
 
   for (const issue of validated.data.issues) {
-    const file = issue.file.replaceAll('\\', '/');
+    const file = normalizePath(issue.file);
     if (issue.files.length > 0) {
       unusedFiles.add(file);
     }
@@ -108,6 +151,28 @@ export function parseKnipJsonReport(rawJson: string): KnipSnapshot {
     unusedExports: sortRecord(unusedExports),
     unusedTypes: sortRecord(unusedTypes),
     duplicates: sortRecord(duplicates),
+  };
+}
+
+export function parseKnipRatchet(rawJson: string): KnipRatchet {
+  let parsedUnknown: unknown;
+  try {
+    parsedUnknown = JSON.parse(rawJson);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Invalid ${KNIP_RATCHET_REL}: ${message}`);
+  }
+
+  const validated = knipRatchetSchema.safeParse(parsedUnknown);
+  if (!validated.success) {
+    throw new Error(`Invalid ${KNIP_RATCHET_REL}: ${validated.error.message}`);
+  }
+
+  return {
+    unusedFiles: [...new Set(validated.data.unusedFiles.map(normalizePath))].sort(),
+    unusedExports: normalizeRecordPaths(validated.data.unusedExports),
+    unusedTypes: normalizeRecordPaths(validated.data.unusedTypes),
+    duplicates: normalizeRecordPaths(validated.data.duplicates),
   };
 }
 
@@ -159,7 +224,7 @@ export function evaluateKnipRatchet(actual: KnipSnapshot, ratchet: KnipRatchet):
   };
 }
 
-async function executeKnipJson(repoRoot: string): Promise<string> {
+async function executeKnipJson(repoRoot: string, signal?: AbortSignal): Promise<string> {
   const knipEntry = join(repoRoot, 'node_modules', 'knip', 'bin', 'knip.js');
   const args = [
     knipEntry,
@@ -176,25 +241,20 @@ async function executeKnipJson(repoRoot: string): Promise<string> {
       cwd: repoRoot,
       maxBuffer: 32 * 1024 * 1024,
       windowsHide: true,
+      signal,
     });
     return stdout;
   } catch (error) {
-    // Knip exits with code 1 when issues are reported; stdout still carries the JSON payload.
-    const stdout = readExecErrorField(error, 'stdout');
-    if (stdout !== undefined && stdout.trim().startsWith('{')) {
-      return stdout;
-    }
-    const stderr = readExecErrorField(error, 'stderr')?.trim();
-    const message = readExecErrorField(error, 'message');
-    throw new Error(`Failed to execute knip: ${stderr || message || String(error)}`);
+    return extractKnipExecStdout(error);
   }
 }
 
 export async function runKnipCheck(
   repoRoot: string = defaultRepoRoot,
-  options?: { updateRatchet?: boolean },
+  options?: RunKnipCheckOptions,
 ): Promise<KnipEvaluation> {
-  const rawJson = await executeKnipJson(repoRoot);
+  const runner = options?.executeKnip ?? executeKnipJson;
+  const rawJson = await runner(repoRoot, options?.signal);
   const actual = parseKnipJsonReport(rawJson);
   const ratchetPath = join(repoRoot, KNIP_RATCHET_REL);
 
@@ -206,8 +266,14 @@ export async function runKnipCheck(
     };
   }
 
-  const rawRatchet = await readFile(ratchetPath, 'utf8');
-  const ratchet = knipRatchetSchema.parse(JSON.parse(rawRatchet));
+  let rawRatchet: string;
+  try {
+    rawRatchet = await readFile(ratchetPath, 'utf8');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`Failed to read ${KNIP_RATCHET_REL}: ${message}`);
+  }
+  const ratchet = parseKnipRatchet(rawRatchet);
   return evaluateKnipRatchet(actual, ratchet);
 }
 
@@ -216,7 +282,7 @@ export function runKnipSelfTest(): void {
     JSON.stringify({
       issues: [
         {
-          file: 'server/dead.ts',
+          file: 'server\\dead.ts',
           files: [{ name: 'server/dead.ts' }],
           exports: [{ name: 'unusedFn' }],
           types: [{ name: 'UnusedType' }],
@@ -250,6 +316,10 @@ export function runKnipSelfTest(): void {
   assert.equal(tightened.errors.length, 2);
 
   assert.throws(() => parseKnipJsonReport('{bad-json'), /Invalid knip JSON/i);
+  assert.throws(
+    () => extractKnipExecStdout({ code: 2, stdout: '{"issues":[]}', stderr: 'config error' }),
+    /Failed to execute knip/i,
+  );
 }
 
 if (import.meta.main) {
@@ -258,16 +328,31 @@ if (import.meta.main) {
     runKnipSelfTest();
     console.log('[check:knip] self-test passed.');
   } else {
-    const updateRatchet = argv.includes('--update-ratchet');
-    const result = await runKnipCheck(defaultRepoRoot, { updateRatchet });
-    if (result.errors.length === 0) {
-      console.log(`[check:knip] ok — ${result.summary}`);
-    } else {
-      console.error(`[check:knip] FAILED (${result.errors.length} issue(s)):`);
-      for (const err of result.errors) {
-        console.error(`  ${err}`);
+    const controller = new AbortController();
+    const onSignal = (sig: NodeJS.Signals) => {
+      controller.abort();
+      process.exitCode = sig === 'SIGINT' ? 130 : 143;
+    };
+    process.on('SIGINT', onSignal);
+    process.on('SIGTERM', onSignal);
+    try {
+      const updateRatchet = argv.includes('--update-ratchet');
+      const result = await runKnipCheck(defaultRepoRoot, {
+        updateRatchet,
+        signal: controller.signal,
+      });
+      if (result.errors.length === 0) {
+        console.log(`[check:knip] ok — ${result.summary}`);
+      } else {
+        console.error(`[check:knip] FAILED (${result.errors.length} issue(s)):`);
+        for (const err of result.errors) {
+          console.error(`  ${err}`);
+        }
+        process.exitCode = 1;
       }
-      process.exitCode = 1;
+    } finally {
+      process.off('SIGINT', onSignal);
+      process.off('SIGTERM', onSignal);
     }
   }
 }
