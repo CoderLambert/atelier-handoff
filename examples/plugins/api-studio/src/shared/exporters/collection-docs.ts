@@ -174,7 +174,7 @@ export function exportCollectionAsHtmlDoc(
   collection.endpoints.forEach((ep, idx) => {
     const anchor = `ep-${idx + 1}`;
     const color = Object.prototype.hasOwnProperty.call(methodColors, ep.method)
-      ? methodColors[ep.method]!
+      ? (methodColors[ep.method] ?? '#64748b')
       : '#64748b';
     const epSecrets = [...collectEndpointSecrets(ep), ...extraSecretValues];
     const safeUrl = redactSecretsInString(redactEndpointUrl(ep), epSecrets);

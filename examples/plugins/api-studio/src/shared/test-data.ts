@@ -44,7 +44,8 @@ export function parseCsvRecords(rawCsv: string): string[][] {
   let inQuotes = false;
 
   for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i]!;
+    const ch = text[i];
+    if (ch === undefined) continue;
     if (inQuotes) {
       if (ch === '"') {
         if (text[i + 1] === '"') {
@@ -145,7 +146,11 @@ export function parseTestDataset(rawText: string, formatHint?: 'csv' | 'json'): 
   if (records.length < 2) {
     throw new Error('CSV dataset must include a header row and at least one data row.');
   }
-  const headers = records[0]!.map((h) => h.trim()).filter((h) => h && !FORBIDDEN_KEYS.has(h));
+  const headerRow = records[0];
+  if (!headerRow) {
+    throw new Error('CSV dataset must include a header row and at least one data row.');
+  }
+  const headers = headerRow.map((h) => h.trim()).filter((h) => h && !FORBIDDEN_KEYS.has(h));
   if (headers.length === 0) {
     throw new Error('CSV header row has no valid column names.');
   }
@@ -153,8 +158,10 @@ export function parseTestDataset(rawText: string, formatHint?: 'csv' | 'json'): 
   const truncated = dataRecords.length > MAX_TEST_DATASET_ROWS;
   const rows: TestDatasetRow[] = dataRecords.slice(0, MAX_TEST_DATASET_ROWS).map((rec) => {
     const entries: Array<[string, string]> = [];
-    for (let i = 0; i < records[0]!.length; i += 1) {
-      const col = records[0]![i]!.trim();
+    for (let i = 0; i < headerRow.length; i += 1) {
+      const rawCol = headerRow[i];
+      if (rawCol === undefined) continue;
+      const col = rawCol.trim();
       if (!col || FORBIDDEN_KEYS.has(col)) continue;
       entries.push([col, (rec[i] ?? '').trim()]);
     }

@@ -62,7 +62,8 @@ function tokenizeShellArgs(command: string): string[] {
   let hasToken = false;
 
   for (let i = 0; i < normalized.length; i++) {
-    const ch = normalized[i]!;
+    const ch = normalized[i];
+    if (ch === undefined) continue;
     if (quote === "'") {
       if (ch === "'") {
         quote = null;
@@ -73,7 +74,7 @@ function tokenizeShellArgs(command: string): string[] {
     }
     if (quote === '"') {
       if (ch === '\\' && i + 1 < normalized.length) {
-        const next = normalized[i + 1]!;
+        const next = normalized[i + 1];
         if (next === '"' || next === '\\' || next === '$' || next === '`') {
           current += next;
           i += 1;
@@ -94,10 +95,13 @@ function tokenizeShellArgs(command: string): string[] {
       continue;
     }
     if (ch === '\\' && i + 1 < normalized.length) {
-      current += normalized[i + 1]!;
-      hasToken = true;
-      i += 1;
-      continue;
+      const next = normalized[i + 1];
+      if (next !== undefined) {
+        current += next;
+        hasToken = true;
+        i += 1;
+        continue;
+      }
     }
     if (/\s/u.test(ch)) {
       if (hasToken || current.length > 0) {
@@ -132,7 +136,11 @@ export function parseCurlCommand(rawCurl: string): ApiEndpoint {
   let auth: AuthConfig = { type: 'none' };
 
   while (idx < tokens.length) {
-    const token = tokens[idx]!;
+    const token = tokens[idx];
+    if (token === undefined) {
+      idx += 1;
+      continue;
+    }
     if (token === '-X' || token === '--request') {
       method = normalizeMethod(tokens[idx + 1], 'GET');
       idx += 2;

@@ -188,19 +188,30 @@ export async function runEngineReplace(
 
   if (input.engine === 'ast' && projectId) {
     const effectiveRewrite = input.astDeleteMatch ? '' : input.replaceQuery;
+    const firstLivePath = livePaths[0];
+    if (input.singleMatch && firstLivePath === undefined) {
+      const refreshed = await runEngineSearch({ ...input, showReplace: true });
+      return {
+        summaryMessage: t('search.astReplaceConflict'),
+        toastTone: 'warning',
+        toastDurationMs: 3200,
+        refreshed,
+      };
+    }
     const astRes = await replaceAstWorkspace(projectId, {
       pattern: input.query,
       rewrite: effectiveRewrite,
       language: input.astLanguage,
       include: inc || undefined,
       exclude: exc || undefined,
-      ...(input.singleMatch &&
+      ...(firstLivePath !== undefined &&
+      input.singleMatch &&
       input.singleMatch.endLine !== undefined &&
       input.singleMatch.endColumn !== undefined &&
       input.singleMatch.expectedText !== undefined
         ? {
             singleMatch: {
-              path: livePaths[0]!,
+              path: firstLivePath,
               line: input.singleMatch.line,
               column: input.singleMatch.column,
               endLine: input.singleMatch.endLine,

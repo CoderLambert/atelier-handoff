@@ -36,7 +36,8 @@ export function createMockActions(
       runtime.sdk.ui.toast({ message: 'Mock server stopped', tone: 'info', durationMs: 2000 });
     },
     async applyMockBaseUrlToActiveEnv() {
-      if (!runtime.getState().mock.baseUrl) return;
+      const mockBaseUrl = runtime.getState().mock.baseUrl;
+      if (!mockBaseUrl) return;
       const activeId = runtime.getState().activeEnvId ?? runtime.getState().environments[0]?.id;
       if (!activeId) return;
       const nextEnvs = runtime.getState().environments.map((env) => {
@@ -44,23 +45,21 @@ export function createMockActions(
         const hasBase = env.variables.some((v) => v.key === 'baseUrl');
         const variables = hasBase
           ? env.variables.map((v) =>
-              v.key === 'baseUrl'
-                ? { ...v, value: runtime.getState().mock.baseUrl!, enabled: true, secret: false }
-                : v,
+              v.key === 'baseUrl' ? { ...v, value: mockBaseUrl, enabled: true, secret: false } : v,
             )
           : [
               ...env.variables,
               {
                 id: `var-mock-base`,
                 key: 'baseUrl',
-                value: runtime.getState().mock.baseUrl!,
+                value: mockBaseUrl,
                 secret: false,
                 enabled: true,
               },
             ];
         return {
           ...env,
-          baseUrl: runtime.getState().mock.baseUrl!,
+          baseUrl: mockBaseUrl,
           variables,
           updatedAt: new Date().toISOString(),
         };

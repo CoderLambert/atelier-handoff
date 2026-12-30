@@ -1,20 +1,25 @@
 /**
  * @file Code Explorer IDE 顶栏 Quick Open（⌘P）触发器与模糊文件跳转弹框。
- * @implementation 挂载于宿主通用 ide-header-actions 槽位，支持 Cmd/Ctrl+P 快捷键与命令面板唤起、Portal 模态框、全键盘导航、path:line[:col] 跳转，以及已打开/Pinned/Git 变更优先排序。
- * @updated 2026-12-29T22:45:00-08:00
+ * @implementation 薄协调层：挂载于宿主通用 ide-header-actions 槽位，管理索引缓存、快捷键、键盘导航与 Portal 模态壳，复用 quick-open-helpers 与 QuickOpenResultList。
+ * @updated 2026-12-29T23:45:00-08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { AtelierHostSDK, PluginSlotRenderProps } from '@atelier/plugin-sdk';
-import { FileCode, Pin, Search, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
+import { HostTooltip } from './host-ui-registry';
 import { usePluginI18n } from './i18n';
 import { isGoToLineShortcut } from './keyboard-navigation';
-import { extractDocumentSymbols, type OutlineSymbolKind } from './outline-utils';
+import { extractDocumentSymbols } from './outline-utils';
+import {
+  isWorkbenchVisibleInDom,
+  type WorkspaceIndexCacheEntry,
+} from './quick-open/quick-open-helpers';
+import { QuickOpenResultList } from './quick-open/QuickOpenResultList';
 import {
   parseQuickOpenQuery,
   rankQuickOpenCandidates,
   rankQuickOpenSymbols,
-  splitHighlightSegments,
   type QuickOpenScoredItem,
   type QuickOpenSymbolItem,
 } from './quick-open-utils';
@@ -25,49 +30,15 @@ import {
   type GitStatusResponse,
   type ListAllFilesResponse,
 } from './types';
-import { HostTooltip } from './host-ui-registry';
+
 export interface QuickOpenPaletteProps extends PluginSlotRenderProps {
   readonly sdk: AtelierHostSDK;
   readonly actions: CodeExplorerActions;
 }
-interface WorkspaceIndexCacheEntry {
-  readonly files: readonly string[];
-  readonly truncated: boolean;
-}
+
 const workspaceIndexCache = new Map<string, WorkspaceIndexCacheEntry>();
 const IS_MAC =
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/iu.test(navigator.platform || '');
-const SYMBOL_KIND_BADGE: Record<OutlineSymbolKind, string> = {
-  function: 'fn',
-  class: 'cls',
-  interface: 'iface',
-  type: 'type',
-  enum: 'enum',
-  method: 'mtd',
-  const: 'const',
-  heading: 'H',
-  property: 'prop',
-};
-
-function isWorkbenchVisibleInDom(): boolean {
-  if (typeof document === 'undefined') return false;
-  return Boolean(
-    document.querySelector('[data-workbench-shell="true"][data-workbench-visible="true"]'),
-  );
-}
-
-function renderHighlighted(text: string, indices: readonly number[]) {
-  const segments = splitHighlightSegments(text, indices);
-  return segments.map((seg, i) =>
-    seg.hit ? (
-      <mark key={i} className="ce-qo-hit">
-        {seg.text}
-      </mark>
-    ) : (
-      <span key={i}>{seg.text}</span>
-    ),
-  );
-}
 
 export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPaletteProps) {
   const { t } = usePluginI18n();
@@ -495,114 +466,21 @@ export function QuickOpenPalette({ projectId, sdk, actions }: QuickOpenPalettePr
                   {error}
                 </div>
               ) : (
-                <div
-                  ref={listRef}
-                  id="ce-qo-listbox"
-                  className="ce-qo-list"
-                  role="listbox"
-                  aria-label="Matching files"
-                >
-                  {isSymbolMode ? (
-                    !activeTab ? (
-                      <div className="ce-qo-empty" role="status">
-                        {t('quickOpen.symbolsNoFile')}
-                      </div>
-                    ) : symbolItems.length === 0 ? (
-                      <div className="ce-qo-empty" role="status">
-                        {t('quickOpen.symbolsEmpty')}
-                      </div>
-                    ) : (
-                      symbolItems.map((symItem, idx) => {
-                        const selected = idx === safeActiveIndex;
-                        return (
-                          <button
-                            key={`${symItem.symbol.kind}:${symItem.symbol.name}:${symItem.symbol.line}`}
-                            id={`ce-qo-opt-${idx}`}
-                            type="button"
-                            role="option"
-                            aria-selected={selected}
-                            data-selected={selected ? 'true' : undefined}
-                            className="ce-qo-item"
-                            onMouseEnter={() => setActiveIndex(idx)}
-                            onClick={() => handleSelectSymbol(symItem)}
-                          >
-                            <span className="ce-qo-sym-kind" data-kind={symItem.symbol.kind}>
-                              {SYMBOL_KIND_BADGE[symItem.symbol.kind]}
-                            </span>
-                            <span className="ce-qo-item-main">
-                              <span className="ce-qo-item-name">
-                                {renderHighlighted(symItem.symbol.name, symItem.matchedIndices)}
-                              </span>
-                            </span>
-                            <span className="ce-qo-sym-line">:{symItem.symbol.line}</span>
-                          </button>
-                        );
-                      })
-                    )
-                  ) : isLinePromptOnly && editorTabs.state.activePath ? (
-                    <div className="ce-qo-empty" role="status">
-                      {t('quickOpen.goToLinePrompt', { path: editorTabs.state.activePath })}
-                    </div>
-                  ) : loading && items.length === 0 ? (
-                    <div className="ce-qo-empty" role="status">
-                      {t('quickOpen.indexing')}
-                    </div>
-                  ) : items.length === 0 ? (
-                    <div className="ce-qo-empty" role="status">
-                      {parsedQuery.line && !parsedQuery.fileQuery && editorTabs.state.activePath
-                        ? t('quickOpen.jumpActive', {
-                            line: parsedQuery.line,
-                            path: editorTabs.state.activePath,
-                          })
-                        : t('quickOpen.noMatches')}
-                    </div>
-                  ) : (
-                    items.map((item, idx) => {
-                      const selected = idx === safeActiveIndex;
-                      return (
-                        <button
-                          key={item.path}
-                          id={`ce-qo-opt-${idx}`}
-                          type="button"
-                          role="option"
-                          aria-selected={selected}
-                          data-selected={selected ? 'true' : undefined}
-                          className="ce-qo-item"
-                          onMouseEnter={() => setActiveIndex(idx)}
-                          onClick={() => handleSelectItem(item)}
-                        >
-                          <FileCode size={13} className="ce-qo-item-icon" aria-hidden="true" />
-                          <span className="ce-qo-item-main">
-                            <span className="ce-qo-item-name">
-                              {renderHighlighted(item.basename, item.basenameMatchedIndices)}
-                            </span>
-                            {item.dirPath && (
-                              <span className="ce-qo-item-dir">
-                                {renderHighlighted(item.dirPath, item.dirMatchedIndices)}
-                              </span>
-                            )}
-                          </span>
-                          <span className="ce-qo-item-badges">
-                            {item.isDirty && (
-                              <span className="ce-pill ce-pill--dirty">
-                                {t('quickOpen.unsaved')}
-                              </span>
-                            )}
-                            {item.isOpen && !item.isDirty && (
-                              <span className="ce-pill ce-pill--muted">{t('quickOpen.open')}</span>
-                            )}
-                            {item.isPinned && (
-                              <Pin size={11} className="ce-qo-pin-icon" aria-label="Pinned" />
-                            )}
-                            {item.gitStatus && (
-                              <span className="ce-qo-git-badge">{item.gitStatus}</span>
-                            )}
-                          </span>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
+                <QuickOpenResultList
+                  listRef={listRef}
+                  isSymbolMode={isSymbolMode}
+                  isLinePromptOnly={isLinePromptOnly}
+                  activeTab={activeTab}
+                  activePath={editorTabs.state.activePath}
+                  symbolItems={symbolItems}
+                  items={items}
+                  parsedQuery={parsedQuery}
+                  loading={loading}
+                  safeActiveIndex={safeActiveIndex}
+                  onHoverIndex={setActiveIndex}
+                  onSelectItem={handleSelectItem}
+                  onSelectSymbol={handleSelectSymbol}
+                />
               )}
 
               <div className="ce-qo-footer">

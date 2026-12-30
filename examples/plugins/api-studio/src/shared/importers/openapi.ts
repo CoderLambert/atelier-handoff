@@ -146,17 +146,19 @@ export function importOpenApiDocument(
         ? operation.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
         : [];
       let folderId: string | null = null;
-      if (tags.length > 0) {
-        const tagName = tags[0]!;
-        if (!folderMap.has(tagName)) {
-          folderMap.set(tagName, {
+      const tagName = tags[0];
+      if (tagName !== undefined) {
+        let folder = folderMap.get(tagName);
+        if (!folder) {
+          folder = {
             id: makeId('fld', `${origin}:${tagName}`),
             name: tagName,
             parentId: null,
             source: { kind: sourceKind, origin, externalId: `tag:${tagName}`, syncedAt: now },
-          });
+          };
+          folderMap.set(tagName, folder);
         }
-        folderId = folderMap.get(tagName)!.id;
+        folderId = folder.id;
       }
 
       // Deduplicate parameters by (in, name): operation-level overrides path-level

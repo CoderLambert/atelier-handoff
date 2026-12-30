@@ -88,11 +88,12 @@ const KIND_PRIORITY: Readonly<Record<LspProgressItem['kind'], number>> = {
 export function selectPrimaryLspProgress(
   items: readonly LspProgressItem[],
 ): LspProgressItem | null {
-  if (items.length === 0) return null;
-  let best = items[0]!;
+  const first = items[0];
+  if (!first) return null;
+  let best = first;
   for (let i = 1; i < items.length; i += 1) {
-    const candidate = items[i]!;
-    if (KIND_PRIORITY[candidate.kind] < KIND_PRIORITY[best.kind]) {
+    const candidate = items[i];
+    if (candidate && KIND_PRIORITY[candidate.kind] < KIND_PRIORITY[best.kind]) {
       best = candidate;
     }
   }
@@ -277,7 +278,8 @@ export function LspProgressPill({
     );
   }
 
-  const primary = selectPrimaryLspProgress(items)!;
+  const primary = selectPrimaryLspProgress(items);
+  if (!primary) return null;
   const server = formatLspServerDisplayName(primary.serverId);
   let label: string;
   if (primary.kind === 'starting') {

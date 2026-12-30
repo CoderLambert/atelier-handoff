@@ -36,14 +36,15 @@ export function parseJsoncWithComments(rawText: string): {
       continue;
     }
     const keyMatch = trimmed.match(/^"((?:[^"\\]|\\.)+)"\s*:/u);
-    if (keyMatch) {
-      const key = keyMatch[1]!;
+    const key = keyMatch?.[1];
+    if (key !== undefined) {
       // Check trailing // comment outside quotes on the same line
       let inStr = false;
       let escaped = false;
       let trailing = '';
       for (let i = 0; i < line.length - 1; i++) {
-        const ch = line[i]!;
+        const ch = line[i];
+        if (ch === undefined) continue;
         if (escaped) {
           escaped = false;
           continue;
@@ -83,7 +84,8 @@ export function parseJsoncWithComments(rawText: string): {
   let inString = false;
   let escaped = false;
   for (let i = 0; i < rawText.length; i++) {
-    const ch = rawText[i]!;
+    const ch = rawText[i];
+    if (ch === undefined) continue;
     const next = rawText[i + 1];
     if (inString) {
       out += ch;
@@ -119,7 +121,8 @@ export function parseJsoncWithComments(rawText: string): {
   inString = false;
   escaped = false;
   for (let i = 0; i < out.length; i++) {
-    const ch = out[i]!;
+    const ch = out[i];
+    if (ch === undefined) continue;
     if (inString) {
       clean += ch;
       if (escaped) escaped = false;
@@ -134,7 +137,11 @@ export function parseJsoncWithComments(rawText: string): {
     }
     if (ch === ',') {
       let j = i + 1;
-      while (j < out.length && /\s/u.test(out[j]!)) j++;
+      while (j < out.length) {
+        const ws = out[j];
+        if (ws === undefined || !/\s/u.test(ws)) break;
+        j++;
+      }
       if (out[j] === '}' || out[j] === ']') {
         continue;
       }

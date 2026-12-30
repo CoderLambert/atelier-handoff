@@ -108,8 +108,8 @@ function parseMarkdownBlocks(raw: string): MdBlock[] {
       }
       const first = (qLines[0] ?? '').trim();
       const calloutMatch = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]$/iu.exec(first);
-      if (calloutMatch) {
-        const callout = calloutMatch[1]!.toLowerCase() as CalloutKind;
+      if (calloutMatch?.[1]) {
+        const callout = calloutMatch[1].toLowerCase() as CalloutKind;
         const bodyLines = qLines.slice(1).filter((l) => l.trim().length > 0);
         blocks.push({ kind: 'callout', callout, lines: bodyLines });
       } else {

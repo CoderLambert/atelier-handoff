@@ -107,8 +107,9 @@ export function RequestBodyPanel({
           else if (e.key === 'Home') nextIdx = 0;
           else if (e.key === 'End') nextIdx = BODY_MODES.length - 1;
           if (nextIdx >= 0) {
+            const nextMode = BODY_MODES[nextIdx];
+            if (!nextMode) return;
             e.preventDefault();
-            const nextMode = BODY_MODES[nextIdx]!;
             selectBodyMode(nextMode);
             const btns = e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]');
             btns[nextIdx]?.focus();

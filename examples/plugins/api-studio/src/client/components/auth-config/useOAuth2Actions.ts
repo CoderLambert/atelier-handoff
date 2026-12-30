@@ -58,25 +58,27 @@ export function useOAuth2Actions({
   const authRef = useRef(auth);
   authRef.current = auth;
   const isMountedRef = useRef(true);
+  const scopeGenRef = useRef(0);
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+      scopeGenRef.current += 1;
+      if (pollTimerRef.current) {
+        clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
     };
   }, []);
 
   // Reset PKCE session if scope changes
   useEffect(() => {
+    scopeGenRef.current += 1;
     setPkceSession(null);
     setManualCodeInput('');
     setOauthError(null);
+    setBusy(false);
     if (pollTimerRef.current) {
       clearInterval(pollTimerRef.current);
       pollTimerRef.current = null;
@@ -85,10 +87,12 @@ export function useOAuth2Actions({
 
   const handleFetchToken = async (grantType: 'client_credentials' | 'refresh_token') => {
     if (auth.type !== 'oauth2') return;
+    const gen = scopeGenRef.current;
     setBusy(true);
     setOauthError(null);
     try {
       const res = await actions.fetchOAuth2Token(scopeKind, scopeId, auth, grantType);
+      if (!isMountedRef.current || scopeGenRef.current !== gen) return;
       onChange({
         ...auth,
         clientSecret: '',
@@ -99,15 +103,19 @@ export function useOAuth2Actions({
       });
       sdk.ui.toast({ message: t('oauth2TokenActive'), tone: 'success', durationMs: 2200 });
     } catch (err) {
+      if (!isMountedRef.current || scopeGenRef.current !== gen) return;
       setOauthError(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(false);
+      if (isMountedRef.current && scopeGenRef.current === gen) {
+        setBusy(false);
+      }
     }
   };
 
   const handleExchangeCode = async (sessionId: string, codeOrUrl: string) => {
     const curAuth = authRef.current;
     if (curAuth.type !== 'oauth2') return;
+    const gen = scopeGenRef.current;
     setBusy(true);
     setOauthError(null);
     try {
@@ -118,7 +126,7 @@ export function useOAuth2Actions({
         curAuth,
         codeOrUrl,
       );
-      if (!isMountedRef.current) return;
+      if (!isMountedRef.current || scopeGenRef.current !== gen) return;
       setPkceSession(null);
       setManualCodeInput('');
       onChange({
@@ -131,28 +139,33 @@ export function useOAuth2Actions({
       });
       sdk.ui.toast({ message: t('oauth2TokenActive'), tone: 'success', durationMs: 2200 });
     } catch (err) {
+      if (!isMountedRef.current || scopeGenRef.current !== gen) return;
       setOauthError(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(false);
+      if (isMountedRef.current && scopeGenRef.current === gen) {
+        setBusy(false);
+      }
     }
   };
 
   const handleStartPkce = async () => {
     if (auth.type !== 'oauth2') return;
+    const gen = scopeGenRef.current;
     setBusy(true);
     setOauthError(null);
     try {
       const session = await actions.startOAuth2Pkce(auth);
+      if (!isMountedRef.current || scopeGenRef.current !== gen) return;
       setPkceSession(session);
       if (session.listeningLocalhost) {
         if (pollTimerRef.current) clearInterval(pollTimerRef.current);
         let pollInFlight = false;
         pollTimerRef.current = setInterval(async () => {
-          if (pollInFlight || !isMountedRef.current) return;
+          if (pollInFlight || !isMountedRef.current || scopeGenRef.current !== gen) return;
           pollInFlight = true;
           try {
             const st = await actions.pollOAuth2Pkce(session.sessionId);
-            if (!isMountedRef.current) return;
+            if (!isMountedRef.current || scopeGenRef.current !== gen) return;
             if (!st.found) {
               if (pollTimerRef.current) clearInterval(pollTimerRef.current);
               pollTimerRef.current = null;
@@ -175,18 +188,23 @@ export function useOAuth2Actions({
         }, 1200);
       }
     } catch (err) {
+      if (!isMountedRef.current || scopeGenRef.current !== gen) return;
       setOauthError(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(false);
+      if (isMountedRef.current && scopeGenRef.current === gen) {
+        setBusy(false);
+      }
     }
   };
 
   const handleClearToken = async () => {
     if (auth.type !== 'oauth2') return;
+    const gen = scopeGenRef.current;
     setBusy(true);
     setOauthError(null);
     try {
       await actions.clearOAuth2Token(scopeKind, scopeId);
+      if (!isMountedRef.current || scopeGenRef.current !== gen) return;
       onChange({
         ...auth,
         hasAccessToken: false,
@@ -194,9 +212,12 @@ export function useOAuth2Actions({
         expiresAt: undefined,
       });
     } catch (err) {
+      if (!isMountedRef.current || scopeGenRef.current !== gen) return;
       setOauthError(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(false);
+      if (isMountedRef.current && scopeGenRef.current === gen) {
+        setBusy(false);
+      }
     }
   };
 

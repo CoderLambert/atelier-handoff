@@ -239,9 +239,10 @@ export function DocResponsesSection({
                                         <button
                                           type="button"
                                           className="as-ref-chip"
-                                          onClick={() =>
-                                            void actions.jumpToSchemaByName(docColId, f.refName!)
-                                          }
+                                          onClick={() => {
+                                            if (f.refName)
+                                              void actions.jumpToSchemaByName(docColId, f.refName);
+                                          }}
                                         >
                                           {f.typeLabel}
                                         </button>

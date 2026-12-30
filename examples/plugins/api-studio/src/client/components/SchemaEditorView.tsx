@@ -241,8 +241,10 @@ export function SchemaEditorView({
             else if (e.key === 'Home') nextIdx = 0;
             else if (e.key === 'End') nextIdx = order.length - 1;
             if (nextIdx >= 0) {
+              const nextMode = order[nextIdx];
+              if (!nextMode) return;
               e.preventDefault();
-              setMode(order[nextIdx]!);
+              setMode(nextMode);
               e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIdx]?.focus();
             }
           }}

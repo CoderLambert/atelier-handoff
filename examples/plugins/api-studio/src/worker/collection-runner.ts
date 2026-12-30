@@ -77,25 +77,28 @@ export async function executeCollectionRun(
     await runWorkspaceScan();
   }
 
-  const col = params.collectionId
+  const requestedCollectionId = params.collectionId;
+  const col = requestedCollectionId
     ? workerState.collections.find(
         (c) =>
-          c.id === params.collectionId ||
-          c.name.toLowerCase() === params.collectionId!.toLowerCase(),
+          c.id === requestedCollectionId ||
+          c.name.toLowerCase() === requestedCollectionId.toLowerCase(),
       )
     : workerState.collections[0];
 
   if (!col) {
     throw new Error(
-      params.collectionId
-        ? `Collection "${params.collectionId}" not found.`
+      requestedCollectionId
+        ? `Collection "${requestedCollectionId}" not found.`
         : 'No collections available. Import an OpenAPI/Postman spec or run /api-scan first.',
     );
   }
 
-  const folder = params.folderId
+  const requestedFolderId = params.folderId;
+  const folder = requestedFolderId
     ? col.folders.find(
-        (f) => f.id === params.folderId || f.name.toLowerCase() === params.folderId!.toLowerCase(),
+        (f) =>
+          f.id === requestedFolderId || f.name.toLowerCase() === requestedFolderId.toLowerCase(),
       )
     : null;
 
@@ -166,7 +169,8 @@ export async function executeCollectionRun(
   let stopped = false;
 
   for (let iterIdx = 0; iterIdx < iterations.length && !stopped; iterIdx++) {
-    const iter = iterations[iterIdx]!;
+    const iter = iterations[iterIdx];
+    if (!iter) continue;
     const iterEnv = iter.row ? mergeEnvWithDatasetRow(env, iter.row) : env;
     const iterSecrets = iter.row ? extractDatasetRowSecretValues(iter.row, env) : undefined;
     const iterSecretKeys = iter.row ? extractDatasetRowSecretKeys(iter.row, env) : undefined;
@@ -189,7 +193,8 @@ export async function executeCollectionRun(
         }
         remainingTimeoutMs = remaining;
       }
-      const target = runTargets[i]!;
+      const target = runTargets[i];
+      if (!target) continue;
       const ep = target.endpoint;
       const execRes = await executeHttpRequest({
         endpoint: ep,
@@ -288,7 +293,8 @@ export async function executeCollectionRun(
 export function drainStream(state: ActiveStreamState): void {
   if (state.cancelled) return;
   while (state.queue.length > 0 && state.sentBytes - state.ackedBytes < STREAM_WINDOW_BYTES) {
-    const chunk = state.queue.shift()!;
+    const chunk = state.queue.shift();
+    if (chunk === undefined) break;
     const bytes = Math.max(1, Buffer.byteLength(JSON.stringify(chunk), 'utf8'));
     state.sentBytes += bytes;
     process.send?.({ kind: 'stream.chunk', streamId: state.streamId, data: chunk });

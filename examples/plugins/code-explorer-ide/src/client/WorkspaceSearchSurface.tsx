@@ -1,755 +1,137 @@
 /**
  * @file Code Explorer IDE 工作区双引擎（文本 / AST 结构）全局搜索与安全替换视图（同时适配 ide-sidebar 与 ide-main 槽位）。
- * @implementation 复用统一快捷键、结果树与脏标签保护，支持文本正则/全词与 ast-grep 结构化搜索、真实重写预览、单条/单文件/全量安全替换及一键存为项目 AST 规则。
- * @updated 2026-12-29T22:45:00-08:00
+ * @implementation 薄协调层：复用 useWorkspaceSearchController、WorkspaceSearchForm、结果树与 AST 规则弹框，保持全部既有导出与交互行为不变。
+ * @updated 2026-12-29T23:45:00-08:00
  */
-import type { FormEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
-import {
-  ArrowUpDown,
-  ChevronDown,
-  ChevronRight,
-  Eraser,
-  RefreshCw,
-  SlidersHorizontal,
-} from 'lucide-react';
 import { AstRulesModal } from './ast-rules/AstRulesModal';
-import { usePluginI18n } from './i18n';
-import { focusMonacoEditorInput, resolveListNavigationKey } from './keyboard-navigation';
 import {
   AstEmptyPresetsView,
-  AstLanguagePicker,
-  AstRegexMisuseHint,
-  AstTemplatesPopoverButton,
   SaveAsAstRuleButton,
   SearchEngineSwitch,
 } from './search/AstSearchControls';
-import {
-  buildAstRuleDraftFromSearch,
-  detectRegexMisuseInAstPattern,
-  inferAstSearchLanguageFromPath,
-  isOverlyBroadAstPatternClient,
-  type AstSearchPreset,
-} from './search/ast-search-helpers';
-import { runEngineReplace, runEngineSearch } from './search/search-engine-runner';
-import { ReplaceAllConfirmBanner, type PendingReplaceAll } from './search/ReplaceAllConfirmBanner';
-import {
-  ClearableCodeInput,
-  SearchFilterDrawer,
-  syncTextareaHeight,
-  TextSearchFlags,
-} from './search/SearchInputControls';
+import { buildAstRuleDraftFromSearch } from './search/ast-search-helpers';
+import { ReplaceAllConfirmBanner } from './search/ReplaceAllConfirmBanner';
 import { SearchResultsTree } from './search/SearchResultsTree';
-import { basename, PLUGIN_ID, type CodeExplorerActions, type SearchMatch } from './types';
-import { HostTooltip } from './host-ui-registry';
+import { PLUGIN_ID, type CodeExplorerActions } from './types';
+import { WorkspaceSearchForm } from './workspace-search/WorkspaceSearchForm';
+import { useWorkspaceSearchController } from './workspace-search/useWorkspaceSearchController';
+
 export interface WorkspaceSearchSurfaceProps {
   readonly projectId: string | null;
   readonly sdk: AtelierHostSDK;
   readonly actions: CodeExplorerActions;
   readonly variant?: 'sidebar' | 'surface';
 }
+
 export function WorkspaceSearchSurface({
   projectId,
   sdk,
   actions,
   variant = 'surface',
 }: WorkspaceSearchSurfaceProps) {
-  const { t } = usePluginI18n();
-  const searchPanel = actions.useWorkspaceSearch(projectId);
-  const editorTabs = actions.useEditorTabs(projectId);
-  const {
-    engine,
-    astLanguage,
-    astLanguageAuto,
-    astDeleteMatch,
-    query,
-    replaceQuery,
-    caseSensitive,
-    wholeWord,
-    useRegex,
-    includePattern,
-    excludePattern,
-    showReplace,
-    showFilters,
-    executedParams,
-    result,
-    error,
-  } = searchPanel.state;
-  const isAstEngine = engine === 'ast';
-  const [loading, setLoading] = useState(false);
-  const [replacing, setReplacing] = useState(false);
-  const [pendingReplaceAll, setPendingReplaceAll] = useState<PendingReplaceAll | null>(null);
-  const [replaceSummary, setReplaceSummary] = useState('');
-  const [activeMatchIndex, setActiveMatchIndex] = useState(-1);
-  const [astRuleModalOpen, setAstRuleModalOpen] = useState(false);
-  const searchGenRef = useRef(0);
-  const astAbortRef = useRef<AbortController | null>(null);
-  const lastEngineRef = useRef(engine);
-  const searchInputRef = useRef<HTMLTextAreaElement | null>(null);
-  const replaceInputRef = useRef<HTMLTextAreaElement | null>(null);
-  const resultsRef = useRef<HTMLDivElement | null>(null);
-  const queryRef = useRef(query);
-  queryRef.current = query;
-  const confirmCancelRef = useRef<HTMLButtonElement | null>(null);
-  const editorTabsRef = useRef(editorTabs);
-  editorTabsRef.current = editorTabs;
-  useEffect(() => {
-    searchGenRef.current += 1;
-    astAbortRef.current?.abort();
-    setLoading(false);
-    setReplacing(false);
-    setPendingReplaceAll(null);
-    setReplaceSummary('');
-    setAstRuleModalOpen(false);
-    return () => {
-      searchGenRef.current += 1;
-      astAbortRef.current?.abort();
-    };
-  }, [projectId]);
-  const activeEditorPath = editorTabs.state.activePath;
-  useEffect(() => {
-    if (!astLanguageAuto || !activeEditorPath) return;
-    const inferred = inferAstSearchLanguageFromPath(activeEditorPath);
-    if (inferred !== astLanguage) {
-      searchPanel.setAstLanguage(inferred, true);
-    }
-  }, [activeEditorPath, astLanguage, astLanguageAuto, searchPanel]);
-  const dirtyTabSet = useMemo(() => {
-    const set = new Set<string>();
-    for (const tab of editorTabs.state.tabs) {
-      if (tab.isDirty) set.add(tab.path);
-    }
-    return set;
-  }, [editorTabs.state.tabs]);
-  const isResultStale = Boolean(
-    result &&
-    executedParams &&
-    ((executedParams.engine ?? 'text') !== engine ||
-      executedParams.query !== query.trim() ||
-      executedParams.includePattern !== includePattern.trim() ||
-      executedParams.excludePattern !== excludePattern.trim() ||
-      (isAstEngine
-        ? executedParams.astLanguage !== astLanguage ||
-          (showReplace &&
-            ((executedParams.astReplaceQuery ?? '') !== (astDeleteMatch ? '' : replaceQuery) ||
-              Boolean(executedParams.astDeleteMatch) !== astDeleteMatch))
-        : executedParams.caseSensitive !== caseSensitive ||
-          executedParams.wholeWord !== wholeWord ||
-          executedParams.useRegex !== useRegex)),
-  );
-  useEffect(() => {
-    if (isResultStale && pendingReplaceAll) setPendingReplaceAll(null);
-  }, [isResultStale, pendingReplaceAll]);
-  useEffect(() => {
-    syncTextareaHeight(searchInputRef.current);
-  }, [query]);
-  useEffect(() => {
-    if (showReplace) syncTextareaHeight(replaceInputRef.current);
-  }, [replaceQuery, showReplace]);
-  useEffect(() => {
-    if (!pendingReplaceAll) return;
-    requestAnimationFrame(() => confirmCancelRef.current?.focus());
-  }, [pendingReplaceAll]);
-  const executeSearch = useCallback(
-    async (
-      explicitQuery?: string,
-      overrides?: { readonly replace?: string; readonly deleteMatch?: boolean },
-    ) => {
-      const q = (explicitQuery ?? query).trim();
-      if (!q) return;
-      if (isAstEngine) {
-        if (!projectId) return;
-        if (isOverlyBroadAstPatternClient(q)) {
-          searchPanel.setError(t('search.astBroadPattern'));
-          return;
-        }
-      }
-      const gen = ++searchGenRef.current;
-      astAbortRef.current?.abort();
-      const controller = isAstEngine ? new AbortController() : null;
-      astAbortRef.current = controller;
-      setLoading(true);
-      setPendingReplaceAll(null);
-      searchPanel.setError('');
-      try {
-        const out = await runEngineSearch({
-          engine,
-          projectId,
-          sdk,
-          query: q,
-          showReplace,
-          replaceQuery: overrides?.replace ?? replaceQuery,
-          astLanguage,
-          astDeleteMatch: overrides?.deleteMatch ?? astDeleteMatch,
-          caseSensitive,
-          wholeWord,
-          useRegex,
-          includePattern,
-          excludePattern,
-          signal: controller?.signal,
-        });
-        if (searchGenRef.current !== gen || controller?.signal.aborted) return;
-        searchPanel.setResult(out.result, out.executedParams);
-      } catch (err) {
-        if (searchGenRef.current !== gen || controller?.signal.aborted) return;
-        searchPanel.setError(err instanceof Error ? err.message : String(err));
-      } finally {
-        if (searchGenRef.current === gen) setLoading(false);
-      }
-    },
-    [
-      astDeleteMatch,
-      astLanguage,
-      caseSensitive,
-      engine,
-      excludePattern,
-      includePattern,
-      isAstEngine,
-      projectId,
-      query,
-      replaceQuery,
-      sdk,
-      searchPanel,
-      showReplace,
-      t,
-      useRegex,
-      wholeWord,
-    ],
-  );
-  useEffect(() => {
-    if (lastEngineRef.current === engine) return;
-    lastEngineRef.current = engine;
-    setActiveMatchIndex(-1);
-    if (query.trim()) void executeSearch(query);
-  }, [engine, executeSearch, query]);
-  // Debounce AST rewrite preview refresh when replaceQuery or delete mode changes.
-  useEffect(() => {
-    if (!isAstEngine || !showReplace || !result || !executedParams) return;
-    if ((executedParams.engine ?? 'text') !== 'ast') return;
-    if (
-      executedParams.query !== query.trim() ||
-      executedParams.astLanguage !== astLanguage ||
-      executedParams.includePattern !== includePattern.trim() ||
-      executedParams.excludePattern !== excludePattern.trim()
-    ) {
-      return;
-    }
-    const targetReplace = astDeleteMatch ? '' : replaceQuery;
-    if (
-      (executedParams.astReplaceQuery ?? '') === targetReplace &&
-      Boolean(executedParams.astDeleteMatch) === astDeleteMatch
-    ) {
-      return;
-    }
-    const timer = window.setTimeout(() => void executeSearch(), 260);
-    return () => window.clearTimeout(timer);
-  }, [
-    astDeleteMatch,
-    astLanguage,
-    executeSearch,
-    excludePattern,
-    executedParams,
-    includePattern,
-    isAstEngine,
-    query,
-    replaceQuery,
-    result,
-    showReplace,
-  ]);
-  const runSearch = (e?: FormEvent) => {
-    e?.preventDefault();
-    setReplaceSummary('');
-    void executeSearch();
-  };
-
-  const grouped = useMemo(() => {
-    const map = new Map<string, SearchMatch[]>();
-    const matches = Array.isArray(result?.matches) ? result.matches : [];
-    for (const m of matches) {
-      const list = map.get(m.path) ?? [];
-      list.push(m);
-      map.set(m.path, list);
-    }
-    return [...map.entries()];
-  }, [result]);
-
-  const flatMatches = useMemo(() => {
-    const out: SearchMatch[] = [];
-    for (const [, list] of grouped) {
-      for (const m of list) out.push(m);
-    }
-    return out;
-  }, [grouped]);
-
-  const flatMatchIndexByKey = useMemo(() => {
-    const map = new Map<string, number>();
-    flatMatches.forEach((m, idx) => map.set(`${m.path}:${m.line}:${m.column}`, idx));
-    return map;
-  }, [flatMatches]);
-
-  useEffect(() => {
-    setActiveMatchIndex(-1);
-  }, [result, projectId]);
-
-  useEffect(() => {
-    return actions.subscribeFocusSearch((opts) => {
-      const input = searchInputRef.current;
-      if (!input || input.offsetParent === null) return;
-      if (opts?.showReplace) {
-        searchPanel.setShowReplace(true);
-        setPendingReplaceAll(null);
-        if (queryRef.current.trim()) {
-          requestAnimationFrame(() => {
-            const rep = replaceInputRef.current;
-            if (rep && rep.offsetParent !== null) {
-              rep.focus();
-              rep.select();
-            } else {
-              input.focus();
-              input.select();
-            }
-          });
-          return;
-        }
-      }
-      input.focus();
-      input.select();
-    });
-  }, [actions, searchPanel]);
-
-  useEffect(() => {
-    if (activeMatchIndex < 0 || !resultsRef.current) return;
-    resultsRef.current
-      .querySelector<HTMLElement>('[data-active="true"]')
-      ?.scrollIntoView({ block: 'nearest' });
-  }, [activeMatchIndex]);
-
-  const handleSearchKeyDown = useCallback(
-    (event: ReactKeyboardEvent<HTMLElement>, fromInput: boolean) => {
-      if (pendingReplaceAll) return;
-      if (fromInput && event.key === 'Enter') {
-        if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
-        if (activeMatchIndex < 0) {
-          event.preventDefault();
-          setReplaceSummary('');
-          void executeSearch();
-          return;
-        }
-      }
-      if (
-        fromInput &&
-        activeMatchIndex < 0 &&
-        (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
-        queryRef.current.includes('\n')
-      ) {
-        return;
-      }
-      const nav = resolveListNavigationKey(event.key, activeMatchIndex, flatMatches.length);
-      if (nav.action === 'move') {
-        event.preventDefault();
-        setActiveMatchIndex(nav.nextIndex);
-      } else if (nav.action === 'select') {
-        const match = flatMatches[nav.nextIndex];
-        if (match) {
-          event.preventDefault();
-          actions.openFileSurface(match.path, match.line, match.column, projectId);
-        }
-      } else if (nav.action === 'escape') {
-        event.preventDefault();
-        if (activeMatchIndex >= 0) {
-          setActiveMatchIndex(-1);
-          searchInputRef.current?.focus();
-        } else {
-          focusMonacoEditorInput();
-        }
-      }
-    },
-    [actions, activeMatchIndex, executeSearch, flatMatches, pendingReplaceAll, projectId],
-  );
-
-  const performReplace = useCallback(
-    async (options: {
-      readonly paths: readonly string[];
-      readonly skipPaths?: readonly string[];
-      readonly singleMatch?: {
-        readonly line: number;
-        readonly column: number;
-        readonly endLine?: number;
-        readonly endColumn?: number;
-        readonly expectedText?: string;
-      };
-    }) => {
-      const q = query.trim();
-      if (!q || replacing || options.paths.length === 0) return;
-
-      const liveDirtySet = new Set(
-        editorTabsRef.current.state.tabs.filter((tab) => tab.isDirty).map((tab) => tab.path),
-      );
-      const liveSkip = new Set(options.skipPaths ?? []);
-      const livePaths: string[] = [];
-      for (const p of options.paths) {
-        if (liveDirtySet.has(p)) liveSkip.add(p);
-        else livePaths.push(p);
-      }
-      if (livePaths.length === 0) {
-        const msg = t('search.skippedAllDirty');
-        setPendingReplaceAll(null);
-        setReplaceSummary(msg);
-        sdk.ui.toast({ message: msg, tone: 'warning', durationMs: 2800 });
-        return;
-      }
-
-      const gen = ++searchGenRef.current;
-      astAbortRef.current?.abort();
-      setReplacing(true);
-      setPendingReplaceAll(null);
-      searchPanel.setError('');
-      try {
-        const out = await runEngineReplace({
-          engine,
-          projectId,
-          sdk,
-          query: q,
-          showReplace,
-          replaceQuery,
-          astLanguage,
-          astDeleteMatch,
-          caseSensitive,
-          wholeWord,
-          useRegex,
-          includePattern,
-          excludePattern,
-          livePaths,
-          liveSkip,
-          getLiveEditorTabs: () => editorTabsRef.current,
-          singleMatch: options.singleMatch,
-          t,
-        });
-        if (searchGenRef.current !== gen) return;
-        setReplaceSummary(out.summaryMessage);
-        sdk.ui.toast({
-          message: out.summaryMessage,
-          tone: out.toastTone,
-          durationMs: out.toastDurationMs,
-        });
-        searchPanel.setResult(out.refreshed.result, out.refreshed.executedParams);
-      } catch (err) {
-        if (searchGenRef.current !== gen) return;
-        const message = err instanceof Error ? err.message : String(err);
-        searchPanel.setError(message);
-        sdk.ui.toast({ message, tone: 'error', durationMs: 3200 });
-      } finally {
-        if (searchGenRef.current === gen) setReplacing(false);
-      }
-    },
-    [
-      astDeleteMatch,
-      astLanguage,
-      caseSensitive,
-      engine,
-      excludePattern,
-      includePattern,
-      projectId,
-      query,
-      replaceQuery,
-      replacing,
-      sdk,
-      searchPanel,
-      showReplace,
-      t,
-      useRegex,
-      wholeWord,
-    ],
-  );
-
-  const handleRequestReplaceAll = () => {
-    if (grouped.length === 0 || !query.trim() || replacing) return;
-    const eligiblePaths: string[] = [];
-    const dirtyPaths: string[] = [];
-    let eligibleMatchCount = 0;
-    for (const [filePath, list] of grouped) {
-      if (dirtyTabSet.has(filePath)) dirtyPaths.push(filePath);
-      else {
-        eligiblePaths.push(filePath);
-        eligibleMatchCount += list.length;
-      }
-    }
-    setPendingReplaceAll({
-      eligiblePaths,
-      dirtyPaths,
-      eligibleMatchCount,
-      truncated: Boolean(result?.truncated),
-      truncatedReason: result?.truncatedReason ?? null,
-    });
-  };
-
-  const handleReplaceSingleFile = (filePath: string) => {
-    if (dirtyTabSet.has(filePath)) {
-      const msg = t('search.skippedSingleDirty', { name: basename(filePath) });
-      setReplaceSummary(msg);
-      sdk.ui.toast({ message: msg, tone: 'warning', durationMs: 2800 });
-      return;
-    }
-    void performReplace({ paths: [filePath] });
-  };
-
-  const handleReplaceSingleMatch = (match: SearchMatch) => {
-    if (dirtyTabSet.has(match.path)) {
-      const msg = t('search.skippedSingleDirty', { name: basename(match.path) });
-      setReplaceSummary(msg);
-      sdk.ui.toast({ message: msg, tone: 'warning', durationMs: 2800 });
-      return;
-    }
-    void performReplace({
-      paths: [match.path],
-      singleMatch: {
-        line: match.line,
-        column: match.column,
-        endLine: match.endLine,
-        endColumn: match.endColumn,
-        expectedText: match.matchText,
-      },
-    });
-  };
-
-  const handleApplyAstPreset = (preset: AstSearchPreset) => {
-    setActiveMatchIndex(-1);
-    setReplaceSummary('');
-    searchPanel.setQuery(preset.pattern);
-    searchPanel.setReplaceQuery(preset.replace);
-    searchPanel.setAstDeleteMatch(false);
-    if (preset.replace && !showReplace) searchPanel.setShowReplace(true);
-    void executeSearch(preset.pattern, { replace: preset.replace, deleteMatch: false });
-  };
-
-  const handleSwitchEngine = (
-    nextEngine: 'text' | 'ast',
-    opts?: { carryQuery?: string; enableRegex?: boolean },
-  ) => {
-    astAbortRef.current?.abort();
-    setPendingReplaceAll(null);
-    setReplaceSummary('');
-    searchPanel.setEngine(nextEngine, opts);
-  };
-
-  const hasActiveFilters = Boolean(includePattern.trim() || excludePattern.trim());
-  const totalMatches = result?.matches?.length ?? 0;
-  const showRegexMisuseHint = isAstEngine && detectRegexMisuseInAstPattern(query);
-  const firstMatchedItem = flatMatches[0] ?? null;
+  const ctrl = useWorkspaceSearchController({ projectId, sdk, actions });
+  const { t, searchPanel } = ctrl;
 
   return (
     <div
       data-plugin-id={PLUGIN_ID}
       className={variant === 'sidebar' ? 'ce-surface ce-surface--sidebar-search' : 'ce-surface'}
     >
-      <SearchEngineSwitch engine={engine} onChange={handleSwitchEngine} />
+      <SearchEngineSwitch engine={ctrl.engine} onChange={ctrl.handleSwitchEngine} />
 
-      <form className="ce-search-form" onSubmit={runSearch}>
-        <div className="ce-search-row">
-          <HostTooltip content={t('search.toggleReplace')}>
-            <button
-              type="button"
-              className="ce-icon-btn ce-search-toggle-replace"
-              aria-expanded={showReplace}
-              aria-label={t('search.toggleReplace')}
-              onClick={() => {
-                searchPanel.setShowReplace(!showReplace);
-                setPendingReplaceAll(null);
-              }}
-            >
-              {showReplace ? (
-                <ChevronDown size={13} aria-hidden="true" />
-              ) : (
-                <ChevronRight size={13} aria-hidden="true" />
-              )}
-            </button>
-          </HostTooltip>
-          <ClearableCodeInput
-            inputRef={searchInputRef}
-            className="ce-input ce-input--search"
-            value={query}
-            placeholder={isAstEngine ? t('search.astPlaceholder') : t('search.placeholder')}
-            ariaLabel={isAstEngine ? t('search.astPlaceholder') : t('search.placeholder')}
-            ariaActiveDescendant={
-              activeMatchIndex >= 0 ? `ce-search-match-${activeMatchIndex}` : undefined
-            }
-            onChange={(val) => {
-              setActiveMatchIndex(-1);
-              searchPanel.setQuery(val);
-            }}
-            onClear={() => {
-              setActiveMatchIndex(-1);
-              setPendingReplaceAll(null);
-              setReplaceSummary('');
-              searchPanel.setQuery('');
-              searchInputRef.current?.focus();
-            }}
-            onKeyDown={(e) => handleSearchKeyDown(e, true)}
-          />
-        </div>
+      <WorkspaceSearchForm
+        isAstEngine={ctrl.isAstEngine}
+        query={ctrl.query}
+        replaceQuery={ctrl.replaceQuery}
+        showReplace={ctrl.showReplace}
+        showFilters={ctrl.showFilters}
+        astLanguage={ctrl.astLanguage}
+        astLanguageAuto={ctrl.astLanguageAuto}
+        astDeleteMatch={ctrl.astDeleteMatch}
+        caseSensitive={ctrl.caseSensitive}
+        wholeWord={ctrl.wholeWord}
+        useRegex={ctrl.useRegex}
+        includePattern={ctrl.includePattern}
+        excludePattern={ctrl.excludePattern}
+        hasActiveFilters={ctrl.hasActiveFilters}
+        showRegexMisuseHint={ctrl.showRegexMisuseHint}
+        loading={ctrl.loading}
+        replacing={ctrl.replacing}
+        isResultStale={ctrl.isResultStale}
+        groupedCount={ctrl.grouped.length}
+        activeMatchIndex={ctrl.activeMatchIndex}
+        searchInputRef={ctrl.searchInputRef}
+        replaceInputRef={ctrl.replaceInputRef}
+        onSubmit={ctrl.runSearch}
+        onToggleReplace={() => {
+          searchPanel.setShowReplace(!ctrl.showReplace);
+          ctrl.setPendingReplaceAll(null);
+        }}
+        onQueryChange={(val) => {
+          ctrl.setActiveMatchIndex(-1);
+          searchPanel.setQuery(val);
+        }}
+        onClearQuery={() => {
+          ctrl.setActiveMatchIndex(-1);
+          ctrl.setPendingReplaceAll(null);
+          ctrl.setReplaceSummary('');
+          searchPanel.setQuery('');
+          ctrl.searchInputRef.current?.focus();
+        }}
+        onSearchKeyDown={(e) => ctrl.handleSearchKeyDown(e, true)}
+        onReplaceQueryChange={(val) => {
+          if (ctrl.astDeleteMatch) searchPanel.setAstDeleteMatch(false);
+          searchPanel.setReplaceQuery(val);
+        }}
+        onClearReplaceQuery={() => {
+          searchPanel.setReplaceQuery('');
+          ctrl.replaceInputRef.current?.focus();
+        }}
+        onToggleAstDeleteMatch={() => searchPanel.setAstDeleteMatch(!ctrl.astDeleteMatch)}
+        onRequestReplaceAll={ctrl.handleRequestReplaceAll}
+        onSwitchToRegex={() =>
+          ctrl.handleSwitchEngine('text', { carryQuery: ctrl.query, enableRegex: true })
+        }
+        onAstLanguageChange={(lang) => searchPanel.setAstLanguage(lang, false)}
+        onToggleCase={() => searchPanel.setCaseSensitive(!ctrl.caseSensitive)}
+        onToggleWholeWord={() => searchPanel.setWholeWord(!ctrl.wholeWord)}
+        onToggleRegex={() => searchPanel.setUseRegex(!ctrl.useRegex)}
+        onToggleFilters={() => searchPanel.setShowFilters(!ctrl.showFilters)}
+        onApplyAstPreset={ctrl.handleApplyAstPreset}
+        onIncludeChange={searchPanel.setIncludePattern}
+        onExcludeChange={searchPanel.setExcludePattern}
+      />
 
-        {showReplace && (
-          <div className="ce-search-row ce-search-row--replace">
-            <ClearableCodeInput
-              inputRef={replaceInputRef}
-              className="ce-input ce-input--replace"
-              value={astDeleteMatch && isAstEngine ? '' : replaceQuery}
-              disabled={isAstEngine && astDeleteMatch}
-              placeholder={
-                isAstEngine
-                  ? astDeleteMatch
-                    ? t('search.astDeleteNode')
-                    : t('search.astReplacePlaceholder')
-                  : t('search.replacePlaceholder')
-              }
-              ariaLabel={
-                isAstEngine ? t('search.astReplacePlaceholder') : t('search.replacePlaceholder')
-              }
-              onChange={(val) => {
-                if (astDeleteMatch) searchPanel.setAstDeleteMatch(false);
-                searchPanel.setReplaceQuery(val);
-              }}
-              onClear={() => {
-                searchPanel.setReplaceQuery('');
-                replaceInputRef.current?.focus();
-              }}
-            />
-            {isAstEngine && (
-              <HostTooltip content={t('search.astDeleteNodeTitle')}>
-                <button
-                  type="button"
-                  className="ce-btn ce-btn-outline ce-search-delete-node-btn"
-                  data-active={astDeleteMatch}
-                  aria-pressed={astDeleteMatch}
-                  aria-label={t('search.astDeleteNode')}
-                  onClick={() => searchPanel.setAstDeleteMatch(!astDeleteMatch)}
-                >
-                  <Eraser size={12} aria-hidden="true" />
-                </button>
-              </HostTooltip>
-            )}
-            <HostTooltip
-              content={isResultStale ? t('search.replaceStaleTitle') : t('search.replaceAllTitle')}
-            >
-              <button
-                type="button"
-                className="ce-btn ce-btn-primary ce-search-replace-all-btn"
-                disabled={
-                  replacing || loading || grouped.length === 0 || !query.trim() || isResultStale
-                }
-                onClick={handleRequestReplaceAll}
-                aria-label={t('search.replaceAll')}
-              >
-                <ArrowUpDown size={12} aria-hidden="true" />
-                <span className="ce-replace-all-label">{t('search.replaceAll')}</span>
-              </button>
-            </HostTooltip>
-          </div>
-        )}
-
-        {showRegexMisuseHint && (
-          <AstRegexMisuseHint
-            onSwitchToRegex={() =>
-              handleSwitchEngine('text', { carryQuery: query, enableRegex: true })
-            }
-          />
-        )}
-
-        <div className="ce-search-controls">
-          <div className="ce-search-flags">
-            {isAstEngine ? (
-              <AstLanguagePicker
-                language={astLanguage}
-                isAuto={astLanguageAuto}
-                onChange={(lang) => searchPanel.setAstLanguage(lang, false)}
-              />
-            ) : (
-              <TextSearchFlags
-                caseSensitive={caseSensitive}
-                wholeWord={wholeWord}
-                useRegex={useRegex}
-                onToggleCase={() => searchPanel.setCaseSensitive(!caseSensitive)}
-                onToggleWholeWord={() => searchPanel.setWholeWord(!wholeWord)}
-                onToggleRegex={() => searchPanel.setUseRegex(!useRegex)}
-              />
-            )}
-            <HostTooltip content={t('search.toggleFilters')}>
-              <button
-                type="button"
-                className="ce-icon-btn ce-search-toolbar-icon-btn"
-                data-active={showFilters || hasActiveFilters}
-                aria-expanded={showFilters}
-                aria-label={t('search.toggleFilters')}
-                onClick={() => searchPanel.setShowFilters(!showFilters)}
-              >
-                <SlidersHorizontal size={13} aria-hidden="true" />
-              </button>
-            </HostTooltip>
-          </div>
-          <div className="ce-search-toolbar-right">
-            {isAstEngine && (
-              <AstTemplatesPopoverButton
-                language={astLanguage}
-                currentQuery={query}
-                onApplyPreset={handleApplyAstPreset}
-              />
-            )}
-            <HostTooltip content={loading ? t('search.searching') : t('search.rerunSearch')}>
-              <button
-                type="submit"
-                className="ce-icon-btn ce-search-toolbar-icon-btn"
-                disabled={loading || replacing || !query.trim()}
-                aria-label={loading ? t('search.searching') : t('search.rerunSearch')}
-              >
-                <RefreshCw
-                  size={13}
-                  className={loading ? 'ce-spin' : undefined}
-                  aria-hidden="true"
-                />
-              </button>
-            </HostTooltip>
-          </div>
-        </div>
-
-        {showFilters && (
-          <SearchFilterDrawer
-            includePattern={includePattern}
-            excludePattern={excludePattern}
-            onIncludeChange={searchPanel.setIncludePattern}
-            onExcludeChange={searchPanel.setExcludePattern}
-          />
-        )}
-      </form>
-
-      {pendingReplaceAll && (
+      {ctrl.pendingReplaceAll && (
         <ReplaceAllConfirmBanner
-          pending={pendingReplaceAll}
-          replacing={replacing}
-          cancelRef={confirmCancelRef}
-          onCancel={() => setPendingReplaceAll(null)}
-          onConfirm={() =>
-            void performReplace({
-              paths: pendingReplaceAll.eligiblePaths,
-              skipPaths: pendingReplaceAll.dirtyPaths,
-            })
-          }
+          pending={ctrl.pendingReplaceAll}
+          replacing={ctrl.replacing}
+          cancelRef={ctrl.confirmCancelRef}
+          onCancel={() => ctrl.setPendingReplaceAll(null)}
+          onConfirm={() => {
+            if (!ctrl.pendingReplaceAll) return;
+            void ctrl.performReplace({
+              paths: ctrl.pendingReplaceAll.eligiblePaths,
+              skipPaths: ctrl.pendingReplaceAll.dirtyPaths,
+            });
+          }}
         />
       )}
 
-      {error && (
+      {ctrl.error && (
         <div className="ce-error" role="alert">
-          {error}
+          {ctrl.error}
         </div>
       )}
 
-      {replaceSummary && !error && (
+      {ctrl.replaceSummary && !ctrl.error && (
         <div className="ce-search-replace-status" role="status">
-          {replaceSummary}
+          {ctrl.replaceSummary}
         </div>
       )}
 
-      {isAstEngine && result?.binaryUnavailable && (
+      {ctrl.isAstEngine && ctrl.result?.binaryUnavailable && (
         <div className="ce-ast-inline-hint" role="status">
           <span className="ce-ast-inline-hint-text">{t('search.astBinaryUnavailable')}</span>
         </div>
@@ -757,60 +139,63 @@ export function WorkspaceSearchSurface({
 
       <div className="ce-search-summary ce-search-summary--with-actions">
         <span>
-          {result
+          {ctrl.result
             ? `${t('search.summary', {
-                matches: totalMatches,
-                files: grouped.length,
-                scanned: result.scannedFiles || 0,
-              })}${result.truncated ? t('search.summaryCapped') : ''}${isResultStale ? t('search.summaryStale') : ''}`
+                matches: ctrl.totalMatches,
+                files: ctrl.grouped.length,
+                scanned: ctrl.result.scannedFiles || 0,
+              })}${ctrl.result.truncated ? t('search.summaryCapped') : ''}${ctrl.isResultStale ? t('search.summaryStale') : ''}`
             : t('search.tip')}
         </span>
-        {isAstEngine && (
+        {ctrl.isAstEngine && (
           <SaveAsAstRuleButton
-            disabled={!query.trim() || !projectId}
-            onClick={() => setAstRuleModalOpen(true)}
+            disabled={!ctrl.query.trim() || !projectId}
+            onClick={() => ctrl.setAstRuleModalOpen(true)}
           />
         )}
       </div>
 
-      {isAstEngine && !query.trim() && !result && !loading && !error ? (
-        <AstEmptyPresetsView language={astLanguage} onApplyPreset={handleApplyAstPreset} />
+      {ctrl.isAstEngine && !ctrl.query.trim() && !ctrl.result && !ctrl.loading && !ctrl.error ? (
+        <AstEmptyPresetsView
+          language={ctrl.astLanguage}
+          onApplyPreset={ctrl.handleApplyAstPreset}
+        />
       ) : (
         <SearchResultsTree
-          resultsRef={resultsRef}
-          grouped={grouped}
-          dirtyTabSet={dirtyTabSet}
-          flatMatchIndexByKey={flatMatchIndexByKey}
-          activeMatchIndex={activeMatchIndex}
-          showReplace={showReplace}
-          replaceQuery={replaceQuery}
-          caseSensitive={caseSensitive}
-          isAstEngine={isAstEngine}
-          replacing={replacing}
-          isResultStale={isResultStale}
-          onKeyDown={(e) => handleSearchKeyDown(e, false)}
-          onHoverMatch={setActiveMatchIndex}
+          resultsRef={ctrl.resultsRef}
+          grouped={ctrl.grouped}
+          dirtyTabSet={ctrl.dirtyTabSet}
+          flatMatchIndexByKey={ctrl.flatMatchIndexByKey}
+          activeMatchIndex={ctrl.activeMatchIndex}
+          showReplace={ctrl.showReplace}
+          replaceQuery={ctrl.replaceQuery}
+          caseSensitive={ctrl.caseSensitive}
+          isAstEngine={ctrl.isAstEngine}
+          replacing={ctrl.replacing}
+          isResultStale={ctrl.isResultStale}
+          onKeyDown={(e) => ctrl.handleSearchKeyDown(e, false)}
+          onHoverMatch={ctrl.setActiveMatchIndex}
           onOpenMatch={(m, flatIdx) => {
-            if (flatIdx >= 0) setActiveMatchIndex(flatIdx);
+            if (flatIdx >= 0) ctrl.setActiveMatchIndex(flatIdx);
             actions.openFileSurface(m.path, m.line, m.column, projectId);
           }}
-          onReplaceFile={handleReplaceSingleFile}
-          onReplaceMatch={handleReplaceSingleMatch}
+          onReplaceFile={ctrl.handleReplaceSingleFile}
+          onReplaceMatch={ctrl.handleReplaceSingleMatch}
         />
       )}
 
-      {astRuleModalOpen && (
+      {ctrl.astRuleModalOpen && (
         <AstRulesModal
           projectId={projectId}
           initialTab="builder"
           initialDraft={buildAstRuleDraftFromSearch({
-            pattern: query,
-            replaceQuery,
-            language: astLanguage,
-            deleteMatch: astDeleteMatch,
-            firstMatch: firstMatchedItem,
+            pattern: ctrl.query,
+            replaceQuery: ctrl.replaceQuery,
+            language: ctrl.astLanguage,
+            deleteMatch: ctrl.astDeleteMatch,
+            firstMatch: ctrl.firstMatchedItem,
           })}
-          onClose={() => setAstRuleModalOpen(false)}
+          onClose={() => ctrl.setAstRuleModalOpen(false)}
         />
       )}
     </div>

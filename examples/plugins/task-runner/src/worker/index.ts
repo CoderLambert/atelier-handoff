@@ -24,7 +24,20 @@ process.on('disconnect', () => {
 process.on('message', async (msg: unknown) => {
   if (!isRecord(msg)) return;
   if (msg.kind === 'host-result' && typeof msg.id === 'string') {
-    bridge.handleHostResult(msg as unknown as HostCallResultMessage);
+    const rawError = isRecord(msg.error) ? msg.error : undefined;
+    const error = rawError
+      ? {
+          ...(typeof rawError.code === 'string' ? { code: rawError.code } : {}),
+          ...(typeof rawError.message === 'string' ? { message: rawError.message } : {}),
+        }
+      : undefined;
+    const hostResult: HostCallResultMessage = {
+      id: msg.id,
+      ok: Boolean(msg.ok),
+      result: msg.result,
+      ...(error ? { error } : {}),
+    };
+    bridge.handleHostResult(hostResult);
     return;
   }
 

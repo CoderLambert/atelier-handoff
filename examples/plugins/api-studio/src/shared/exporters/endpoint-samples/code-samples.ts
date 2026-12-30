@@ -251,7 +251,7 @@ export function buildEndpointCodeSample(ep: ApiEndpoint, lang: CodeSampleLanguag
         .replace(/\t/gu, '\\t')
         .replace(
           /[\u0000-\u001f\u007f]/gu,
-          (ch) => `\\u{${ch.codePointAt(0)!.toString(16).padStart(4, '0')}}`,
+          (ch) => `\\u{${(ch.codePointAt(0) ?? 0).toString(16).padStart(4, '0')}}`,
         )}"`;
     const methodUpper = String(ep.method || 'GET')
       .trim()

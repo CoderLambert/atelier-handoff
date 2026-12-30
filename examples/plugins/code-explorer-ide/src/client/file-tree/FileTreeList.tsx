@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Code Explorer IDE 的可展开文件树列表、行内新建/重命名输入框、拖拽目标与诊断/Git/AI 徽章。
- * @implementation 从 FileTreeSidebar 拆分纯树形列表视图，保持 WAI-ARIA tree/treeitem 语义与键盘/多选/拖拽交互一致。
- * @updated 2026-12-29T22:45:00-08:00
+ * @implementation 协调 WAI-ARIA tree 容器与根级拖放/右键事件，将行内编辑、目录分支与文件行委托至 list/ 子模块。
+ * @updated 2026-12-29T23:44:00-08:00
  */
 import type {
   Dispatch,
@@ -11,37 +11,18 @@ import type {
   MutableRefObject,
   SetStateAction,
 } from 'react';
-import {
-  ChevronDown,
-  ChevronRight,
-  FileCode2,
-  Folder,
-  FolderOpen,
-  Pencil,
-  Pin,
-  X,
-} from 'lucide-react';
 import type { aggregateDiagnosticsByTreePath } from '../diagnostics-tree-counts';
 import type { FileTreeClipboardEntry } from '../file-tree-context-actions';
-import {
-  canDropTreeNodes,
-  filterMinimalBatchTargets,
-  resolveDropDestinationDir,
-  resolveTreeSelection,
-} from '../file-tree-enhancements';
+import { canDropTreeNodes } from '../file-tree-enhancements';
 import type { VisibleTreeNode } from '../file-tree-navigation';
 import type { PluginMessageKey } from '../i18n';
-import { FolderRowActions } from './FolderRowActions';
-import { IndentGuides } from './IndentGuides';
-import {
-  fileAccentClass,
-  gitStatusBadge,
-  type CodeExplorerActions,
-  type GitStatusFile,
-} from '../types';
-import { prefetchOnPrimaryPointerDown } from './prefetch-pointer';
-import { TREE_DRAG_MIME, type InlineEditState } from './types';
-import { HostTooltip } from '../host-ui-registry';
+import type { CodeExplorerActions, GitStatusFile } from '../types';
+import { DirectoryRow } from './list/DirectoryRow';
+import { FileRow } from './list/FileRow';
+import { InlineCreateRow } from './list/InlineCreateRow';
+import { InlineRenameRow } from './list/InlineRenameRow';
+import type { InlineEditState } from './types';
+
 export interface FileTreeListProps {
   readonly projectId: string | null;
   readonly actions: CodeExplorerActions;
@@ -99,6 +80,7 @@ export interface FileTreeListProps {
   readonly setInlineError: Dispatch<SetStateAction<string>>;
   readonly t: (key: PluginMessageKey, params?: Readonly<Record<string, string | number>>) => string;
 }
+
 export function FileTreeList(props: FileTreeListProps) {
   const {
     projectId,
@@ -146,70 +128,6 @@ export function FileTreeList(props: FileTreeListProps) {
     setInlineError,
     t,
   } = props;
-  const renderInlineCreateRow = (parentDir: string, depth: number) => {
-    if (!inlineEdit || inlineEdit.mode === 'rename' || inlineEdit.parentDir !== parentDir) {
-      return null;
-    }
-    const isDir = inlineEdit.mode === 'create-dir';
-    return (
-      <div
-        key={`inline-create:${parentDir}`}
-        className="ce-inline-edit-wrap"
-        style={{ paddingLeft: `${depth * 14 + 8}px` }}
-      >
-        <IndentGuides depth={depth} />
-        {isDir ? (
-          <Folder size={14} className="ce-folder-icon" aria-hidden="true" />
-        ) : (
-          <FileCode2 size={14} className="ce-file-icon ce-file-icon--ts" aria-hidden="true" />
-        )}
-        <div className="ce-inline-input-col">
-          <input
-            ref={inlineInputRef}
-            type="text"
-            className="ce-inline-input"
-            value={inlineDraft}
-            disabled={mutating}
-            placeholder={isDir ? 'Folder name...' : 'File name...'}
-            aria-label={isDir ? 'New folder name' : 'New file name'}
-            aria-invalid={inlineError ? true : undefined}
-            spellCheck={false}
-            autoComplete="off"
-            onChange={(e) => {
-              setInlineDraft(e.target.value);
-              if (inlineError) setInlineError('');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                void submitInlineEdit();
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                setInlineEdit(null);
-                setInlineError('');
-                if (parentDir) focusTreeRow(parentDir);
-              }
-            }}
-          />
-          {inlineError && <div className="ce-inline-error">{inlineError}</div>}
-        </div>
-        <HostTooltip content="Cancel">
-          <button
-            type="button"
-            className="ce-icon-btn ce-icon-btn--sm"
-            aria-label="Cancel"
-            onClick={() => {
-              setInlineEdit(null);
-              setInlineError('');
-              if (parentDir) focusTreeRow(parentDir);
-            }}
-          >
-            <X size={12} aria-hidden="true" />
-          </button>
-        </HostTooltip>
-      </div>
-    );
-  };
 
   return (
     <div
@@ -243,7 +161,20 @@ export function FileTreeList(props: FileTreeListProps) {
         }
       }}
     >
-      {renderInlineCreateRow('', 0)}
+      <InlineCreateRow
+        parentDir=""
+        depth={0}
+        inlineEdit={inlineEdit}
+        inlineDraft={inlineDraft}
+        inlineError={inlineError}
+        mutating={mutating}
+        inlineInputRef={inlineInputRef}
+        focusTreeRow={focusTreeRow}
+        submitInlineEdit={submitInlineEdit}
+        setInlineEdit={setInlineEdit}
+        setInlineDraft={setInlineDraft}
+        setInlineError={setInlineError}
+      />
 
       {loadingDirs.has('') && visibleNodes.length === 0 ? (
         <div className="ce-loading-row">Loading files...</div>
@@ -262,354 +193,95 @@ export function FileTreeList(props: FileTreeListProps) {
 
           if (isRenaming) {
             return (
-              <div
+              <InlineRenameRow
                 key={node.path}
-                className="ce-inline-edit-wrap"
-                style={{ paddingLeft: `${node.depth * 14 + 8}px` }}
-              >
-                <IndentGuides depth={node.depth} />
-                {node.isDirectory ? (
-                  <Folder size={14} className="ce-folder-icon" aria-hidden="true" />
-                ) : (
-                  <FileCode2
-                    size={14}
-                    className={`ce-file-icon ${fileAccentClass(node.name)}`}
-                    aria-hidden="true"
-                  />
-                )}
-                <div className="ce-inline-input-col">
-                  <input
-                    ref={inlineInputRef}
-                    type="text"
-                    className="ce-inline-input"
-                    value={inlineDraft}
-                    disabled={mutating}
-                    aria-label={`Rename ${node.name}`}
-                    aria-invalid={inlineError ? true : undefined}
-                    spellCheck={false}
-                    autoComplete="off"
-                    onChange={(e) => {
-                      setInlineDraft(e.target.value);
-                      if (inlineError) setInlineError('');
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        void submitInlineEdit();
-                      } else if (e.key === 'Escape') {
-                        e.preventDefault();
-                        setInlineEdit(null);
-                        setInlineError('');
-                        focusTreeRow(node.path);
-                      }
-                    }}
-                  />
-                  {inlineError && <div className="ce-inline-error">{inlineError}</div>}
-                </div>
-                <HostTooltip content="Cancel rename">
-                  <button
-                    type="button"
-                    className="ce-icon-btn ce-icon-btn--sm"
-                    aria-label="Cancel rename"
-                    onClick={() => {
-                      setInlineEdit(null);
-                      setInlineError('');
-                      focusTreeRow(node.path);
-                    }}
-                  >
-                    <X size={12} aria-hidden="true" />
-                  </button>
-                </HostTooltip>
-              </div>
+                node={node}
+                inlineDraft={inlineDraft}
+                inlineError={inlineError}
+                mutating={mutating}
+                inlineInputRef={inlineInputRef}
+                focusTreeRow={focusTreeRow}
+                submitInlineEdit={submitInlineEdit}
+                setInlineEdit={setInlineEdit}
+                setInlineDraft={setInlineDraft}
+                setInlineError={setInlineError}
+              />
             );
           }
 
           if (node.isDirectory) {
-            const hasDirtyChild = dirtyDirs.has(node.path);
-            const dirDiag = treeDiagnostics.byDir.get(node.path);
             return (
-              <div key={node.path} className="ce-tree-branch">
-                <div
-                  className={
-                    clipboard?.mode === 'cut' && clipboard.path === node.path
-                      ? 'ce-tree-row ce-tree-row--cut'
-                      : 'ce-tree-row'
-                  }
-                  draggable={!mutating}
-                  data-focused={focusedPath === node.path || undefined}
-                  data-selected={selectedPaths.has(node.path) || undefined}
-                  data-drop-target={dropTargetDir === node.path || undefined}
-                  onDragStart={(e) => {
-                    const dragList =
-                      selectedPaths.has(node.path) && selectedPaths.size > 1
-                        ? filterMinimalBatchTargets([...selectedPaths])
-                        : [node.path];
-                    dragPathsRef.current = dragList;
-                    e.dataTransfer.setData(TREE_DRAG_MIME, JSON.stringify(dragList));
-                    e.dataTransfer.effectAllowed = 'move';
-                  }}
-                  onDragEnd={() => {
-                    dragPathsRef.current = [];
-                    setDropTargetDir(null);
-                  }}
-                  onDragOver={(e) => {
-                    const sources = dragPathsRef.current;
-                    if (sources.length > 0 && !canDropTreeNodes(sources, node.path)) return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    e.dataTransfer.dropEffect = sources.length > 0 ? 'move' : 'copy';
-                    if (dropTargetDir !== node.path) setDropTargetDir(node.path);
-                  }}
-                  onDragLeave={(e) => {
-                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                      if (dropTargetDir === node.path) setDropTargetDir(null);
-                    }
-                  }}
-                  onDrop={(e) => void handleDropOnDir(e, node.path)}
-                  onContextMenu={(e) => openContextMenu(e, node.path, true)}
-                >
-                  <IndentGuides depth={node.depth} />
-                  <HostTooltip content={node.path}>
-                    <button
-                      ref={(el) => {
-                        if (el) rowRefs.current.set(node.path, el);
-                        else rowRefs.current.delete(node.path);
-                      }}
-                      type="button"
-                      role="treeitem"
-                      aria-expanded={node.isExpanded}
-                      aria-selected={selectedPaths.has(node.path) || focusedPath === node.path}
-                      aria-level={node.depth + 1}
-                      tabIndex={isFocused ? 0 : -1}
-                      className="ce-tree-row-main"
-                      style={{ paddingLeft: `${node.depth * 14 + 6}px` }}
-                      onFocus={() => setFocusedPath(node.path)}
-                      onClick={(e) => {
-                        setFocusedPath(node.path);
-                        if (e.metaKey || e.ctrlKey || e.shiftKey) {
-                          const nextSel = resolveTreeSelection(
-                            selectedPaths,
-                            selectionAnchorRef.current,
-                            visibleNodes.map((n) => n.path),
-                            node.path,
-                            { multi: e.metaKey || e.ctrlKey, range: e.shiftKey },
-                          );
-                          setSelectedPaths(nextSel.selected);
-                          selectionAnchorRef.current = nextSel.anchor;
-                          return;
-                        }
-                        setSelectedPaths(new Set([node.path]));
-                        selectionAnchorRef.current = node.path;
-                        toggleFolder(node.path);
-                      }}
-                    >
-                      {node.isExpanded ? (
-                        <ChevronDown size={13} className="ce-icon-muted" aria-hidden="true" />
-                      ) : (
-                        <ChevronRight size={13} className="ce-icon-muted" aria-hidden="true" />
-                      )}
-                      {node.isExpanded ? (
-                        <FolderOpen size={14} className="ce-folder-icon" aria-hidden="true" />
-                      ) : (
-                        <Folder size={14} className="ce-folder-icon" aria-hidden="true" />
-                      )}
-                      <span className="ce-row-label">{node.name}</span>
-                      {dirDiag && (dirDiag.errors > 0 || dirDiag.warnings > 0) && (
-                        <span className="ce-tree-meta">
-                          {dirDiag.errors > 0 && (
-                            <HostTooltip content={`${dirDiag.errors} errors`}>
-                              <span className="ce-diag-num ce-diag-num--error">
-                                {dirDiag.errors}
-                              </span>
-                            </HostTooltip>
-                          )}
-                          {dirDiag.warnings > 0 && (
-                            <HostTooltip content={`${dirDiag.warnings} warnings`}>
-                              <span className="ce-diag-num ce-diag-num--warning">
-                                {dirDiag.warnings}
-                              </span>
-                            </HostTooltip>
-                          )}
-                        </span>
-                      )}
-                      {hasDirtyChild && (
-                        <HostTooltip content="Contains modified files">
-                          <span className="ce-dot ce-dot--warning" />
-                        </HostTooltip>
-                      )}
-                    </button>
-                  </HostTooltip>
-                  <FolderRowActions
-                    path={node.path}
-                    name={node.name}
-                    expandingAll={expandingAll}
-                    onExpandSubfolders={handleExpandSubfolders}
-                    onCollapseSubfolders={handleCollapseSubfolders}
-                    onCreateFile={(dir) => startInlineCreate('create-file', dir)}
-                    onRename={(target) => startInlineRename(target, true)}
-                    t={t}
-                  />
-                </div>
-                {node.isExpanded && renderInlineCreateRow(node.path, node.depth + 1)}
-                {node.isExpanded && loadingDirs.has(node.path) && (
-                  <div
-                    className="ce-loading-row"
-                    style={{ paddingLeft: `${(node.depth + 1) * 14 + 22}px` }}
-                  >
-                    Loading...
-                  </div>
-                )}
-              </div>
+              <DirectoryRow
+                key={node.path}
+                node={node}
+                isFocused={isFocused}
+                visibleNodes={visibleNodes}
+                loadingDirs={loadingDirs}
+                expandingAll={expandingAll}
+                focusedPath={focusedPath}
+                selectedPaths={selectedPaths}
+                dropTargetDir={dropTargetDir}
+                clipboard={clipboard}
+                inlineEdit={inlineEdit}
+                inlineDraft={inlineDraft}
+                inlineError={inlineError}
+                mutating={mutating}
+                dirtyDirs={dirtyDirs}
+                treeDiagnostics={treeDiagnostics}
+                rowRefs={rowRefs}
+                inlineInputRef={inlineInputRef}
+                selectionAnchorRef={selectionAnchorRef}
+                dragPathsRef={dragPathsRef}
+                handleDropOnDir={handleDropOnDir}
+                openContextMenu={openContextMenu}
+                focusTreeRow={focusTreeRow}
+                toggleFolder={toggleFolder}
+                handleExpandSubfolders={handleExpandSubfolders}
+                handleCollapseSubfolders={handleCollapseSubfolders}
+                startInlineCreate={startInlineCreate}
+                startInlineRename={startInlineRename}
+                submitInlineEdit={submitInlineEdit}
+                setFocusedPath={setFocusedPath}
+                setSelectedPaths={setSelectedPaths}
+                setDropTargetDir={setDropTargetDir}
+                setInlineEdit={setInlineEdit}
+                setInlineDraft={setInlineDraft}
+                setInlineError={setInlineError}
+                t={t}
+              />
             );
           }
 
-          const gitInfo = gitMap.get(node.path);
-          const badge = gitInfo ? gitStatusBadge(gitInfo) : null;
-          const fileDiag = treeDiagnostics.byFile.get(node.path);
-          const isPinned = pinned.includes(node.path);
-
           return (
-            <div
+            <FileRow
               key={node.path}
-              className={
-                clipboard?.mode === 'cut' && clipboard.path === node.path
-                  ? 'ce-tree-row ce-tree-row--cut'
-                  : 'ce-tree-row'
-              }
-              draggable={!mutating}
-              data-active={isActive || undefined}
-              data-focused={focusedPath === node.path || undefined}
-              data-selected={selectedPaths.has(node.path) || undefined}
-              onDragStart={(e) => {
-                const dragList =
-                  selectedPaths.has(node.path) && selectedPaths.size > 1
-                    ? filterMinimalBatchTargets([...selectedPaths])
-                    : [node.path];
-                dragPathsRef.current = dragList;
-                e.dataTransfer.setData(TREE_DRAG_MIME, JSON.stringify(dragList));
-                e.dataTransfer.effectAllowed = 'move';
-              }}
-              onDragEnd={() => {
-                dragPathsRef.current = [];
-                setDropTargetDir(null);
-              }}
-              onDragOver={(e) => {
-                const dest = resolveDropDestinationDir(node.path, false);
-                const sources = dragPathsRef.current;
-                if (sources.length > 0 && !canDropTreeNodes(sources, dest)) return;
-                e.preventDefault();
-                e.stopPropagation();
-                e.dataTransfer.dropEffect = sources.length > 0 ? 'move' : 'copy';
-                if (dropTargetDir !== dest) setDropTargetDir(dest);
-              }}
-              onDrop={(e) => void handleDropOnDir(e, resolveDropDestinationDir(node.path, false))}
-              onContextMenu={(e) => openContextMenu(e, node.path, false)}
-            >
-              <IndentGuides depth={node.depth} />
-              <HostTooltip content={node.path}>
-                <button
-                  ref={(el) => {
-                    if (el) rowRefs.current.set(node.path, el);
-                    else rowRefs.current.delete(node.path);
-                  }}
-                  type="button"
-                  role="treeitem"
-                  aria-selected={
-                    selectedPaths.has(node.path) || isActive || focusedPath === node.path
-                  }
-                  aria-level={node.depth + 1}
-                  tabIndex={isFocused ? 0 : -1}
-                  className="ce-tree-row-main"
-                  style={{ paddingLeft: `${node.depth * 14 + 22}px` }}
-                  onFocus={() => setFocusedPath(node.path)}
-                  onPointerDown={(e) =>
-                    prefetchOnPrimaryPointerDown(e, node.path, projectId, actions)
-                  }
-                  onClick={(e) => {
-                    setFocusedPath(node.path);
-                    if (e.metaKey || e.ctrlKey || e.shiftKey) {
-                      const nextSel = resolveTreeSelection(
-                        selectedPaths,
-                        selectionAnchorRef.current,
-                        visibleNodes.map((n) => n.path),
-                        node.path,
-                        { multi: e.metaKey || e.ctrlKey, range: e.shiftKey },
-                      );
-                      setSelectedPaths(nextSel.selected);
-                      selectionAnchorRef.current = nextSel.anchor;
-                      return;
-                    }
-                    setSelectedPaths(new Set([node.path]));
-                    selectionAnchorRef.current = node.path;
-                    actions.openFileSurface(node.path, undefined, undefined, projectId);
-                  }}
-                >
-                  <FileCode2
-                    size={14}
-                    className={`ce-file-icon ${fileAccentClass(node.name)}`}
-                    aria-hidden="true"
-                  />
-                  <span className="ce-row-label">{node.name}</span>
-                  {fileDiag && (fileDiag.errors > 0 || fileDiag.warnings > 0) && (
-                    <span className="ce-tree-meta">
-                      {fileDiag.errors > 0 && (
-                        <HostTooltip content={`${fileDiag.errors} errors`}>
-                          <span className="ce-diag-num ce-diag-num--error">{fileDiag.errors}</span>
-                        </HostTooltip>
-                      )}
-                      {fileDiag.warnings > 0 && (
-                        <HostTooltip content={`${fileDiag.warnings} warnings`}>
-                          <span className="ce-diag-num ce-diag-num--warning">
-                            {fileDiag.warnings}
-                          </span>
-                        </HostTooltip>
-                      )}
-                    </span>
-                  )}
-                  {aiTouchedSet.has(node.path) && (
-                    <HostTooltip content={t('explorer.aiBadgeTitle')}>
-                      <span className="ce-ai-badge">{t('explorer.aiBadge')}</span>
-                    </HostTooltip>
-                  )}
-                  {badge && (
-                    <HostTooltip content={`Git status: ${badge.code}`}>
-                      <span className={`ce-git-letter ce-git-letter--${badge.tone}`}>
-                        {badge.code}
-                      </span>
-                    </HostTooltip>
-                  )}
-                </button>
-              </HostTooltip>
-              <span className="ce-row-actions">
-                <HostTooltip content={isPinned ? t('editor.unpin') : t('editor.pin')}>
-                  <button
-                    type="button"
-                    className="ce-icon-btn ce-icon-btn--sm"
-                    data-pinned={isPinned || undefined}
-                    aria-label={isPinned ? `Unpin ${node.name}` : `Pin ${node.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      togglePin(node.path);
-                    }}
-                  >
-                    <Pin size={11} aria-hidden="true" />
-                  </button>
-                </HostTooltip>
-                <HostTooltip content={`Rename ${node.name}`}>
-                  <button
-                    type="button"
-                    className="ce-icon-btn ce-icon-btn--sm"
-                    aria-label={`Rename ${node.name}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      startInlineRename(node.path, false);
-                    }}
-                  >
-                    <Pencil size={11} aria-hidden="true" />
-                  </button>
-                </HostTooltip>
-              </span>
-            </div>
+              node={node}
+              isActive={isActive}
+              isFocused={isFocused}
+              projectId={projectId}
+              actions={actions}
+              visibleNodes={visibleNodes}
+              focusedPath={focusedPath}
+              selectedPaths={selectedPaths}
+              dropTargetDir={dropTargetDir}
+              clipboard={clipboard}
+              mutating={mutating}
+              pinned={pinned}
+              gitMap={gitMap}
+              treeDiagnostics={treeDiagnostics}
+              aiTouchedSet={aiTouchedSet}
+              rowRefs={rowRefs}
+              selectionAnchorRef={selectionAnchorRef}
+              dragPathsRef={dragPathsRef}
+              handleDropOnDir={handleDropOnDir}
+              openContextMenu={openContextMenu}
+              startInlineRename={startInlineRename}
+              togglePin={togglePin}
+              setFocusedPath={setFocusedPath}
+              setSelectedPaths={setSelectedPaths}
+              setDropTargetDir={setDropTargetDir}
+              t={t}
+            />
           );
         })
       )}
