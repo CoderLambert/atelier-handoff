@@ -3,7 +3,7 @@
  * @implementation 显式使用 flex 与 mb-0 覆盖 .react-dialog-header 默认 grid 与下边距，所有按钮禁止换行以防窄屏折行。
  * @updated 2026-12-30T19:40:00+08:00
  */
-import { Braces, Download, Save, Trash2 } from 'lucide-react';
+import { Braces, Download, Save, Sparkles, Trash2 } from 'lucide-react';
 import type { SnippetPackSourceLayer } from '@shared/editor-extensions';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
@@ -19,6 +19,7 @@ interface SnippetStudioHeaderProps {
   canSave: boolean;
   isDeleting: boolean;
   isSaving: boolean;
+  onAskAi?: () => void;
   onExportVscode: () => void;
   onDeletePack: () => void;
   onSave: () => void;
@@ -32,6 +33,7 @@ export function SnippetStudioHeader({
   canSave,
   isDeleting,
   isSaving,
+  onAskAi,
   onExportVscode,
   onDeletePack,
   onSave,
@@ -73,6 +75,20 @@ export function SnippetStudioHeader({
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
+        {onAskAi ? (
+          <AppTooltip content={t('snippetStudio.askAiTooltip')}>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              className="whitespace-nowrap"
+              onClick={onAskAi}
+            >
+              <Sparkles className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+              {t('snippetStudio.askAi')}
+            </Button>
+          </AppTooltip>
+        ) : null}
         {canExport ? (
           <AppTooltip content={t('snippetStudio.exportVscode')}>
             <Button

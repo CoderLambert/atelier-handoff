@@ -436,3 +436,45 @@ test('SnippetService broadcast payload strictly matches snippetsUpdatedEventSche
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('SnippetService caches loadAllPacks across listPacks/getPack, supports includeFirstDetail, and invalidates on write', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'snippet-svc-cache-'));
+  try {
+    let pluginScanCount = 0;
+    const service = createSnippetService({
+      dataDir: tmpDir,
+      resolveProjectRoot: () => null,
+      listPluginSnippetPacks: async () => {
+        pluginScanCount += 1;
+        return [];
+      },
+    });
+
+    const firstList = await service.listPacks(null, { includeFirstDetail: true });
+    assert.equal(pluginScanCount, 1);
+    assert.ok(firstList.initialDetail, 'includeFirstDetail should bundle initial pack detail');
+    assert.equal(firstList.initialDetail?.pack.id, firstList.packs[0]?.id);
+
+    // Subsequent getPack should hit memory cache without rescanning plugins
+    const detail = await service.getPack(firstList.packs[0]!.layer, firstList.packs[0]!.id, null);
+    assert.equal(pluginScanCount, 1);
+    assert.equal(detail.sha256, firstList.initialDetail?.sha256);
+
+    // Upserting invalidates cache so next read rescans
+    await service.upsertPack({
+      scope: 'user',
+      expectedSha256: null,
+      pack: {
+        schemaVersion: 2,
+        id: 'cache-test',
+        name: 'Cache Test',
+        languages: ['typescript'],
+        enabled: true,
+        snippets: [{ id: 'c.one', prefix: 'c1', detail: 'c1', body: 'const x = 1;' }],
+      },
+    });
+    assert.equal(pluginScanCount, 2);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});

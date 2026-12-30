@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { z } from 'zod';
 import { createSnippetService } from '#server/modules/editor-extensions/index.js';
 import {
+  SNIPPET_ARCHITECT_ADVISOR_ID,
   registerSnippetTools,
   shouldRegisterSnippetTools,
   type SnippetToolHost,
@@ -117,6 +118,7 @@ test('snippet MCP tools enforce requireManual approval, writeProject lease, diag
       'snippet_delete',
       'snippet_get_pack',
       'snippet_list_packs',
+      'snippet_patch_items',
       'snippet_upsert',
       'snippet_validate',
     ]);
@@ -211,6 +213,112 @@ test('snippet MCP tools enforce requireManual approval, writeProject lease, diag
     assert.equal(approvals.length, 2);
     assert.equal(approvals[1]?.requireManual, true);
     assert.equal(writeLeaseCount, 2);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('shouldRegisterSnippetTools mounts unconditionally for snippet-architect advisor and supports includeBodies=false + snippet_patch_items', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-snippet-mcp-patch-'));
+  const dataDir = join(root, 'data');
+  const projectDir = join(root, 'project');
+  await mkdir(dataDir, { recursive: true });
+  await mkdir(projectDir, { recursive: true });
+  try {
+    const service = createSnippetService({
+      dataDir,
+      resolveProjectRoot: (id) => (id === 'proj-1' ? projectDir : null),
+    });
+
+    const advisorHost = {
+      run: {
+        id: 'r-adv',
+        prompt: 'Add a useQuery helper for this repo',
+        mode: 'edit',
+        advisor: {
+          id: SNIPPET_ARCHITECT_ADVISOR_ID,
+          name: '代码片段工坊专家',
+          mode: 'execution',
+          hash: 'h1',
+        },
+      } as never,
+      getCurrentRun: () => ({ id: 'r-adv', mode: 'edit' }) as never,
+      projectId: 'proj-1',
+      allowed: () => true,
+      verifyCurrent: () => {},
+      toolSignal: () => new AbortController().signal,
+      approve: async () => {},
+      writeProject: async <T>(fn: () => Promise<T>) => fn(),
+      listSessionUiTools: () => [],
+      snippets: service,
+    };
+
+    assert.equal(shouldRegisterSnippetTools(advisorHost), true);
+
+    const handlers = new Map<
+      string,
+      (args: Record<string, unknown>, id: string) => Promise<unknown>
+    >();
+    const registration = {
+      mcpTools: [] as unknown[],
+      reason: z.string().min(1),
+      custom: (name: string, _desc: string, _schema: unknown, handler: never) => {
+        handlers.set(name, handler);
+        return { name };
+      },
+    };
+    registerSnippetTools(advisorHost, registration as never);
+
+    // Seed initial pack with 2 items
+    const created = (await handlers.get('snippet_upsert')?.(
+      {
+        scope: 'project',
+        expectedSha256: null,
+        reason: 'seed pack',
+        pack: {
+          schemaVersion: 2,
+          id: 'hooks',
+          name: 'Hooks',
+          languages: ['typescript'],
+          enabled: true,
+          snippets: [
+            { id: 'h.one', prefix: 'h1', detail: 'Hook 1', body: 'const a = $1;' },
+            { id: 'h.two', prefix: 'h2', detail: 'Hook 2', body: 'const b = $1;' },
+          ],
+        },
+      },
+      'p1',
+    )) as { saved: boolean; sha256: string };
+    assert.equal(created.saved, true);
+
+    // Compact read without bodies
+    const compact = (await handlers.get('snippet_get_pack')?.(
+      { layer: 'project', packId: 'hooks', includeBodies: false },
+      'p2',
+    )) as { sha256: string; pack: { snippets: Array<Record<string, unknown>> } };
+    assert.equal(compact.pack.snippets.length, 2);
+    assert.equal('body' in (compact.pack.snippets[0] ?? {}), false);
+
+    // Surgical patch: remove h.one, add h.three, keep h.two untouched
+    const patched = (await handlers.get('snippet_patch_items')?.(
+      {
+        scope: 'project',
+        packId: 'hooks',
+        expectedSha256: compact.sha256,
+        removeIds: ['h.one'],
+        upsert: [{ id: 'h.three', prefix: 'h3', detail: 'Hook 3', body: 'const c = $1;' }],
+        reason: 'replace h1 with h3',
+      },
+      'p3',
+    )) as { saved: boolean; snippetCount: number };
+    assert.equal(patched.saved, true);
+    assert.equal(patched.snippetCount, 2);
+
+    const after = await service.getPack('project', 'hooks', 'proj-1');
+    assert.deepEqual(
+      after.pack.snippets.map((s) => s.id),
+      ['h.two', 'h.three'],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

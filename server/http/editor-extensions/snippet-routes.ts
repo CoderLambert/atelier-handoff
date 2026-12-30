@@ -44,7 +44,23 @@ export function createSnippetRoutes(deps: SnippetRoutesDependencies): RouteHandl
 
     // GET /api/editor-extensions/snippets/packs
     if (parts.length === 4 && parts[3] === 'packs' && method === 'GET') {
-      return json(res, await service.listPacks(projectId));
+      const includeFirstDetail = url.searchParams.get('includeFirstDetail') === '1';
+      const rawInitialLayer = url.searchParams.get('initialLayer');
+      const rawInitialPackId = url.searchParams.get('initialPackId');
+      const initialLayer = rawInitialLayer
+        ? snippetSourceLayerSchema.parse(rawInitialLayer)
+        : undefined;
+      const initialPackId = rawInitialPackId
+        ? snippetPackIdSchema.parse(rawInitialPackId)
+        : undefined;
+      return json(
+        res,
+        await service.listPacks(projectId, {
+          includeFirstDetail,
+          ...(initialLayer ? { initialLayer } : {}),
+          ...(initialPackId ? { initialPackId } : {}),
+        }),
+      );
     }
 
     // GET /api/editor-extensions/snippets/resolved?language=typescript&projectId=...

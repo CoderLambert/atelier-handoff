@@ -21,6 +21,17 @@ export interface SnippetStudioState {
 
 let state: SnippetStudioState = { open: false, seed: null };
 const listeners = new Set<() => void>();
+let prefetchedChunks = false;
+
+/**
+ * 并行预热 Snippet Studio 与 Monaco 编辑器 chunk，消除点击后四级串行加载瀑布。
+ */
+export function prefetchSnippetStudio(): void {
+  if (prefetchedChunks) return;
+  prefetchedChunks = true;
+  void import('@features/snippet-studio');
+  void import('@components/code/code-editor-monaco');
+}
 
 function notify(): void {
   for (const listener of listeners) {
@@ -29,6 +40,7 @@ function notify(): void {
 }
 
 export function openSnippetStudio(seed?: SnippetStudioSeed): void {
+  prefetchSnippetStudio();
   state = {
     open: true,
     seed: seed ?? null,

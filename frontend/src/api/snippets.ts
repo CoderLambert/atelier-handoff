@@ -52,11 +52,6 @@ const snippetPackSummarySchema = z.object({
   updatedAt: z.string().optional(),
 });
 
-const snippetPackListResponseSchema = z.object({
-  revision: z.string(),
-  packs: z.array(snippetPackSummarySchema),
-});
-
 const snippetPackDetailResponseSchema = z.object({
   pack: snippetPackFileSchema,
   layer: snippetSourceLayerSchema,
@@ -64,6 +59,12 @@ const snippetPackDetailResponseSchema = z.object({
   sha256: z.string(),
   diagnostics: z.array(snippetDiagnosticResponseSchema),
   pluginId: z.string().optional(),
+});
+
+const snippetPackListResponseSchema = z.object({
+  revision: z.string(),
+  packs: z.array(snippetPackSummarySchema),
+  initialDetail: snippetPackDetailResponseSchema.optional(),
 });
 
 const resolvedLanguageSnippetsResponseSchema = z.object({
@@ -95,12 +96,24 @@ const snippetExportVscodeResponseSchema = z.object({
   content: z.string(),
 });
 
+export interface ListSnippetPacksOptions {
+  readonly includeFirstDetail?: boolean;
+  readonly initialLayer?: SnippetPackSourceLayer;
+  readonly initialPackId?: string;
+}
+
 export function listSnippetPacks(
   projectId?: string | null,
   signal?: AbortSignal,
+  options?: ListSnippetPacksOptions,
 ): Promise<SnippetPackListResponse> {
-  const qs = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
-  return api(`/api/editor-extensions/snippets/packs${qs}`, {
+  const params = new URLSearchParams();
+  if (projectId) params.set('projectId', projectId);
+  if (options?.includeFirstDetail) params.set('includeFirstDetail', '1');
+  if (options?.initialLayer) params.set('initialLayer', options.initialLayer);
+  if (options?.initialPackId) params.set('initialPackId', options.initialPackId);
+  const qs = params.toString();
+  return api(`/api/editor-extensions/snippets/packs${qs ? `?${qs}` : ''}`, {
     signal,
     schema: snippetPackListResponseSchema,
   });

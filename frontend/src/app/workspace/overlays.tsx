@@ -16,6 +16,7 @@ import {
 } from '@components/ui/dialog';
 import { translateError, useUiTranslation } from '@/i18n';
 import { useSnippetStudioState } from '../editor-extensions/snippet-studio-store';
+import { newSessionDraftId, standaloneDraftKey, updateDraft } from '../drafts';
 import { ProjectsDialog } from '../projects';
 import {
   SessionManagementController,
@@ -174,7 +175,21 @@ export function WorkspaceOverlays({
       />
       {snippetStudioOpen ? (
         <Suspense fallback={null}>
-          <SnippetStudioDialog activeProjectId={snapshot?.project?.id ?? null} />
+          <SnippetStudioDialog
+            activeProjectId={snapshot?.project?.id ?? null}
+            onAskAi={(prompt) => {
+              const projectId = snapshot?.project?.id ?? null;
+              const draftId =
+                currentSessionId ??
+                (projectId ? `new:${newSessionDraftId(projectId)}` : standaloneDraftKey);
+              updateDraft(draftId, (draft) => ({
+                ...draft,
+                advisorId: 'snippet-architect',
+                text: prompt,
+                ...(projectId ? { mode: 'edit' as const } : {}),
+              }));
+            }}
+          />
         </Suspense>
       ) : null}
     </>
