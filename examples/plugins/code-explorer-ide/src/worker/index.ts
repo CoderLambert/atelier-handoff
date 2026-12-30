@@ -34,7 +34,21 @@ process.on('message', async (rawMsg: unknown) => {
     return;
   }
   if (msg.kind === 'host-result' && typeof msg.id === 'string') {
-    bridge.handleHostResult(msg as unknown as HostCallResultMessage);
+    const rawError =
+      msg.error && typeof msg.error === 'object' ? (msg.error as Record<string, unknown>) : null;
+    const error = rawError
+      ? {
+          ...(typeof rawError.code === 'string' ? { code: rawError.code } : {}),
+          ...(typeof rawError.message === 'string' ? { message: rawError.message } : {}),
+        }
+      : undefined;
+    const hostResult: HostCallResultMessage = {
+      id: msg.id,
+      ok: Boolean(msg.ok),
+      result: msg.result,
+      ...(error ? { error } : {}),
+    };
+    bridge.handleHostResult(hostResult);
     return;
   }
   if (
