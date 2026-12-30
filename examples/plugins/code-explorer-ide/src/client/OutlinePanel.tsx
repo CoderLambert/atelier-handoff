@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 侧栏底部可折叠、可上下拖拽调整高度的代码大纲（Outline）面板。
- * @implementation 优先通过宿主 LSP documentSymbol 并在不可用时回退正则提取当前激活文件的符号，支持树形层级引导线、节点折叠/展开、语义色徽章、按位置/名称排序、仅看结构过滤、键盘导航与高度持久化。
- * @updated 2026-12-29T22:45:00-08:00
+ * @implementation 协调 LSP/正则符号提取、排序与过滤状态及键盘导航，将拖拽缩放、过滤栏与符号行委托至 outline-panel/ 子模块。
+ * @updated 2026-12-29T23:44:00-08:00
  */
 import {
   useCallback,
@@ -11,7 +11,6 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
 } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
 import {
@@ -23,35 +22,29 @@ import {
   ChevronsUpDown,
   Filter,
   ListTree,
-  Search,
-  X,
 } from 'lucide-react';
+import { HostTooltip } from './host-ui-registry';
 import { usePluginI18n } from './i18n';
 import { focusMonacoEditorInput, resolveListNavigationKey } from './keyboard-navigation';
+import { OutlineFilterBar } from './outline-panel/OutlineFilterBar';
+import { OutlineRow } from './outline-panel/OutlineRow';
+import { useOutlineResize } from './outline-panel/useOutlineResize';
 import {
-  BASE_PADDING_PX,
-  DEFAULT_OUTLINE_HEIGHT,
   FALLBACK_MAX_OUTLINE_HEIGHT,
-  INDENT_STEP_PX,
-  KEYBOARD_RESIZE_STEP,
   MIN_OUTLINE_HEIGHT,
   OUTLINE_SORT_STORAGE_KEY,
   OUTLINE_STRUCTURE_ONLY_STORAGE_KEY,
   buildOutlineTree,
-  clampOutlineHeight,
-  readStoredOutlineHeight,
-  readStoredSortMode,
-  readStoredStructureOnly,
-  writeStoredOutlineHeight,
   collectExpandableOutlineIds,
   extractDocumentSymbols,
   flattenVisibleOutlineRows,
   mapLspDocumentSymbolsToOutline,
+  readStoredSortMode,
+  readStoredStructureOnly,
   type OutlineSortMode,
   type OutlineSymbol,
-  type OutlineSymbolKind,
 } from './outline-utils';
-import { HostTooltip } from './host-ui-registry';
+
 export interface OutlinePanelProps {
   readonly activePath: string | null;
   readonly activeContent: string;
@@ -61,17 +54,7 @@ export interface OutlinePanelProps {
   readonly focusRequestSeq?: number;
   readonly onSelectSymbol: (symbol: OutlineSymbol) => void;
 }
-const KIND_BADGE: Record<OutlineSymbolKind, { readonly label: string; readonly cls: string }> = {
-  function: { label: 'fn', cls: 'ce-outline-kind--fn' },
-  method: { label: 'm', cls: 'ce-outline-kind--method' },
-  class: { label: 'C', cls: 'ce-outline-kind--cls' },
-  interface: { label: 'I', cls: 'ce-outline-kind--iface' },
-  type: { label: 'T', cls: 'ce-outline-kind--iface' },
-  enum: { label: 'E', cls: 'ce-outline-kind--cls' },
-  const: { label: 'v', cls: 'ce-outline-kind--var' },
-  heading: { label: '#', cls: 'ce-outline-kind--heading' },
-  property: { label: 'p', cls: 'ce-outline-kind--prop' },
-};
+
 export function OutlinePanel({
   activePath,
   activeContent,
@@ -92,31 +75,23 @@ export function OutlinePanel({
   const listRef = useRef<HTMLDivElement | null>(null);
   const lastFocusSeqRef = useRef(0);
   const [lspSymbols, setLspSymbols] = useState<readonly OutlineSymbol[] | null>(null);
-  const [bodyHeight, setBodyHeight] = useState<number>(() => readStoredOutlineHeight());
-  const [resizing, setResizing] = useState(false);
   const reqGenRef = useRef(0);
   const sectionRef = useRef<HTMLElement | null>(null);
-  const bodyHeightRef = useRef(bodyHeight);
-  const resizeCleanupRef = useRef<(() => void) | null>(null);
-  bodyHeightRef.current = bodyHeight;
-  useEffect(() => {
-    return () => {
-      resizeCleanupRef.current?.();
-      resizeCleanupRef.current = null;
-    };
-  }, []);
-  const computeMaxHeight = useCallback((): number => {
-    const parentHeight = sectionRef.current?.parentElement?.clientHeight ?? 0;
-    if (parentHeight > 180) {
-      return Math.max(MIN_OUTLINE_HEIGHT, Math.floor(parentHeight * 0.72) - 32);
-    }
-    return FALLBACK_MAX_OUTLINE_HEIGHT;
-  }, []);
+
+  const {
+    bodyHeight,
+    resizing,
+    handleResizePointerDown,
+    handleResizeDoubleClick,
+    handleResizeKeyDown,
+  } = useOutlineResize(sectionRef);
+
   useEffect(() => {
     setFilter('');
     setLspSymbols(null);
     setCollapsedIds(new Set());
   }, [activePath, projectId]);
+
   useEffect(() => {
     const getDocumentSymbols = sdk?.workbench?.diagnostics?.getDocumentSymbols;
     if (!expanded || !activePath || !projectId || !getDocumentSymbols) {
@@ -146,6 +121,7 @@ export function OutlinePanel({
       clearTimeout(timer);
     };
   }, [activeContent, activePath, expanded, projectId, sdk]);
+
   const handleToggleSortMode = useCallback(() => {
     setSortMode((prev) => {
       const next: OutlineSortMode = prev === 'position' ? 'name' : 'position';
@@ -157,6 +133,7 @@ export function OutlinePanel({
       return next;
     });
   }, []);
+
   const handleToggleStructureOnly = useCallback(() => {
     setStructureOnly((prev) => {
       const next = !prev;
@@ -168,76 +145,7 @@ export function OutlinePanel({
       return next;
     });
   }, []);
-  const handleResizePointerDown = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const startY = event.clientY;
-      const startHeight = bodyHeightRef.current;
-      const maxHeight = computeMaxHeight();
-      setResizing(true);
-      const prevCursor = document.body.style.cursor;
-      const prevUserSelect = document.body.style.userSelect;
-      document.body.style.cursor = 'row-resize';
-      document.body.style.userSelect = 'none';
-      let latestHeight = startHeight;
-      const onPointerMove = (moveEvent: PointerEvent) => {
-        const deltaY = startY - moveEvent.clientY;
-        latestHeight = clampOutlineHeight(startHeight + deltaY, maxHeight);
-        setBodyHeight(latestHeight);
-      };
-      const cleanup = () => {
-        window.removeEventListener('pointermove', onPointerMove);
-        window.removeEventListener('pointerup', finishResize);
-        window.removeEventListener('pointercancel', finishResize);
-        document.body.style.cursor = prevCursor;
-        document.body.style.userSelect = prevUserSelect;
-        if (resizeCleanupRef.current === cleanup) {
-          resizeCleanupRef.current = null;
-        }
-      };
-      const finishResize = () => {
-        cleanup();
-        setResizing(false);
-        writeStoredOutlineHeight(latestHeight);
-      };
-      resizeCleanupRef.current?.();
-      resizeCleanupRef.current = cleanup;
-      window.addEventListener('pointermove', onPointerMove);
-      window.addEventListener('pointerup', finishResize);
-      window.addEventListener('pointercancel', finishResize);
-    },
-    [computeMaxHeight],
-  );
-  const handleResizeDoubleClick = useCallback(() => {
-    const next = clampOutlineHeight(DEFAULT_OUTLINE_HEIGHT, computeMaxHeight());
-    setBodyHeight(next);
-    writeStoredOutlineHeight(next);
-  }, [computeMaxHeight]);
-  const handleResizeKeyDown = useCallback(
-    (event: ReactKeyboardEvent<HTMLDivElement>) => {
-      const maxHeight = computeMaxHeight();
-      let next: number | null = null;
-      if (event.key === 'ArrowUp') {
-        next = clampOutlineHeight(bodyHeightRef.current + KEYBOARD_RESIZE_STEP, maxHeight);
-      } else if (event.key === 'ArrowDown') {
-        next = clampOutlineHeight(bodyHeightRef.current - KEYBOARD_RESIZE_STEP, maxHeight);
-      } else if (event.key === 'Home') {
-        next = MIN_OUTLINE_HEIGHT;
-      } else if (event.key === 'End') {
-        next = maxHeight;
-      } else if (event.key === 'Enter' || event.key === ' ') {
-        next = clampOutlineHeight(DEFAULT_OUTLINE_HEIGHT, maxHeight);
-      }
-      if (next !== null) {
-        event.preventDefault();
-        setBodyHeight(next);
-        writeStoredOutlineHeight(next);
-      }
-    },
-    [computeMaxHeight],
-  );
+
   const fallbackSymbols = useMemo(() => {
     if (!activePath || !activeContent) return [];
     return extractDocumentSymbols(activeContent, activePath, activeLanguage);
@@ -281,6 +189,7 @@ export function OutlinePanel({
       return next;
     });
   }, []);
+
   const handleChevronClick = useCallback(
     (event: ReactMouseEvent<HTMLSpanElement>, nodeId: string) => {
       event.preventDefault();
@@ -477,59 +386,16 @@ export function OutlinePanel({
           ) : (
             <>
               {(allSymbols.length > 0 || filter.trim().length > 0) && (
-                <div className="ce-outline-filter-wrap">
-                  <div className="ce-outline-filter-shell">
-                    <Search size={12} className="ce-outline-filter-icon" aria-hidden="true" />
-                    <input
-                      ref={filterInputRef}
-                      type="text"
-                      className="ce-outline-filter"
-                      value={filter}
-                      onChange={(e) => setFilter(e.target.value)}
-                      onKeyDown={handleOutlineKeyDown}
-                      placeholder={t('outline.filterPlaceholder')}
-                      aria-label={t('outline.filterAria')}
-                      aria-activedescendant={
-                        safeActiveIndex >= 0 ? `ce-outline-opt-${safeActiveIndex}` : undefined
-                      }
-                      spellCheck={false}
-                    />
-                    {filter.length > 0 && (
-                      <HostTooltip content={t('outline.clearFilter')}>
-                        <button
-                          type="button"
-                          className="ce-outline-filter-clear"
-                          aria-label={t('outline.clearFilter')}
-                          onClick={() => {
-                            setFilter('');
-                            filterInputRef.current?.focus();
-                          }}
-                        >
-                          <X size={11} aria-hidden="true" />
-                        </button>
-                      </HostTooltip>
-                    )}
-                    <HostTooltip
-                      content={
-                        structureOnly ? t('outline.showAllSymbols') : t('outline.structureOnly')
-                      }
-                    >
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={structureOnly}
-                        className="ce-outline-structure-switch"
-                        data-checked={structureOnly ? 'true' : 'false'}
-                        aria-label={
-                          structureOnly ? t('outline.showAllSymbols') : t('outline.structureOnly')
-                        }
-                        onClick={handleToggleStructureOnly}
-                      >
-                        <span className="ce-outline-structure-thumb" aria-hidden="true" />
-                      </button>
-                    </HostTooltip>
-                  </div>
-                </div>
+                <OutlineFilterBar
+                  filterInputRef={filterInputRef}
+                  filter={filter}
+                  structureOnly={structureOnly}
+                  safeActiveIndex={safeActiveIndex}
+                  onFilterChange={setFilter}
+                  onKeyDown={handleOutlineKeyDown}
+                  onToggleStructureOnly={handleToggleStructureOnly}
+                  t={t}
+                />
               )}
               {visibleRows.length === 0 ? (
                 <div className="ce-outline-empty">{t('outline.empty')}</div>
@@ -541,82 +407,23 @@ export function OutlinePanel({
                   aria-label={t('outline.title')}
                   onKeyDown={handleOutlineKeyDown}
                 >
-                  {visibleRows.map((row, idx) => {
-                    const { symbol: sym } = row;
-                    const badge = KIND_BADGE[sym.kind];
-                    const isActive = idx === safeActiveIndex;
-                    const paddingLeft = BASE_PADDING_PX + row.depth * INDENT_STEP_PX;
-
-                    return (
-                      <HostTooltip
-                        key={row.id}
-                        content={t('outline.symbolTitle', { name: sym.name, line: sym.line })}
-                      >
-                        <button
-                          id={`ce-outline-opt-${idx}`}
-                          type="button"
-                          role="option"
-                          aria-selected={isActive}
-                          data-active={isActive ? 'true' : undefined}
-                          data-depth={row.depth}
-                          data-structural={row.isStructural ? 'true' : 'false'}
-                          data-unknown={row.isUnknown ? 'true' : undefined}
-                          className="ce-outline-item"
-                          style={{ paddingLeft: `${paddingLeft}px` }}
-                          onMouseEnter={() => setActiveIndex(idx)}
-                          onClick={() => {
-                            setActiveIndex(idx);
-                            onSelectSymbol(sym);
-                          }}
-                        >
-                          {row.depth > 0 &&
-                            Array.from({ length: row.depth }, (_, level) => (
-                              <span
-                                key={level}
-                                className="ce-outline-guide"
-                                style={{
-                                  left: `${BASE_PADDING_PX + level * INDENT_STEP_PX + 6}px`,
-                                }}
-                                aria-hidden="true"
-                              />
-                            ))}
-
-                          {row.hasChildren ? (
-                            <span
-                              role="button"
-                              tabIndex={-1}
-                              className="ce-outline-chevron"
-                              aria-label={t('outline.toggleNode', { name: sym.name })}
-                              onClick={(e) => handleChevronClick(e, row.id)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  toggleNodeCollapsed(row.id);
-                                }
-                              }}
-                            >
-                              {row.isExpanded ? (
-                                <ChevronDown size={11} aria-hidden="true" />
-                              ) : (
-                                <ChevronRight size={11} aria-hidden="true" />
-                              )}
-                            </span>
-                          ) : (
-                            hasAnyChildren && (
-                              <span className="ce-outline-chevron-spacer" aria-hidden="true" />
-                            )
-                          )}
-
-                          <span className={`ce-outline-kind ${badge.cls}`} aria-hidden="true">
-                            {badge.label}
-                          </span>
-                          <span className="ce-outline-name">{sym.name}</span>
-                          <span className="ce-outline-line">{sym.line}</span>
-                        </button>
-                      </HostTooltip>
-                    );
-                  })}
+                  {visibleRows.map((row, idx) => (
+                    <OutlineRow
+                      key={row.id}
+                      row={row}
+                      index={idx}
+                      isActive={idx === safeActiveIndex}
+                      hasAnyChildren={hasAnyChildren}
+                      onHover={setActiveIndex}
+                      onSelect={(rowIdx, sym) => {
+                        setActiveIndex(rowIdx);
+                        onSelectSymbol(sym);
+                      }}
+                      onChevronClick={handleChevronClick}
+                      onToggleNodeCollapsed={toggleNodeCollapsed}
+                      t={t}
+                    />
+                  ))}
                 </div>
               )}
             </>

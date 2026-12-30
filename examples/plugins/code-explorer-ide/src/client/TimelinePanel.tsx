@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 侧栏底部可折叠、可上下拖拽调整高度的 VS Code 风格时间线（Timeline）面板。
- * @implementation 支持当前文件（--follow）与整个工作区两种作用域切换、分页加载、键盘导航与点击提交查看分栏/统一 Diff（支持查看本次提交变更、与当前工作区对比及二进制文件提示）。
- * @updated 2026-12-29T22:45:00-08:00
+ * @implementation 薄协调层：组合 useTimelineResize、TimelineCommitList 与 CommitDiffModal，支持当前文件/工作区作用域切换、分页加载与键盘导航。
+ * @updated 2026-12-29T23:45:00-08:00
  */
 import {
   useCallback,
@@ -9,65 +9,39 @@ import {
   useMemo,
   useRef,
   useState,
-  type ComponentType,
   type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { createPortal } from 'react-dom';
-import type { AtelierHostDiffBlockProps, AtelierHostSDK } from '@atelier/plugin-sdk';
-import {
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  ExternalLink,
-  FileCode2,
-  FolderGit2,
-  GitCommitHorizontal,
-  History,
-  RefreshCw,
-  X,
-} from 'lucide-react';
+import type { AtelierHostSDK } from '@atelier/plugin-sdk';
+import { ChevronDown, ChevronRight, FileCode2, FolderGit2, History, RefreshCw } from 'lucide-react';
+import { HostTooltip } from './host-ui-registry';
 import { usePluginI18n } from './i18n';
 import { focusMonacoEditorInput, resolveListNavigationKey } from './keyboard-navigation';
+import { CommitDiffModal, type CommitDiffModalState } from './timeline-panel/CommitDiffModal';
+import { TimelineCommitList } from './timeline-panel/TimelineCommitList';
+import { useTimelineResize } from './timeline-panel/useTimelineResize';
 import {
-  formatRelativeTimelineTime,
+  MIN_TIMELINE_HEIGHT,
+  readStoredTimelineScope,
   resolveTimelineScope,
   splitUnifiedDiffByFile,
-  type TimelineCommitDiffFile,
+  TIMELINE_SCOPE_STORAGE_KEY,
   type TimelineCommitDiffResponse,
   type TimelineCommitEntry,
   type TimelineScope,
-  DEFAULT_TIMELINE_HEIGHT,
-  FALLBACK_MAX_TIMELINE_HEIGHT,
-  MIN_TIMELINE_HEIGHT,
-  TIMELINE_SCOPE_STORAGE_KEY,
-  clampTimelineHeight,
-  readStoredTimelineHeight,
-  readStoredTimelineScope,
-  writeStoredTimelineHeight,
 } from './timeline-utils';
-import { basename, copyText, PLUGIN_ID } from './types';
-import { HostTooltip } from './host-ui-registry';
+import { basename } from './types';
+
 export interface TimelinePanelProps {
   readonly activePath: string | null;
   readonly sdk: AtelierHostSDK;
   readonly projectId: string | null;
   readonly onOpenFile?: (path: string) => void;
 }
-const KEYBOARD_RESIZE_STEP = 24;
+
 const PAGE_SIZE = 30;
-interface CommitDiffModalState {
-  readonly commit: TimelineCommitEntry;
-  readonly scopePath: string | null;
-  readonly compareWithWorkingTree: boolean;
-  readonly loading: boolean;
-  readonly error: string | null;
-  readonly diff: string;
-  readonly files: readonly TimelineCommitDiffFile[];
-  readonly binary: boolean;
-}
+
 export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: TimelinePanelProps) {
-  const { locale, t } = usePluginI18n();
+  const { t } = usePluginI18n();
   const [expanded, setExpanded] = useState(false);
   const [preferredScope, setPreferredScope] = useState<TimelineScope>(() =>
     readStoredTimelineScope(),
@@ -79,37 +53,44 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
   const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  const [bodyHeight, setBodyHeight] = useState<number>(() => readStoredTimelineHeight());
-  const [resizing, setResizing] = useState(false);
   const [diffModal, setDiffModal] = useState<CommitDiffModalState | null>(null);
   const [expandedDiffFiles, setExpandedDiffFiles] = useState<ReadonlySet<string>>(() => new Set());
   const sectionRef = useRef<HTMLElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const bodyHeightRef = useRef(bodyHeight);
-  bodyHeightRef.current = bodyHeight;
-  const resizeCleanupRef = useRef<(() => void) | null>(null);
   const reqGenRef = useRef(0);
   const diffReqGenRef = useRef(0);
+
+  const {
+    bodyHeight,
+    resizing,
+    computeMaxHeight,
+    handleResizePointerDown,
+    handleResizeDoubleClick,
+    handleResizeKeyDown,
+  } = useTimelineResize(sectionRef);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const effectiveScope = resolveTimelineScope(preferredScope, activePath);
   const queryPath = effectiveScope === 'file' && activePath ? activePath : undefined;
   const canUseFileScope = Boolean(activePath && !activePath.startsWith('@external/'));
+
   const closeDiffModal = useCallback(() => {
     diffReqGenRef.current += 1;
     setDiffModal(null);
     setExpandedDiffFiles(new Set());
   }, []);
+
   useEffect(() => {
     return () => {
       reqGenRef.current += 1;
       diffReqGenRef.current += 1;
-      resizeCleanupRef.current?.();
-      resizeCleanupRef.current = null;
     };
   }, []);
+
   // Reset timeline state immediately when switching project or active query scope,
   // even while the panel is collapsed, so stale commits/badges never linger.
   useEffect(() => {
@@ -121,19 +102,14 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
     setLoading(false);
     setLoadingMore(false);
   }, [projectId, queryPath]);
+
   // Close any open commit diff modal when switching projects.
   useEffect(() => {
     diffReqGenRef.current += 1;
     setDiffModal(null);
     setExpandedDiffFiles(new Set());
   }, [projectId]);
-  const computeMaxHeight = useCallback((): number => {
-    const parentHeight = sectionRef.current?.parentElement?.clientHeight ?? 0;
-    if (parentHeight > 180) {
-      return Math.max(MIN_TIMELINE_HEIGHT, Math.floor(parentHeight * 0.72) - 32);
-    }
-    return FALLBACK_MAX_TIMELINE_HEIGHT;
-  }, []);
+
   const fetchCommits = useCallback(
     async (opts?: { readonly append?: boolean; readonly skip?: number }) => {
       if (!projectId) {
@@ -199,81 +175,6 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
       return next;
     });
   }, [canUseFileScope]);
-
-  const handleResizePointerDown = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      resizeCleanupRef.current?.();
-
-      const startY = event.clientY;
-      const startHeight = bodyHeightRef.current;
-      const maxHeight = computeMaxHeight();
-      let latestHeight = startHeight;
-      const prevCursor = typeof document !== 'undefined' ? document.body.style.cursor : '';
-      const prevUserSelect = typeof document !== 'undefined' ? document.body.style.userSelect : '';
-      if (typeof document !== 'undefined') {
-        document.body.style.cursor = 'row-resize';
-        document.body.style.userSelect = 'none';
-      }
-      setResizing(true);
-
-      const handleMove = (moveEvent: PointerEvent) => {
-        const deltaY = startY - moveEvent.clientY;
-        latestHeight = clampTimelineHeight(startHeight + deltaY, maxHeight);
-        setBodyHeight(latestHeight);
-      };
-
-      const finish = () => {
-        window.removeEventListener('pointermove', handleMove);
-        window.removeEventListener('pointerup', finish);
-        window.removeEventListener('pointercancel', finish);
-        if (typeof document !== 'undefined') {
-          document.body.style.cursor = prevCursor;
-          document.body.style.userSelect = prevUserSelect;
-        }
-        resizeCleanupRef.current = null;
-        setResizing(false);
-        writeStoredTimelineHeight(latestHeight);
-      };
-
-      window.addEventListener('pointermove', handleMove);
-      window.addEventListener('pointerup', finish);
-      window.addEventListener('pointercancel', finish);
-      resizeCleanupRef.current = finish;
-    },
-    [computeMaxHeight],
-  );
-
-  const handleResizeDoubleClick = useCallback(() => {
-    const next = clampTimelineHeight(DEFAULT_TIMELINE_HEIGHT, computeMaxHeight());
-    setBodyHeight(next);
-    writeStoredTimelineHeight(next);
-  }, [computeMaxHeight]);
-
-  const handleResizeKeyDown = useCallback(
-    (event: ReactKeyboardEvent<HTMLDivElement>) => {
-      const maxHeight = computeMaxHeight();
-      let next: number | null = null;
-      if (event.key === 'ArrowUp') {
-        next = clampTimelineHeight(bodyHeightRef.current + KEYBOARD_RESIZE_STEP, maxHeight);
-      } else if (event.key === 'ArrowDown') {
-        next = clampTimelineHeight(bodyHeightRef.current - KEYBOARD_RESIZE_STEP, maxHeight);
-      } else if (event.key === 'Home') {
-        next = MIN_TIMELINE_HEIGHT;
-      } else if (event.key === 'End') {
-        next = maxHeight;
-      } else if (event.key === 'Enter' || event.key === ' ') {
-        next = clampTimelineHeight(DEFAULT_TIMELINE_HEIGHT, maxHeight);
-      }
-      if (next !== null) {
-        event.preventDefault();
-        setBodyHeight(next);
-        writeStoredTimelineHeight(next);
-      }
-    },
-    [computeMaxHeight],
-  );
 
   const openCommitDiff = useCallback(
     async (
@@ -347,6 +248,7 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
     const activeEl = listRef.current.querySelector<HTMLElement>('[data-active="true"]');
     activeEl?.scrollIntoView({ block: 'nearest' });
   }, [expanded, safeActiveIndex]);
+
   const handleTimelineKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>) => {
       const nav = resolveListNavigationKey(event.key, safeActiveIndex, commits.length);
@@ -367,6 +269,15 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
     [commits, openCommitDiff, queryPath, safeActiveIndex],
   );
 
+  const handleToggleDiffFile = useCallback((sectionKey: string) => {
+    setExpandedDiffFiles((prev) => {
+      const next = new Set(prev);
+      if (next.has(sectionKey)) next.delete(sectionKey);
+      else next.add(sectionKey);
+      return next;
+    });
+  }, []);
+
   const diffSections = useMemo(
     () => (diffModal && !diffModal.loading ? splitUnifiedDiffByFile(diffModal.diff) : []),
     [diffModal],
@@ -382,11 +293,6 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
 
   const scopeLabel =
     effectiveScope === 'file' && activePath ? basename(activePath) : t('timeline.scopeWorkspace');
-
-  const portalRoot = typeof document !== 'undefined' ? document.body : null;
-  const DiffBlock = sdk.ui.components.DiffBlock as
-    | ComponentType<AtelierHostDiffBlockProps>
-    | undefined;
 
   return (
     <section ref={sectionRef} className="ce-timeline-section" aria-label={t('timeline.title')}>
@@ -478,287 +384,44 @@ export function TimelinePanel({ activePath, sdk, projectId, onOpenFile }: Timeli
       </div>
 
       {expanded && (
-        <div
-          role="presentation"
-          className="ce-timeline-body"
-          style={{ height: `${bodyHeight}px` }}
+        <TimelineCommitList
+          listRef={listRef}
+          bodyHeight={bodyHeight}
+          commits={commits}
+          loading={loading}
+          loadingMore={loadingMore}
+          hasMore={hasMore}
+          error={error}
+          safeActiveIndex={safeActiveIndex}
+          nowMs={nowMs}
           onKeyDown={handleTimelineKeyDown}
-        >
-          <div
-            ref={listRef}
-            className="ce-timeline-list"
-            role="listbox"
-            aria-label={t('timeline.title')}
-          >
-            {loading && commits.length === 0 ? (
-              <div className="ce-timeline-empty">{t('timeline.loading')}</div>
-            ) : error ? (
-              <div className="ce-timeline-empty ce-timeline-empty--error">{error}</div>
-            ) : commits.length === 0 ? (
-              <div className="ce-timeline-empty">{t('timeline.empty')}</div>
-            ) : (
-              <>
-                {commits.map((commit, idx) => {
-                  const shortOid = commit.oid.slice(0, 7);
-                  const relTime = formatRelativeTimelineTime(commit.authoredAt, nowMs, locale);
-                  const isActive = idx === safeActiveIndex;
-                  const tooltip = `${shortOid} · ${commit.summary}\n${commit.author} · ${commit.authoredAt}`;
-                  return (
-                    <HostTooltip key={commit.oid} content={tooltip}>
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={isActive}
-                        data-active={isActive || undefined}
-                        className="ce-timeline-item"
-                        onClick={() => {
-                          setActiveIndex(idx);
-                          void openCommitDiff(commit, queryPath ?? null, false);
-                        }}
-                      >
-                        <GitCommitHorizontal
-                          size={13}
-                          className="ce-timeline-commit-icon"
-                          aria-hidden="true"
-                        />
-                        <span className="ce-timeline-summary">{commit.summary || shortOid}</span>
-                        <span className="ce-timeline-meta">{relTime || commit.author}</span>
-                      </button>
-                    </HostTooltip>
-                  );
-                })}
-                {hasMore && (
-                  <button
-                    type="button"
-                    className="ce-timeline-load-more"
-                    disabled={loadingMore}
-                    onClick={() => void fetchCommits({ append: true, skip: commits.length })}
-                  >
-                    {loadingMore ? t('timeline.loading') : t('timeline.loadMore')}
-                  </button>
-                )}
-              </>
-            )}
-          </div>
-        </div>
+          onSelectCommit={(commit, idx) => {
+            setActiveIndex(idx);
+            void openCommitDiff(commit, queryPath ?? null, false);
+          }}
+          onLoadMore={() => void fetchCommits({ append: true, skip: commits.length })}
+        />
       )}
 
-      {diffModal &&
-        portalRoot &&
-        createPortal(
-          <div
-            data-plugin-id={PLUGIN_ID}
-            role="presentation"
-            className="ce-portal-layer ce-dialog-backdrop"
-            onMouseDown={(e) => {
-              if (e.target === e.currentTarget) closeDiffModal();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.stopPropagation();
-                closeDiffModal();
-              }
-            }}
-          >
-            <div
-              className="ce-compare-dialog ce-timeline-diff-dialog"
-              role="dialog"
-              aria-modal="true"
-              aria-label={t('timeline.diffTitle')}
-            >
-              <div className="ce-compare-header">
-                <div className="ce-compare-title-group">
-                  <GitCommitHorizontal size={14} aria-hidden="true" />
-                  <span className="ce-timeline-diff-oid">{diffModal.commit.oid.slice(0, 8)}</span>
-                  <HostTooltip content={diffModal.commit.summary}>
-                    <span className="ce-compare-path">{diffModal.commit.summary}</span>
-                  </HostTooltip>
-                  {diffModal.scopePath ? (
-                    <HostTooltip content={diffModal.scopePath}>
-                      <span className="ce-timeline-diff-scope">
-                        {basename(diffModal.scopePath)}
-                      </span>
-                    </HostTooltip>
-                  ) : diffModal.files.length > 0 ? (
-                    <span className="ce-timeline-diff-scope">
-                      {t('timeline.filesCount', { count: diffModal.files.length })}
-                    </span>
-                  ) : null}
-                </div>
-                <div className="ce-compare-actions">
-                  {diffModal.scopePath && (
-                    <button
-                      type="button"
-                      className="ce-btn ce-btn-outline"
-                      disabled={diffModal.loading}
-                      onClick={() =>
-                        void openCommitDiff(
-                          diffModal.commit,
-                          diffModal.scopePath,
-                          !diffModal.compareWithWorkingTree,
-                        )
-                      }
-                    >
-                      <span>
-                        {diffModal.compareWithWorkingTree
-                          ? t('timeline.showCommitDiff')
-                          : t('timeline.compareWithWorkingTree')}
-                      </span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="ce-btn ce-btn-outline"
-                    onClick={() => {
-                      void copyText(diffModal.commit.oid);
-                      sdk.ui.toast({
-                        message: t('timeline.copiedOid', { oid: diffModal.commit.oid.slice(0, 8) }),
-                        tone: 'info',
-                        durationMs: 2000,
-                      });
-                    }}
-                  >
-                    <Copy size={12} aria-hidden="true" />
-                    <span>{t('timeline.copyHash')}</span>
-                  </button>
-                  <HostTooltip content={t('explorer.compareClose')}>
-                    <button
-                      type="button"
-                      className="ce-icon-btn"
-                      aria-label={t('explorer.compareClose')}
-                      onClick={closeDiffModal}
-                    >
-                      <X size={14} aria-hidden="true" />
-                    </button>
-                  </HostTooltip>
-                </div>
-              </div>
-
-              <div className="ce-timeline-diff-meta-bar">
-                <span>{diffModal.commit.author}</span>
-                <span aria-hidden="true">·</span>
-                <span>{diffModal.commit.authoredAt}</span>
-                {diffModal.scopePath && diffModal.compareWithWorkingTree && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="ce-timeline-diff-mode-pill">
-                      {t('timeline.workingTreeModeBadge')}
-                    </span>
-                  </>
-                )}
-              </div>
-
-              <div className="ce-compare-body ce-timeline-diff-body">
-                {diffModal.loading ? (
-                  <div className="ce-empty">{t('timeline.diffLoading')}</div>
-                ) : diffModal.error ? (
-                  <div className="ce-error" role="alert">
-                    {diffModal.error}
-                  </div>
-                ) : diffSections.length === 0 ? (
-                  <div className="ce-empty">
-                    {diffModal.binary ? t('timeline.diffBinary') : t('timeline.diffEmpty')}
-                  </div>
-                ) : diffSections.length === 1 && diffSections[0] ? (
-                  diffSections[0].binary ? (
-                    <div className="ce-empty">{t('timeline.diffBinary')}</div>
-                  ) : DiffBlock ? (
-                    <DiffBlock
-                      diff={diffSections[0].diff}
-                      filePath={diffSections[0].path}
-                      defaultMode="split"
-                      labels={{
-                        unified: t('explorer.compareUnified'),
-                        split: t('explorer.compareSplit'),
-                        empty: t('timeline.diffEmpty'),
-                      }}
-                    />
-                  ) : (
-                    <pre className="ce-compare-fallback">{diffSections[0].diff}</pre>
-                  )
-                ) : (
-                  <div className="ce-timeline-diff-files">
-                    {diffSections.map((section, idx) => {
-                      const sectionKey = `${section.path}#${idx}`;
-                      const isOpen = expandedDiffFiles.has(sectionKey);
-                      const statusCode = statusByPath.get(section.path) ?? 'M';
-                      return (
-                        <div key={sectionKey} className="ce-timeline-diff-file-card">
-                          <div className="ce-timeline-diff-file-header">
-                            <button
-                              type="button"
-                              className="ce-timeline-diff-file-toggle"
-                              aria-expanded={isOpen}
-                              onClick={() => {
-                                setExpandedDiffFiles((prev) => {
-                                  const next = new Set(prev);
-                                  if (next.has(sectionKey)) next.delete(sectionKey);
-                                  else next.add(sectionKey);
-                                  return next;
-                                });
-                              }}
-                            >
-                              {isOpen ? (
-                                <ChevronDown size={13} aria-hidden="true" />
-                              ) : (
-                                <ChevronRight size={13} aria-hidden="true" />
-                              )}
-                              <span className="ce-timeline-diff-file-name">
-                                {basename(section.path)}
-                              </span>
-                              <span className="ce-timeline-diff-file-path">{section.path}</span>
-                              <span className="ce-timeline-diff-file-status">{statusCode}</span>
-                              <span className="ce-compare-stats">
-                                <span className="ce-compare-stat-add">{`+${section.additions}`}</span>
-                                <span className="ce-compare-stat-del">{`-${section.deletions}`}</span>
-                              </span>
-                            </button>
-                            {onOpenFile && statusCode !== 'D' && (
-                              <HostTooltip content={t('timeline.openFile')}>
-                                <button
-                                  type="button"
-                                  className="ce-icon-btn ce-icon-btn--sm"
-                                  aria-label={t('timeline.openFile')}
-                                  onClick={() => {
-                                    onOpenFile(section.path);
-                                    closeDiffModal();
-                                  }}
-                                >
-                                  <ExternalLink size={12} aria-hidden="true" />
-                                </button>
-                              </HostTooltip>
-                            )}
-                          </div>
-                          {isOpen && (
-                            <div className="ce-timeline-diff-file-body">
-                              {section.binary ? (
-                                <div className="ce-empty">{t('timeline.diffBinary')}</div>
-                              ) : DiffBlock ? (
-                                <DiffBlock
-                                  diff={section.diff}
-                                  filePath={section.path}
-                                  defaultMode="split"
-                                  labels={{
-                                    unified: t('explorer.compareUnified'),
-                                    split: t('explorer.compareSplit'),
-                                    empty: t('timeline.diffEmpty'),
-                                  }}
-                                />
-                              ) : (
-                                <pre className="ce-compare-fallback">{section.diff}</pre>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>,
-          portalRoot,
-        )}
+      {diffModal && (
+        <CommitDiffModal
+          diffModal={diffModal}
+          diffSections={diffSections}
+          statusByPath={statusByPath}
+          expandedDiffFiles={expandedDiffFiles}
+          sdk={sdk}
+          onClose={closeDiffModal}
+          onToggleCompareWorkingTree={() =>
+            void openCommitDiff(
+              diffModal.commit,
+              diffModal.scopePath,
+              !diffModal.compareWithWorkingTree,
+            )
+          }
+          onToggleDiffFile={handleToggleDiffFile}
+          onOpenFile={onOpenFile}
+        />
+      )}
     </section>
   );
 }
