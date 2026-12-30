@@ -40,16 +40,6 @@
     "reason": "扩展版本号的技术标识前缀"
   },
   {
-    "file": "frontend/src/features/extensions/tool-bindings/tool-bindings.tsx",
-    "fingerprint": "0c62407ad61d1c0ae717",
-    "reason": "工具配置中的机器标识示例"
-  },
-  {
-    "file": "frontend/src/features/extensions/tool-bindings/tool-bindings.tsx",
-    "fingerprint": "21759a15e8585ed4aeaa",
-    "reason": "工具配置中的 URL 模板示例"
-  },
-  {
     "file": "frontend/src/features/inspector/diff-view.tsx",
     "fingerprint": "914cb3eeb0bf48f346d2",
     "reason": "UTF 编码的 BOM 标记名称"
@@ -58,10 +48,5 @@
     "file": "frontend/src/features/inspector/settings/gateway-form-sections.tsx",
     "fingerprint": "9a5dc986f8669a3f0615",
     "reason": "网关 URL 格式的本机占位符"
-  },
-  {
-    "file": "frontend/src/features/inspector/settings/magpie-card.tsx",
-    "fingerprint": "16a48c1fa89444de2c1e",
-    "reason": "内置服务品牌在设置中固定拼写"
   }
 ]
