@@ -1,7 +1,7 @@
 /**
  * @file 渲染代码片段的实时展开预览、派生占位符变量表与 O(N) 实时诊断结果。
  * @implementation 复用 renderSnippetPreview、extractSnippetVariables 与 diagnoseSnippetItem，采用静默工具感右栏检查器布局，确保长代码可独立滚动且零截断。
- * @updated 2026-12-30T19:18:00+08:00
+ * @updated 2026-12-30T04:09:00-08:00
  */
 import { AlertCircle, AlertTriangle, CheckCircle2, Info } from 'lucide-react';
 import {
@@ -11,6 +11,7 @@ import {
   type PluginSnippetItem,
   type SnippetDiagnostic,
 } from '@shared/editor-extensions';
+import { CODE_TOKEN_CLASS, tokenizeLine } from '@components/code/code-highlighter';
 import { renderSnippetPreview } from '@components/code/extensions/snippet-pack';
 import { Badge } from '@components/ui/badge';
 import { useUiTranslation } from '@/i18n';
@@ -61,7 +62,25 @@ export function SnippetPreviewPane({ snippet, language, diagnostics }: SnippetPr
           ) : null}
         </div>
         <pre className="max-h-64 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-xs leading-relaxed text-foreground">
-          <code>{rendered || ' '}</code>
+          <code>
+            {rendered
+              ? rendered.split('\n').map((line, lineIdx, arr) => {
+                  const tokens = tokenizeLine(line, (language ?? '').trim().toLowerCase());
+                  return (
+                    <span key={lineIdx}>
+                      {tokens.length > 0
+                        ? tokens.map((tok, tokIdx) => (
+                            <span key={tokIdx} className={CODE_TOKEN_CLASS[tok.kind]}>
+                              {tok.text}
+                            </span>
+                          ))
+                        : null}
+                      {lineIdx < arr.length - 1 ? '\n' : null}
+                    </span>
+                  );
+                })
+              : ' '}
+          </code>
         </pre>
       </section>
 
