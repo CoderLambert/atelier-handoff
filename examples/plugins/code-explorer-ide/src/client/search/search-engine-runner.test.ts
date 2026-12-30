@@ -127,3 +127,74 @@ test('syncTextareaHeight clamps height to MAX_SEARCH_TEXTAREA_HEIGHT without Ref
   syncTextareaHeight(fakeEl);
   assert.equal(fakeEl.style.height, '96px');
 });
+
+test('runEngineReplace with singleMatch and empty livePaths returns astReplaceConflict without calling replaceAstWorkspace', async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedUrls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    requestedUrls.push(url);
+    if (url.includes('/ast-rules/replace')) {
+      throw new Error('replaceAstWorkspace must not be called when livePaths is empty');
+    }
+    return new Response(
+      JSON.stringify({
+        matches: [],
+        truncated: false,
+        filesMatched: 0,
+        durationMs: 1,
+        language: 'typescript',
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    );
+  }) as typeof fetch;
+
+  try {
+    const out = await runner.runEngineReplace({
+      engine: 'ast',
+      projectId: 'proj-1',
+      query: 'foo($A)',
+      replaceQuery: 'bar($A)',
+      showReplace: true,
+      astDeleteMatch: false,
+      astLanguage: 'typescript',
+      caseSensitive: false,
+      wholeWord: false,
+      useRegex: false,
+      includePattern: '',
+      excludePattern: '',
+      livePaths: [],
+      liveSkip: new Set<string>(),
+      singleMatch: {
+        line: 1,
+        column: 1,
+        endLine: 1,
+        endColumn: 8,
+        expectedText: 'foo(1)',
+      },
+      sdk: {
+        worker: {
+          call: async () => {
+            throw new Error('worker.call should not be invoked for AST engine');
+          },
+        },
+      } as never,
+      getLiveEditorTabs: () =>
+        ({
+          state: { tabs: [] },
+          markLoaded: () => {},
+        }) as never,
+      t: (key: string) => key,
+    });
+
+    assert.equal(out.summaryMessage, 'search.astReplaceConflict');
+    assert.equal(out.toastTone, 'warning');
+    assert.equal(out.toastDurationMs, 3200);
+    assert.equal(
+      requestedUrls.some((u) => u.includes('/ast-rules/replace')),
+      false,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

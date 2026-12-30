@@ -9,6 +9,7 @@
     "frontend/src/**/*.stories.{ts,tsx}",
     "packages/markdown/src/index.tsx!",
     "shared/plugins/worker-sdk/index.ts!",
+    "server/infra/plugins/worker-host-bridge.ts!",
     "scripts/**/*.{ts,mts,cts}",
     "tests/**/*.{ts,mts}",
     "**/*.test.{ts,tsx,mts}",
