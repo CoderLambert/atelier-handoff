@@ -63,6 +63,7 @@ const routeTree = root.addChildren([
     getParentRoute: () => root,
     path: '/settings',
     beforeLoad: () => {
+      // oxlint-disable-next-line typescript/only-throw-error -- TanStack Router redirect() throws a Redirect control-flow object.
       throw redirect({ to: '/settings/models', replace: true });
     },
   }),

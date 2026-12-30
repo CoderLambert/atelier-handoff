@@ -258,11 +258,13 @@ export function OAuth2Section({
               type="button"
               size="xs"
               variant="outline"
-              onClick={async () => {
-                await navigator.clipboard
-                  ?.writeText(pkceSession.authorizeUrl)
-                  .catch(() => undefined);
-                sdk.ui.toast({ message: t('copied'), tone: 'success', durationMs: 1600 });
+              onClick={() => {
+                void (async () => {
+                  await navigator.clipboard
+                    ?.writeText(pkceSession.authorizeUrl)
+                    .catch(() => undefined);
+                  sdk.ui.toast({ message: t('copied'), tone: 'success', durationMs: 1600 });
+                })();
               }}
             >
               <Copy size={11} aria-hidden="true" />

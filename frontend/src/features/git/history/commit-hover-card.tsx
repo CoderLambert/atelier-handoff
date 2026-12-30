@@ -114,7 +114,9 @@ export function GitCommitHoverCard({ commit, rect, cwd, dateFormat }: GitCommitH
             type="button"
             className="git-card-copy-btn"
 
-            onClick={handleCopyHash}
+            onClick={(e) => {
+              void handleCopyHash(e);
+            }}
           >
             {copied ? (
               <Check className="git-copy-icon git-card-copied-icon" aria-hidden="true" />

@@ -160,31 +160,33 @@ export function useOAuth2Actions({
       if (session.listeningLocalhost) {
         if (pollTimerRef.current) clearInterval(pollTimerRef.current);
         let pollInFlight = false;
-        pollTimerRef.current = setInterval(async () => {
-          if (pollInFlight || !isMountedRef.current || scopeGenRef.current !== gen) return;
-          pollInFlight = true;
-          try {
-            const st = await actions.pollOAuth2Pkce(session.sessionId);
-            if (!isMountedRef.current || scopeGenRef.current !== gen) return;
-            if (!st.found) {
-              if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-              pollTimerRef.current = null;
-              return;
+        pollTimerRef.current = setInterval(() => {
+          void (async () => {
+            if (pollInFlight || !isMountedRef.current || scopeGenRef.current !== gen) return;
+            pollInFlight = true;
+            try {
+              const st = await actions.pollOAuth2Pkce(session.sessionId);
+              if (!isMountedRef.current || scopeGenRef.current !== gen) return;
+              if (!st.found) {
+                if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+                pollTimerRef.current = null;
+                return;
+              }
+              if (st.error) {
+                setOauthError(st.error);
+                if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+                pollTimerRef.current = null;
+              } else if (st.completed && st.receivedCode) {
+                if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+                pollTimerRef.current = null;
+                await handleExchangeCode(session.sessionId, '');
+              }
+            } catch {
+              /* ignore transient poll error */
+            } finally {
+              pollInFlight = false;
             }
-            if (st.error) {
-              setOauthError(st.error);
-              if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-              pollTimerRef.current = null;
-            } else if (st.completed && st.receivedCode) {
-              if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-              pollTimerRef.current = null;
-              await handleExchangeCode(session.sessionId, '');
-            }
-          } catch {
-            /* ignore transient poll error */
-          } finally {
-            pollInFlight = false;
-          }
+          })();
         }, 1200);
       }
     } catch (err) {

@@ -83,7 +83,7 @@ export function mountXtermInstance(host: MountXtermHost): void {
     console.warn('[terminal] WebGL renderer unavailable, falling back to DOM renderer:', error);
   }
 
-  if (typeof document !== 'undefined' && document.fonts?.ready) {
+  if (typeof document !== 'undefined' && document.fonts) {
     void document.fonts.ready.then(() => {
       if (state.snapshot.phase !== 'disposed' && state.view?.isConnected && state.terminal) {
         host.scheduleFit(true);

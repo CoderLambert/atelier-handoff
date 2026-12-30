@@ -929,7 +929,7 @@ async function listAllFiles(bridge2, options) {
     );
     for (const { currentDir, entries, err } of results) {
       if (err) {
-        if (currentDir === "") throw err;
+        if (currentDir === "") throw err instanceof Error ? err : new Error(String(err));
         continue;
       }
       const sorted = sortDirEntries(entries);
@@ -1252,7 +1252,7 @@ async function listDirTree(bridge2, options) {
     for (const { item, entries, err } of results) {
       if (err) {
         if (item.path === rootDir) {
-          throw err;
+          throw err instanceof Error ? err : new Error(String(err));
         }
         continue;
       }
@@ -1697,66 +1697,68 @@ async function handleStreamOpen(streamId, method, params) {
 process.on("disconnect", () => {
   bridge.dispose("Worker IPC channel disconnected.");
 });
-process.on("message", async (rawMsg) => {
-  if (!rawMsg || typeof rawMsg !== "object") return;
-  const msg = rawMsg;
-  if (msg.kind === "host-event" && msg.service === "fs.watch") {
-    const data = msg.data && typeof msg.data === "object" ? msg.data : null;
-    const changedPath = normalizeWatchedRelPath(data?.path);
-    if (changedPath && watchedFileSet.has(changedPath)) {
-      const eventType = data?.eventType === "rename" ? "rename" : "change";
-      pendingWatchChanges.set(changedPath, eventType);
-      scheduleFlushWatchChanges();
-    }
-    return;
-  }
-  if (msg.kind === "host-result") {
-    const hostResult = normalizeHostCallResult(msg);
-    if (hostResult) bridge.handleHostResult(hostResult);
-    return;
-  }
-  if (msg.kind === "stream.open" && typeof msg.streamId === "string" && typeof msg.method === "string") {
-    void handleStreamOpen(msg.streamId, msg.method, msg.params);
-    return;
-  }
-  if (msg.kind === "stream.ack" && typeof msg.streamId === "string") {
-    const state = activeStreams.get(msg.streamId);
-    if (state) {
-      state.ackedBytes += Number(msg.bytes) || 0;
-      if (state.resume && state.sentBytes - state.ackedBytes < 262144) {
-        const fn = state.resume;
-        state.resume = null;
-        fn();
+process.on("message", (rawMsg) => {
+  void (async () => {
+    if (!rawMsg || typeof rawMsg !== "object") return;
+    const msg = rawMsg;
+    if (msg.kind === "host-event" && msg.service === "fs.watch") {
+      const data = msg.data && typeof msg.data === "object" ? msg.data : null;
+      const changedPath = normalizeWatchedRelPath(data?.path);
+      if (changedPath && watchedFileSet.has(changedPath)) {
+        const eventType = data?.eventType === "rename" ? "rename" : "change";
+        pendingWatchChanges.set(changedPath, eventType);
+        scheduleFlushWatchChanges();
       }
+      return;
     }
-    return;
-  }
-  if (msg.kind === "stream.cancel" && typeof msg.streamId === "string") {
-    const state = activeStreams.get(msg.streamId);
-    if (state) {
-      state.cancelled = true;
-      if (state.resume) {
-        const fn = state.resume;
-        state.resume = null;
-        fn();
-      }
-      activeStreams.delete(msg.streamId);
+    if (msg.kind === "host-result") {
+      const hostResult = normalizeHostCallResult(msg);
+      if (hostResult) bridge.handleHostResult(hostResult);
+      return;
     }
-    return;
-  }
-  if (typeof msg.id === "string" && typeof msg.method === "string") {
-    try {
-      const result = await handleRpc(msg.method, msg.params);
-      process.send?.({ id: msg.id, ok: true, result });
-    } catch (error) {
-      process.send?.({
-        id: msg.id,
-        ok: false,
-        error: {
-          code: "WORKER_ERROR",
-          message: error instanceof Error ? error.message : String(error)
+    if (msg.kind === "stream.open" && typeof msg.streamId === "string" && typeof msg.method === "string") {
+      void handleStreamOpen(msg.streamId, msg.method, msg.params);
+      return;
+    }
+    if (msg.kind === "stream.ack" && typeof msg.streamId === "string") {
+      const state = activeStreams.get(msg.streamId);
+      if (state) {
+        state.ackedBytes += Number(msg.bytes) || 0;
+        if (state.resume && state.sentBytes - state.ackedBytes < 262144) {
+          const fn = state.resume;
+          state.resume = null;
+          fn();
         }
-      });
+      }
+      return;
     }
-  }
+    if (msg.kind === "stream.cancel" && typeof msg.streamId === "string") {
+      const state = activeStreams.get(msg.streamId);
+      if (state) {
+        state.cancelled = true;
+        if (state.resume) {
+          const fn = state.resume;
+          state.resume = null;
+          fn();
+        }
+        activeStreams.delete(msg.streamId);
+      }
+      return;
+    }
+    if (typeof msg.id === "string" && typeof msg.method === "string") {
+      try {
+        const result = await handleRpc(msg.method, msg.params);
+        process.send?.({ id: msg.id, ok: true, result });
+      } catch (error) {
+        process.send?.({
+          id: msg.id,
+          ok: false,
+          error: {
+            code: "WORKER_ERROR",
+            message: error instanceof Error ? error.message : String(error)
+          }
+        });
+      }
+    }
+  })();
 });

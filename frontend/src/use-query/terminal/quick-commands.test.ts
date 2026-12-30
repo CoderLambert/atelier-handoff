@@ -165,7 +165,7 @@ afterEach(async () => {
   }
   Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', originalActFlag);
   if (happyWindow) {
-    await happyWindow.close();
+    happyWindow.close();
     happyWindow = null;
   }
 });

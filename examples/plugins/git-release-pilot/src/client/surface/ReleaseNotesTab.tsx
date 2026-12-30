@@ -99,7 +99,9 @@ export function ReleaseNotesTab({
             type="button"
             variant="default"
             size="sm"
-            onClick={handleWriteChangelog}
+            onClick={() => {
+              void handleWriteChangelog();
+            }}
             disabled={writingChangelog || loadingChangelog || !changelogMarkdown}
           >
             <Save size={13} aria-hidden="true" />

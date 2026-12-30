@@ -140,63 +140,65 @@ async function handleRpc(method: string, rawParams: unknown): Promise<unknown> {
 
 /* ── IPC Message Loop ── */
 
-process.on('message', async (msg: unknown) => {
-  if (!msg || typeof msg !== 'object') return;
-  const record = msg as Record<string, unknown>;
+process.on('message', (msg: unknown) => {
+  void (async () => {
+    if (!msg || typeof msg !== 'object') return;
+    const record = msg as Record<string, unknown>;
 
-  if (record.kind === 'host-result' && typeof record.id === 'string') {
-    bridge.handleHostResult({
-      id: record.id,
-      ok: Boolean(record.ok),
-      result: record.result,
-      error: record.error as { code?: string; message?: string } | undefined,
-    });
-    return;
-  }
-
-  if (
-    record.kind === 'stream.open' &&
-    typeof record.streamId === 'string' &&
-    typeof record.method === 'string'
-  ) {
-    void handleStreamOpen(record.streamId, record.method, record.params);
-    return;
-  }
-
-  if (record.kind === 'stream.ack' && typeof record.streamId === 'string') {
-    const state = activeStreams.get(record.streamId);
-    if (state) {
-      state.ackedBytes += Number(record.bytes) || 0;
-      drainStream(state);
-    }
-    return;
-  }
-
-  if (record.kind === 'stream.cancel' && typeof record.streamId === 'string') {
-    const state = activeStreams.get(record.streamId);
-    if (state) {
-      state.cancelled = true;
-      state.queue = [];
-      activeStreams.delete(record.streamId);
-    }
-    return;
-  }
-
-  if (typeof record.id === 'string' && typeof record.method === 'string') {
-    try {
-      const result = await handleRpc(record.method, record.params);
-      process.send?.({ id: record.id, ok: true, result });
-    } catch (error) {
-      process.send?.({
+    if (record.kind === 'host-result' && typeof record.id === 'string') {
+      bridge.handleHostResult({
         id: record.id,
-        ok: false,
-        error: {
-          code: 'WORKER_ERROR',
-          message: error instanceof Error ? error.message : String(error),
-        },
+        ok: Boolean(record.ok),
+        result: record.result,
+        error: record.error as { code?: string; message?: string } | undefined,
       });
+      return;
     }
-  }
+
+    if (
+      record.kind === 'stream.open' &&
+      typeof record.streamId === 'string' &&
+      typeof record.method === 'string'
+    ) {
+      void handleStreamOpen(record.streamId, record.method, record.params);
+      return;
+    }
+
+    if (record.kind === 'stream.ack' && typeof record.streamId === 'string') {
+      const state = activeStreams.get(record.streamId);
+      if (state) {
+        state.ackedBytes += Number(record.bytes) || 0;
+        drainStream(state);
+      }
+      return;
+    }
+
+    if (record.kind === 'stream.cancel' && typeof record.streamId === 'string') {
+      const state = activeStreams.get(record.streamId);
+      if (state) {
+        state.cancelled = true;
+        state.queue = [];
+        activeStreams.delete(record.streamId);
+      }
+      return;
+    }
+
+    if (typeof record.id === 'string' && typeof record.method === 'string') {
+      try {
+        const result = await handleRpc(record.method, record.params);
+        process.send?.({ id: record.id, ok: true, result });
+      } catch (error) {
+        process.send?.({
+          id: record.id,
+          ok: false,
+          error: {
+            code: 'WORKER_ERROR',
+            message: error instanceof Error ? error.message : String(error),
+          },
+        });
+      }
+    }
+  })();
 });
 
 process.on('disconnect', () => {

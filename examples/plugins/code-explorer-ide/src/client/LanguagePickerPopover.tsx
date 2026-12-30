@@ -192,14 +192,16 @@ export function LanguagePickerPopover({
                   type="button"
                   className="ce-lang-picker-assoc"
                   disabled={savingAssoc}
-                  onClick={async () => {
-                    setSavingAssoc(true);
-                    try {
-                      await onSetFileAssociation(associationPattern, currentLanguage);
-                      closeAndRestore();
-                    } finally {
-                      setSavingAssoc(false);
-                    }
+                  onClick={() => {
+                    void (async () => {
+                      setSavingAssoc(true);
+                      try {
+                        await onSetFileAssociation(associationPattern, currentLanguage);
+                        closeAndRestore();
+                      } finally {
+                        setSavingAssoc(false);
+                      }
+                    })();
                   }}
                 >
                   {t('editor.languageAssociatePattern', {
@@ -213,14 +215,16 @@ export function LanguagePickerPopover({
                   type="button"
                   className="ce-lang-picker-assoc"
                   disabled={savingAssoc}
-                  onClick={async () => {
-                    setSavingAssoc(true);
-                    try {
-                      await onSetFileAssociation(associationPattern, null);
-                      closeAndRestore();
-                    } finally {
-                      setSavingAssoc(false);
-                    }
+                  onClick={() => {
+                    void (async () => {
+                      setSavingAssoc(true);
+                      try {
+                        await onSetFileAssociation(associationPattern, null);
+                        closeAndRestore();
+                      } finally {
+                        setSavingAssoc(false);
+                      }
+                    })();
                   }}
                 >
                   {t('editor.languageClearAssociation', {

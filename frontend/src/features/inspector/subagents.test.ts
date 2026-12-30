@@ -293,86 +293,89 @@ test(
     const decisions: unknown[] = [];
     let seq = 1;
     let stopAttempts = 0;
-    const server = createServer(async (req, res) => {
-      const path = req.url ?? '/';
-      requests.push(path);
-      if (path.startsWith('/api/events')) {
-        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
-        res.write(': connected\n\n');
-        streams.add(res);
-        res.on('close', () => streams.delete(res));
-        return;
-      }
-      res.setHeader('Content-Type', 'application/json');
-      if (path === '/api/bootstrap') return void res.end(JSON.stringify({ csrfToken: 'fixture' }));
-      if (path === '/api/runs/active/subagents/peer/stop') {
-        assert.equal(req.method, 'POST');
-        let body = '';
-        for await (const part of req) body += String(part);
-        assert.equal(body, '{}');
-        stopAttempts++;
-        if (stopAttempts === 1) {
-          res.statusCode = 503;
-          return void res.end(JSON.stringify({ error: { message: '合成子任务停止失败' } }));
+    const server = createServer((req, res) => {
+      void (async () => {
+        const path = req.url ?? '/';
+        requests.push(path);
+        if (path.startsWith('/api/events')) {
+          res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+          res.write(': connected\n\n');
+          streams.add(res);
+          res.on('close', () => streams.delete(res));
+          return;
         }
-        current = {
-          ...current,
-          subagents: current.subagents?.map((item) =>
-            item.id === 'peer' ? { ...item, status: 'stopped', endedAt } : item,
-          ),
-        };
-        return void res.end(JSON.stringify({ ok: true }));
-      }
-      if (path.startsWith('/snapshot/')) {
-        const value =
-          path === '/snapshot/session-a'
-            ? current
-            : {
-                ...snapshot(),
-                session: { ...snapshot().session, id: 'session-b' },
-                runs: [run('other', 'completed', 'session-b')],
-                messages: [
-                  {
-                    id: 'other-reply',
-                    runId: 'other',
-                    sessionId: 'session-b',
-                    role: 'assistant',
-                    text: '其他会话',
-                    createdAt: startedAt,
-                  },
-                ],
-                subagents: [
-                  { ...subagent('other-worker', 'other', 'completed'), sessionId: 'session-b' },
-                ],
-                tools: [],
-                permissions: [],
-              };
-        return void res.end(JSON.stringify(value));
-      }
-      if (path.endsWith('/trace'))
-        return void res.end(
-          JSON.stringify({ events: current.events, eventCount: current.events.length }),
-        );
-      if (path.startsWith('/api/permissions/')) {
-        const permission = current.permissions[0];
-        assert.ok(permission);
-        if (path.endsWith('/decision')) {
+        res.setHeader('Content-Type', 'application/json');
+        if (path === '/api/bootstrap')
+          return void res.end(JSON.stringify({ csrfToken: 'fixture' }));
+        if (path === '/api/runs/active/subagents/peer/stop') {
+          assert.equal(req.method, 'POST');
           let body = '';
           for await (const part of req) body += String(part);
-          decisions.push(JSON.parse(body));
-          current = { ...current, permissions: [{ ...permission, status: 'allowed' }] };
-          return void res.end(JSON.stringify({ permission: current.permissions[0] }));
+          assert.equal(body, '{}');
+          stopAttempts++;
+          if (stopAttempts === 1) {
+            res.statusCode = 503;
+            return void res.end(JSON.stringify({ error: { message: '合成子任务停止失败' } }));
+          }
+          current = {
+            ...current,
+            subagents: current.subagents?.map((item) =>
+              item.id === 'peer' ? { ...item, status: 'stopped', endedAt } : item,
+            ),
+          };
+          return void res.end(JSON.stringify({ ok: true }));
         }
-        return void res.end(JSON.stringify(path.endsWith('/diff') ? permission : { permission }));
-      }
-      if (path === '/bundle.js') {
-        res.setHeader('Content-Type', 'text/javascript');
-        return void res.end(bundle);
-      }
-      res.setHeader('Content-Type', 'text/html');
-      res.end(
-        '<!doctype html><html lang="zh"><head><meta charset="utf-8"><title>Subtask test</title></head><body><div id="app"></div><script type="module" src="/bundle.js"></script></body></html>',
-      );
+        if (path.startsWith('/snapshot/')) {
+          const value =
+            path === '/snapshot/session-a'
+              ? current
+              : {
+                  ...snapshot(),
+                  session: { ...snapshot().session, id: 'session-b' },
+                  runs: [run('other', 'completed', 'session-b')],
+                  messages: [
+                    {
+                      id: 'other-reply',
+                      runId: 'other',
+                      sessionId: 'session-b',
+                      role: 'assistant',
+                      text: '其他会话',
+                      createdAt: startedAt,
+                    },
+                  ],
+                  subagents: [
+                    { ...subagent('other-worker', 'other', 'completed'), sessionId: 'session-b' },
+                  ],
+                  tools: [],
+                  permissions: [],
+                };
+          return void res.end(JSON.stringify(value));
+        }
+        if (path.endsWith('/trace'))
+          return void res.end(
+            JSON.stringify({ events: current.events, eventCount: current.events.length }),
+          );
+        if (path.startsWith('/api/permissions/')) {
+          const permission = current.permissions[0];
+          assert.ok(permission);
+          if (path.endsWith('/decision')) {
+            let body = '';
+            for await (const part of req) body += String(part);
+            decisions.push(JSON.parse(body));
+            current = { ...current, permissions: [{ ...permission, status: 'allowed' }] };
+            return void res.end(JSON.stringify({ permission: current.permissions[0] }));
+          }
+          return void res.end(JSON.stringify(path.endsWith('/diff') ? permission : { permission }));
+        }
+        if (path === '/bundle.js') {
+          res.setHeader('Content-Type', 'text/javascript');
+          return void res.end(bundle);
+        }
+        res.setHeader('Content-Type', 'text/html');
+        res.end(
+          '<!doctype html><html lang="zh"><head><meta charset="utf-8"><title>Subtask test</title></head><body><div id="app"></div><script type="module" src="/bundle.js"></script></body></html>',
+        );
+      })();
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();

@@ -91,76 +91,78 @@ test(
     let modelRequests = 0;
     let failMagpie = true;
     const magpiePatches: Partial<ConfigInfo['config']>[] = [];
-    const server = createServer(async (req, res) => {
-      const path = req.url ?? '/';
-      if (path === '/bundle.js') {
-        res.setHeader('Content-Type', 'text/javascript');
-        res.end(bundle);
-        return;
-      }
-      if (path === '/api/bootstrap') {
-        res.setHeader('Content-Type', 'application/json');
-        res.end(
-          JSON.stringify({
-            ...current,
-            csrfToken: 'fixture',
-            cursor: 0,
-            projects: [],
-            sessions: [],
-            runs: [],
-            artifacts: [],
-          }),
-        );
-        return;
-      }
-      if (path === '/api/config' && req.method === 'PATCH') {
-        const chunks: Buffer[] = [];
-        for await (const chunk of req) chunks.push(Buffer.from(chunk));
-        const config = JSON.parse(Buffer.concat(chunks).toString()) as Partial<
-          ConfigInfo['config']
-        >;
-        res.setHeader('Content-Type', 'application/json');
-        if (config.magpieEnabled !== undefined) {
-          magpiePatches.push(config);
-          if (failMagpie) {
-            failMagpie = false;
+    const server = createServer((req, res) => {
+      void (async () => {
+        const path = req.url ?? '/';
+        if (path === '/bundle.js') {
+          res.setHeader('Content-Type', 'text/javascript');
+          res.end(bundle);
+          return;
+        }
+        if (path === '/api/bootstrap') {
+          res.setHeader('Content-Type', 'application/json');
+          res.end(
+            JSON.stringify({
+              ...current,
+              csrfToken: 'fixture',
+              cursor: 0,
+              projects: [],
+              sessions: [],
+              runs: [],
+              artifacts: [],
+            }),
+          );
+          return;
+        }
+        if (path === '/api/config' && req.method === 'PATCH') {
+          const chunks: Buffer[] = [];
+          for await (const chunk of req) chunks.push(Buffer.from(chunk));
+          const config = JSON.parse(Buffer.concat(chunks).toString()) as Partial<
+            ConfigInfo['config']
+          >;
+          res.setHeader('Content-Type', 'application/json');
+          if (config.magpieEnabled !== undefined) {
+            magpiePatches.push(config);
+            if (failMagpie) {
+              failMagpie = false;
+              res.statusCode = 503;
+              res.end(JSON.stringify({ error: { message: 'Magpie 设置保存失败。' } }));
+            } else {
+              current = { ...current, config: { ...current.config, ...config } };
+              res.end(JSON.stringify(current));
+            }
+            return;
+          }
+          saves++;
+          if (failSave) {
+            failSave = false;
             res.statusCode = 503;
-            res.end(JSON.stringify({ error: { message: 'Magpie 设置保存失败。' } }));
+            res.end(JSON.stringify({ error: { message: 'fixture 保存失败，请重试。' } }));
           } else {
             current = { ...current, config: { ...current.config, ...config } };
             res.end(JSON.stringify(current));
           }
           return;
         }
-        saves++;
-        if (failSave) {
-          failSave = false;
-          res.statusCode = 503;
-          res.end(JSON.stringify({ error: { message: 'fixture 保存失败，请重试。' } }));
-        } else {
-          current = { ...current, config: { ...current.config, ...config } };
+        if (path === '/api/config') {
+          res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify(current));
+          return;
         }
-        return;
-      }
-      if (path === '/api/config') {
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify(current));
-        return;
-      }
-      if (path.startsWith('/api/models')) {
-        modelRequests++;
-        res.setHeader('Content-Type', 'application/json');
-        if (failCatalog) {
-          res.statusCode = 503;
-          res.end(JSON.stringify({ error: { message: 'fixture 目录不可用。' } }));
-        } else res.end(JSON.stringify(catalog(current.config.managedGateway === false)));
-        return;
-      }
-      res.setHeader('Content-Type', 'text/html');
-      res.end(
-        '<!doctype html><html lang="zh"><head><meta charset="utf-8"></head><body><div id="app"></div><script type="module" src="/bundle.js"></script></body></html>',
-      );
+        if (path.startsWith('/api/models')) {
+          modelRequests++;
+          res.setHeader('Content-Type', 'application/json');
+          if (failCatalog) {
+            res.statusCode = 503;
+            res.end(JSON.stringify({ error: { message: 'fixture 目录不可用。' } }));
+          } else res.end(JSON.stringify(catalog(current.config.managedGateway === false)));
+          return;
+        }
+        res.setHeader('Content-Type', 'text/html');
+        res.end(
+          '<!doctype html><html lang="zh"><head><meta charset="utf-8"></head><body><div id="app"></div><script type="module" src="/bundle.js"></script></body></html>',
+        );
+      })();
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();

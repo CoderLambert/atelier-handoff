@@ -81,98 +81,99 @@ export function registerMonacoLspCommands(monaco: PrunedMonaco): void {
 
   monaco.editor.registerCommand(
     'atelier.lsp.applyClosedWorkspaceEdit',
-    async (
-      _accessor,
-      projectIdArg: unknown,
-      closedChangesArg: unknown,
-      followUpCommandArg?: unknown,
-    ) => {
+    (_accessor, projectIdArg: unknown, closedChangesArg: unknown, followUpCommandArg?: unknown) => {
       if (typeof projectIdArg !== 'string' || !Array.isArray(closedChangesArg)) return;
-      try {
-        await applyLspWorkspaceEdit(projectIdArg, {
-          changes: closedChangesArg as LspWorkspaceFileEdit[],
-        });
-        if (followUpCommandArg) {
-          await runCodeActionCommandPayload(followUpCommandArg);
+      void (async () => {
+        try {
+          await applyLspWorkspaceEdit(projectIdArg, {
+            changes: closedChangesArg as LspWorkspaceFileEdit[],
+          });
+          if (followUpCommandArg) {
+            await runCodeActionCommandPayload(followUpCommandArg);
+          }
+        } catch (error) {
+          console.warn('[LSP] Failed to apply closed workspace edit:', error);
         }
-      } catch (error) {
-        console.warn('[LSP] Failed to apply closed workspace edit:', error);
-      }
+      })();
     },
   );
 
   monaco.editor.registerCommand(
     SEND_DIAGNOSTIC_TO_AI_COMMAND_ID,
-    async (_accessor, payloadArg: unknown) => {
-      if (!payloadArg || typeof payloadArg !== 'object') return;
-      const payload = payloadArg as Partial<SendDiagnosticToAiPayload>;
-      if (!payload.filePath) return;
-      const openModels =
-        typeof monaco.editor.getModels === 'function' ? monaco.editor.getModels() : [];
-      const targetModel = payload.modelUri
-        ? openModels.find((m) => !m.isDisposed() && m.uri.toString() === payload.modelUri)
-        : undefined;
-      let diagnostics =
-        Array.isArray(payload.diagnostics) && payload.diagnostics.length > 0
-          ? payload.diagnostics
-          : [];
-      if (
-        diagnostics.length === 0 &&
-        targetModel &&
-        !targetModel.isDisposed() &&
-        typeof payload.line === 'number' &&
-        typeof payload.column === 'number'
-      ) {
-        diagnostics = collectOverlappingMarkerDiagnostics(
-          monaco,
-          targetModel,
-          {
-            startLineNumber: payload.line,
-            startColumn: payload.column,
-            endLineNumber: payload.line,
-            endColumn: payload.column,
-          },
-          payload.filePath,
-        );
-      }
-      if (diagnostics.length === 0) return;
-      const fileContentByPath = new Map<string, string>();
-      if (targetModel && !targetModel.isDisposed()) {
-        fileContentByPath.set(payload.filePath, targetModel.getValue());
-      }
-      const isZh = uiI18n.resolvedLanguage?.toLowerCase().startsWith('zh') ?? false;
-      const prompt = buildDiagnosticAiFixPrompt({
-        diagnostics,
-        fileContentByPath,
-        locale: isZh ? 'zh' : 'en',
-      });
-      if (!prompt.trim()) return;
-      const result = await workbenchPluginBridge.insertToComposer({
-        text: prompt,
-        contextPaths: [payload.filePath],
-        mode: 'replace',
-        focus: true,
-        submit: true,
-      });
-      if (!result.ok) {
-        hostToastStore.show({
-          message:
-            result.message ||
-            (isZh ? '发送给 AI 失败，请确认已打开会话。' : 'Failed to send diagnostic to AI.'),
-          tone: 'warning',
+    (_accessor, payloadArg: unknown) => {
+      void (async () => {
+        if (!payloadArg || typeof payloadArg !== 'object') return;
+        const payload = payloadArg as Partial<SendDiagnosticToAiPayload>;
+        if (!payload.filePath) return;
+        const openModels =
+          typeof monaco.editor.getModels === 'function' ? monaco.editor.getModels() : [];
+        const targetModel = payload.modelUri
+          ? openModels.find((m) => !m.isDisposed() && m.uri.toString() === payload.modelUri)
+          : undefined;
+        let diagnostics =
+          Array.isArray(payload.diagnostics) && payload.diagnostics.length > 0
+            ? payload.diagnostics
+            : [];
+        if (
+          diagnostics.length === 0 &&
+          targetModel &&
+          !targetModel.isDisposed() &&
+          typeof payload.line === 'number' &&
+          typeof payload.column === 'number'
+        ) {
+          diagnostics = collectOverlappingMarkerDiagnostics(
+            monaco,
+            targetModel,
+            {
+              startLineNumber: payload.line,
+              startColumn: payload.column,
+              endLineNumber: payload.line,
+              endColumn: payload.column,
+            },
+            payload.filePath,
+          );
+        }
+        if (diagnostics.length === 0) return;
+        const fileContentByPath = new Map<string, string>();
+        if (targetModel && !targetModel.isDisposed()) {
+          fileContentByPath.set(payload.filePath, targetModel.getValue());
+        }
+        const isZh = uiI18n.resolvedLanguage?.toLowerCase().startsWith('zh') ?? false;
+        const prompt = buildDiagnosticAiFixPrompt({
+          diagnostics,
+          fileContentByPath,
+          locale: isZh ? 'zh' : 'en',
         });
-      }
+        if (!prompt.trim()) return;
+        const result = await workbenchPluginBridge.insertToComposer({
+          text: prompt,
+          contextPaths: [payload.filePath],
+          mode: 'replace',
+          focus: true,
+          submit: true,
+        });
+        if (!result.ok) {
+          hostToastStore.show({
+            message:
+              result.message ||
+              (isZh ? '发送给 AI 失败，请确认已打开会话。' : 'Failed to send diagnostic to AI.'),
+            tone: 'warning',
+          });
+        }
+      })();
     },
   );
 
   monaco.editor.registerCommand(
     'atelier.lsp.executeCodeActionCommand',
-    async (_accessor, payload: unknown) => {
-      try {
-        await runCodeActionCommandPayload(payload);
-      } catch (error) {
-        console.warn('[LSP] Failed to execute code action command:', error);
-      }
+    (_accessor, payload: unknown) => {
+      void (async () => {
+        try {
+          await runCodeActionCommandPayload(payload);
+        } catch (error) {
+          console.warn('[LSP] Failed to execute code action command:', error);
+        }
+      })();
     },
   );
 }

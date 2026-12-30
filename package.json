@@ -64,7 +64,7 @@
     "test:genui:e2e": "npm run build-storybook && node --import tsx --test scripts/test-genui-storybook.mts",
     "check:lint": "oxlint server shared desktop frontend/src examples/plugins packages/markdown/src packages/markdown/scripts scripts tests",
     "check:lint:fix": "oxlint --fix server shared desktop frontend/src examples/plugins packages/markdown/src packages/markdown/scripts scripts tests",
-    "check:lint:type-aware": "oxlint --type-aware -c .oxlintrc.type-aware.json server shared desktop",
+    "check:lint:type-aware": "oxlint --type-aware -c .oxlintrc.type-aware.json server shared desktop frontend/src examples/plugins",
     "hooks:install": "git config core.hooksPath .githooks",
     "check:knip": "tsx scripts/checks/knip.mts --self-test && tsx scripts/checks/knip.mts",
     "check:knip:update": "tsx scripts/checks/knip.mts --update-ratchet"

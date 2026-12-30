@@ -397,63 +397,65 @@ test(
     const inserts: { path: string; body: unknown }[] = [];
     let rejectInsert = false;
     let insertionAvailable = true;
-    const server = createServer(async (req, res) => {
-      const path = req.url ?? '/';
-      if (path === '/bundle.js') {
-        res.setHeader('Content-Type', 'text/javascript');
-        return void res.end(bundle);
-      }
-      if (path.startsWith('/api/')) {
-        res.setHeader('Content-Type', 'application/json');
-        if (path === '/api/bootstrap')
-          return void res.end(JSON.stringify({ csrfToken: 'fixture' }));
-        if (path.endsWith('/extensions?scope=picker'))
-          return void res.end(JSON.stringify({ items: [] }));
-        if (path.endsWith('/draft')) return void res.end(JSON.stringify({ ok: true }));
-        if (path.endsWith('/insert')) {
-          let body = '';
-          for await (const part of req) body += String(part);
-          inserts.push({ path, body: JSON.parse(body) });
-          if (rejectInsert) {
-            res.statusCode = 409;
-            return void res.end(
-              JSON.stringify({ error: { code: 'QUEUE_CHANGED', message: '消息不能实时插入' } }),
-            );
-          }
-          return void res.end(JSON.stringify({ ok: true }));
+    const server = createServer((req, res) => {
+      void (async () => {
+        const path = req.url ?? '/';
+        if (path === '/bundle.js') {
+          res.setHeader('Content-Type', 'text/javascript');
+          return void res.end(bundle);
         }
-        if (path.endsWith('/messages')) {
-          let body = '';
-          for await (const part of req) body += String(part);
-          sends.push({ path, body: JSON.parse(body) });
-          if (sends.length === 1) {
-            res.statusCode = 503;
+        if (path.startsWith('/api/')) {
+          res.setHeader('Content-Type', 'application/json');
+          if (path === '/api/bootstrap')
+            return void res.end(JSON.stringify({ csrfToken: 'fixture' }));
+          if (path.endsWith('/extensions?scope=picker'))
+            return void res.end(JSON.stringify({ items: [] }));
+          if (path.endsWith('/draft')) return void res.end(JSON.stringify({ ok: true }));
+          if (path.endsWith('/insert')) {
+            let body = '';
+            for await (const part of req) body += String(part);
+            inserts.push({ path, body: JSON.parse(body) });
+            if (rejectInsert) {
+              res.statusCode = 409;
+              return void res.end(
+                JSON.stringify({ error: { code: 'QUEUE_CHANGED', message: '消息不能实时插入' } }),
+              );
+            }
+            return void res.end(JSON.stringify({ ok: true }));
+          }
+          if (path.endsWith('/messages')) {
+            let body = '';
+            for await (const part of req) body += String(part);
+            sends.push({ path, body: JSON.parse(body) });
+            if (sends.length === 1) {
+              res.statusCode = 503;
+              return void res.end(
+                JSON.stringify({ error: { code: 'FIXTURE', message: '发送暂时失败' } }),
+              );
+            }
             return void res.end(
-              JSON.stringify({ error: { code: 'FIXTURE', message: '发送暂时失败' } }),
+              JSON.stringify({
+                queuedMessage: {
+                  id: 'queued',
+                  text: userText,
+                  createdAt: at,
+                  error: null,
+                  extensions: [],
+                  ...(insertionAvailable ? { insertion: 'live' } : {}),
+                },
+              }),
             );
           }
+          res.statusCode = 404;
           return void res.end(
-            JSON.stringify({
-              queuedMessage: {
-                id: 'queued',
-                text: userText,
-                createdAt: at,
-                error: null,
-                extensions: [],
-                ...(insertionAvailable ? { insertion: 'live' } : {}),
-              },
-            }),
+            JSON.stringify({ error: { message: `Unexpected fixture request ${path}` } }),
           );
         }
-        res.statusCode = 404;
-        return void res.end(
-          JSON.stringify({ error: { message: `Unexpected fixture request ${path}` } }),
+        res.setHeader('Content-Type', 'text/html');
+        res.end(
+          `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>${styles}</style></head><body><main style="display:flex;flex-direction:column;height:100dvh;max-width:1000px;margin:auto"><div id="app" style="display:contents"></div></main><script type="module" src="/bundle.js"></script></body></html>`,
         );
-      }
-      res.setHeader('Content-Type', 'text/html');
-      res.end(
-        `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>${styles}</style></head><body><main style="display:flex;flex-direction:column;height:100dvh;max-width:1000px;margin:auto"><div id="app" style="display:contents"></div></main><script type="module" src="/bundle.js"></script></body></html>`,
-      );
+      })();
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();

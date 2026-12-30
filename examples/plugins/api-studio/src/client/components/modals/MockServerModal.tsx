@@ -188,9 +188,11 @@ export function MockServerModal({
               type="button"
               variant="outline"
               size="xs"
-              onClick={async () => {
-                const res = await actions.scanWorkspace();
-                sdk.ui.toast({ message: res.message, tone: 'info' });
+              onClick={() => {
+                void (async () => {
+                  const res = await actions.scanWorkspace();
+                  sdk.ui.toast({ message: res.message, tone: 'info' });
+                })();
               }}
             >
               <RefreshCw size={11} />

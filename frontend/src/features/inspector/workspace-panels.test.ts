@@ -164,84 +164,88 @@ test(
     let previewRequests = 0;
     const layoutWrites: WorkspaceLayout[] = [];
     const unexpected: string[] = [];
-    const server = createServer(async (req, res) => {
-      const path = req.url ?? '/';
-      if (path === '/bundle.js') {
-        res.setHeader('Content-Type', 'text/javascript');
-        return void res.end(bundle);
-      }
-      if (path.startsWith('/api/')) {
-        if (path.startsWith('/api/events')) {
-          res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-          res.write(': fixture\n\n');
-          return;
+    const server = createServer((req, res) => {
+      void (async () => {
+        const path = req.url ?? '/';
+        if (path === '/bundle.js') {
+          res.setHeader('Content-Type', 'text/javascript');
+          return void res.end(bundle);
         }
-        res.setHeader('Content-Type', 'application/json');
-        if (path === '/api/bootstrap') return void res.end(JSON.stringify(ready));
-        if (path === `/api/projects/${projectId}/git`)
-          return void res.end(
-            JSON.stringify({
-              branches: [],
-              worktrees: [
-                {
-                  id: projectId,
-                  path: value.project!.path,
-                  branch: 'live-checkout',
-                  head: null,
-                  scope: 'project',
-                  state: 'ready',
-                  locked: false,
-                },
-              ],
-            } satisfies GitOverview),
-          );
-        if (path === '/api/terminals/capabilities')
-          return void res.end(
-            JSON.stringify({
-              supported: false,
-              reason: 'desktop-required',
-              runtimeId: '44444444-4444-4444-8444-444444444444',
-              shellName: null,
-              protocolVersion: 1,
-              limits: { perRuntime: 8, perSession: 4 },
-            }),
-          );
-        if (path === `/api/sessions/${sessionId}`) return void res.end(JSON.stringify(value));
-        if (path === `/api/runs/${runId}/trace`)
-          return void res.end(JSON.stringify({ events: [], eventCount: 0 }));
-        if (path.startsWith('/api/runs?'))
-          return void res.end(JSON.stringify({ items: [], total: 0, nextOffset: null }));
-        if (path === `/api/projects/${projectId}/desktop-browser`)
-          return void res.end(JSON.stringify({ enabled: false, available: true, revision: null }));
-        if (path.startsWith(`/api/projects/${projectId}/browser-preview`)) {
-          previewRequests++;
-          return void res.end(JSON.stringify({ frame: null }));
-        }
-        if (path === '/api/settings/workspace-layout') {
-          if (req.method === 'PATCH') {
-            const chunks: Buffer[] = [];
-            for await (const chunk of req) chunks.push(Buffer.from(chunk));
-            layout = JSON.parse(Buffer.concat(chunks).toString()) as WorkspaceLayout;
-            layoutWrites.push(layout);
+        if (path.startsWith('/api/')) {
+          if (path.startsWith('/api/events')) {
+            res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+            res.write(': fixture\n\n');
+            return;
           }
-          return void res.end(JSON.stringify(layout));
+          res.setHeader('Content-Type', 'application/json');
+          if (path === '/api/bootstrap') return void res.end(JSON.stringify(ready));
+          if (path === `/api/projects/${projectId}/git`)
+            return void res.end(
+              JSON.stringify({
+                branches: [],
+                worktrees: [
+                  {
+                    id: projectId,
+                    path: value.project!.path,
+                    branch: 'live-checkout',
+                    head: null,
+                    scope: 'project',
+                    state: 'ready',
+                    locked: false,
+                  },
+                ],
+              } satisfies GitOverview),
+            );
+          if (path === '/api/terminals/capabilities')
+            return void res.end(
+              JSON.stringify({
+                supported: false,
+                reason: 'desktop-required',
+                runtimeId: '44444444-4444-4444-8444-444444444444',
+                shellName: null,
+                protocolVersion: 1,
+                limits: { perRuntime: 8, perSession: 4 },
+              }),
+            );
+          if (path === `/api/sessions/${sessionId}`) return void res.end(JSON.stringify(value));
+          if (path === `/api/runs/${runId}/trace`)
+            return void res.end(JSON.stringify({ events: [], eventCount: 0 }));
+          if (path.startsWith('/api/runs?'))
+            return void res.end(JSON.stringify({ items: [], total: 0, nextOffset: null }));
+          if (path === `/api/projects/${projectId}/desktop-browser`)
+            return void res.end(
+              JSON.stringify({ enabled: false, available: true, revision: null }),
+            );
+          if (path.startsWith(`/api/projects/${projectId}/browser-preview`)) {
+            previewRequests++;
+            return void res.end(JSON.stringify({ frame: null }));
+          }
+          if (path === '/api/settings/workspace-layout') {
+            if (req.method === 'PATCH') {
+              const chunks: Buffer[] = [];
+              for await (const chunk of req) chunks.push(Buffer.from(chunk));
+              layout = JSON.parse(Buffer.concat(chunks).toString()) as WorkspaceLayout;
+              layoutWrites.push(layout);
+            }
+            return void res.end(JSON.stringify(layout));
+          }
+          if (path === '/api/settings/workspace-location') return void res.end('{}');
+          if (path === '/api/settings/shortcuts' && req.method === 'GET')
+            return void res.end(JSON.stringify(defaultShortcutPreferences));
+          if (
+            (path === '/api/schedules' || path.startsWith('/api/schedules?')) &&
+            req.method === 'GET'
+          )
+            return void res.end(JSON.stringify({ items: [] }));
+          unexpected.push(`${req.method} ${path}`);
+          res.statusCode = 404;
+          return void res.end(JSON.stringify({ error: { message: `Unexpected fixture ${path}` } }));
         }
-        if (path === '/api/settings/workspace-location') return void res.end('{}');
-        if (path === '/api/settings/shortcuts' && req.method === 'GET')
-          return void res.end(JSON.stringify(defaultShortcutPreferences));
-        if (
-          (path === '/api/schedules' || path.startsWith('/api/schedules?')) &&
-          req.method === 'GET'
-        )
-          return void res.end(JSON.stringify({ items: [] }));
-        unexpected.push(`${req.method} ${path}`);
-        res.statusCode = 404;
-        return void res.end(JSON.stringify({ error: { message: `Unexpected fixture ${path}` } }));
-      }
-      res.setHeader('Content-Type', 'text/html');
-      res.end(
-        `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>${styles}</style></head><body><div id="root"></div><script type="module" src="/bundle.js"></script></body></html>`,
-      );
+        res.setHeader('Content-Type', 'text/html');
+        res.end(
+          `<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>${styles}</style></head><body><div id="root"></div><script type="module" src="/bundle.js"></script></body></html>`,
+        );
+      })();
     });
     context.after(async () => {
       server.closeAllConnections();
