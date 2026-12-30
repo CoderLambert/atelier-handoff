@@ -1,7 +1,7 @@
 /**
  * @file 构建前端文件级运行时反向依赖图（含 .browser.test.* 内 ENTRY_CODE 模板引用）并发现现存 E2E 测试文件。
  * @implementation 扫描 frontend/src 生产源码与 .browser.test.*（排除纯 L1 单测、Storybook 与纯编译期 import/export type），将路径别名与相对导入解析至具体文件，提供多跳 BFS 文件级反向闭包查询以消除目录桶强连通环误扩散。
- * @updated 2026-12-31T03:15:00+08:00
+ * @updated 2026-12-31T03:28:00+08:00
  */
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -27,7 +27,7 @@ const DYNAMIC_IMPORT_PATTERN = /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
 const SIDE_EFFECT_IMPORT_PATTERN = /(?:^|[;\n\r`])\s*import\s+['"]([^'"]+)['"]/g;
 const CSS_IMPORT_PATTERN = /@import\s+['"]([^'"]+)['"]/g;
 
-const RESOLVE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.css'] as const;
+const RESOLVE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.css', '.json'] as const;
 const INDEX_SUFFIXES = ['/index.ts', '/index.tsx', '/index.mts'] as const;
 
 export function scopeUnitForPath(posixPath: string): ScopeUnit | null {
@@ -102,9 +102,13 @@ export function extractRuntimeImportSpecifiers(sourceText: string): string[] {
 
 export function resolveFrontendImportPath(
   sourcePosixPath: string,
-  specifier: string,
+  rawSpecifier: string,
   knownFiles: ReadonlySet<string>,
 ): string | null {
+  const specifier = (rawSpecifier.split('?')[0] ?? '').trim();
+  if (!specifier) {
+    return null;
+  }
   let candidateBase: string | null = null;
   if (specifier.startsWith('@features/')) {
     candidateBase = `frontend/src/features/${specifier.slice('@features/'.length)}`;
@@ -229,13 +233,16 @@ export async function buildFrontendDependencyGraph(
   const allAbsFiles = await walkFiles(frontendSrcRoot);
   const candidateFiles = allAbsFiles
     .map((abs) => toRepoPosixPath(repoRoot, abs))
-    .filter((rel) => /\.(?:[cm]?tsx?|css)$/.test(rel) && !isNonRuntimeFrontendFile(rel));
+    .filter((rel) => /\.(?:[cm]?tsx?|css|json)$/.test(rel) && !isNonRuntimeFrontendFile(rel));
 
   const knownFiles = new Set<string>(candidateFiles);
   const fileReverseDeps = new Map<string, Set<string>>();
 
   await Promise.all(
     candidateFiles.map(async (sourcePosixPath) => {
+      if (sourcePosixPath.endsWith('.json')) {
+        return;
+      }
       const text = await readFile(path.join(repoRoot, sourcePosixPath), 'utf8');
       for (const specifier of extractRuntimeImportSpecifiers(text)) {
         const targetFile = resolveFrontendImportPath(sourcePosixPath, specifier, knownFiles);

@@ -1,7 +1,7 @@
 /**
  * @file 受影响 E2E 测试筛选器（planner / 文件级运行时依赖图 / 路径转义）单元测试。
  * @implementation 覆盖纯文档/L1 跳过、后端/桌面端/插件双形态路由、文件级反向 BFS 闭包、ENTRY_CODE 模板解析、import type 编译期隔离防 SCC 坍缩、删除/重命名边界、底座兜底及真实仓库图谱冒烟。
- * @updated 2026-12-31T03:15:00+08:00
+ * @updated 2026-12-31T03:28:00+08:00
  */
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -55,6 +55,7 @@ const KNOWN_FILES = new Set<string>([
   'frontend/src/features/chain-b/index.ts',
   'frontend/src/features/git/files/quick-commit-bar.tsx',
   'frontend/src/features/shortcuts/keymap.ts',
+  'frontend/src/features/shortcuts/presets.json',
   'frontend/src/features/terminal/terminal-client.tsx',
   'frontend/src/features/tickets/create-ticket-dialog.tsx',
   'frontend/src/use-query/git/branches.ts',
@@ -213,10 +214,18 @@ test('5. file-level transitive closure, ENTRY_CODE imports, and type-only import
   assert.equal(
     resolveFrontendImportPath(
       'frontend/src/app/quick-actions/quick-action-launcher.browser.test.ts',
-      '@features/shortcuts/keymap',
+      '@features/shortcuts/keymap?raw',
       KNOWN_FILES,
     ),
     'frontend/src/features/shortcuts/keymap.ts',
+  );
+  assert.equal(
+    resolveFrontendImportPath(
+      'frontend/src/features/shortcuts/keymap.ts',
+      './presets.json?inline',
+      KNOWN_FILES,
+    ),
+    'frontend/src/features/shortcuts/presets.json',
   );
 
   // use-query/git/branches.ts -> file-level dependent branch-sidebar-merge.browser.test.ts

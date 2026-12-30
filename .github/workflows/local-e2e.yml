@@ -154,7 +154,7 @@ jobs:
           elif [[ "${SUITE}" == "desktop" ]]; then
             RUN_L4="true"
           elif [[ "${SUITE}" == "main-post-merge" ]]; then
-            if [[ "${L2_MODE}" != "none" || "${L3_MODE}" != "none" || "${L4_MODE}" != "none" ]]; then
+            if [[ "${L2_MODE}" != "none" || "${L3_MODE}" != "none" ]]; then
               RUN_L2="true"
               RUN_L3="true"
             fi
@@ -234,7 +234,7 @@ jobs:
       - name: Append L2 summary to step summary
         if: ${{ always() && steps.plan.outputs.run_l2 == 'true' }}
         run: |
-          if [[ -f test-results/e2e-summary-l2.md ]]; then
+          if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -f test-results/e2e-summary-l2.md ]]; then
             {
               echo "## L2 Component Browser Suite"
               cat test-results/e2e-summary-l2.md
@@ -266,7 +266,7 @@ jobs:
       - name: Append L3 web summary to step summary
         if: ${{ always() && steps.plan.outputs.run_l3 == 'true' }}
         run: |
-          if [[ -f test-results/e2e-summary-l3.md ]]; then
+          if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -f test-results/e2e-summary-l3.md ]]; then
             {
               echo "## L3 Web E2E Suite"
               cat test-results/e2e-summary-l3.md
@@ -293,7 +293,7 @@ jobs:
       - name: Append L4 desktop summary to step summary
         if: ${{ always() && steps.plan.outputs.run_l4 == 'true' }}
         run: |
-          if [[ -f test-results/e2e-summary-desktop.md ]]; then
+          if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -f test-results/e2e-summary-desktop.md ]]; then
             {
               echo "## L4 Desktop E2E Suite"
               cat test-results/e2e-summary-desktop.md

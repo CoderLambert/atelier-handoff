@@ -77,7 +77,7 @@ mkdir -p ~/actions-runner-atelier && cd ~/actions-runner-atelier
 # 仅跑 L2 组件浏览器全量（10 workers）
 gh workflow run local-e2e.yml --ref <branch> -f suite=component -f workers=10
 
-# 仅跑 L3 Desktop（Electron）套件
+# 仅跑 L4 Desktop（Electron）套件
 gh workflow run local-e2e.yml --ref <branch> -f suite=desktop
 ```
 
