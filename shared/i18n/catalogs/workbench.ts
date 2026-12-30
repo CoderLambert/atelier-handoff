@@ -330,6 +330,12 @@ export const workbench = {
     'No diagnostics found. Ready to save.',
   ],
   'snippetStudio.emptyPacks': ['暂无匹配的片段包', 'No matching snippet packs'],
+  'snippetStudio.clearSearch': ['清除搜索', 'Clear search'],
+  'snippetStudio.resetFilter': ['重置筛选', 'Reset filter'],
+  'snippetStudio.advancedOptions': ['高级选项与文档', 'Metadata & Options'],
+  'snippetStudio.loadFailed': ['加载代码片段失败', 'Failed to load snippet packs'],
+  'snippetStudio.retry': ['重试', 'Retry'],
+  'snippetStudio.snippetListAria': ['当前包内的代码片段列表', 'Snippets in current pack'],
   'snippetStudio.emptySnippets': [
     '该片段包尚无片段，点击「新建片段」开始编写。',
     'No snippets in this pack yet. Click "New Snippet" to start.',

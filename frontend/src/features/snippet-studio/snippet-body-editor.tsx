@@ -1,7 +1,7 @@
 /**
  * @file 提供代码片段正文（TextMate Body）的真实 Monaco 语法高亮编辑器与占位符快捷插入工具栏。
- * @implementation 直接复用 CodeEditorMonaco（零手写伪高亮 textarea），并实时展示字符/行数配额计数。
- * @updated 2026-12-30T17:06:00+08:00
+ * @implementation 直接复用 CodeEditorMonaco（零手写伪高亮 textarea），放大编辑区视觉权重并实时展示等宽字符/行数配额计数。
+ * @updated 2026-12-30T19:17:00+08:00
  */
 import { lazy, Suspense } from 'react';
 import { MAX_SNIPPET_BODY_CHARS, MAX_SNIPPET_BODY_LINES } from '@shared/editor-extensions';
@@ -78,8 +78,17 @@ export function SnippetBodyEditor({
 
   return (
     <div className="flex flex-col overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/30 px-3 py-1.5">
-        <span className="text-xs font-medium text-foreground">{t('snippetStudio.field.body')}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/30 px-3 py-2">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-foreground">
+            {t('snippetStudio.field.body')}
+          </span>
+          {language ? (
+            <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
+              {language}
+            </span>
+          ) : null}
+        </div>
         {!readOnly ? (
           <div className="flex flex-wrap items-center gap-1">
             {PLACEHOLDER_TOKENS.map((item) => (
@@ -88,7 +97,7 @@ export function SnippetBodyEditor({
                   type="button"
                   size="xs"
                   variant="outline"
-                  className="h-6 px-2 font-mono text-xs"
+                  className="h-6 shrink-0 whitespace-nowrap px-2 font-mono text-xs"
                   onClick={() => handleInsertToken(item.insert)}
                 >
                   {t(item.labelKey)}
@@ -99,7 +108,7 @@ export function SnippetBodyEditor({
         ) : null}
       </div>
 
-      <div className="h-56 w-full">
+      <div className="snippet-studio-monaco-box w-full">
         <Suspense
           fallback={
             <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
@@ -120,7 +129,7 @@ export function SnippetBodyEditor({
         </Suspense>
       </div>
 
-      <div className="flex items-center justify-between border-t border-border bg-muted/20 px-3 py-1 text-xs tabular-nums">
+      <div className="flex items-center justify-between border-t border-border bg-muted/20 px-3 py-1.5 text-xs tabular-nums">
         <span className={overChars ? 'font-medium text-destructive' : 'text-muted-foreground'}>
           {t('snippetStudio.body.charsCount', {
             current: charCount,

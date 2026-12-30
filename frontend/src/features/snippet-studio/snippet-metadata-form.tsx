@@ -1,9 +1,12 @@
 /**
- * @file 渲染单个代码片段的元数据编辑表单（触发前缀、简短标题、分类、说明、官方文档链接及模板/选区包裹开关）。
- * @implementation 全部采用仓内共享 Input 与 Switch 原语，零原生 checkbox/select。
- * @updated 2026-12-30T16:40:00+08:00
+ * @file 渲染单个代码片段的主属性行（触发前缀与简短标题）及可折叠的高级元数据抽屉（分类、官方文档、说明与模板/选区包裹开关）。
+ * @implementation 将高频核心字段与低频元数据分层，保持编辑区以 Monaco 代码正文为视觉重心；全部复用 Input、Switch 与 Badge 原语。
+ * @updated 2026-12-30T19:16:00+08:00
  */
+import { useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { normalizeSnippetPrefixes, type PluginSnippetItem } from '@shared/editor-extensions';
+import { Badge } from '@components/ui/badge';
 import { Input } from '@components/ui/input';
 import { Switch } from '@components/ui/switch';
 import { useUiTranslation } from '@/i18n';
@@ -14,17 +17,18 @@ export interface SnippetMetadataFormProps {
   readonly onChange: (next: PluginSnippetItem) => void;
 }
 
-export function SnippetMetadataForm({ snippet, readOnly, onChange }: SnippetMetadataFormProps) {
+export function SnippetPrimaryFields({ snippet, readOnly, onChange }: SnippetMetadataFormProps) {
   const { t } = useUiTranslation('workbench');
   const prefixText = normalizeSnippetPrefixes(snippet.prefix).join(', ');
 
   return (
-    <div className="grid grid-cols-2 gap-2.5">
-      <label className="flex flex-col gap-1 text-xs">
-        <span className="font-medium text-foreground">{t('snippetStudio.field.prefix')}</span>
+    <div className="snippet-studio-primary-fields gap-3">
+      <label className="flex min-w-0 flex-col gap-1 text-xs">
+        <span className="font-medium text-muted-foreground">{t('snippetStudio.field.prefix')}</span>
         <Input
           value={prefixText}
           disabled={readOnly}
+          spellCheck={false}
           className="h-8 font-mono text-xs"
           onChange={(e) => {
             const parts = e.target.value
@@ -39,8 +43,8 @@ export function SnippetMetadataForm({ snippet, readOnly, onChange }: SnippetMeta
         />
       </label>
 
-      <label className="flex flex-col gap-1 text-xs">
-        <span className="font-medium text-foreground">{t('snippetStudio.field.detail')}</span>
+      <label className="flex min-w-0 flex-col gap-1 text-xs">
+        <span className="font-medium text-muted-foreground">{t('snippetStudio.field.detail')}</span>
         <Input
           value={snippet.detail ?? ''}
           disabled={readOnly}
@@ -53,82 +57,136 @@ export function SnippetMetadataForm({ snippet, readOnly, onChange }: SnippetMeta
           }
         />
       </label>
+    </div>
+  );
+}
 
-      <label className="flex flex-col gap-1 text-xs">
-        <span className="font-medium text-foreground">{t('snippetStudio.field.category')}</span>
-        <Input
-          value={snippet.category ?? ''}
-          disabled={readOnly}
-          className="h-8 text-xs"
-          onChange={(e) =>
-            onChange({
-              ...snippet,
-              category: e.target.value || undefined,
-            })
-          }
-        />
-      </label>
+export function SnippetMetadataForm({ snippet, readOnly, onChange }: SnippetMetadataFormProps) {
+  const { t } = useUiTranslation('workbench');
+  const [expanded, setExpanded] = useState(false);
 
-      <label className="flex flex-col gap-1 text-xs">
-        <span className="font-medium text-foreground">{t('snippetStudio.field.docsUrl')}</span>
-        <Input
-          value={snippet.docsUrl ?? ''}
-          disabled={readOnly}
-          className="h-8 font-mono text-xs"
-          placeholder={t('snippetStudio.field.docsUrlPlaceholder')}
-          onChange={(e) =>
-            onChange({
-              ...snippet,
-              docsUrl: e.target.value.trim() || undefined,
-            })
-          }
-        />
-      </label>
+  const summaryTags: string[] = [];
+  if (snippet.category) summaryTags.push(snippet.category);
+  if (snippet.isFileTemplate) summaryTags.push(t('snippetStudio.field.isFileTemplate'));
+  if (snippet.supportsSurround) summaryTags.push(t('snippetStudio.field.supportsSurround'));
 
-      <label className="col-span-2 flex flex-col gap-1 text-xs">
-        <span className="font-medium text-foreground">{t('snippetStudio.field.description')}</span>
-        <Input
-          value={snippet.description ?? ''}
-          disabled={readOnly}
-          className="h-8 text-xs"
-          onChange={(e) =>
-            onChange({
-              ...snippet,
-              description: e.target.value || undefined,
-            })
-          }
-        />
-      </label>
+  return (
+    <div className="rounded-lg border border-border bg-muted/20">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((prev) => !prev)}
+        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="flex items-center gap-1.5">
+          {expanded ? (
+            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+          )}
+          <span>{t('snippetStudio.advancedOptions')}</span>
+        </span>
+        {summaryTags.length > 0 ? (
+          <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+            {summaryTags.map((tag) => (
+              <Badge
+                key={tag}
+                variant="outline"
+                className="max-w-36 truncate whitespace-nowrap px-1.5 py-0 text-xs font-normal"
+              >
+                {tag}
+              </Badge>
+            ))}
+          </span>
+        ) : null}
+      </button>
 
-      <div className="col-span-2 flex flex-wrap items-center gap-5 pt-0.5">
-        <label className="flex items-center gap-2 text-xs text-foreground">
-          <Switch
-            checked={Boolean(snippet.isFileTemplate)}
-            disabled={readOnly}
-            onCheckedChange={(checked) =>
-              onChange({
-                ...snippet,
-                isFileTemplate: checked ? true : undefined,
-              })
-            }
-          />
-          <span>{t('snippetStudio.field.isFileTemplate')}</span>
-        </label>
+      {expanded ? (
+        <div className="grid grid-cols-2 gap-3 border-t border-border p-3">
+          <label className="flex min-w-0 flex-col gap-1 text-xs">
+            <span className="font-medium text-muted-foreground">
+              {t('snippetStudio.field.category')}
+            </span>
+            <Input
+              value={snippet.category ?? ''}
+              disabled={readOnly}
+              className="h-8 text-xs"
+              onChange={(e) =>
+                onChange({
+                  ...snippet,
+                  category: e.target.value || undefined,
+                })
+              }
+            />
+          </label>
 
-        <label className="flex items-center gap-2 text-xs text-foreground">
-          <Switch
-            checked={Boolean(snippet.supportsSurround)}
-            disabled={readOnly}
-            onCheckedChange={(checked) =>
-              onChange({
-                ...snippet,
-                supportsSurround: checked ? true : undefined,
-              })
-            }
-          />
-          <span>{t('snippetStudio.field.supportsSurround')}</span>
-        </label>
-      </div>
+          <label className="flex min-w-0 flex-col gap-1 text-xs">
+            <span className="font-medium text-muted-foreground">
+              {t('snippetStudio.field.docsUrl')}
+            </span>
+            <Input
+              value={snippet.docsUrl ?? ''}
+              disabled={readOnly}
+              spellCheck={false}
+              className="h-8 font-mono text-xs"
+              placeholder={t('snippetStudio.field.docsUrlPlaceholder')}
+              onChange={(e) =>
+                onChange({
+                  ...snippet,
+                  docsUrl: e.target.value.trim() || undefined,
+                })
+              }
+            />
+          </label>
+
+          <label className="col-span-2 flex min-w-0 flex-col gap-1 text-xs">
+            <span className="font-medium text-muted-foreground">
+              {t('snippetStudio.field.description')}
+            </span>
+            <Input
+              value={snippet.description ?? ''}
+              disabled={readOnly}
+              className="h-8 text-xs"
+              onChange={(e) =>
+                onChange({
+                  ...snippet,
+                  description: e.target.value || undefined,
+                })
+              }
+            />
+          </label>
+
+          <div className="col-span-2 flex flex-wrap items-center gap-6 pt-0.5">
+            <label className="flex items-center gap-2 text-xs text-foreground">
+              <Switch
+                checked={Boolean(snippet.isFileTemplate)}
+                disabled={readOnly}
+                onCheckedChange={(checked) =>
+                  onChange({
+                    ...snippet,
+                    isFileTemplate: checked ? true : undefined,
+                  })
+                }
+              />
+              <span>{t('snippetStudio.field.isFileTemplate')}</span>
+            </label>
+
+            <label className="flex items-center gap-2 text-xs text-foreground">
+              <Switch
+                checked={Boolean(snippet.supportsSurround)}
+                disabled={readOnly}
+                onCheckedChange={(checked) =>
+                  onChange({
+                    ...snippet,
+                    supportsSurround: checked ? true : undefined,
+                  })
+                }
+              />
+              <span>{t('snippetStudio.field.supportsSurround')}</span>
+            </label>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

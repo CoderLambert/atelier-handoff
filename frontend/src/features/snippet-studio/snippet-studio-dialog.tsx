@@ -1,10 +1,10 @@
 /**
  * @file 装配代码片段工作台（Snippet Studio）主弹窗，支持四源片段浏览、可视化编辑、真实 Monaco 语法高亮、实时诊断预览与 VS Code 双向导入导出。
- * @implementation 复用 Dialog、CodeEditorMonaco、PackSidebar、SnippetMetadataForm、SnippetBodyEditor、SnippetPreviewPane 与 hostToastStore，严格遵守乐观并发锁（expectedSha256）与无原生控件门禁。
- * @updated 2026-12-30T16:46:00+08:00
+ * @implementation 采用 1320px 宽三栏 CSS Grid（248px / minmax(0,1fr) / 320px）Operate 工作台骨架，覆盖 .react-dialog 默认宽度与顶栏间距，严格遵守乐观并发锁与无原生控件门禁。
+ * @updated 2026-12-30T19:20:00+08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Save, Trash2 } from 'lucide-react';
+import { RotateCw } from 'lucide-react';
 import {
   diagnoseSnippetItem,
   snippetPackFileSchema,
@@ -15,15 +15,8 @@ import {
   type WritableSnippetLayer,
 } from '@shared/editor-extensions';
 import { Button } from '@components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@components/ui/dialog';
+import { Dialog, DialogContent } from '@components/ui/dialog';
 import { hostToastStore } from '@components/ui/toast-store';
-import { AppTooltip } from '@components/ui/tooltip';
 import { translateError, useUiTranslation } from '@/i18n';
 import {
   useDeleteSnippetPack,
@@ -35,11 +28,13 @@ import {
 import { PackSidebar, packKeyOf, type LayerFilter } from './pack-sidebar';
 import { SnippetPackEditor } from './snippet-pack-editor';
 import { SnippetPreviewPane } from './snippet-preview-pane';
+import { SnippetStudioHeader } from './snippet-studio-header';
 import {
   closeSnippetStudio,
   useSnippetStudioState,
 } from '@/app/editor-extensions/snippet-studio-store';
 import { VscodeImportDialog } from './vscode-import-dialog';
+import './snippet-studio.css';
 
 function createBlankSnippet(
   language: string,
@@ -111,14 +106,12 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
   const defaultPackName = t('snippetStudio.defaultPackName');
   const defaultSnippetDetail = t('snippetStudio.defaultSnippetDetail');
 
-  // Reset one-shot seed tracker when dialog closes
   useEffect(() => {
     if (!open) {
       appliedSeedRef.current = null;
     }
   }, [open]);
 
-  // One-shot initialization from seed (never overrides subsequent saves or user pack selection)
   useEffect(() => {
     if (!open) return;
     const seedUnapplied = appliedSeedRef.current !== seed;
@@ -171,7 +164,6 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
     defaultSnippetDetail,
   ]);
 
-  // Sync loaded pack detail into editable draft
   useEffect(() => {
     if (isNewDraft || !detailQuery.data) return;
     setDraftPack(detailQuery.data.pack);
@@ -399,6 +391,8 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
       ? packKeyOf(selectedLayer, selectedPackId)
       : null;
 
+  const activeLayerBadge = isNewDraft ? draftScope : selectedLayer;
+
   return (
     <>
       <Dialog
@@ -407,65 +401,34 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
           if (!next) closeSnippetStudio();
         }}
       >
-        <DialogContent className="flex h-[84vh] max-w-6xl flex-col gap-0 overflow-hidden p-0">
-          <DialogHeader className="flex-row items-center justify-between gap-4 border-b border-border px-4 py-3">
-            <div className="min-w-0">
-              <DialogTitle className="text-sm font-semibold">
-                {t('snippetStudio.title')}
-              </DialogTitle>
-              <DialogDescription className="truncate text-xs">
-                {t('snippetStudio.description')}
-              </DialogDescription>
-            </div>
-            <div className="flex shrink-0 items-center gap-1.5 pr-6">
-              {!isNewDraft && selectedLayer && selectedPackId ? (
-                <AppTooltip content={t('snippetStudio.exportVscode')}>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    onClick={() => {
-                      void handleExportVscode();
-                    }}
-                  >
-                    <Download className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                    {t('snippetStudio.exportVscode')}
-                  </Button>
-                </AppTooltip>
-              ) : null}
-              {!isReadOnly && !isNewDraft ? (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  disabled={deleteMutation.isPending}
-                  onClick={() => {
-                    void handleDeletePack();
-                  }}
-                >
-                  <Trash2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                  {t('snippetStudio.deletePack')}
-                </Button>
-              ) : null}
-              {!isReadOnly ? (
-                <Button
-                  type="button"
-                  size="xs"
-                  disabled={upsertMutation.isPending}
-                  onClick={() => {
-                    void handleSave();
-                  }}
-                >
-                  <Save className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                  {upsertMutation.isPending ? t('snippetStudio.saving') : t('snippetStudio.save')}
-                </Button>
-              ) : null}
-            </div>
-          </DialogHeader>
+        <DialogContent className="snippet-studio-dialog flex flex-col gap-0 overflow-hidden p-0">
+          <SnippetStudioHeader
+            packName={draftPack?.name}
+            activeLayerBadge={activeLayerBadge}
+            canExport={!isNewDraft && Boolean(selectedLayer && selectedPackId)}
+            canDelete={!isReadOnly && !isNewDraft}
+            canSave={!isReadOnly}
+            isDeleting={deleteMutation.isPending}
+            isSaving={upsertMutation.isPending}
+            onExportVscode={() => {
+              void handleExportVscode();
+            }}
+            onDeletePack={() => {
+              void handleDeletePack();
+            }}
+            onSave={() => {
+              void handleSave();
+            }}
+          />
 
-          <div className="flex min-h-0 flex-1">
+          <div className="snippet-studio-layout min-h-0 flex-1">
             <PackSidebar
               packs={packs}
+              isLoading={packsQuery.isPending}
+              isError={packsQuery.isError}
+              onRetry={() => {
+                void packsQuery.refetch();
+              }}
               selectedKey={selectedKey}
               layerFilter={layerFilter}
               searchQuery={searchQuery}
@@ -476,10 +439,26 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
               onOpenImportDialog={() => setImportOpen(true)}
             />
 
-            <main className="flex min-w-0 flex-1 flex-col overflow-y-auto p-4">
-              {!draftPack ? (
-                <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">
-                  {t('loading')}
+            <main className="flex min-h-0 min-w-0 flex-col bg-background">
+              {detailQuery.isError && !isNewDraft ? (
+                <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+                  <p className="text-xs text-muted-foreground">{t('snippetStudio.loadFailed')}</p>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      void detailQuery.refetch();
+                    }}
+                  >
+                    <RotateCw className="mr-1 h-3 w-3" aria-hidden="true" />
+                    {t('snippetStudio.retry')}
+                  </Button>
+                </div>
+              ) : !draftPack ? (
+                <div className="flex flex-1 flex-col gap-3 p-5" aria-busy="true">
+                  <div className="h-8 w-2/3 animate-pulse rounded bg-muted" />
+                  <div className="h-72 w-full animate-pulse rounded-lg bg-muted/60" />
                 </div>
               ) : (
                 <SnippetPackEditor
@@ -504,7 +483,11 @@ export function SnippetStudioDialog({ activeProjectId = null }: SnippetStudioDia
               )}
             </main>
 
-            <SnippetPreviewPane snippet={activeSnippet} diagnostics={liveDiagnostics} />
+            <SnippetPreviewPane
+              snippet={activeSnippet}
+              language={activeLanguage}
+              diagnostics={liveDiagnostics}
+            />
           </div>
         </DialogContent>
       </Dialog>
