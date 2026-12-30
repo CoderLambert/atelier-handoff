@@ -1,7 +1,7 @@
 /**
  * @file 提供可复用的 Radix 下拉选择控件。
  * @implementation 沿用 shadcn new-york v4 组合接口，适配现有语义主题与基础按钮样式。
- * @updated 2026-11-20T15:49:33+08:00
+ * @updated 2026-12-29T21:53:00-08:00
  */
 // Adapted from shadcn/ui new-york-v4/select (https://ui.shadcn.com/r/styles/new-york-v4/select.json).
 import * as React from 'react';
@@ -71,7 +71,7 @@ function SelectContent({
       <SelectPrimitive.Content
         data-slot="select-content"
         className={cn(
-          'relative z-50 max-h-(--radix-select-content-available-height) min-w-32 origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border border-border bg-popover text-popover-foreground shadow-(--ui-shadow-overlay)',
+          'relative z-(--z-popover) max-h-(--radix-select-content-available-height) min-w-32 origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border border-border bg-popover text-popover-foreground shadow-(--ui-shadow-overlay)',
           position === 'popper' &&
             'data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1',
           className,

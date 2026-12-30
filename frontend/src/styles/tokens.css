@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台 6 套主题色板与全局语义设计令牌。
  * @implementation 在 :root 中声明所有 --ui-theme-* 色板、默认主题映射、WCAG AA 状态色、字号间距圆角刻度及兼容别名。
- * @updated 2026-12-27T20:54:00-08:00
+ * @updated 2026-12-29T21:53:00-08:00
  */
 :root {
   color-scheme: light;
@@ -295,6 +295,20 @@
   --motion-fast: 160ms;
   --motion-base: 220ms;
   --ease-standard: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* Unified overlay z-index stacking hierarchy */
+  --z-fullscreen: 40;
+  --z-fullscreen-chrome: 45;
+  --z-dialog: 50;
+  --z-popover: 60;
+  --z-popover-nested: 61;
+  --z-command: 70;
+  --z-command-bar: 72;
+  --z-command-hint: 75;
+  --z-command-hud: 77;
+  --z-toast: 80;
+  --z-tooltip: 90;
+  --z-scrollbar: 9999;
 
   /* Compatibility names used by the workbench and preview styles. */
   --bg: var(--ui-background);

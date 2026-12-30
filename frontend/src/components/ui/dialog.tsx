@@ -1,7 +1,7 @@
 /**
  * @file 提供共享对话框及其可访问关闭操作。
  * @implementation 组合 Radix 控件，并在工作台渲染时读取关闭文案。
- * @updated 2026-11-22T22:58:24+08:00
+ * @updated 2026-12-29T21:53:00-08:00
  */
 import { useUiTranslation } from '@/i18n';
 import * as Primitive from '@radix-ui/react-dialog';
@@ -24,8 +24,8 @@ export function DialogContent({
   const { t } = useUiTranslation('inspector');
   return (
     <DialogPortal>
-      <Primitive.Overlay className="react-dialog-overlay fixed inset-0 z-50" />
-      <Primitive.Content className={cn('react-dialog fixed z-50', className)} {...props}>
+      <Primitive.Overlay className="react-dialog-overlay fixed inset-0 z-(--z-dialog)" />
+      <Primitive.Content className={cn('react-dialog fixed z-(--z-dialog)', className)} {...props}>
         {children}
         {showCloseButton ? (
           <DialogClose asChild>

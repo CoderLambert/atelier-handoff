@@ -1,7 +1,7 @@
 /**
  * @file Git 悬停卡片、右键菜单、紧凑分支条与焦点环样式。
  * @implementation 从 history-and-overlays.css 按单一职责拆分，保留 @layer components 与原有级联顺序。
- * @updated 2026-12-26T18:35:00-08:00
+ * @updated 2026-12-29T21:53:00-08:00
  */
 @layer components {
   @keyframes gitCardFadeIn {
@@ -156,7 +156,7 @@
 
   .git-context-menu {
     position: fixed;
-    z-index: 60;
+    z-index: var(--z-popover);
     min-width: 180px;
     border-radius: var(--ui-radius-md, 8px);
     background-color: var(--ui-popover);
@@ -189,7 +189,7 @@
   }
 
   .git-context-submenu {
-    z-index: 61;
+    z-index: var(--z-popover-nested);
   }
 
   .git-context-menu-item:disabled {
