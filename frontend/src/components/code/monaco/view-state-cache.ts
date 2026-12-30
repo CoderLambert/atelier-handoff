@@ -1,7 +1,7 @@
 /**
  * @file 维护 Monaco 编辑器视图状态 LRU 缓存与标准编辑器构造选项。
  * @implementation 隔离跨标签切换时的滚动/光标/折叠视图状态缓存与编辑器默认 UI/补全配置，启用 tabCompletion 与 snippetSuggestions 置顶以确保 Tab 展开完整代码片段。
- * @updated 2026-12-30T02:15:00-08:00
+ * @updated 2026-12-30T03:32:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 
@@ -44,6 +44,14 @@ export function buildMonacoEditorOptions(params: {
     tabSize: 2,
     scrollBeyondLastLine: false,
     smoothScrolling: false,
+    scrollbar: {
+      verticalScrollbarSize: 8,
+      horizontalScrollbarSize: 8,
+      verticalSliderSize: 4,
+      horizontalSliderSize: 4,
+      useShadows: false,
+      alwaysConsumeMouseWheel: false,
+    },
     renderLineHighlight: 'line',
     bracketPairColorization: { enabled: true },
     padding: { top: 8, bottom: 12 },

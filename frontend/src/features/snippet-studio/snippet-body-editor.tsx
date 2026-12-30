@@ -1,7 +1,7 @@
 /**
  * @file 提供代码片段正文（TextMate Body）的真实 Monaco 语法高亮编辑器与占位符快捷插入工具栏。
  * @implementation 直接复用 CodeEditorMonaco（零手写伪高亮 textarea），放大编辑区视觉权重并实时展示等宽字符/行数配额计数。
- * @updated 2026-12-30T19:17:00+08:00
+ * @updated 2026-12-30T03:32:00-08:00
  */
 import { lazy, Suspense } from 'react';
 import { MAX_SNIPPET_BODY_CHARS, MAX_SNIPPET_BODY_LINES } from '@shared/editor-extensions';
@@ -61,7 +61,7 @@ export interface SnippetBodyEditorProps {
 export function SnippetBodyEditor({
   value,
   language,
-  snippetKey: _snippetKey,
+  snippetKey,
   readOnly,
   onChange,
 }: SnippetBodyEditorProps) {
@@ -118,7 +118,7 @@ export function SnippetBodyEditor({
         >
           <CodeEditorMonaco
             value={value}
-            filePath={`snippet-studio://active-body.${language || 'txt'}`}
+            filePath={`snippet-studio://active-body/${encodeURIComponent(snippetKey)}.${language || 'txt'}`}
             language={language || 'plaintext'}
             readOnly={readOnly}
             minimap={false}
