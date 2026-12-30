@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import type { AtelierHostFilePreviewProps, AtelierHostSplitPaneProps } from '@atelier/plugin-sdk';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Link2, Link2Off, RefreshCw } from 'lucide-react';
 import type { PluginMessageKey } from '../i18n';
 import { basename } from '../types';
 import {
@@ -46,6 +46,7 @@ export function MarkdownSplitView({
   const isManualMode = shouldUseManualMarkdownPreview(content);
   const [renderedContent, setRenderedContent] = useState(content);
   const [manualRefreshSeq, setManualRefreshSeq] = useState(0);
+  const [scrollSyncEnabled, setScrollSyncEnabled] = useState(true);
   const previewScrollRef = useRef<HTMLDivElement | null>(null);
   const syncLockRef = useRef<ScrollSyncLock | null>(null);
 
@@ -60,6 +61,7 @@ export function MarkdownSplitView({
   }, [content, isManualMode]);
 
   useEffect(() => {
+    if (!scrollSyncEnabled) return;
     if (typeof editorTopLine !== 'number' || editorTopLine < 1) return;
     const container = previewScrollRef.current;
     if (!container) return;
@@ -72,10 +74,10 @@ export function MarkdownSplitView({
     if (Math.abs(container.scrollTop - nextScrollTop) < 2) return;
     syncLockRef.current = { source: 'editor', until: now + SCROLL_SYNC_LOCK_MS };
     container.scrollTop = nextScrollTop;
-  }, [editorTopLine]);
+  }, [editorTopLine, renderedContent, scrollSyncEnabled]);
 
   const handlePreviewScroll = () => {
-    if (!onPreviewScrollLine) return;
+    if (!scrollSyncEnabled || !onPreviewScrollLine) return;
     const container = previewScrollRef.current;
     if (!container) return;
     const now = Date.now();
@@ -92,6 +94,24 @@ export function MarkdownSplitView({
 
   const previewPane = (
     <div className="ce-md-split-preview" aria-label={t('editor.viewerMarkdownPreview')}>
+      <div className="ce-md-split-header">
+        <button
+          type="button"
+          className="ce-md-sync-btn"
+          aria-pressed={scrollSyncEnabled}
+          aria-label={t(
+            scrollSyncEnabled ? 'editor.markdownScrollSyncOn' : 'editor.markdownScrollSyncOff',
+          )}
+          onClick={() => setScrollSyncEnabled((prev) => !prev)}
+        >
+          {scrollSyncEnabled ? (
+            <Link2 size={12} aria-hidden="true" />
+          ) : (
+            <Link2Off size={12} aria-hidden="true" />
+          )}
+          <span>{t('editor.markdownScrollSync')}</span>
+        </button>
+      </div>
       {isManualMode ? (
         <div className="ce-md-split-large-banner" role="status">
           <span className="ce-md-split-large-text">

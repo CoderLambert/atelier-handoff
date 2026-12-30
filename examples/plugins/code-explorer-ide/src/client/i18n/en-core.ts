@@ -173,6 +173,9 @@ export const EN_CORE_MESSAGES = {
   'editor.markdownLargeManualHint':
     'Document exceeds 512 KiB — manual preview refresh enabled for smooth typing',
   'editor.markdownRefreshPreview': 'Refresh Preview',
+  'editor.markdownScrollSync': 'Sync Scroll',
+  'editor.markdownScrollSyncOn': 'Bidirectional split scroll sync enabled',
+  'editor.markdownScrollSyncOff': 'Bidirectional split scroll sync paused',
   'editor.viewerCodeEditor': 'Code Editor',
   'editor.viewerDefaultBadge': 'Default',
   'editor.setDefaultForExt': 'Set as default for .{ext}',
