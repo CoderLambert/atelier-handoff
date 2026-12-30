@@ -517,10 +517,14 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
         // Capture dual-theme visual evidence of the polished Reading Preview (relative link + sh code block + TOC)
         await captureThemes('code-explorer-markdown-preview');
 
-        // 3. [TOC] directive renders clickable links and clicking #section-15 scrolls the reading preview!
+        // 3. Long [TOC] directive auto-collapses into a compact disclosure bar; expanding & clicking #section-15 scrolls!
         const tocNav = appPage.locator('.ce-md-reading-host nav.atelier-md-toc').first();
         await expect(tocNav).toBeVisible({ timeout: 5_000 });
         await tocNav.scrollIntoViewIfNeeded();
+        const tocDetails = tocNav.locator('details.atelier-md-toc-disclosure').first();
+        await expect(tocDetails).not.toHaveAttribute('open', '');
+        await tocNav.locator('summary.atelier-md-toc-header').first().click();
+        await expect(tocDetails).toHaveAttribute('open', '');
 
         const section15TocLink = tocNav.locator('a[href="#section-15"]').first();
         await expect(section15TocLink).toBeVisible({ timeout: 5_000 });
@@ -540,6 +544,39 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
             },
           )
           .toBeGreaterThan(200);
+
+        // 3b. Global sticky floating TOC stays pinned while scrolled deep, filters headings, and jumps smoothly!
+        const ftocTrigger = appPage.locator('.ce-md-reading-host .atelier-md-ftoc-trigger').first();
+        await expect(ftocTrigger).toBeVisible({ timeout: 5_000 });
+        await ftocTrigger.click();
+        const ftocPopover = appPage.locator('.ce-md-reading-host .atelier-md-ftoc-popover').first();
+        await expect(ftocPopover).toBeVisible({ timeout: 5_000 });
+
+        await captureThemes('code-explorer-markdown-floating-toc');
+
+        const ftocFilter = ftocPopover.locator('.atelier-md-ftoc-search-input').first();
+        await expect(ftocFilter).toBeVisible({ timeout: 5_000 });
+        await ftocFilter.fill('Section 3');
+        const section3Btn = ftocPopover
+          .locator('.atelier-md-ftoc-link')
+          .filter({ hasText: 'Section 3' })
+          .first();
+        await expect(section3Btn).toBeVisible({ timeout: 5_000 });
+        await section3Btn.click();
+        await expect(ftocPopover).toBeHidden({ timeout: 5_000 });
+        await expect
+          .poll(
+            async () =>
+              appPage.evaluate(() => {
+                const h = document.querySelector<HTMLElement>('.ce-md-reading-host h2#section-3');
+                return h?.getAttribute('data-md-anchor-hit') === 'true';
+              }),
+            {
+              timeout: 5_000,
+              message: 'Floating TOC click should jump to and highlight #section-3',
+            },
+          )
+          .toBe(true);
 
         // 4. Outline (`大纲`) filters frontmatter/code headings AND clicking an outline item scrolls Reading Preview!
         const outlineSection = appPage.locator('.ce-outline-section').first();

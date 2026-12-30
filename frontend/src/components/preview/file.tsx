@@ -10,6 +10,7 @@ import { Markdown } from '@atelier/markdown';
 import { writeClipboardText } from '@/utils/clipboard';
 import '@atelier/markdown/style.css';
 import { readMarkdownFrontmatter } from '../markdown-frontmatter';
+import { MarkdownFloatingToc } from './markdown-floating-toc';
 import {
   PluginPreviewRenderer,
   LocaleProvider,
@@ -97,6 +98,7 @@ function FrontmatterPreview({
         />
       ) : (
         <div className="fv-markdown__preview">
+          {body.trim() ? <MarkdownFloatingToc markdown={body} /> : null}
           <section className="markdown-metadata" aria-label={t('preview.metadata')}>
             <h2>{t('preview.metadata')}</h2>
             <dl>
@@ -192,6 +194,7 @@ function FilePreviewContent(file: PreviewFile) {
     return (
       <div className="fv-markdown">
         <div className="fv-markdown__preview">
+          <MarkdownFloatingToc markdown={content} />
           <Markdown
             text={content}
             locale={locale}

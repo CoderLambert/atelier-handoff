@@ -22,6 +22,7 @@ const SCHEME_PREFIX_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/u;
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/u;
 const SANITIZE_CLOBBER_PREFIX = 'user-content-';
 const MIN_MANUAL_TOC_LINKS = 3;
+const INLINE_TOC_AUTO_COLLAPSE_THRESHOLD = 6;
 
 export interface MarkdownHeadingItem {
   readonly level: number;
@@ -230,6 +231,14 @@ function buildTocNavNode(
     properties['data-source-line'] = existingSourceLine;
   }
 
+  const defaultExpanded = headings.length <= INLINE_TOC_AUTO_COLLAPSE_THRESHOLD;
+  const detailsProps: Record<string, unknown> = {
+    className: ['atelier-md-toc-disclosure'],
+  };
+  if (defaultExpanded) {
+    detailsProps['open'] = true;
+  }
+
   return {
     type: 'element',
     tagName: 'nav',
@@ -240,43 +249,50 @@ function buildTocNavNode(
         ? [
             {
               type: 'element',
-              tagName: 'div',
-              properties: { className: ['atelier-md-toc-header'] },
+              tagName: 'details',
+              properties: detailsProps,
               children: [
                 {
                   type: 'element',
-                  tagName: 'span',
-                  properties: { className: ['atelier-md-toc-title'] },
-                  children: [{ type: 'text', value: tocTitle }],
+                  tagName: 'summary',
+                  properties: { className: ['atelier-md-toc-header'] },
+                  children: [
+                    {
+                      type: 'element',
+                      tagName: 'span',
+                      properties: { className: ['atelier-md-toc-title'] },
+                      children: [{ type: 'text', value: tocTitle }],
+                    },
+                    {
+                      type: 'element',
+                      tagName: 'span',
+                      properties: { className: ['atelier-md-toc-count'] },
+                      children: [{ type: 'text', value: String(headings.length) }],
+                    },
+                  ],
                 },
                 {
                   type: 'element',
-                  tagName: 'span',
-                  properties: { className: ['atelier-md-toc-count'] },
-                  children: [{ type: 'text', value: String(headings.length) }],
+                  tagName: 'ul',
+                  properties: { className: ['atelier-md-toc-list'] },
+                  children: headings.map((heading) => ({
+                    type: 'element',
+                    tagName: 'li',
+                    properties: {
+                      className: ['atelier-md-toc-item'],
+                      'data-level': String(Math.min(5, Math.max(0, heading.level - minLevel))),
+                    },
+                    children: [
+                      {
+                        type: 'element',
+                        tagName: 'a',
+                        properties: { href: `#${heading.slug}` },
+                        children: [{ type: 'text', value: heading.text }],
+                      },
+                    ],
+                  })),
                 },
               ],
-            },
-            {
-              type: 'element',
-              tagName: 'ul',
-              properties: { className: ['atelier-md-toc-list'] },
-              children: headings.map((heading) => ({
-                type: 'element',
-                tagName: 'li',
-                properties: {
-                  className: ['atelier-md-toc-item'],
-                  'data-level': String(Math.min(5, Math.max(0, heading.level - minLevel))),
-                },
-                children: [
-                  {
-                    type: 'element',
-                    tagName: 'a',
-                    properties: { href: `#${heading.slug}` },
-                    children: [{ type: 'text', value: heading.text }],
-                  },
-                ],
-              })),
             },
           ]
         : [],
