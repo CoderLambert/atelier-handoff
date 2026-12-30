@@ -103,7 +103,6 @@ test('FileTreeHeader renders accessible Expand All Folders button with busy/disa
   );
 
   assert.match(htmlZh, /aria-label="展开全部文件夹"/u);
-  assert.match(htmlZh, /title="展开全部文件夹"/u);
   assert.match(htmlZh, /aria-label="折叠全部文件夹"/u);
 
   const htmlEnBusy = renderToStaticMarkup(

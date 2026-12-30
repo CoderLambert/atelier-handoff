@@ -69,7 +69,7 @@ export function useTimelineResize(sectionRef: RefObject<HTMLElement | null>) {
         setBodyHeight(latestHeight);
       };
 
-      const finish = () => {
+      const cleanup = () => {
         window.removeEventListener('pointermove', handleMove);
         window.removeEventListener('pointerup', finish);
         window.removeEventListener('pointercancel', finish);
@@ -77,7 +77,13 @@ export function useTimelineResize(sectionRef: RefObject<HTMLElement | null>) {
           document.body.style.cursor = prevCursor;
           document.body.style.userSelect = prevUserSelect;
         }
-        resizeCleanupRef.current = null;
+        if (resizeCleanupRef.current === cleanup) {
+          resizeCleanupRef.current = null;
+        }
+      };
+
+      const finish = () => {
+        cleanup();
         setResizing(false);
         writeStoredTimelineHeight(latestHeight);
       };
@@ -85,7 +91,7 @@ export function useTimelineResize(sectionRef: RefObject<HTMLElement | null>) {
       window.addEventListener('pointermove', handleMove);
       window.addEventListener('pointerup', finish);
       window.addEventListener('pointercancel', finish);
-      resizeCleanupRef.current = finish;
+      resizeCleanupRef.current = cleanup;
     },
     [computeMaxHeight],
   );
