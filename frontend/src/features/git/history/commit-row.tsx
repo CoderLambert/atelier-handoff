@@ -10,6 +10,7 @@ import type { GitCommit } from '@shared/git/git-workbench';
 import type { CommitGraphRowLayout } from './commit-graph-layout';
 import { CommitGraphCell } from './commit-graph-svg';
 import { highlightMatch } from './highlight-match';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface GitCommitRowProps {
   commit: GitCommit;
@@ -70,9 +71,11 @@ export const GitCommitRow = memo(function GitCommitRow({
             <span className="git-commit-dot" aria-hidden="true" />
           )}
           <div className="git-commit-info">
-            <div className="git-commit-title" title={commit.subject}>
-              {highlightMatch(commit.subject || t('history.untitled'), searchHighlightQuery)}
-            </div>
+            <AppTooltip content={commit.subject} side="top">
+              <div className="git-commit-title">
+                {highlightMatch(commit.subject || t('history.untitled'), searchHighlightQuery)}
+              </div>
+            </AppTooltip>
             <div className="git-commit-meta">
               <span>{highlightMatch(commit.author, searchHighlightQuery)}</span>
               <span>·</span>
@@ -81,21 +84,23 @@ export const GitCommitRow = memo(function GitCommitRow({
           </div>
         </div>
 
-        <button
-          type="button"
-          className={`git-commit-hash-btn ${isCopied ? 'copied' : ''}`}
-          title={isCopied ? t('history.hashCopied') : t('history.copyHash')}
-          onClick={(e) => onCopyHash(e, commit.oid)}
-        >
-          {isCopied ? (
-            <>
-              <Check className="git-copy-icon" aria-hidden="true" />
-              <span>{commit.oid.slice(0, 8)}</span>
-            </>
-          ) : (
-            <span>{highlightMatch(commit.oid.slice(0, 8), searchHighlightQuery)}</span>
-          )}
-        </button>
+        <AppTooltip content={isCopied ? t('history.hashCopied') : t('history.copyHash')} side="top">
+          <button
+            type="button"
+            className={`git-commit-hash-btn ${isCopied ? 'copied' : ''}`}
+
+            onClick={(e) => onCopyHash(e, commit.oid)}
+          >
+            {isCopied ? (
+              <>
+                <Check className="git-copy-icon" aria-hidden="true" />
+                <span>{commit.oid.slice(0, 8)}</span>
+              </>
+            ) : (
+              <span>{highlightMatch(commit.oid.slice(0, 8), searchHighlightQuery)}</span>
+            )}
+          </button>
+        </AppTooltip>
       </div>
     </li>
   );

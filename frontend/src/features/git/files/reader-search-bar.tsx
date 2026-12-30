@@ -8,6 +8,7 @@ import { CaseSensitive, ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { Input } from '@components/ui/input';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function GitReaderSearchBar({
   inputRef,
@@ -55,17 +56,19 @@ export function GitReaderSearchBar({
           }}
         />
       </div>
-      <Button
-        type="button"
-        variant={caseSensitive ? 'secondary' : 'ghost'}
-        size="icon-xs"
-        aria-pressed={caseSensitive}
-        title={t('diff.searchCaseSensitive')}
-        aria-label={t('diff.searchCaseSensitive')}
-        onClick={onToggleCaseSensitive}
-      >
-        <CaseSensitive aria-hidden="true" />
-      </Button>
+      <AppTooltip content={t('diff.searchCaseSensitive')} side="top">
+        <Button
+          type="button"
+          variant={caseSensitive ? 'secondary' : 'ghost'}
+          size="icon-xs"
+          aria-pressed={caseSensitive}
+
+          aria-label={t('diff.searchCaseSensitive')}
+          onClick={onToggleCaseSensitive}
+        >
+          <CaseSensitive aria-hidden="true" />
+        </Button>
+      </AppTooltip>
       <span className="git-reader-search-count" aria-live="polite">
         {effectiveQuery
           ? totalMatches > 0
@@ -73,38 +76,44 @@ export function GitReaderSearchBar({
             : t('diff.searchNoResults')
           : null}
       </span>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        disabled={totalMatches === 0}
-        title={t('diff.searchPrev')}
-        aria-label={t('diff.searchPrev')}
-        onClick={() => onStepMatch(-1)}
-      >
-        <ChevronUp aria-hidden="true" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        disabled={totalMatches === 0}
-        title={t('diff.searchNext')}
-        aria-label={t('diff.searchNext')}
-        onClick={() => onStepMatch(1)}
-      >
-        <ChevronDown aria-hidden="true" />
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        title={t('diff.searchClose')}
-        aria-label={t('diff.searchClose')}
-        onClick={onClose}
-      >
-        <X aria-hidden="true" />
-      </Button>
+      <AppTooltip content={t('diff.searchPrev')} side="top">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          disabled={totalMatches === 0}
+
+          aria-label={t('diff.searchPrev')}
+          onClick={() => onStepMatch(-1)}
+        >
+          <ChevronUp aria-hidden="true" />
+        </Button>
+      </AppTooltip>
+      <AppTooltip content={t('diff.searchNext')} side="top">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          disabled={totalMatches === 0}
+
+          aria-label={t('diff.searchNext')}
+          onClick={() => onStepMatch(1)}
+        >
+          <ChevronDown aria-hidden="true" />
+        </Button>
+      </AppTooltip>
+      <AppTooltip content={t('diff.searchClose')} side="top">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+
+          aria-label={t('diff.searchClose')}
+          onClick={onClose}
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </AppTooltip>
     </div>
   );
 }

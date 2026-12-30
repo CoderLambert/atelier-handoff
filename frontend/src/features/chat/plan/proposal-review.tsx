@@ -15,6 +15,7 @@ import { useDecidePlan } from '@/use-query/sessions/use-decide-plan';
 import { commandError } from '../commands/errors';
 import { Markdown } from '../markdown';
 import type { OpenPlanPreview } from './preview-target';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const labels = {
   review: 'commands.planReview',
@@ -89,18 +90,20 @@ export function PlanProposalReview({
             {t(labels[label])}
           </Badge>
           {onOpen ? (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="outline"
-              aria-label={t('commands.openLegacyPreview')}
-              title={t('commands.openLegacyPreview')}
-              onClick={(event) =>
-                onOpen({ sessionId, runId, revision: proposal.revision }, event.currentTarget)
-              }
-            >
-              <PanelRightOpen aria-hidden="true" />
-            </Button>
+            <AppTooltip content={t('commands.openLegacyPreview')} side="top">
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="outline"
+                aria-label={t('commands.openLegacyPreview')}
+
+                onClick={(event) =>
+                  onOpen({ sessionId, runId, revision: proposal.revision }, event.currentTarget)
+                }
+              >
+                <PanelRightOpen aria-hidden="true" />
+              </Button>
+            </AppTooltip>
           ) : null}
         </div>
       </header>

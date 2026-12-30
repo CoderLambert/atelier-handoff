@@ -16,6 +16,7 @@ import {
 import { useUiTranslation } from '@/i18n';
 import type { GitBranch } from '@shared/git/git-workbench';
 import { highlightMatch, highlightSegmentMatch } from './highlight-match';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface GitBranchItemProps {
   branch: GitBranch;
@@ -70,68 +71,74 @@ export const GitBranchItem = memo(function GitBranchItem({
 
   return (
     <li className="m-0 flex min-w-0 list-none items-start p-0">
-      <button
-        type="button"
-        className="git-branch-item-btn min-w-0 flex-1"
-        aria-pressed={isSelected}
-        title={branch.name}
-        onClick={() => onSelect(branch)}
-        onDoubleClick={() => onDoubleClick?.(branch)}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          onContextMenu?.(branch, e);
-        }}
-        onMouseEnter={(e) => onMouseEnter?.(branch, e.currentTarget, worktreePath)}
-        onMouseLeave={onMouseLeave}
-      >
-        {isSelected && <span className="git-branch-accent-bar" aria-hidden="true" />}
-        <div className="git-branch-item-main">
-          <span className="flex items-center gap-2 min-w-0 truncate">
-            {isRemote ? (
-              <Cloud className="git-branch-icon" aria-hidden="true" />
-            ) : (
-              <BranchIcon className="git-branch-icon" aria-hidden="true" />
-            )}
-            <span className="truncate">
-              {remotePrefix && (
-                <span className="git-remote-prefix">
-                  {highlightMatch(remotePrefix, searchQuery)}
-                </span>
+      <AppTooltip content={branch.name} side="top">
+        <button
+          type="button"
+          className="git-branch-item-btn min-w-0 flex-1"
+          aria-pressed={isSelected}
+
+          onClick={() => onSelect(branch)}
+          onDoubleClick={() => onDoubleClick?.(branch)}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            onContextMenu?.(branch, e);
+          }}
+          onMouseEnter={(e) => onMouseEnter?.(branch, e.currentTarget, worktreePath)}
+          onMouseLeave={onMouseLeave}
+        >
+          {isSelected && <span className="git-branch-accent-bar" aria-hidden="true" />}
+          <div className="git-branch-item-main">
+            <span className="flex items-center gap-2 min-w-0 truncate">
+              {isRemote ? (
+                <Cloud className="git-branch-icon" aria-hidden="true" />
+              ) : (
+                <BranchIcon className="git-branch-icon" aria-hidden="true" />
               )}
-              <span>
-                {displayStart !== undefined && displayEnd !== undefined
-                  ? highlightSegmentMatch(branch.name, displayStart, displayEnd, searchQuery)
-                  : highlightMatch(displayName, searchQuery)}
+              <span className="truncate">
+                {remotePrefix && (
+                  <span className="git-remote-prefix">
+                    {highlightMatch(remotePrefix, searchQuery)}
+                  </span>
+                )}
+                <span>
+                  {displayStart !== undefined && displayEnd !== undefined
+                    ? highlightSegmentMatch(branch.name, displayStart, displayEnd, searchQuery)
+                    : highlightMatch(displayName, searchQuery)}
+                </span>
               </span>
             </span>
-          </span>
-          {hasBadges && (
-            <span className="git-branch-badges">
-              {aheadCount > 0 && (
-                <span
-                  className="git-branch-ahead-badge"
-                  title={t('branch.aheadTooltip', { count: aheadCount })}
-                  aria-label={t('branch.aheadTooltip', { count: aheadCount })}
-                >
-                  ↑{aheadCount}
-                </span>
-              )}
-              {isMerged && (
-                <span className="git-branch-merged-badge" title={t('branch.mergedTooltip')}>
-                  {t('branch.mergedTag')}
-                </span>
-              )}
-              {isHead && <span className="git-head-badge">{t('branch.headTag')}</span>}
-            </span>
+            {hasBadges && (
+              <span className="git-branch-badges">
+                {aheadCount > 0 && (
+                  <AppTooltip content={t('branch.aheadTooltip', { count: aheadCount })} side="top">
+                    <span
+                      className="git-branch-ahead-badge"
+
+                      aria-label={t('branch.aheadTooltip', { count: aheadCount })}
+                    >
+                      ↑{aheadCount}
+                    </span>
+                  </AppTooltip>
+                )}
+                {isMerged && (
+                  <AppTooltip content={t('branch.mergedTooltip')} side="top">
+                    <span className="git-branch-merged-badge">{t('branch.mergedTag')}</span>
+                  </AppTooltip>
+                )}
+                {isHead && <span className="git-head-badge">{t('branch.headTag')}</span>}
+              </span>
+            )}
+          </div>
+          {worktreePath && folderName && (
+            <AppTooltip content={t('branch.occupied', { path: worktreePath })} side="top">
+              <span className="git-worktree-pill">
+                <Folder className="git-worktree-folder-icon" aria-hidden="true" />
+                <span className="truncate">{folderName}</span>
+              </span>
+            </AppTooltip>
           )}
-        </div>
-        {worktreePath && folderName && (
-          <span className="git-worktree-pill" title={t('branch.occupied', { path: worktreePath })}>
-            <Folder className="git-worktree-folder-icon" aria-hidden="true" />
-            <span className="truncate">{folderName}</span>
-          </span>
-        )}
-      </button>
+        </button>
+      </AppTooltip>
       {(onCheckout || onDelete) && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

@@ -7,6 +7,7 @@ import type { Ref } from 'react';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface SideChatToggleProps {
   pressed: boolean;
@@ -18,19 +19,21 @@ export interface SideChatToggleProps {
 export function SideChatToggle({ pressed, disabled, triggerRef, onToggle }: SideChatToggleProps) {
   const { t } = useUiTranslation('chat');
   return (
-    <Button
-      ref={triggerRef}
-      type="button"
-      variant={pressed ? 'secondary' : 'ghost'}
-      size="icon-xs"
-      className="composer-action-btn"
-      aria-label={t('sideChat.title')}
-      title={t('sideChat.title')}
-      aria-pressed={pressed}
-      disabled={disabled}
-      onClick={onToggle}
-    >
-      {pressed ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
-    </Button>
+    <AppTooltip content={t('sideChat.title')} side="top">
+      <Button
+        ref={triggerRef}
+        type="button"
+        variant={pressed ? 'secondary' : 'ghost'}
+        size="icon-xs"
+        className="composer-action-btn"
+        aria-label={t('sideChat.title')}
+
+        aria-pressed={pressed}
+        disabled={disabled}
+        onClick={onToggle}
+      >
+        {pressed ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
+      </Button>
+    </AppTooltip>
   );
 }

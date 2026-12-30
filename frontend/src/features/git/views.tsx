@@ -37,6 +37,7 @@ import { useGitQuickCommit } from './hooks/use-git-quick-commit';
 import { GitMultiCommitDialog } from './multi-commit/dialog';
 import type { GitOpenFile } from './open-file';
 import { GitQuickCommitDialog } from './quick-commit-dialog';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export { GitQueryFeedback } from './files/detail-pane';
 
@@ -189,39 +190,44 @@ export function GitFilesView({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center">
-            <Button
-              type="button"
-              size="sm"
-              className="rounded-r-none border-r border-primary-foreground/20"
-              title={quickCommit.phase === 'idle' ? t('commit.aiTooltip') : undefined}
-              disabled={
-                commitDisabled ||
-                quickCommitBusy ||
-                conflictFiles.length > 0 ||
-                (quickCommit.phase === 'idle' && fileCount === 0)
-              }
-              onClick={(event) => {
-                trigger.current = event.currentTarget;
-                quickCommit.start();
-              }}
+            <AppTooltip
+              content={quickCommit.phase === 'idle' ? t('commit.aiTooltip') : undefined}
+              side="top"
             >
-              {quickCommitBusy ? (
-                <LoaderCircle
-                  className="animate-spin"
-                  data-icon="inline-start"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Sparkles data-icon="inline-start" aria-hidden="true" />
-              )}
-              <span>
-                {quickCommit.phase === 'generating'
-                  ? t('commit.quickGenerating')
-                  : quickCommit.phase === 'committing'
-                    ? t('commit.quickCommitting')
-                    : t('commit.ai')}
-              </span>
-            </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="rounded-r-none border-r border-primary-foreground/20"
+
+                disabled={
+                  commitDisabled ||
+                  quickCommitBusy ||
+                  conflictFiles.length > 0 ||
+                  (quickCommit.phase === 'idle' && fileCount === 0)
+                }
+                onClick={(event) => {
+                  trigger.current = event.currentTarget;
+                  quickCommit.start();
+                }}
+              >
+                {quickCommitBusy ? (
+                  <LoaderCircle
+                    className="animate-spin"
+                    data-icon="inline-start"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Sparkles data-icon="inline-start" aria-hidden="true" />
+                )}
+                <span>
+                  {quickCommit.phase === 'generating'
+                    ? t('commit.quickGenerating')
+                    : quickCommit.phase === 'committing'
+                      ? t('commit.quickCommitting')
+                      : t('commit.ai')}
+                </span>
+              </Button>
+            </AppTooltip>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -309,30 +315,34 @@ export function GitFilesView({
             {t(recovery.isPending ? 'multi.recovering' : 'multi.recover')}
           </Button>
           {item.state === 'prepared' || item.state === 'aborting' ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              title={t('multi.abandonHint')}
-              disabled={busy || abandonment.isPending || Boolean(abandonment.error)}
-              onClick={() => {
-                onBusy(true);
-                void abandonment
-                  .mutateAsync(item.operationId)
-                  .catch(() => {})
-                  .finally(() => onBusy(false));
-              }}
-            >
-              {t(abandonment.isPending ? 'multi.abandoning' : 'multi.abandon')}
-            </Button>
+            <AppTooltip content={t('multi.abandonHint')} side="top">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+
+                disabled={busy || abandonment.isPending || Boolean(abandonment.error)}
+                onClick={() => {
+                  onBusy(true);
+                  void abandonment
+                    .mutateAsync(item.operationId)
+                    .catch(() => {})
+                    .finally(() => onBusy(false));
+                }}
+              >
+                {t(abandonment.isPending ? 'multi.abandoning' : 'multi.abandon')}
+              </Button>
+            </AppTooltip>
           ) : null}
         </div>
       ))}
       {review.receipt ? (
-        <p className="git-files-receipt" role="status" title={review.receipt.join('\n')}>
-          <GitCommitHorizontal aria-hidden="true" />
-          {t('multi.created', { count: review.receipt.length })}
-        </p>
+        <AppTooltip content={review.receipt.join('\n')} side="top">
+          <p className="git-files-receipt" role="status">
+            <GitCommitHorizontal aria-hidden="true" />
+            {t('multi.created', { count: review.receipt.length })}
+          </p>
+        </AppTooltip>
       ) : null}
 
       <div className="git-split git-files-split flex-1 min-h-0">

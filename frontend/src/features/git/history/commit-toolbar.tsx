@@ -9,6 +9,7 @@ import { OptionsSelect } from '@components/options-select';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { GitCollapsibleSearch } from './collapsible-search';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface GitCommitToolbarProps {
   currentBranchName: string;
@@ -81,19 +82,21 @@ export const GitCommitToolbar = memo(function GitCommitToolbar({
         />
 
         {onToggleFirstParent && (
-          <Button
-            type="button"
-            variant={firstParent ? 'secondary' : 'ghost'}
-            size="xs"
-            className="font-mono"
-            data-hint-weight="110"
-            aria-pressed={firstParent}
-            aria-label={t('history.firstParent')}
-            title={t('history.firstParent')}
-            onClick={onToggleFirstParent}
-          >
-            {t('history.firstParentLabel')}
-          </Button>
+          <AppTooltip content={t('history.firstParent')} side="top">
+            <Button
+              type="button"
+              variant={firstParent ? 'secondary' : 'ghost'}
+              size="xs"
+              className="font-mono"
+              data-hint-weight="110"
+              aria-pressed={firstParent}
+              aria-label={t('history.firstParent')}
+
+              onClick={onToggleFirstParent}
+            >
+              {t('history.firstParentLabel')}
+            </Button>
+          </AppTooltip>
         )}
 
         {/* 重置筛选按钮 */}

@@ -13,6 +13,7 @@ import { describeGitPatch } from '../diff-model';
 import { PatchFileCard } from '../diff';
 import { GitFileActions } from '../files/actions';
 import type { GitOpenFile } from '../open-file';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface CommitFileCardProps {
   projectId: string;
@@ -114,34 +115,38 @@ export function CommitFileCard({
 
   const pathNode = (
     <>
-      <span
-        className="git-commit-file-status"
-        data-status={statusCode}
-        title={statusLabel}
-        role={collapsible ? undefined : 'img'}
-        aria-label={collapsible ? undefined : statusLabel}
-        aria-hidden={collapsible ? true : undefined}
-      >
-        {statusCode}
-      </span>
-      <span className="git-commit-file-path" title={titleLabel}>
-        {summary.previousPath ? (
-          <>
-            <span className="git-commit-file-dir">{summary.previousPath}</span>
-            <span className="git-commit-file-rename-arrow" aria-hidden="true">
-              →
-            </span>
-            <span className="git-commit-file-name git-commit-file-rename-target">
-              {summary.path}
-            </span>
-          </>
-        ) : (
-          <>
-            {dir && <span className="git-commit-file-dir">{dir}</span>}
-            <span className="git-commit-file-name">{name}</span>
-          </>
-        )}
-      </span>
+      <AppTooltip content={statusLabel} side="top">
+        <span
+          className="git-commit-file-status"
+          data-status={statusCode}
+
+          role={collapsible ? undefined : 'img'}
+          aria-label={collapsible ? undefined : statusLabel}
+          aria-hidden={collapsible ? true : undefined}
+        >
+          {statusCode}
+        </span>
+      </AppTooltip>
+      <AppTooltip content={titleLabel} side="top">
+        <span className="git-commit-file-path">
+          {summary.previousPath ? (
+            <>
+              <span className="git-commit-file-dir">{summary.previousPath}</span>
+              <span className="git-commit-file-rename-arrow" aria-hidden="true">
+                →
+              </span>
+              <span className="git-commit-file-name git-commit-file-rename-target">
+                {summary.path}
+              </span>
+            </>
+          ) : (
+            <>
+              {dir && <span className="git-commit-file-dir">{dir}</span>}
+              <span className="git-commit-file-name">{name}</span>
+            </>
+          )}
+        </span>
+      </AppTooltip>
     </>
   );
 
@@ -162,23 +167,25 @@ export function CommitFileCard({
     >
       <header className="git-commit-file-card-head">
         {collapsible ? (
-          <button
-            type="button"
-            className="git-commit-file-toggle"
-            aria-expanded={!isCollapsed}
-            aria-label={`${statusLabel} · ${t('diff.fileAction', { action: toggleLabel, path: titleLabel })}`}
-            title={toggleLabel}
-            onClick={onToggleCollapse}
-          >
-            <span
-              className="git-commit-file-chevron"
-              data-collapsed={isCollapsed ? 'true' : 'false'}
-              aria-hidden="true"
+          <AppTooltip content={toggleLabel} side="top">
+            <button
+              type="button"
+              className="git-commit-file-toggle"
+              aria-expanded={!isCollapsed}
+              aria-label={`${statusLabel} · ${t('diff.fileAction', { action: toggleLabel, path: titleLabel })}`}
+
+              onClick={onToggleCollapse}
             >
-              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-            </span>
-            {pathNode}
-          </button>
+              <span
+                className="git-commit-file-chevron"
+                data-collapsed={isCollapsed ? 'true' : 'false'}
+                aria-hidden="true"
+              >
+                <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+              </span>
+              {pathNode}
+            </button>
+          </AppTooltip>
         ) : (
           <div className="flex items-center gap-2 min-w-0 flex-1 px-1">{pathNode}</div>
         )}
@@ -213,16 +220,18 @@ export function CommitFileCard({
           </div>
 
           {onToggleViewed && (
-            <button
-              type="button"
-              className="git-commit-viewed-btn"
-              aria-pressed={Boolean(isViewed)}
-              title={t(isViewed ? 'diff.unmarkViewed' : 'diff.markViewed')}
-              onClick={onToggleViewed}
-            >
-              <Check className="w-3 h-3" aria-hidden="true" />
-              <span>{t('diff.viewed')}</span>
-            </button>
+            <AppTooltip content={t(isViewed ? 'diff.unmarkViewed' : 'diff.markViewed')} side="top">
+              <button
+                type="button"
+                className="git-commit-viewed-btn"
+                aria-pressed={Boolean(isViewed)}
+
+                onClick={onToggleViewed}
+              >
+                <Check className="w-3 h-3" aria-hidden="true" />
+                <span>{t('diff.viewed')}</span>
+              </button>
+            </AppTooltip>
           )}
 
           <div className="git-commit-file-card-actions">

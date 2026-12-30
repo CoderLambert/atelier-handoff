@@ -28,6 +28,7 @@ import {
   GitBoardOpenFilesMenu,
   type OpenFileTab,
 } from './board/board-chrome';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const tabs = ['files', 'history', 'worktrees'] as const;
 const tabIcons = { files: GitCompareArrows, history: History, worktrees: FolderGit2 };
@@ -302,23 +303,24 @@ export function GitBoard({
               const Icon = tabIcons[view];
               const label = t(`board.${view}`);
               return (
-                <Button
-                  key={view}
-                  role="tab"
-                  size="sm"
-                  variant="ghost"
-                  id={baseId + '-' + view}
-                  aria-controls={baseId + '-panel'}
-                  aria-label={label}
-                  title={label}
-                  aria-selected={!fileTabs.active && view === tab}
-                  tabIndex={!fileTabs.active && view === tab ? 0 : -1}
-                  disabled={busy}
-                  onClick={() => selectView(view)}
-                >
-                  <Icon className="git-workbench-tab-icon" aria-hidden="true" />
-                  <span className="git-workbench-tab-label">{label}</span>
-                </Button>
+                <AppTooltip key={view} content={label} side="top">
+                  <Button
+                    role="tab"
+                    size="sm"
+                    variant="ghost"
+                    id={baseId + '-' + view}
+                    aria-controls={baseId + '-panel'}
+                    aria-label={label}
+
+                    aria-selected={!fileTabs.active && view === tab}
+                    tabIndex={!fileTabs.active && view === tab ? 0 : -1}
+                    disabled={busy}
+                    onClick={() => selectView(view)}
+                  >
+                    <Icon className="git-workbench-tab-icon" aria-hidden="true" />
+                    <span className="git-workbench-tab-label">{label}</span>
+                  </Button>
+                </AppTooltip>
               );
             })}
           </div>

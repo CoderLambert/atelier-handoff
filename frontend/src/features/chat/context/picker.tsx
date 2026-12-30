@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@components/ui/dialog';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const FilePreview = lazy(() => import('@components/preview/file'));
 
@@ -75,9 +76,9 @@ export function ContextPicker({
                   <ArrowLeft data-icon="inline-start" aria-hidden="true" />
                   {t('context.backToDirectory')}
                 </Button>
-                <span className="chat-context-preview-path" title={preview}>
-                  {preview}
-                </span>
+                <AppTooltip content={preview} side="top">
+                  <span className="chat-context-preview-path">{preview}</span>
+                </AppTooltip>
               </div>
               <span
                 className={cn(
@@ -146,14 +147,15 @@ export function ContextPicker({
                   {t('context.parent')}
                 </Button>
                 <div className="chat-context-breadcrumbs" aria-label={t('context.currentPath')}>
-                  <button
-                    type="button"
-                    className="chat-context-crumb"
-                    onClick={() => setDirectory('')}
-                    title="/"
-                  >
-                    /
-                  </button>
+                  <AppTooltip content="/" side="top">
+                    <button
+                      type="button"
+                      className="chat-context-crumb"
+                      onClick={() => setDirectory('')}
+                    >
+                      /
+                    </button>
+                  </AppTooltip>
                   {directory
                     ? directory.split('/').map((segment, index, array) => {
                         const path = array.slice(0, index + 1).join('/');
@@ -164,18 +166,19 @@ export function ContextPicker({
                               /
                             </span>
                             {isLast ? (
-                              <span className="chat-context-crumb-current" title={segment}>
-                                {segment}
-                              </span>
+                              <AppTooltip content={segment} side="top">
+                                <span className="chat-context-crumb-current">{segment}</span>
+                              </AppTooltip>
                             ) : (
-                              <button
-                                type="button"
-                                className="chat-context-crumb"
-                                onClick={() => setDirectory(path)}
-                                title={segment}
-                              >
-                                {segment}
-                              </button>
+                              <AppTooltip content={segment} side="top">
+                                <button
+                                  type="button"
+                                  className="chat-context-crumb"
+                                  onClick={() => setDirectory(path)}
+                                >
+                                  {segment}
+                                </button>
+                              </AppTooltip>
                             )}
                           </span>
                         );
@@ -215,41 +218,43 @@ export function ContextPicker({
                     const isSelected = selectedPaths.includes(file.path);
                     return (
                       <div key={file.path} className="chat-file-choice">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="chat-context-option"
-                          title={file.path}
-                          onClick={() =>
-                            file.isDirectory ? setDirectory(file.path) : setPreview(file.path)
-                          }
-                        >
-                          {file.isDirectory ? (
-                            <Folder
-                              className="chat-file-icon"
-                              data-icon="inline-start"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <File
-                              className="chat-file-icon"
-                              data-icon="inline-start"
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span className="chat-file-kind sr-only">
-                            {file.isDirectory ? t('context.directory') : t('context.file')}
-                          </span>
-                          <span className="chat-file-name">{file.name}</span>
-                          {file.isDirectory ? (
-                            <ChevronRight
-                              className="chat-file-chevron ml-auto"
-                              data-icon="inline-end"
-                              aria-hidden="true"
-                            />
-                          ) : null}
-                        </Button>
+                        <AppTooltip content={file.path} side="top">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="chat-context-option"
+
+                            onClick={() =>
+                              file.isDirectory ? setDirectory(file.path) : setPreview(file.path)
+                            }
+                          >
+                            {file.isDirectory ? (
+                              <Folder
+                                className="chat-file-icon"
+                                data-icon="inline-start"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <File
+                                className="chat-file-icon"
+                                data-icon="inline-start"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span className="chat-file-kind sr-only">
+                              {file.isDirectory ? t('context.directory') : t('context.file')}
+                            </span>
+                            <span className="chat-file-name">{file.name}</span>
+                            {file.isDirectory ? (
+                              <ChevronRight
+                                className="chat-file-chevron ml-auto"
+                                data-icon="inline-end"
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                          </Button>
+                        </AppTooltip>
                         {!file.isDirectory ? (
                           isSelected ? (
                             <span className="chat-context-selected-badge" role="status">
@@ -261,12 +266,11 @@ export function ContextPicker({
                               {t('context.selected')}
                             </span>
                           ) : file.size > 128 * 1024 ? (
-                            <span
-                              className="chat-context-selected-badge text-muted-foreground"
-                              title={t('context.fileTooLarge')}
-                            >
-                              {t('context.fileTooLarge')}
-                            </span>
+                            <AppTooltip content={t('context.fileTooLarge')} side="top">
+                              <span className="chat-context-selected-badge text-muted-foreground">
+                                {t('context.fileTooLarge')}
+                              </span>
+                            </AppTooltip>
                           ) : (
                             <Button
                               type="button"

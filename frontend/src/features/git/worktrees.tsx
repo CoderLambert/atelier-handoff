@@ -12,6 +12,7 @@ import { useMarkRebuildable } from '@/use-query/git/use-mark-rebuildable';
 import { useReclaimWorktree } from '@/use-query/git/use-reclaim-worktree';
 import type { GitWorktree } from '@shared/git/git-workbench';
 import { GitQueryFeedback } from './views';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function GitWorktreesView({
   projectId,
@@ -58,21 +59,23 @@ export function GitWorktreesView({
       <ul className="git-list git-tree-list">
         {trees.map((item) => (
           <li key={item.id}>
-            <Button
-              className="git-list-button git-branch-button items-stretch justify-start"
-              variant="ghost"
-              aria-pressed={tree.id === item.id}
-              disabled={busy}
-              title={item.path}
-              onClick={() => {
-                reclaim.reset();
-                cache.reset();
-                onSelect(item.id);
-              }}
-            >
-              <span className="truncate">{item.branch ?? t('worktree.detached')}</span>
-              <small className="truncate">{t(`scope.${item.scope}`)}</small>
-            </Button>
+            <AppTooltip content={item.path} side="top">
+              <Button
+                className="git-list-button git-branch-button items-stretch justify-start"
+                variant="ghost"
+                aria-pressed={tree.id === item.id}
+                disabled={busy}
+
+                onClick={() => {
+                  reclaim.reset();
+                  cache.reset();
+                  onSelect(item.id);
+                }}
+              >
+                <span className="truncate">{item.branch ?? t('worktree.detached')}</span>
+                <small className="truncate">{t(`scope.${item.scope}`)}</small>
+              </Button>
+            </AppTooltip>
           </li>
         ))}
       </ul>
@@ -112,7 +115,9 @@ export function GitWorktreesView({
             <p className="git-hint">{t('worktree.ignoredDescription')}</p>
             {paths.map((path) => (
               <label className="git-cache-item" key={path}>
-                <span title={path}>{path}</span>
+                <AppTooltip content={path} side="top">
+                  <span>{path}</span>
+                </AppTooltip>
                 <Switch
                   aria-label={t('worktree.rebuildable', { path })}
                   checked={status.data?.rebuildable.includes(path) === true}

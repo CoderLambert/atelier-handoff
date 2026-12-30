@@ -10,6 +10,7 @@ import { Input } from '@components/ui/input';
 import { isImeComposingKeyEvent } from '@features/shortcuts';
 import { useUiTranslation } from '@/i18n';
 import type { CommitFileTreeEntry, CommitFileTreeNode } from './commit-file-tree-model';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const KNOWN_STATUS_KEYS = new Set(['A', 'M', 'D', 'R', 'C', 'T']);
 
@@ -66,23 +67,25 @@ export function CommitFileTree({
       const isCollapsed = !isFiltering && collapsedFolders.has(node.path);
       return (
         <div key={`folder:${node.path}`} className="git-commit-tree-group">
-          <button
-            type="button"
-            className="git-commit-tree-folder"
-            style={{ paddingInlineStart: `${8 + depth * 12}px` }}
-            aria-expanded={!isCollapsed}
-            title={node.path}
-            onClick={() => toggleFolder(node.path)}
-          >
-            {isCollapsed ? (
-              <ChevronRight className="git-commit-tree-chevron" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="git-commit-tree-chevron" aria-hidden="true" />
-            )}
-            <Folder className="git-commit-tree-folder-icon" aria-hidden="true" />
-            <span className="git-commit-tree-folder-label">{node.label}</span>
-            <span className="git-commit-tree-folder-count">{node.fileCount}</span>
-          </button>
+          <AppTooltip content={node.path} side="top">
+            <button
+              type="button"
+              className="git-commit-tree-folder"
+              style={{ paddingInlineStart: `${8 + depth * 12}px` }}
+              aria-expanded={!isCollapsed}
+
+              onClick={() => toggleFolder(node.path)}
+            >
+              {isCollapsed ? (
+                <ChevronRight className="git-commit-tree-chevron" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="git-commit-tree-chevron" aria-hidden="true" />
+              )}
+              <Folder className="git-commit-tree-folder-icon" aria-hidden="true" />
+              <span className="git-commit-tree-folder-label">{node.label}</span>
+              <span className="git-commit-tree-folder-count">{node.fileCount}</span>
+            </button>
+          </AppTooltip>
           {!isCollapsed && (
             <div className="git-commit-tree-children">
               {node.children.map((child) => renderNode(child, depth + 1))}
@@ -106,37 +109,38 @@ export function CommitFileTree({
     const hasRemoved = entry.file.removed !== null && entry.file.removed > 0;
 
     return (
-      <button
-        key={`file:${entry.key}`}
-        type="button"
-        className="git-commit-tree-file"
-        style={{ paddingInlineStart: `${12 + depth * 12}px` }}
-        data-active={isActive ? 'true' : undefined}
-        data-viewed={isViewed ? 'true' : undefined}
-        aria-current={isActive ? 'true' : undefined}
-        title={fullTitle}
-        onClick={() => onSelectFile(entry)}
-      >
-        <span
-          className="git-commit-file-status git-commit-tree-status"
-          data-status={statusCode}
-          aria-label={statusLabel}
+      <AppTooltip key={`file:${entry.key}`} content={fullTitle} side="top">
+        <button
+          type="button"
+          className="git-commit-tree-file"
+          style={{ paddingInlineStart: `${12 + depth * 12}px` }}
+          data-active={isActive ? 'true' : undefined}
+          data-viewed={isViewed ? 'true' : undefined}
+          aria-current={isActive ? 'true' : undefined}
+
+          onClick={() => onSelectFile(entry)}
         >
-          {statusCode}
-        </span>
-        <span className="git-commit-tree-filename">{node.label}</span>
-        {isViewed && (
-          <Check className="git-commit-tree-viewed-icon" aria-label={t('diff.viewed')} />
-        )}
-        <span className="git-commit-tree-stats">
-          {hasAdded && (
-            <span className="git-diff-added">+{format.format(entry.file.added ?? 0)}</span>
+          <span
+            className="git-commit-file-status git-commit-tree-status"
+            data-status={statusCode}
+            aria-label={statusLabel}
+          >
+            {statusCode}
+          </span>
+          <span className="git-commit-tree-filename">{node.label}</span>
+          {isViewed && (
+            <Check className="git-commit-tree-viewed-icon" aria-label={t('diff.viewed')} />
           )}
-          {hasRemoved && (
-            <span className="git-diff-removed">−{format.format(entry.file.removed ?? 0)}</span>
-          )}
-        </span>
-      </button>
+          <span className="git-commit-tree-stats">
+            {hasAdded && (
+              <span className="git-diff-added">+{format.format(entry.file.added ?? 0)}</span>
+            )}
+            {hasRemoved && (
+              <span className="git-diff-removed">−{format.format(entry.file.removed ?? 0)}</span>
+            )}
+          </span>
+        </button>
+      </AppTooltip>
     );
   };
 
@@ -155,20 +159,22 @@ export function CommitFileTree({
           className="git-commit-tree-filter-input pl-7 pr-7"
         />
         {filterQuery.length > 0 && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="git-commit-tree-clear-btn"
-            aria-label={t('diff.clearFilter')}
-            title={t('diff.clearFilter')}
-            onClick={() => {
-              onFilterChange('');
-              filterInputRef?.current?.focus();
-            }}
-          >
-            <X className="w-3 h-3" aria-hidden="true" />
-          </Button>
+          <AppTooltip content={t('diff.clearFilter')} side="top">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="git-commit-tree-clear-btn"
+              aria-label={t('diff.clearFilter')}
+
+              onClick={() => {
+                onFilterChange('');
+                filterInputRef?.current?.focus();
+              }}
+            >
+              <X className="w-3 h-3" aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         )}
       </div>
 

@@ -9,6 +9,7 @@ import type { Attachment } from '@shared/types';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { AttachmentPreview } from '../attachment-preview';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function ComposerContextChips({
   contextPaths,
@@ -47,24 +48,25 @@ export function ComposerContextChips({
         const displayName = isDir ? `${baseName}/` : baseName;
         const Icon = isDir ? Folder : FileCode2;
         return (
-          <Button
-            key={path}
-            type="button"
-            variant="ghost"
-            size="xs"
-            className="context-chip context-chip--file"
-            disabled={disabled}
-            aria-label={t('composer.removeContext', { path })}
-            title={path}
-            onClick={() => onRemoveContext(path)}
-          >
-            <Icon className="context-chip-file-icon" aria-hidden="true" />
-            <code className="context-chip-file-location">
-              <strong className="context-chip-file-name">{displayName}</strong>
-              {dir ? <span className="context-chip-file-dir">{dir}</span> : null}
-            </code>
-            <X className="context-chip-file-remove" data-icon="inline-end" aria-hidden="true" />
-          </Button>
+          <AppTooltip key={path} content={path} side="top">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="context-chip context-chip--file"
+              disabled={disabled}
+              aria-label={t('composer.removeContext', { path })}
+
+              onClick={() => onRemoveContext(path)}
+            >
+              <Icon className="context-chip-file-icon" aria-hidden="true" />
+              <code className="context-chip-file-location">
+                <strong className="context-chip-file-name">{displayName}</strong>
+                {dir ? <span className="context-chip-file-dir">{dir}</span> : null}
+              </code>
+              <X className="context-chip-file-remove" data-icon="inline-end" aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         );
       })}
       {attachmentIds.map((id) => {
@@ -76,25 +78,30 @@ export function ComposerContextChips({
             {item ? (
               <AttachmentPreview attachment={item}>
                 <Paperclip data-icon="inline-start" aria-hidden="true" />
-                <span className="truncate" title={name}>
-                  {name}
-                </span>
+                <AppTooltip content={name} side="top">
+                  <span className="truncate">{name}</span>
+                </AppTooltip>
               </AttachmentPreview>
             ) : (
               <span>{name}</span>
             )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="attachment-remove"
-              disabled={disabled || isRemoving}
-              aria-label={t('composer.removeAttachment', { name })}
-              title={isRemoving ? t('composer.removing') : t('composer.removeAttachmentTitle')}
-              onClick={() => onRemoveAttachment(id)}
+            <AppTooltip
+              content={isRemoving ? t('composer.removing') : t('composer.removeAttachmentTitle')}
+              side="top"
             >
-              <X data-icon="inline-start" aria-hidden="true" />
-            </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="attachment-remove"
+                disabled={disabled || isRemoving}
+                aria-label={t('composer.removeAttachment', { name })}
+
+                onClick={() => onRemoveAttachment(id)}
+              >
+                <X data-icon="inline-start" aria-hidden="true" />
+              </Button>
+            </AppTooltip>
           </div>
         );
       })}
@@ -154,23 +161,27 @@ export function ComposerQuotes({
               <div className="composer-file-quote">
                 <div className="composer-file-quote-header">
                   <FileCode2 className="composer-file-quote-icon" aria-hidden="true" />
-                  <code className="composer-file-quote-location" title={location}>
-                    <strong className="composer-file-quote-name">{fileName}</strong>
-                    {dir ? <span className="composer-file-quote-dir">{dir}</span> : null}
-                  </code>
+                  <AppTooltip content={location} side="top">
+                    <code className="composer-file-quote-location">
+                      <strong className="composer-file-quote-name">{fileName}</strong>
+                      {dir ? <span className="composer-file-quote-dir">{dir}</span> : null}
+                    </code>
+                  </AppTooltip>
                   <span className="composer-file-quote-lines">{lineBadge}</span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    className="composer-quote-remove"
-                    disabled={disabled}
-                    aria-label={t('composer.removeQuoteNumber', { number: index + 1 })}
-                    title={t('composer.removeQuote')}
-                    onClick={() => onRemoveQuote(item.id)}
-                  >
-                    <X aria-hidden="true" />
-                  </Button>
+                  <AppTooltip content={t('composer.removeQuote')} side="top">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      className="composer-quote-remove"
+                      disabled={disabled}
+                      aria-label={t('composer.removeQuoteNumber', { number: index + 1 })}
+
+                      onClick={() => onRemoveQuote(item.id)}
+                    >
+                      <X aria-hidden="true" />
+                    </Button>
+                  </AppTooltip>
                 </div>
                 <pre className="composer-file-quote-code">
                   <code className="composer-quote-excerpt">{item.text}</code>
@@ -183,18 +194,20 @@ export function ComposerQuotes({
           <li key={item.id} className="composer-quote">
             <Quote data-icon="inline-start" className="composer-quote-mark" aria-hidden="true" />
             <span className="composer-quote-excerpt">{item.text}</span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="composer-quote-remove"
-              disabled={disabled}
-              aria-label={t('composer.removeQuoteNumber', { number: index + 1 })}
-              title={t('composer.removeQuote')}
-              onClick={() => onRemoveQuote(item.id)}
-            >
-              <X aria-hidden="true" />
-            </Button>
+            <AppTooltip content={t('composer.removeQuote')} side="top">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="composer-quote-remove"
+                disabled={disabled}
+                aria-label={t('composer.removeQuoteNumber', { number: index + 1 })}
+
+                onClick={() => onRemoveQuote(item.id)}
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </AppTooltip>
           </li>
         );
       })}
