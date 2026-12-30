@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并编排运行时。
  * @implementation 组合 diagnostics/editor-groups/ai-touched/workspace-panels 四个隔离运行时，并注册宿主槽位、表面、命令与全局快捷键。
- * @updated 2026-12-28T14:06:00-08:00
+ * @updated 2026-12-29T22:27:00-08:00
  */
 import type {
   AtelierHostSDK,
@@ -14,6 +14,7 @@ import { executeOpenDiffDelegation } from './cross-plugin-diff';
 import { ExtensionsSidebar } from './ExtensionsSidebar';
 import { remapPinnedPaths, removePinnedByPrefix } from './file-tree-navigation';
 import { FileTreeSidebar } from './FileTreeSidebar';
+import { clearCodeExplorerHostUi, setCodeExplorerHostUi } from './host-ui-registry';
 import { formatPluginMessage, resolvePluginLocale } from './i18n';
 import {
   isModalDialogOpenInDom,
@@ -44,6 +45,7 @@ const revealInExplorerListeners = new Set<(filePath: string) => void>();
 const aiInlineFixListeners = new Set<(request: AiInlineFixRequest) => void>();
 
 export function activate(sdk: AtelierHostSDK): void {
+  setCodeExplorerHostUi(sdk);
   cleanupStyles = injectStyles();
   cleanupDisposables = [];
 
@@ -407,6 +409,7 @@ export function activate(sdk: AtelierHostSDK): void {
 }
 
 export function deactivate(): void {
+  clearCodeExplorerHostUi();
   quickOpenListeners.clear();
   focusSearchListeners.clear();
   focusOutlineListeners.clear();

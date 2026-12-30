@@ -1,7 +1,7 @@
 /**
  * @file 渲染环境变量与加密 Secret 管理弹窗。
  * @implementation 支持环境增删、变量编辑、宿主加密库 Secret 写入以及 .env / Postman 环境批量导入导出。
- * @updated 2026-12-26T19:52:00-08:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import React, { useEffect, useState } from 'react';
 import { Copy, Download, Lock, Plus, Trash2, Upload } from 'lucide-react';
@@ -294,7 +294,7 @@ export function EnvModal({
 
           {envImportOpen && (
             <div className="as-env-import-box">
-              <textarea
+              <ui.Textarea
                 className="as-textarea"
                 rows={5}
                 spellCheck={false}
@@ -332,15 +332,14 @@ export function EnvModal({
               const draftKey = `${currentEnv.id}:${v.id}`;
               return (
                 <div key={v.id} className="as-kv-row">
-                  <input
-                    type="checkbox"
+                  <ui.Checkbox
                     checked={v.enabled}
                     aria-label={`Enable ${v.key || 'variable'}`}
-                    onChange={(e) =>
+                    onCheckedChange={(checked) =>
                       updateEnv(currentEnv.id, (env) => ({
                         ...env,
                         variables: env.variables.map((row) =>
-                          row.id === v.id ? { ...row, enabled: e.target.checked } : row,
+                          row.id === v.id ? { ...row, enabled: checked } : row,
                         ),
                       }))
                     }
@@ -414,18 +413,17 @@ export function EnvModal({
                   <label
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 10.5 }}
                   >
-                    <input
-                      type="checkbox"
+                    <ui.Checkbox
                       checked={v.secret}
-                      onChange={(e) =>
+                      onCheckedChange={(checked) =>
                         updateEnv(currentEnv.id, (env) => ({
                           ...env,
                           variables: env.variables.map((row) =>
                             row.id === v.id
                               ? {
                                   ...row,
-                                  secret: e.target.checked,
-                                  value: e.target.checked ? '' : row.value,
+                                  secret: checked,
+                                  value: checked ? '' : row.value,
                                 }
                               : row,
                           ),

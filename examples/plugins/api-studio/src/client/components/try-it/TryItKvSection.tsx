@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/components/try-it/TryItKvSection.tsx
  * @implementation 渲染 Try-It-Out 抽屉的通用紧凑键值行编辑区块（用于 Query 参数、Header 与 Cookie）。
- * @updated 2026-12-27T05:25:00-06:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 
 import React from 'react';
@@ -56,11 +56,10 @@ export function TryItKvSection({
       </div>
       {rows.map((row) => (
         <div key={row.id} className="as-tryit-kv-row">
-          <input
-            type="checkbox"
+          <ui.Checkbox
             checked={row.enabled}
             aria-label={`${t('tryItEnableRow')} ${row.key || ''}`.trim()}
-            onChange={(e) => onToggleRow(row.id, e.target.checked)}
+            onCheckedChange={(checked) => onToggleRow(row.id, checked)}
           />
           <Input
             value={row.key}

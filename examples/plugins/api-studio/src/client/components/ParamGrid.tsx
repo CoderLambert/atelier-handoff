@@ -1,7 +1,7 @@
 /**
  * @file 渲染对标 Apifox 的无边框 4 列参数表格组件（参数名 | 参数值 | 类型 | 说明）。
  * @implementation 统一复用于 Path 参数、Query 参数与 Headers 编辑器；Query/Headers 支持末尾自动追加幽灵行（无需手动点 + Add Row），Path 参数键名只读且标红星必填；所有参数值单元格内置动态值魔棒弹出面板（{{$uuid}} / {{$timestamp}} / {{$isoTimestamp}} / {{$randomInt}} 与当前环境变量，Secret 自动打码）。
- * @updated 2026-12-19T06:30:00-08:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import { StudioSelect } from './StudioSelect.js';
 import React, { useEffect, useRef, useState } from 'react';
@@ -13,6 +13,7 @@ import {
   type ParamValueType,
 } from '../../shared/types.js';
 import type { StudioMessageKey } from '../i18n.js';
+import type { HostUiKit } from './ui-types.js';
 
 export type ParamGridMode = 'path' | 'query' | 'header';
 
@@ -20,6 +21,7 @@ interface ParamGridProps {
   mode: ParamGridMode;
   rows: KeyValueRow[];
   activeEnv: ApiEnvironment | null;
+  ui: HostUiKit;
   t: (key: StudioMessageKey) => string;
   onChangeRows?: (nextRows: KeyValueRow[]) => void;
   onUpdatePathParam?: (
@@ -44,6 +46,7 @@ export function ParamGrid({
   mode,
   rows,
   activeEnv,
+  ui,
   t,
   onChangeRows,
   onUpdatePathParam,
@@ -225,12 +228,11 @@ export function ParamGrid({
                   {isPath ? (
                     <span className="as-pg-dot" title={t('docRequired')} aria-hidden="true" />
                   ) : (
-                    <input
-                      type="checkbox"
+                    <ui.Checkbox
                       className="as-pg-checkbox"
                       checked={row.enabled}
                       aria-label={t('tryItEnableRow')}
-                      onChange={(e) => updateRow(row.id, { enabled: e.target.checked })}
+                      onCheckedChange={(checked) => updateRow(row.id, { enabled: checked })}
                     />
                   )}
                 </td>

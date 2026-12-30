@@ -1,7 +1,7 @@
 /**
  * @file API Studio Tier 2 Trusted Host 前端插件入口（TypeScript + React 19 JSX）。
  * @implementation 注册主工作台 Surface（api-studio，支持全屏路由）、命令面板命令（open-studio）与低噪音 status-bar Mock 状态徽章；组装极简顶栏、可折叠侧栏、跨模式常驻多标签栏、单标签页子视图栏（调试 | 文档预览 | Mock）、可拖拽分割的请求/响应区与底部状态栏。
- * @updated 2026-12-19T06:34:00-08:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -19,13 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
-  AtelierHostBadgeProps,
-  AtelierHostButtonProps,
-  AtelierHostCodeViewerProps,
-  AtelierHostSchemaViewerProps,
-  AtelierHostInputProps,
   AtelierHostSDK,
-  AtelierHostSwitchProps,
   PluginSlotRenderProps,
   PluginSurfaceRenderProps,
 } from '@atelier/plugin-sdk';
@@ -41,7 +35,7 @@ import { SchemaEditorView } from './components/SchemaEditorView.js';
 import { formatShortMethod, Sidebar } from './components/Sidebar.js';
 import { TopBar } from './components/TopBar.js';
 import { TryItDrawer } from './components/TryItDrawer.js';
-import type { HostUiKit } from './components/ui-types.js';
+import { createHostUiKit } from './components/ui-types.js';
 import { createTranslator } from './i18n.js';
 import {
   createApiStudioStore,
@@ -79,15 +73,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
   activeStore = storeController;
   const { actions, useStore } = storeController;
 
-  const ui: HostUiKit = {
-    Button: sdk.ui.components.Button as React.ComponentType<AtelierHostButtonProps>,
-    Badge: sdk.ui.components.Badge as React.ComponentType<AtelierHostBadgeProps>,
-    Input: sdk.ui.components.Input as React.ComponentType<AtelierHostInputProps>,
-    Switch: sdk.ui.components.Switch as React.ComponentType<AtelierHostSwitchProps>,
-    CodeViewer: sdk.ui.components.CodeViewer as React.ComponentType<AtelierHostCodeViewerProps>,
-    SchemaViewer: sdk.ui.components
-      .SchemaViewer as React.ComponentType<AtelierHostSchemaViewerProps>,
-  };
+  const ui = createHostUiKit(sdk);
 
   const openStudioSurface = () => {
     sdk.ui.openSurface({

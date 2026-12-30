@@ -1,7 +1,7 @@
 /**
  * @file API Studio GraphQL Schema Explorer 交互式文档与查询/变量生成器组件。
  * @implementation 支持一键安全拉取远程 Introspection Schema、从当前响应自动载入或手动粘贴 JSON、按 Queries/Mutations/Subscriptions/Types 分类浏览与实时检索、类型钻取面包屑回退，以及一键生成带变量模板的 GraphQL Operation 或插入字段片段。
- * @updated 2026-12-19T04:16:00-08:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import React, { useMemo, useRef, useState } from 'react';
 import {
@@ -285,7 +285,7 @@ export function GraphqlSchemaExplorer({
 
       {pasteOpen && (
         <div className="as-gql-paste-box">
-          <textarea
+          <ui.Textarea
             className="as-textarea as-gql-paste-textarea"
             spellCheck={false}
             aria-label={t('gqlPasteSchemaPlaceholder')}

@@ -1,7 +1,7 @@
 /**
  * @file 展示当前已启用 Vim 扩展与核心键位的分类帮助速查弹窗。
  * @implementation 消费 EditorExtensionsSnapshot 动态生成按使用场景归类的快捷键表，支持实时关键词搜索、分类筛选、切换显示未启用项与 Esc 关闭。
- * @updated 2026-12-26T11:09:00-06:00
+ * @updated 2026-12-29T22:27:00-08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Search, X } from 'lucide-react';
@@ -11,6 +11,7 @@ import {
   type EditorExtensionsSnapshot,
   type VimCheatsheetCategory,
 } from '@atelier/plugin-sdk';
+import { HostCheckbox } from './host-ui-registry';
 import { usePluginI18n } from './i18n';
 
 export interface VimCheatsheetModalProps {
@@ -127,11 +128,7 @@ export function VimCheatsheetModal({
             />
           </div>
           <label className="ce-vim-sheet-toggle-disabled">
-            <input
-              type="checkbox"
-              checked={showDisabled}
-              onChange={(ev) => setShowDisabled(ev.target.checked)}
-            />
+            <HostCheckbox checked={showDisabled} onCheckedChange={setShowDisabled} />
             <span>{t('vimCheatsheet.showDisabled')}</span>
           </label>
         </div>

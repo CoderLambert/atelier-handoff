@@ -1,10 +1,11 @@
 /**
  * @file 工作区搜索面板的可清空代码输入框与路径筛选抽屉组件。
  * @implementation 从 WorkspaceSearchSurface 拆离重复输入与筛选表单渲染，统一单/多行高度对齐与清空按钮无障碍语义。
- * @updated 2026-12-27T21:08:00-08:00
+ * @updated 2026-12-29T22:27:00-08:00
  */
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react';
 import { X } from 'lucide-react';
+import { HostTextarea } from '../host-ui-registry';
 import { usePluginI18n } from '../i18n';
 
 export interface ClearableCodeInputProps {
@@ -35,14 +36,25 @@ export function ClearableCodeInput({
   const { t } = usePluginI18n();
   return (
     <div className="ce-search-input-wrap">
-      <textarea
+      <HostTextarea
         ref={inputRef}
         rows={1}
         className={`${className} ce-input--multiline ce-input--clearable`}
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        onKeyDown={onKeyDown}
+        onKeyDown={
+          onKeyDown as
+            | ((event: {
+                key: string;
+                metaKey: boolean;
+                ctrlKey: boolean;
+                shiftKey: boolean;
+                altKey: boolean;
+                preventDefault(): void;
+              }) => void)
+            | undefined
+        }
         placeholder={placeholder}
         aria-label={ariaLabel}
         aria-activedescendant={ariaActiveDescendant}

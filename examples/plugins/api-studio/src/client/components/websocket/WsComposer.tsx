@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/components/websocket/WsComposer.tsx
  * @implementation 渲染 WebSocket 报文编辑区（Text/JSON 切换、JSON 格式化、Ctrl/Cmd+Enter 发送与错误提示）。
- * @updated 2026-12-27T05:25:00-06:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 
 import React from 'react';
@@ -88,7 +88,7 @@ export function WsComposer({
         </div>
       </div>
 
-      <textarea
+      <ui.Textarea
         className="as-textarea as-ws-textarea"
         spellCheck={false}
         aria-label={t('wsMessageInputLabel')}

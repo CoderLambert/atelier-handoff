@@ -1,7 +1,7 @@
 /**
  * @file 集合与目录级默认继承配置弹窗（Auth / 全局 Headers / Query Params / Cookies）。
  * @implementation 复用 AuthConfigPanel 与 ParamGrid，允许在集合或目录层级设置默认认证与公共参数，保存时自动剥离凭据并写入宿主加密凭据库。
- * @updated 2026-12-19T22:36:00-08:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import React, { useEffect, useState } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -209,6 +209,7 @@ export function ScopeDefaultsModal({
             )}
             {tab === 'headers' && (
               <ParamGrid
+                ui={ui}
                 mode="header"
                 rows={headers}
                 activeEnv={activeEnv}
@@ -219,6 +220,7 @@ export function ScopeDefaultsModal({
             )}
             {tab === 'params' && (
               <ParamGrid
+                ui={ui}
                 mode="query"
                 rows={params}
                 activeEnv={activeEnv}
@@ -229,6 +231,7 @@ export function ScopeDefaultsModal({
             )}
             {tab === 'cookies' && (
               <ParamGrid
+                ui={ui}
                 mode="header"
                 rows={cookies}
                 activeEnv={activeEnv}

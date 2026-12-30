@@ -1,7 +1,7 @@
 /**
  * @file 渲染 API Studio 请求体编辑面板（JSON/GraphQL/Form-Data/URL-Encoded/Binary/Raw）。
  * @implementation 支持 GraphQL Schema Explorer 联动、multipart 文件上传与大小校验、以及表单键值行管理。
- * @updated 2026-12-26T19:56:00-08:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 import React from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
@@ -320,7 +320,7 @@ export function RequestBodyPanel({
               <div className="as-gql-split">
                 <div className="as-gql-pane">
                   <div className="as-gql-pane-label">{t('gqlQueryLabel')}</div>
-                  <textarea
+                  <ui.Textarea
                     className="as-textarea as-gql-textarea"
                     spellCheck={false}
                     autoComplete="off"
@@ -346,7 +346,7 @@ export function RequestBodyPanel({
                 </div>
                 <div className="as-gql-pane">
                   <div className="as-gql-pane-label">{t('gqlVariablesLabel')}</div>
-                  <textarea
+                  <ui.Textarea
                     className="as-textarea as-gql-textarea"
                     spellCheck={false}
                     autoComplete="off"
@@ -378,7 +378,7 @@ export function RequestBodyPanel({
           );
         })()
       ) : ep.body.mode === 'json' || ep.body.mode === 'text' || ep.body.mode === 'raw' ? (
-        <textarea
+        <ui.Textarea
           className="as-textarea"
           spellCheck={false}
           value={ep.body.content}
@@ -394,16 +394,15 @@ export function RequestBodyPanel({
         <div className="as-kv-grid">
           {(ep.body.formRows ?? []).map((row) => (
             <div key={row.id} className="as-kv-row">
-              <input
-                type="checkbox"
+              <ui.Checkbox
                 checked={row.enabled}
-                onChange={(e) =>
+                onCheckedChange={(checked) =>
                   actions.updateActiveEndpoint((cur) => ({
                     ...cur,
                     body: {
                       ...cur.body,
                       formRows: (cur.body.formRows ?? []).map((r) =>
-                        r.id === row.id ? { ...r, enabled: e.target.checked } : r,
+                        r.id === row.id ? { ...r, enabled: checked } : r,
                       ),
                     },
                   }))
@@ -469,17 +468,16 @@ export function RequestBodyPanel({
         <div className="as-formdata-wrap">
           {(ep.body.formDataRows ?? []).map((row) => (
             <div key={row.id} className="as-formdata-row">
-              <input
-                type="checkbox"
+              <ui.Checkbox
                 checked={row.enabled}
                 aria-label={`Enable ${row.key || 'field'}`}
-                onChange={(e) =>
+                onCheckedChange={(checked) =>
                   actions.updateActiveEndpoint((cur) => ({
                     ...cur,
                     body: {
                       ...cur.body,
                       formDataRows: (cur.body.formDataRows ?? []).map((r) =>
-                        r.id === row.id ? { ...r, enabled: e.target.checked } : r,
+                        r.id === row.id ? { ...r, enabled: checked } : r,
                       ),
                     },
                   }))

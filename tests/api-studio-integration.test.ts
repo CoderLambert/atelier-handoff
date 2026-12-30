@@ -465,6 +465,8 @@ paths:
           Input: ((p: { placeholder?: string }) =>
             React.createElement('input', { placeholder: p.placeholder })) as never,
           Switch: stubComponent as never,
+          Checkbox: stubComponent as never,
+          Textarea: stubComponent as never,
           CodeViewer: ((p: { code: string }) => React.createElement('pre', null, p.code)) as never,
           CodeEditor: (p: { readonly value: string }) => React.createElement('pre', null, p.value),
           LogStreamViewer: (p: { readonly text: string }) =>

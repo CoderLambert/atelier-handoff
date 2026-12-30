@@ -1,13 +1,14 @@
 /**
  * @file Git Release Pilot 工作台左侧栏（ide-sidebar）紧凑变更与快捷提交视图。
  * @implementation 面向 200-380px 窄侧栏的 Operate 模式布局：展示分支与脏文件计数、可勾选变更列表（点击直达 ide-main Diff 视图）以及底部快捷 Conventional Commit 表单；按 projectId 隔离并分离 overview/project 代次，杜绝并发刷新锁死提交态。
- * @updated 2026-12-20T21:26:00-08:00
+ * @updated 2026-12-29T22:26:00-08:00
  */
 import type { ComponentType, FormEvent } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, GitBranch, RefreshCw, Rocket } from 'lucide-react';
 import type {
   AtelierHostButtonProps,
+  AtelierHostCheckboxProps,
   AtelierHostInputProps,
   AtelierHostSDK,
 } from '@atelier/plugin-sdk';
@@ -25,6 +26,7 @@ export interface GitSidebarSlotProps {
   readonly sdk: AtelierHostSDK;
   readonly Button: ComponentType<AtelierHostButtonProps>;
   readonly Input: ComponentType<AtelierHostInputProps>;
+  readonly Checkbox: ComponentType<AtelierHostCheckboxProps>;
   readonly commitTypes: ReadonlyArray<{
     readonly key: CommitTypeKey;
     readonly label: string;
@@ -48,6 +50,7 @@ export function GitSidebarSlot({
   sdk,
   Button,
   Input,
+  Checkbox,
   commitTypes,
   getStatusBadge,
   getErrorMessage,
@@ -281,11 +284,10 @@ export function GitSidebarSlot({
             const { name, dir } = splitDisplayPath(file.path);
             return (
               <div key={file.path} className="grp-row grp-sidebar-row">
-                <input
-                  type="checkbox"
+                <Checkbox
                   className="grp-checkbox"
                   checked={checked}
-                  onChange={() => togglePath(file.path)}
+                  onCheckedChange={() => togglePath(file.path)}
                   aria-label={`Select ${file.path} for commit`}
                 />
                 <button

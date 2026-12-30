@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/git-release-pilot/src/client/surface/ReleasePilotSurface.tsx
  * @implementation Git Release Pilot 主工作区容器：协调状态拉取、Diff 跳转与双标签页切换。
- * @updated 2026-12-26
+ * @updated 2026-12-29T22:26:00-08:00
  */
 
 import type { ComponentType, FormEvent } from 'react';
@@ -18,6 +18,7 @@ import type {
   AtelierHostBadgeProps,
   AtelierHostButtonProps,
   AtelierHostDiffBlockProps,
+  AtelierHostCheckboxProps,
   AtelierHostInputProps,
   AtelierHostSDK,
   PluginSurfaceRenderProps,
@@ -44,6 +45,7 @@ export interface ReleasePilotSurfaceProps extends PluginSurfaceRenderProps {
   readonly Button: ComponentType<AtelierHostButtonProps>;
   readonly Badge: ComponentType<AtelierHostBadgeProps>;
   readonly Input: ComponentType<AtelierHostInputProps>;
+  readonly Checkbox: ComponentType<AtelierHostCheckboxProps>;
 }
 
 export function ReleasePilotSurface({
@@ -56,6 +58,7 @@ export function ReleasePilotSurface({
   Button,
   Badge,
   Input,
+  Checkbox,
 }: ReleasePilotSurfaceProps) {
   const initialDiffPath = useMemo(() => {
     const fromParams = parseOpenDiffArgs(params).path;
@@ -509,6 +512,7 @@ export function ReleasePilotSurface({
         <CommitComposerTab
           Button={Button}
           Input={Input}
+          Checkbox={Checkbox}
           DiffBlock={DiffBlock}
           files={files}
           selectedPaths={selectedPaths}

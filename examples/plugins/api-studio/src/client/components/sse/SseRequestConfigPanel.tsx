@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/api-studio/src/client/components/sse/SseRequestConfigPanel.tsx
  * @implementation 渲染 SSE 调试弹窗可折叠的请求 Headers 与 Body 配置面板。
- * @updated 2026-12-27T05:25:00-06:00
+ * @updated 2026-12-29T22:28:00-08:00
  */
 
 import React from 'react';
@@ -89,16 +89,13 @@ export function SseRequestConfigPanel({
             <div className="as-sse-headers-list">
               {headers.map((h) => (
                 <div key={h.id} className="as-sse-header-row">
-                  <input
-                    type="checkbox"
+                  <ui.Checkbox
                     checked={h.enabled}
                     disabled={isActive}
                     aria-label={`Enable header ${h.key || 'row'}`}
-                    onChange={(e) =>
+                    onCheckedChange={(checked) =>
                       onChangeHeaders((prev) =>
-                        prev.map((row) =>
-                          row.id === h.id ? { ...row, enabled: e.target.checked } : row,
-                        ),
+                        prev.map((row) => (row.id === h.id ? { ...row, enabled: checked } : row)),
                       )
                     }
                   />
@@ -167,7 +164,7 @@ export function SseRequestConfigPanel({
             </div>
           ) : (
             <div className="as-sse-body-editor">
-              <textarea
+              <ui.Textarea
                 className="as-code-textarea as-sse-body-textarea"
                 value={bodyContent}
                 disabled={isActive}
