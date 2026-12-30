@@ -15,9 +15,9 @@ export {
   isWorkbenchVisibleInDom,
   shouldRenderTabBar,
   shouldShowTabBarOverflow,
-} from './keyboard/dom-focus';
+} from './keyboard/dom-focus.js';
 
-export { type ListNavigationResult, resolveListNavigationKey } from './keyboard/list-nav';
+export { type ListNavigationResult, resolveListNavigationKey } from './keyboard/list-nav.js';
 
 export {
   type EditorShortcutBindingLike,
@@ -32,4 +32,4 @@ export {
   matchHistoryNavigationMouseButton,
   matchHistoryNavigationShortcut,
   matchIdeShortcut,
-} from './keyboard/shortcuts';
+} from './keyboard/shortcuts.js';

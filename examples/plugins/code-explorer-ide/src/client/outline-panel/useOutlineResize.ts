@@ -49,6 +49,7 @@ export function useOutlineResize(sectionRef: RefObject<HTMLElement | null>) {
       if (event.button !== 0) return;
       event.preventDefault();
       event.stopPropagation();
+      resizeCleanupRef.current?.();
       const startY = event.clientY;
       const startHeight = bodyHeightRef.current;
       const maxHeight = computeMaxHeight();
@@ -78,7 +79,6 @@ export function useOutlineResize(sectionRef: RefObject<HTMLElement | null>) {
         setResizing(false);
         writeStoredOutlineHeight(latestHeight);
       };
-      resizeCleanupRef.current?.();
       resizeCleanupRef.current = cleanup;
       window.addEventListener('pointermove', onPointerMove);
       window.addEventListener('pointerup', finishResize);

@@ -28,6 +28,7 @@ export function useExtensionsSnapshot({ sdk, projectId, t }: UseExtensionsSnapsh
 
   const tRef = useRef(t);
   tRef.current = t;
+  const reqGenRef = useRef(0);
 
   useEffect(() => {
     setVimModeEnabled(sdk.workbench?.getShortcutPreferences?.().editorKeymapMode === 'vim');
@@ -37,6 +38,7 @@ export function useExtensionsSnapshot({ sdk, projectId, t }: UseExtensionsSnapsh
   }, [sdk]);
 
   useEffect(() => {
+    reqGenRef.current += 1;
     setSnapshot(null);
     setError('');
   }, [projectId]);
@@ -46,9 +48,11 @@ export function useExtensionsSnapshot({ sdk, projectId, t }: UseExtensionsSnapsh
       setLoading(false);
       return;
     }
+    const gen = ++reqGenRef.current;
     setLoading(true);
     setError('');
     const res = await extApi.list({ projectId: projectId ?? null });
+    if (reqGenRef.current !== gen) return;
     if (res.ok) {
       setSnapshot(res.data);
     } else {
@@ -64,9 +68,10 @@ export function useExtensionsSnapshot({ sdk, projectId, t }: UseExtensionsSnapsh
       return;
     }
     void (async () => {
+      const gen = ++reqGenRef.current;
       setLoading(true);
       const res = await extApi.list({ projectId: projectId ?? null });
-      if (!alive) return;
+      if (!alive || reqGenRef.current !== gen) return;
       if (res.ok) {
         setSnapshot(res.data);
         setError('');
@@ -79,8 +84,9 @@ export function useExtensionsSnapshot({ sdk, projectId, t }: UseExtensionsSnapsh
     const unsubscribe = extApi.onDidChange(
       () => {
         if (!alive) return;
+        const gen = ++reqGenRef.current;
         void extApi.list({ projectId: projectId ?? null }).then((next) => {
-          if (alive && next.ok) {
+          if (alive && reqGenRef.current === gen && next.ok) {
             setSnapshot(next.data);
           }
         });
@@ -90,6 +96,7 @@ export function useExtensionsSnapshot({ sdk, projectId, t }: UseExtensionsSnapsh
 
     return () => {
       alive = false;
+      reqGenRef.current += 1;
       unsubscribe();
     };
   }, [extApi, projectId]);

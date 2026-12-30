@@ -51,8 +51,12 @@ export function useExtensionsActions({
   const [installingSince, setInstallingSince] = useState<Readonly<Record<string, number>>>({});
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  const isMountedRef = useRef(true);
+
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       if (copyHintTimerRef.current) clearTimeout(copyHintTimerRef.current);
     };
   }, []);
@@ -60,6 +64,7 @@ export function useExtensionsActions({
   const handleCopyInstallHint = useCallback((id: string, cmd: string) => {
     void copyText(cmd)
       .then(() => {
+        if (!isMountedRef.current) return;
         setCopiedHintId(id);
         if (copyHintTimerRef.current) clearTimeout(copyHintTimerRef.current);
         copyHintTimerRef.current = setTimeout(() => {
