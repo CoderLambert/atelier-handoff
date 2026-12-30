@@ -37,6 +37,8 @@ import { json } from '../response.js';
 import type { RouteRequest } from '../types.js';
 import { streamGitChanges } from './changes.js';
 import { readGitCompareRoute } from './compare.js';
+import { readGitFileHistoryRoute } from './file-history.js';
+import { readGitPrRoute } from './pr.js';
 import { withClientDisconnect } from '../disconnect.js';
 
 interface GitReadOptions {
@@ -159,6 +161,20 @@ export function readProjectGit(
         ? (await worktrees.checkout(project, gitWorktreeIdParam.parse(worktreeIdParam), signal)).git
         : git;
       return readGitCompareRoute(targetGit, section, url, res, signal);
+    }
+    if (parts.length === 5 && (section === 'file-blame' || section === 'file-history')) {
+      const worktreeIdParam = url.searchParams.get('worktreeId');
+      const targetGit = worktreeIdParam
+        ? (await worktrees.checkout(project, gitWorktreeIdParam.parse(worktreeIdParam), signal)).git
+        : git;
+      return readGitFileHistoryRoute(targetGit, section, url, res, signal);
+    }
+    if (parts.length === 5 && section === 'pr-status') {
+      const worktreeIdParam = url.searchParams.get('worktreeId');
+      const targetGit = worktreeIdParam
+        ? (await worktrees.checkout(project, gitWorktreeIdParam.parse(worktreeIdParam), signal)).git
+        : git;
+      return readGitPrRoute(targetGit, url, res, signal);
     }
     if (parts.length === 5 && section === 'history') {
       const oid = gitOid.parse(url.searchParams.get('oid'));

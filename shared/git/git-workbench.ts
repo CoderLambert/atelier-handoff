@@ -428,11 +428,23 @@ export const gitFileHistoryResponse = z.strictObject({
 });
 export type GitFileHistoryResponse = z.infer<typeof gitFileHistoryResponse>;
 
+export const gitHttpUrl = z.string().refine(
+  (value) => {
+    try {
+      const protocol = new URL(value).protocol;
+      return protocol === 'http:' || protocol === 'https:';
+    } catch {
+      return false;
+    }
+  },
+  { message: 'URL must use http: or https: protocol' },
+);
+
 export const gitPrCheckItem = z.strictObject({
   name: z.string(),
   status: z.string(),
   conclusion: z.string().nullable(),
-  url: z.string().optional(),
+  url: gitHttpUrl.optional(),
 });
 export type GitPrCheckItem = z.infer<typeof gitPrCheckItem>;
 
@@ -440,7 +452,7 @@ export const gitPrStatus = z.strictObject({
   number: z.number().int().positive(),
   title: z.string(),
   state: z.enum(['OPEN', 'CLOSED', 'MERGED']),
-  url: z.string(),
+  url: gitHttpUrl,
   isDraft: z.boolean(),
   headRefName: z.string(),
   baseRefName: z.string(),
@@ -467,7 +479,7 @@ export type GitPrCreateRequest = z.input<typeof gitPrCreateRequest>;
 
 export const gitPrCreateResponse = z.strictObject({
   number: z.number().int().positive(),
-  url: z.string(),
+  url: gitHttpUrl,
 });
 export type GitPrCreateResponse = z.infer<typeof gitPrCreateResponse>;
 

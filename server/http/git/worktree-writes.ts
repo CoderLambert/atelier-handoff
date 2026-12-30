@@ -9,6 +9,7 @@ import {
   gitCommitRequest,
   gitFileDiscardRequest,
   gitFileIndexRequest,
+  gitConflictWriteRequest,
   gitHunkApplyRequest,
   gitReclaimRequest,
   gitRemoveWorktreeRequest,
@@ -21,12 +22,14 @@ import {
   discardWorktreeFiles,
   draftWorktreeCommit,
   applyWorktreeHunk,
+  resolveWorktreeConflict,
   updateWorktreeIndex,
 } from '#server/modules/git/index.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteRequest } from '../types.js';
 import { withClientDisconnect } from '../disconnect.js';
+import { createGitPrRoute } from './pr.js';
 
 interface WorktreeWriteOptions {
   worktrees: Pick<
@@ -54,6 +57,17 @@ export async function postWorktreeWrite(
     case 'hunk-apply': {
       const input = gitHunkApplyRequest.parse(await body(req));
       return json(res, await applyWorktreeHunk(worktrees, project, id, input));
+    }
+    case 'conflict-resolve': {
+      const input = gitConflictWriteRequest.parse(await body(req));
+      return json(res, await resolveWorktreeConflict(worktrees, project, id, input));
+    }
+    case 'pr-create': {
+      const payload = await body(req);
+      return withClientDisconnect(res, async (signal) => {
+        const { git } = await worktrees.checkout(project, id, signal);
+        return createGitPrRoute(git, payload, res, signal);
+      });
     }
     case 'commit-draft': {
       const input = gitCommitDraftRequest.parse(await body(req));

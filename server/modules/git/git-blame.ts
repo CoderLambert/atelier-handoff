@@ -1,11 +1,18 @@
 /**
- * @file 提供单行 Git Blame（--porcelain）只读查询、200 行对齐窗口缓存与解析器。
- * @implementation 复用 LocalGit 受限执行环境与 resolveProjectPath 路径护栏，通过零 spawn 的 HEAD 解析与前后 stat 校验缓存 200 行窗口，支持未提交行、未跟踪文件与 SHA-256 仓库。
- * @updated 2026-12-28T23:45:00-08:00
+ * @file 提供单行与整文件 Git Blame（--porcelain / --line-porcelain）只读查询、200 行对齐窗口缓存与解析器。
+ * @implementation 复用 LocalGit 受限执行环境与 resolveProjectPath 路径护栏，通过零 spawn 的 HEAD 解析与前后 stat 校验缓存 200 行窗口，支持整文件连续块合并、未提交行、未跟踪文件与 SHA-256 仓库。
+ * @updated 2026-12-29T21:15:00-06:00
  */
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AppError } from '#shared/errors.js';
+import {
+  gitFileBlameResponse,
+  gitPath,
+  gitSafeRef,
+  type GitFileBlameBlock,
+  type GitFileBlameResponse,
+} from '#shared/git/git-workbench.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import type { LocalGit } from './git-cli.js';
 
@@ -276,4 +283,134 @@ export async function readGitLineBlame(
   }
 
   return lines.get(line) ?? null;
+}
+
+const FILE_BLAME_MAX_LINES = 10_000;
+const FILE_BLAME_MAX_BUFFER = 16 * 1024 * 1024;
+const ZERO_OID_40 = '0'.repeat(40);
+
+function parseGitFileBlameBlocks(output: string): {
+  blocks: GitFileBlameBlock[];
+  truncated: boolean;
+} {
+  const blocks: GitFileBlameBlock[] = [];
+  if (!output.trim()) return { blocks, truncated: false };
+
+  const rawLines = output.split(/\r?\n/u);
+  let i = 0;
+  let parsedLineCount = 0;
+  let truncated = false;
+
+  while (i < rawLines.length) {
+    const header = rawLines[i] ?? '';
+    const match = OID_HEADER_REGEX.exec(header);
+    if (!match || !match[1] || !match[2]) {
+      i += 1;
+      continue;
+    }
+
+    const rawOid = match[1];
+    const finalLine = Number.parseInt(match[2], 10);
+    i += 1;
+
+    const uncommitted = ZERO_OID_PATTERN.test(rawOid);
+    const oid = uncommitted ? ZERO_OID_40 : rawOid;
+    let author = '';
+    let authorTimeSec = 0;
+    let summary = '';
+
+    while (i < rawLines.length) {
+      const line = rawLines[i] ?? '';
+      i += 1;
+      if (line.startsWith('\t')) break;
+      if (line.startsWith('author ')) {
+        author = line.slice('author '.length).trim();
+      } else if (line.startsWith('author-time ')) {
+        const parsed = Number.parseInt(line.slice('author-time '.length).trim(), 10);
+        if (Number.isFinite(parsed) && parsed >= 0) {
+          authorTimeSec = parsed;
+        }
+      } else if (line.startsWith('summary ')) {
+        summary = line.slice('summary '.length).trim();
+      }
+    }
+
+    if (!Number.isInteger(finalLine) || finalLine < 1) continue;
+
+    if (parsedLineCount >= FILE_BLAME_MAX_LINES) {
+      truncated = true;
+      break;
+    }
+    parsedLineCount += 1;
+
+    const prev = blocks[blocks.length - 1];
+    if (prev && prev.oid === oid && prev.endLine + 1 === finalLine) {
+      prev.endLine = finalLine;
+      continue;
+    }
+
+    blocks.push({
+      startLine: finalLine,
+      endLine: finalLine,
+      oid,
+      author: author || (uncommitted ? 'Not Committed Yet' : 'Unknown'),
+      authorTimeMs: authorTimeSec > 0 ? authorTimeSec * 1000 : 0,
+      summary: summary || '',
+    });
+  }
+
+  return { blocks, truncated };
+}
+
+export async function readGitFileBlame(
+  git: LocalGit,
+  params: { path: string; ref?: string },
+  signal?: AbortSignal,
+): Promise<GitFileBlameResponse> {
+  const path = gitPath.parse(params.path);
+  const ref = params.ref !== undefined ? gitSafeRef.parse(params.ref) : undefined;
+  if (!ref) {
+    await resolveProjectPath(git.root, path);
+  }
+
+  const baseArgs = ['blame', '--line-porcelain', ...(ref ? [ref] : []), '--', path];
+  let raw: Buffer;
+  let forceTruncated = false;
+
+  try {
+    raw = await git.run(baseArgs, {
+      signal,
+      allowExit: [128],
+      maxBuffer: FILE_BLAME_MAX_BUFFER,
+    });
+  } catch (error) {
+    if (!(error instanceof AppError) || error.code !== 'GIT_OUTPUT_LIMIT') throw error;
+    forceTruncated = true;
+    raw = await git.run(
+      [
+        'blame',
+        '--line-porcelain',
+        '-L',
+        `1,${FILE_BLAME_MAX_LINES}`,
+        ...(ref ? [ref] : []),
+        '--',
+        path,
+      ],
+      {
+        signal,
+        allowExit: [128],
+        maxBuffer: FILE_BLAME_MAX_BUFFER,
+      },
+    );
+  }
+
+  const output = new TextDecoder('utf-8', { fatal: false, ignoreBOM: true }).decode(raw);
+  const { blocks, truncated } = parseGitFileBlameBlocks(output);
+  const isTruncated = forceTruncated || truncated;
+
+  return gitFileBlameResponse.parse({
+    path,
+    blocks,
+    ...(isTruncated ? { truncated: true } : {}),
+  });
 }
