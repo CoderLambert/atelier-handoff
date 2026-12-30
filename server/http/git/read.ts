@@ -1,7 +1,7 @@
 /**
  * @file 提供项目 Git 概览、工作树读取、历史、快速提交汇总和变更订阅接口。
  * @implementation 保留检出和路径授权顺序；为查询传递断开信号，将 SSE 响应纳入运行时关闭管理；概览与行级 blame 在非 Git 项目上静默返回 200。
- * @updated 2026-12-22T12:15:00-08:00
+ * @updated 2026-12-29T21:35:00-06:00
  */
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
@@ -39,6 +39,7 @@ import { streamGitChanges } from './changes.js';
 import { readGitCompareRoute } from './compare.js';
 import { readGitFileHistoryRoute } from './file-history.js';
 import { readGitPrRoute } from './pr.js';
+import { readGitTagsRoute } from './tags.js';
 import { withClientDisconnect } from '../disconnect.js';
 
 interface GitReadOptions {
@@ -175,6 +176,13 @@ export function readProjectGit(
         ? (await worktrees.checkout(project, gitWorktreeIdParam.parse(worktreeIdParam), signal)).git
         : git;
       return readGitPrRoute(targetGit, url, res, signal);
+    }
+    if (parts.length === 5 && (section === 'tags' || section === 'graph-history')) {
+      const worktreeIdParam = url.searchParams.get('worktreeId');
+      const targetGit = worktreeIdParam
+        ? (await worktrees.checkout(project, gitWorktreeIdParam.parse(worktreeIdParam), signal)).git
+        : git;
+      return readGitTagsRoute(targetGit, section, url, res, signal);
     }
     if (parts.length === 5 && section === 'history') {
       const oid = gitOid.parse(url.searchParams.get('oid'));

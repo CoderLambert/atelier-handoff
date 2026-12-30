@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 提交历史双语词条。
- * @implementation 维护 history 词条。
- * @updated 2026-12-26T10:12:00-06:00
+ * @implementation 维护 history、compare、fileHistory、pr、tags 与 aiReview 词条。
+ * @updated 2026-12-29T21:35:00-06:00
  */
 export const gitHistory = {
   'history.selectBranch': ['选择分支', 'Select branch'],
@@ -95,4 +95,25 @@ export const gitHistory = {
     '创建 PR 失败，请检查 gh CLI 状态。',
     'Failed to create PR. Check gh CLI status.',
   ],
+  'tags.title': ['标签', 'Tags'],
+  'tags.empty': ['暂无标签。', 'No tags yet.'],
+  'tags.annotated': ['附注', 'Annotated'],
+  'tags.delete': ['删除', 'Delete'],
+  'tags.deleteAria': ['删除标签 {{name}}', 'Delete tag {{name}}'],
+  'aiReview.panelTitle': ['变更预审清单', 'Pre-review checklist'],
+  'aiReview.summaryStats': [
+    '{{baseRef}}…{{headRef}} · {{files}} 个文件 (+{{added}} / -{{removed}})',
+    '{{baseRef}}…{{headRef}} · {{files}} files (+{{added}} / -{{removed}})',
+  ],
+  'aiReview.sendToAi': ['发送到 AI 对话', 'Send to AI Chat'],
+  'aiReview.emptyChecklist': ['暂无预审风险项。', 'No pre-review items.'],
+  'aiReview.severity.high': ['高风险', 'High'],
+  'aiReview.severity.medium': ['中风险', 'Medium'],
+  'aiReview.severity.info': ['提示', 'Info'],
+  'aiReview.category.security': ['安全', 'Security'],
+  'aiReview.category.schema': ['契约与依赖', 'Schema & deps'],
+  'aiReview.category.config': ['配置', 'Config'],
+  'aiReview.category.tests': ['测试覆盖', 'Tests'],
+  'aiReview.category.scale': ['变更规模', 'Scale'],
+  'aiReview.category.general': ['常规', 'General'],
 } as const;
