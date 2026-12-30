@@ -50,7 +50,7 @@ Each file should have one primary reason to change. Oversized files bloat agent 
 - **Soft review threshold (300-400 lines)**: Pause and check if the file mixes distinct concerns (for example, UI rendering + network I/O + state persistence, or protocol transport + business orchestration).
 - **Mandatory split threshold (600+ lines)**: Split the file along clear responsibility axes before adding new features to it, unless it is a pure declarative table or generated artifact.
 - **Backend split axes**: Separate protocol/transport clients, lifecycle managers, capability adapters (filesystem, git, credentials, workspace), and pure domain transforms.
-- **Frontend split axes**: Separate container/orchestration views, presentational sub-components, state stores/hooks, and pure formatting/validation utilities.
+- **Frontend split axes**: Separate container/orchestration views, presentational sub-components, state stores/hooks, and pure formatting/validation utilities. When extracting React hooks, preserve async generation/mount guards and cleanup-before-snapshot ordering; when splitting files imported by NodeNext tests or configs, keep explicit `.js` extensions on relative imports.
 - **CSS and test split axes**: Split monolithic stylesheets (> 500 lines) and mega test suites (> 1,000 lines) by sub-feature or behavioral area to mirror the source tree.
 
 ### 5. Lock Public Barrels and Dependency Boundaries
@@ -66,7 +66,7 @@ Make module boundaries enforceable so refactoring internals never cascades acros
 Before finalizing a new module or refactor, verify every constraint with concrete checks:
 
 1. List files in touched directories and confirm zero repeated module prefixes inside subdirectories and zero unrelated domain siblings.
-2. Check line counts of modified and created files (`wc -l`) against the 400-line soft target and 600-line split threshold.
+2. Format first, then check line counts of modified and created files (`wc -l`) against the 400-line soft target and 600-line split threshold (borderline files can cross 600 after formatting).
 3. Verify all cross-module imports go through root `index.ts` barrels with no upward or circular dependencies.
 4. Run the repository's typecheck and architecture/dependency gates (for example, `npm run check`, `dependency-cruiser`, and relevant test suites) and confirm zero new violations.
 
