@@ -75,6 +75,17 @@ export function TicketDrawer({
     setStageIdx(activeStageIndex >= 0 ? activeStageIndex : Math.max(0, stageCount - 1));
   }, [ticketId, activeStageId, activeStageIndex, stageCount]);
 
+  useEffect(() => {
+    if (!ticketId) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose, ticketId]);
+
   const activeStage = ticket ? (ticket.stages[stageIdx] ?? ticket.stages[0]) : undefined;
   const sessionQuery = useSessionSnapshot(activeStage?.sessionId ?? undefined);
   const snapshot = sessionQuery.data;

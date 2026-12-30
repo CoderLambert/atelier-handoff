@@ -334,5 +334,22 @@ export function runUiSelfTest(): void {
     2,
   );
 
+  // Overlay z-index guardrails: >= 40 raw z-index in CSS or Tailwind z-40/z-50/z-[N] must use --z-* tokens
+  assert.equal(checkCss('.modal { z-index: 50; }', 'feature.css')[0]?.rule, 'hardcoded-z-index');
+  assert.equal(
+    checkCss('.local { z-index: 10; } .modal { z-index: var(--z-dialog); }', 'feature.css').length,
+    0,
+  );
+  const zTsxRes = checkTsx(
+    `const a = <div className="fixed z-50" />;
+     const b = <div className="fixed z-[120]" />;
+     const c = <div className="fixed z-(--z-toast) z-10 z-[5]" />;`,
+    'features/demo.tsx',
+  );
+  assert.deepEqual(
+    zTsxRes.map(({ rule }) => rule),
+    ['hardcoded-z-index', 'hardcoded-z-index'],
+  );
+
   console.log('UI semantics self-test passed.');
 }

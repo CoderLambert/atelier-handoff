@@ -424,7 +424,7 @@ export function QuickActionLauncher({
           role="status"
           aria-live="polite"
           className={cn(
-            'fixed bottom-4 left-1/2 z-50 flex max-w-md -translate-x-1/2 items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-lg backdrop-blur-sm',
+            'fixed bottom-4 left-1/2 z-(--z-toast) flex max-w-md -translate-x-1/2 items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-lg backdrop-blur-sm',
             feedback.kind === 'error'
               ? 'border-destructive/40 bg-card text-destructive'
               : feedback.kind === 'success'

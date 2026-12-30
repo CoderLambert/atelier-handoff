@@ -14,6 +14,7 @@ const oldControlClass = /^(?:btn(?:-(?:primary|secondary|ghost|danger))?|icon-bu
 const hiddenFileClassToken = /^(?:hidden|sr-only|[a-z0-9-]+-sr-only)$/;
 const classJoinHelpers = new Set(['cn', 'clsx', 'classNames']);
 const arbitraryFontSizeClass = /\btext-\[\d+(?:\.\d+)?px\]/;
+const hardcodedOverlayZIndexClass = /(?:^|:)z-(?:(40|50)|\[\s*(\d+)\s*\])$/;
 const ALLOWED_TOOLTIP_ROLE_FILES = new Set([
   'components/ui/tooltip.tsx',
   'features/git/history/branch-hover-card.tsx',
@@ -135,6 +136,17 @@ function checkClasses(value: string, line: number, violations: Violation[]) {
         detail: token,
         line,
       });
+    }
+    const zMatch = hardcodedOverlayZIndexClass.exec(token);
+    if (zMatch) {
+      const zVal = Number(zMatch[1] ?? zMatch[2]);
+      if (zVal >= 40) {
+        violations.push({
+          rule: 'hardcoded-z-index',
+          detail: `${token} (overlay z-index >= 40 must use z-(--z-*) from tokens.css)`,
+          line,
+        });
+      }
     }
   }
 }

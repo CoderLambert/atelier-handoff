@@ -31,6 +31,7 @@ export interface Violation {
     | 'legacy-token'
     | 'button-type'
     | 'custom-tooltip'
+    | 'hardcoded-z-index'
     | 'native-title';
   detail: string;
   line: number;

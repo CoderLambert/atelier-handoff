@@ -1,14 +1,15 @@
 /**
  * @file 封装工作区外壳的临时提示、抽屉开启、会话错误反馈与侧栏属性装配。
- * @implementation 从 workspace.tsx 拆出外壳级交互胶水，保持主外壳文件聚焦布局与视图编排。
- * @updated 2026-12-27T02:40:00-06:00
+ * @implementation 将工作区通知统一派发至全局 hostToastStore（不再维护独立 bottom-right 浮层），同时拆出外壳级交互胶水以保持 workspace.tsx 聚焦布局编排。
+ * @updated 2026-12-29T22:02:00-08:00
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef } from 'react';
 import type { Project, Session } from '@shared/types';
 import { translateError, useUiTranslation } from '@/i18n';
 import { standaloneDraftKey } from '../drafts';
 import { actions, useAppDispatch, type View } from '../store';
 import type { SessionAction } from '../types';
+import { pushWorkspaceNotice } from './workspace-notice';
 
 export function useWorkspaceShellActions({
   project,
@@ -37,18 +38,15 @@ export function useWorkspaceShellActions({
 }) {
   const { t } = useUiTranslation('workbench');
   const dispatch = useAppDispatch();
-  const [notice, setNotice] = useState('');
   const drawerTrigger = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(''), 4500);
-    return () => clearTimeout(timer);
-  }, [notice]);
+  const setNotice = useCallback((message: string) => {
+    pushWorkspaceNotice(message, 'error');
+  }, []);
 
   const showSessionError = useCallback(
     (error: unknown) => {
-      setNotice(translateError(error, t('session.actionFailed')));
+      pushWorkspaceNotice(translateError(error, t('session.actionFailed')), 'error');
     },
     [t],
   );
@@ -85,7 +83,6 @@ export function useWorkspaceShellActions({
   };
 
   return {
-    notice,
     setNotice,
     drawerTrigger,
     showSessionError,

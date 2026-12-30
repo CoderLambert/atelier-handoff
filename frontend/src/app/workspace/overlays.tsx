@@ -21,7 +21,6 @@ import {
   type SessionActionRequest,
 } from '../session/management-controller';
 import { Sidebar } from '../sidebar/sidebar';
-import { WorkspaceNotice } from './notice';
 import { WorkspaceSessionSwitcher } from './session-switcher';
 
 const SessionChanges = lazy(() =>
@@ -56,7 +55,6 @@ export interface WorkspaceOverlaysProps {
   onOpenSession: (id?: string) => void;
   onCloseSessionAction: () => void;
   getDeletionFallbackFocus: () => HTMLElement | null;
-  notice: string;
 }
 
 export function WorkspaceOverlays({
@@ -87,7 +85,6 @@ export function WorkspaceOverlays({
   onOpenSession,
   onCloseSessionAction,
   getDeletionFallbackFocus,
-  notice,
 }: WorkspaceOverlaysProps) {
   const { t } = useUiTranslation('workbench');
 
@@ -168,7 +165,6 @@ export function WorkspaceOverlays({
         onClose={onCloseSessionAction}
         getDeletionFallbackFocus={getDeletionFallbackFocus}
       />
-      <WorkspaceNotice message={notice} />
     </>
   );
 }
