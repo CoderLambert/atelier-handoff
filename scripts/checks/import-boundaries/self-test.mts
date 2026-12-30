@@ -1,7 +1,7 @@
 /**
  * @file 提供导入边界检查器的自测套件。
  * @implementation 断言行数分级棘轮、死正则清理、SRP 复合命名、插件导入隔离（含模板字面量动态 import 回归）、feature 自穿透及基于 Babel AST 的大小写不敏感 shared Schema 重复定义守卫。
- * @updated 2026-12-29T04:35:00-08:00
+ * @updated 2026-12-30T11:20:00+08:00
  */
 import assert from 'node:assert/strict';
 import { parse } from '@babel/parser';
@@ -100,14 +100,11 @@ export function runImportBoundariesSelfTest(): void {
   assert.ok(newScriptOver.error?.includes('800-line scripts ratchet'));
   assert.equal(newScriptOver.tier, 'ratchet');
 
-  // Baselined script stays info at ceiling and fails when growing
-  const baselinedScriptOk = evaluateLineLimit('scripts/p1-smoke/driver.mts', 2387);
-  assert.equal(baselinedScriptOk.error, undefined);
-  assert.equal(baselinedScriptOk.tier, 'info');
-
-  const baselinedScriptOver = evaluateLineLimit('scripts/p1-smoke/driver.mts', 2388);
-  assert.ok(baselinedScriptOver.error?.includes('scripts ratchet ceiling (2387)'));
-  assert.equal(baselinedScriptOver.tier, 'ratchet');
+  // All legacy >800-line scripts have been split; ratchet baseline is now empty
+  assert.equal(Object.keys(SCRIPTS_LINE_RATCHET).length, 0);
+  const scriptAtLimit = evaluateLineLimit('scripts/smoke/new-giant.mts', SCRIPTS_RATCHET_LIMIT);
+  assert.equal(scriptAtLimit.error, undefined);
+  assert.equal(scriptAtLimit.tier, undefined);
 
   // Tier 2 (>600 unbaselined error)
   const ratchetEval = evaluateLineLimit('server/modules/demo/service.ts', 650);

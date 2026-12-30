@@ -1,7 +1,7 @@
 /**
  * @file 存放导入边界检查器的静态配置常量、目录白名单与路径归属判定函数。
  * @implementation 集中定义受管源目录、三级行数阈值、FILE_LINE_LIMITS、ROOT_FILE_ALLOWLIST 与层级归属纯函数，供入口与评估器复用。
- * @updated 2026-12-29T23:12:00+08:00
+ * @updated 2026-12-30T11:20:00+08:00
  */
 import { isBuiltin } from 'node:module';
 
@@ -51,13 +51,7 @@ export const SCRIPTS_RATCHET_LIMIT = 800;
  * Only-down-never-up ratchet ceiling for existing >800-line scripts under scripts/.
  * New scripts >800 lines are rejected; listed scripts must shrink or split by stage/scenario.
  */
-export const SCRIPTS_LINE_RATCHET: Readonly<Record<string, number>> = {
-  'scripts/p1-smoke/driver.mts': 2387,
-  'scripts/evals/harness.mts': 1270,
-  'scripts/create-plugin.mts': 1185,
-  'scripts/smoke/compact-layout.mts': 938,
-  'scripts/p1-smoke/fixtures.mts': 815,
-};
+export const SCRIPTS_LINE_RATCHET: Readonly<Record<string, number>> = {};
 
 /** Tier 3 (hard cap): strict upper bound for unbaselined source files. */
 export const HARD_LINE_LIMIT = 1200;
