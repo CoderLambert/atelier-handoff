@@ -1,7 +1,7 @@
 /**
  * @file 封装 Monaco 编辑器的保存格式化、手动格式化、自动修复全部与工具栏动作派发 Hook。
  * @implementation 管理保存防重入锁、Format-on-Save、LSP 格式化/AutoFixAll 异步调用与 editorActionRequest 队列去重。
- * @updated 2026-12-28T12:52:00-08:00
+ * @updated 2026-12-30T05:25:00-08:00
  */
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
 import type { DirectMonacoOnMount as OnMount } from './direct-monaco-editor';
@@ -23,7 +23,7 @@ import {
 import { hostToastStore } from '@components/ui/toast-store';
 import { isExternalVirtualPath } from '../monaco-uri';
 import { mapLspTextEditsToMonaco } from '../monaco-lsp-completion-mappers';
-import { runFormatOnSave } from '../monaco-mode-coordinator';
+import { runSavePipeline } from '../monaco-mode-coordinator';
 import { runLspAutoFixAll } from '../monaco-autofix';
 import type { AttachedModelLspHandle } from '../monaco-lsp-bridge';
 
@@ -84,13 +84,32 @@ export function useMonacoActions({
                 }),
               ]);
             }
-            finalValue = await runFormatOnSave({
+            const monaco = monacoRef.current ?? monacoInstance;
+            finalValue = await runSavePipeline({
               editor,
               projectId: activeProjectId,
               filePath: activeFilePath,
               snapshot: activeSnapshot,
               monacoLanguage: resolvedLanguageRef.current,
               flushSyncNow: () => lspHandleRef.current?.flushSyncNow() ?? Promise.resolve(),
+              autoFixDeps: isExternalVirtualPath(activeFilePath)
+                ? undefined
+                : {
+                    flushSyncNow: async () => {
+                      await Promise.resolve(lspHandleRef.current?.flushSyncNow()).catch(
+                        () => undefined,
+                      );
+                    },
+                    getModelMarkers: () =>
+                      monaco && typeof monaco.editor.getModelMarkers === 'function' && targetModel
+                        ? monaco.editor.getModelMarkers({ resource: targetModel.uri })
+                        : [],
+                    getCodeActions: (pid, req, signal) => getLspCodeActions(pid, req, signal),
+                    applyClosedEdits: async (pid, changes) => {
+                      await applyLspWorkspaceEdit(pid, { changes: [...changes] });
+                    },
+                    executeCommand: (pid, req, signal) => executeLspCommand(pid, req, signal),
+                  },
               onFormatError: ({ formatterId, message }) => {
                 console.warn('[atelier-format-on-save]', formatterId ?? 'formatter', message);
                 hostToastStore.show({
@@ -123,7 +142,16 @@ export function useMonacoActions({
         }
       })();
     },
-    [filePathRef, lspHandleRef, onSaveRef, projectIdRef, readOnlyRef, resolvedLanguageRef],
+    [
+      filePathRef,
+      lspHandleRef,
+      monacoInstance,
+      monacoRef,
+      onSaveRef,
+      projectIdRef,
+      readOnlyRef,
+      resolvedLanguageRef,
+    ],
   );
 
   const triggerManualFormat = useCallback(

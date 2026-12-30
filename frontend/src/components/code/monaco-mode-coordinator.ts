@@ -1,7 +1,7 @@
 /**
- * @file 协调 Monaco 0.58 内置语言 Worker 格式化权责与保存前受控格式化（Format on Save）。
- * @implementation 当 Oxfmt/Prettier/Biome 等外部格式化器启用时动态让权 monaco.css/html/json 的内置格式化器，并提供带 2500ms 硬超时、model version 竞态校验与单次 executeEdits 撤销栈保护的 runFormatOnSave。
- * @updated 2026-12-28T10:52:00-08:00
+ * @file 协调 Monaco 0.58 内置语言 Worker 格式化权责、保存前自动修复（Auto-Fix on Save）与受控格式化（Format on Save）。
+ * @implementation 当 Oxfmt/Prettier/Biome 等外部格式化器启用时动态让权 monaco.css/html/json 的内置格式化器，并提供按「① Auto-Fix on Save（1.5s 超时静默降级）-> ② Format on Save -> ③ 返回最新文本」严格串行的保存前管线。
+ * @updated 2026-12-30T05:25:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PrunedMonaco } from './monaco/monaco-runtime';
@@ -10,8 +10,16 @@ import { resolveExtensionLanguageId } from '@shared/lsp';
 import type { LspFormatResponse } from '@shared/lsp';
 import { formatLspDocument } from '@/api/lsp';
 import { mapLspTextEditsToMonaco } from './monaco-lsp-completion-mappers';
+import {
+  runLspAutoFixAll,
+  type AutoFixAllDependencies,
+  type AutoFixAllResult,
+  type AutoFixEditorLike,
+} from './monaco-autofix';
 
+const DEFAULT_AUTO_FIX_ON_SAVE_TIMEOUT_MS = 1_500;
 export const DEFAULT_FORMAT_ON_SAVE_TIMEOUT_MS = 4_000;
+const AUTO_FIX_ON_SAVE_KINDS: readonly string[] = ['source.addMissingImports', 'source.fixAll'];
 
 interface FormattingModeConfigLike {
   readonly documentFormattingEdits?: boolean;
@@ -131,6 +139,36 @@ function isFormatterEligibleForSave(item: EditorExtensionsSnapshot['items'][numb
   return item.installState === 'installed' || item.installState === 'workspace-local';
 }
 
+function isLspEligibleForAutoFixOnSave(item: EditorExtensionsSnapshot['items'][number]): boolean {
+  if (item.manifest.kind !== 'lsp-server' || !item.effectiveEnabled) return false;
+  if (item.runtimeState === 'broken' || item.runtimeState === 'unavailable') return false;
+  if (!item.manifest.installable) {
+    return item.installState !== 'failed';
+  }
+  return item.installState === 'installed' || item.installState === 'workspace-local';
+}
+
+export function shouldAutoFixOnSave(
+  snapshot: EditorExtensionsSnapshot | null,
+  filePath?: string,
+  monacoLanguage?: string,
+): boolean {
+  if (!snapshot || !filePath) return false;
+  const lang = inferExtensionLanguageFromPath(filePath, monacoLanguage);
+  if (!lang) return false;
+  const matching = snapshot.items.filter(
+    (item) => isLspEligibleForAutoFixOnSave(item) && item.manifest.languages.includes(lang),
+  );
+  if (matching.length === 0) return false;
+  const withFixSetting = matching.filter(
+    (item) =>
+      typeof item.effectiveSettings.fixOnSave === 'boolean' ||
+      item.manifest.settingsSchema?.some((field) => field.key === 'fixOnSave'),
+  );
+  const candidates = withFixSetting.length > 0 ? withFixSetting : matching;
+  return candidates.some((item) => item.effectiveSettings.fixOnSave !== false);
+}
+
 export function shouldFormatOnSave(
   snapshot: EditorExtensionsSnapshot | null,
   filePath?: string,
@@ -145,6 +183,50 @@ export function shouldFormatOnSave(
       item.manifest.languages.includes(lang) &&
       item.effectiveSettings.formatOnSave !== false,
   );
+}
+
+interface RunAutoFixOnSaveOptions {
+  readonly editor: AutoFixEditorLike;
+  readonly projectId: string;
+  readonly filePath: string;
+  readonly snapshot: EditorExtensionsSnapshot | null;
+  readonly monacoLanguage?: string;
+  readonly timeoutMs?: number;
+  readonly deps: AutoFixAllDependencies;
+}
+
+/**
+ * Runs LSP Auto-Fix on Save (`source.addMissingImports` + `source.fixAll`, with preferred
+ * `quickfix` fallback) within a strict timeout budget (default 1.5s). Never throws or blocks save.
+ */
+async function runAutoFixOnSave(options: RunAutoFixOnSaveOptions): Promise<AutoFixAllResult> {
+  const { editor, projectId, filePath, snapshot, monacoLanguage, deps } = options;
+  const model = editor.getModel();
+  if (!model || model.isDisposed()) {
+    return { status: 'stale', appliedCount: 0 };
+  }
+  if (!shouldAutoFixOnSave(snapshot, filePath, monacoLanguage)) {
+    return { status: 'noop', appliedCount: 0 };
+  }
+
+  try {
+    return await runLspAutoFixAll(
+      {
+        projectId,
+        filePath,
+        editor,
+        model,
+        kinds: AUTO_FIX_ON_SAVE_KINDS,
+        includeQuickFixFallback: true,
+        timeoutMs: options.timeoutMs ?? DEFAULT_AUTO_FIX_ON_SAVE_TIMEOUT_MS,
+        editSource: 'atelier.autoFixOnSave',
+      },
+      deps,
+    );
+  } catch {
+    // Silent degradation: never block file save when LSP is unavailable or errors out.
+    return { status: 'noop', appliedCount: 0 };
+  }
 }
 
 export interface RunFormatOnSaveOptions {
@@ -177,7 +259,7 @@ export interface RunFormatOnSaveOptions {
 /**
  * Runs Format on Save before a single file write:
  * 1. Flushes pending LSP sync (if any);
- * 2. Requests edits with a 2500ms hard timeout;
+ * 2. Requests edits with a 4000ms hard timeout;
  * 3. Applies edits via executeEdits only if model versionId is unchanged (preserving cursor & Undo stack);
  * 4. Always returns the final editor value without blocking save on timeout or formatter failure.
  */
@@ -203,7 +285,7 @@ export async function runFormatOnSave(options: RunFormatOnSaveOptions): Promise<
   try {
     // Formatters receive `contentBefore` directly in the HTTP body and never depend on
     // LSP document sync. Fire flushSyncNow without blocking so a slow or cold-starting
-    // language server (e.g. bash-language-server) cannot starve the 2.5s format budget.
+    // language server (e.g. bash-language-server) cannot starve the format budget.
     if (options.flushSyncNow) {
       void Promise.resolve(options.flushSyncNow()).catch(() => undefined);
     }
@@ -248,4 +330,55 @@ export async function runFormatOnSave(options: RunFormatOnSaveOptions): Promise<
   }
 
   return model.isDisposed() ? contentBefore : model.getValue();
+}
+
+export interface RunSavePipelineOptions {
+  readonly editor: Pick<
+    Monaco.editor.IStandaloneCodeEditor,
+    'getModel' | 'getValue' | 'executeEdits' | 'pushUndoStop'
+  >;
+  readonly projectId: string;
+  readonly filePath: string;
+  readonly snapshot: EditorExtensionsSnapshot | null;
+  readonly monacoLanguage?: string;
+  readonly autoFixDeps?: AutoFixAllDependencies;
+  readonly autoFixTimeoutMs?: number;
+  readonly formatTimeoutMs?: number;
+  readonly flushSyncNow?: () => Promise<void>;
+  readonly formatRequest?: RunFormatOnSaveOptions['formatRequest'];
+  readonly onFormatError?: RunFormatOnSaveOptions['onFormatError'];
+}
+
+/**
+ * Executes the pre-save pipeline in strict order:
+ * 1. Auto-Fix on Save (`source.addMissingImports` + `source.fixAll`, 1.5s budget, silent fallback)
+ * 2. Format on Save (reads the post-AutoFix model buffer and versionId)
+ * 3. Returns the final buffer text ready to persist to disk.
+ */
+export async function runSavePipeline(options: RunSavePipelineOptions): Promise<string> {
+  const { editor, projectId, filePath, snapshot, monacoLanguage, autoFixDeps } = options;
+
+  if (autoFixDeps) {
+    await runAutoFixOnSave({
+      editor,
+      projectId,
+      filePath,
+      snapshot,
+      monacoLanguage,
+      timeoutMs: options.autoFixTimeoutMs,
+      deps: autoFixDeps,
+    });
+  }
+
+  return runFormatOnSave({
+    editor,
+    projectId,
+    filePath,
+    snapshot,
+    monacoLanguage,
+    flushSyncNow: options.flushSyncNow,
+    timeoutMs: options.formatTimeoutMs,
+    formatRequest: options.formatRequest,
+    onFormatError: options.onFormatError,
+  });
 }

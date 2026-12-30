@@ -1,7 +1,7 @@
 /**
  * @file 定义代码片段 v2 统一跨端契约、四源分层模型、安全路径/预算限制与 HTTP/MCP 请求响应 Zod Schema。
- * @implementation 基于 zod@4.6.7 使用 z.strictObject 与 z.iso.datetime，完全向后兼容 PR #199 内联片段包并新增 path 懒加载引用、稳定 id / overridesId 覆盖锚点、已解析四源合并响应 Schema 及 AI 检索元信息。
- * @updated 2026-12-30T02:40:00-08:00
+ * @implementation 基于 zod@4.6.7 使用 z.strictObject 与 z.iso.datetime，向后兼容内联片段包并支持声明式自动导入 imports、path 懒加载引用、稳定 id / overridesId 覆盖锚点、已解析四源合并响应 Schema 及 AI 检索元信息。
+ * @updated 2026-12-30T05:16:00-08:00
  */
 import { z } from 'zod';
 
@@ -20,6 +20,8 @@ export const MAX_SNIPPET_EXAMPLE_CHARS = 2048;
 export const MAX_SNIPPET_EXAMPLE_LINES = 64;
 export const MAX_SNIPPET_PREFIXES = 8;
 export const MAX_SNIPPET_NOTES = 6;
+export const MAX_SNIPPET_IMPORTS = 8;
+const MAX_SNIPPET_IMPORT_NAMED = 24;
 export const MAX_SNIPPET_UPSERT_BATCH = 20;
 
 export const SAFE_PACK_ID_REGEX = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
@@ -28,6 +30,9 @@ export const SAFE_CANONICAL_ID_REGEX = /^[a-z0-9][a-z0-9._:#-]{0,127}$/u;
 export const SAFE_PREVIEW_LANG_REGEX = /^[a-z0-9][a-z0-9+#._-]{0,31}$/iu;
 export const SAFE_SNIPPET_PACK_PATH_REGEX = /^\.\/snippets\/[a-z0-9][a-z0-9._-]{0,63}\.json$/u;
 export const SAFE_SNIPPET_PREFIX_REGEX = /^\S{1,64}$/u;
+const SAFE_IMPORT_IDENTIFIER_REGEX = /^[A-Za-z_$][A-Za-z0-9_$]*$/u;
+const SAFE_IMPORT_NAMED_ITEM_REGEX =
+  /^(?:type\s+)?[A-Za-z_$][A-Za-z0-9_$]*(?:\s+as\s+[A-Za-z_$][A-Za-z0-9_$]*)?$/u;
 const CONTROL_CHAR_REGEX = /[\u0000-\u001f\u007f]/u;
 
 export function isSafeHttpDocsUrl(raw: string): boolean {
@@ -86,6 +91,82 @@ export const snippetExampleSchema = z.union([
     }),
 ]);
 
+export const snippetImportSpecSchema = z
+  .strictObject({
+    module: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .refine((v) => !CONTROL_CHAR_REGEX.test(v), {
+        message: 'Import module specifier cannot contain control characters.',
+      }),
+    named: z
+      .array(
+        z.string().trim().min(1).max(128).regex(SAFE_IMPORT_NAMED_ITEM_REGEX, {
+          message: 'Invalid named import identifier.',
+        }),
+      )
+      .min(1)
+      .max(MAX_SNIPPET_IMPORT_NAMED)
+      .optional(),
+    default: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(SAFE_IMPORT_IDENTIFIER_REGEX, {
+        message: 'Invalid default import identifier.',
+      })
+      .optional(),
+    namespace: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(SAFE_IMPORT_IDENTIFIER_REGEX, {
+        message: 'Invalid namespace import identifier.',
+      })
+      .optional(),
+    isTypeOnly: z.boolean().optional(),
+    sideEffect: z.boolean().optional(),
+  })
+  .superRefine((val, ctx) => {
+    const hasNamed = Array.isArray(val.named) && val.named.length > 0;
+    const hasDefault = typeof val.default === 'string' && val.default.length > 0;
+    const hasNamespace = typeof val.namespace === 'string' && val.namespace.length > 0;
+    const hasBinding = hasNamed || hasDefault || hasNamespace;
+    const isSideEffect = val.sideEffect === true;
+
+    if (!isSideEffect && !hasBinding) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'Import spec must declare at least one of named, default, namespace, or sideEffect: true.',
+      });
+    }
+    if (isSideEffect && hasBinding) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'sideEffect import cannot be combined with named, default, or namespace bindings.',
+      });
+    }
+    if (isSideEffect && val.isTypeOnly) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'sideEffect import cannot be marked isTypeOnly.',
+      });
+    }
+    if (hasNamespace && hasNamed) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'namespace import cannot be combined with named imports.',
+      });
+    }
+  });
+
+export type SnippetImportSpec = z.infer<typeof snippetImportSpecSchema>;
+
 export const snippetLayerSchema = z.enum(SNIPPET_LAYERS);
 export const writableSnippetLayerSchema = z.enum(WRITABLE_SNIPPET_LAYERS);
 
@@ -115,6 +196,7 @@ export const pluginSnippetItemSchema = z.strictObject({
   tags: z.array(z.string().trim().min(1).max(32)).max(8).optional(),
   isFileTemplate: z.boolean().optional(),
   supportsSurround: z.boolean().optional(),
+  imports: z.array(snippetImportSpecSchema).max(MAX_SNIPPET_IMPORTS).optional(),
   variableDescriptions: z
     .record(z.string().regex(/^[1-9]\d?$/u), z.string().trim().min(1).max(160))
     .optional(),

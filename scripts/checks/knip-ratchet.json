@@ -437,7 +437,7 @@
     "frontend/src/components/code/extensions/git-hunk-actions.ts": 1,
     "frontend/src/components/code/extensions/snippet-pack/index.ts": 1,
     "frontend/src/components/code/extensions/todo-highlight.ts": 1,
-    "frontend/src/components/code/monaco-autofix.ts": 4,
+    "frontend/src/components/code/monaco-autofix.ts": 3,
     "frontend/src/components/code/monaco-context-menu-i18n.ts": 4,
     "frontend/src/components/code/monaco-inline-diff-logic.ts": 2,
     "frontend/src/components/code/monaco-inline-diff.tsx": 2,

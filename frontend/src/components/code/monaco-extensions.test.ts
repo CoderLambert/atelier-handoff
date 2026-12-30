@@ -16,6 +16,8 @@ import {
 } from './extensions/tailwindcss';
 import {
   runFormatOnSave,
+  runSavePipeline,
+  shouldAutoFixOnSave,
   shouldFormatOnSave,
   syncMonacoBuiltinFormattingCoordination,
 } from './monaco-mode-coordinator';
@@ -438,7 +440,10 @@ test('MonacoExtensionHost hot-activates, updates settings, and cleanly disposes 
     }),
   );
 
-  assert.equal(host.getActiveExtensionIds().length, 0);
+  assert.deepEqual(
+    host.getActiveExtensionIds().filter((id) => id !== 'atelier.dynamic-snippets'),
+    [],
+  );
   assert.equal(
     completionProviders.every((entry) => entry.disposed),
     true,
@@ -3237,4 +3242,173 @@ test('config & unknown files: single-source descriptor maps Dockerfile variants 
     assert.equal(resolveLspLanguageId(unknownPath), null);
     assert.equal(isBackendLspFile(unknownPath, 'plaintext'), false);
   }
+});
+
+test('Auto-Fix on Save: shouldAutoFixOnSave honors fixOnSave toggle and runSavePipeline executes Auto-Fix before Format on Save with timeout degradation', async () => {
+  const tsLspManifest = BUILTIN_EDITOR_EXTENSIONS.find((m) => m.id === 'lsp.typescript');
+  const prettierManifest = BUILTIN_EDITOR_EXTENSIONS.find((m) => m.id === 'formatter.prettier');
+  assert.ok(tsLspManifest);
+  assert.ok(prettierManifest);
+
+  const makeCombinedSnapshot = (
+    fixOnSave: boolean,
+    formatOnSave = true,
+  ): EditorExtensionsSnapshot => ({
+    projectId: 'proj-save',
+    updatedAt: '2026-12-30T05:30:00Z',
+    items: [
+      {
+        manifest: tsLspManifest,
+        globalEnabled: true,
+        projectOverride: null,
+        effectiveEnabled: true,
+        recommended: true,
+        installState: 'installed',
+        effectiveSettings: { fixOnSave },
+      },
+      {
+        manifest: prettierManifest,
+        globalEnabled: true,
+        projectOverride: null,
+        effectiveEnabled: true,
+        recommended: true,
+        installState: 'workspace-local',
+        effectiveSettings: { formatOnSave },
+      },
+    ],
+  });
+
+  assert.equal(shouldAutoFixOnSave(makeCombinedSnapshot(true), 'src/App.tsx', 'typescript'), true);
+  assert.equal(
+    shouldAutoFixOnSave(makeCombinedSnapshot(false), 'src/App.tsx', 'typescript'),
+    false,
+  );
+
+  // 1. Strict order: Auto-Fix mutates buffer -> Format on Save receives mutated content & fresh versionId
+  let buffer = 'const x=useState(0)\n';
+  let version = 1;
+  const order: string[] = [];
+  let formattedInput = '';
+  const fakeModel = {
+    uri: { toString: () => 'atelier-lsp://proj-save/src/App.tsx' },
+    isDisposed: () => false,
+    getVersionId: () => version,
+    getValue: () => buffer,
+    getLineCount: () => buffer.split('\n').length,
+    getLineMaxColumn: (ln: number) => (buffer.split('\n')[ln - 1]?.length ?? 0) + 1,
+    getOptions: () => ({ tabSize: 2, insertSpaces: true }),
+  } as unknown as Monaco.editor.ITextModel;
+  const fakeEditor = {
+    getModel: () => fakeModel,
+    getValue: () => buffer,
+    pushUndoStop: () => true,
+    executeEdits: (source: string, edits: ReadonlyArray<{ readonly text: string | null }>) => {
+      order.push(source);
+      if (source === 'atelier.autoFixOnSave' && typeof edits[0]?.text === 'string') {
+        buffer = edits[0].text + buffer;
+        version += 1;
+      } else if (source === 'atelier.formatOnSave' && typeof edits[0]?.text === 'string') {
+        buffer = edits[0].text;
+        version += 1;
+      }
+      return true;
+    },
+  };
+
+  const finalSaved = await runSavePipeline({
+    editor: fakeEditor,
+    projectId: 'proj-save',
+    filePath: 'src/App.tsx',
+    snapshot: makeCombinedSnapshot(true, true),
+    monacoLanguage: 'typescript',
+    autoFixDeps: {
+      flushSyncNow: async () => undefined,
+      getModelMarkers: () => [],
+      getCodeActions: async (_pid, req) => {
+        order.push(`codeActions:${(req.only ?? []).join(',')}`);
+        return [
+          {
+            title: 'Add missing import',
+            kind: 'source.addMissingImports',
+            edit: {
+              changes: [
+                {
+                  path: 'src/App.tsx',
+                  edits: [
+                    {
+                      range: { line: 1, column: 1, endLine: 1, endColumn: 1 },
+                      newText: "import { useState } from 'react';\n",
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ];
+      },
+      applyClosedEdits: async () => undefined,
+      executeCommand: async () => undefined,
+    },
+    formatRequest: async (_pid, req) => {
+      order.push('formatRequest');
+      formattedInput = req.content;
+      return {
+        formatted: true,
+        formatterId: 'formatter.prettier',
+        edits: [
+          {
+            range: { line: 1, column: 1, endLine: 3, endColumn: 1 },
+            newText: "import { useState } from 'react';\n\nconst x = useState(0);\n",
+          },
+        ],
+      };
+    },
+  });
+
+  assert.deepEqual(order, [
+    'codeActions:source.addMissingImports,source.fixAll',
+    'atelier.autoFixOnSave',
+    'formatRequest',
+    'atelier.formatOnSave',
+  ]);
+  assert.equal(formattedInput, "import { useState } from 'react';\nconst x=useState(0)\n");
+  assert.equal(finalSaved, "import { useState } from 'react';\n\nconst x = useState(0);\n");
+
+  // 2. Auto-Fix timeout degrades silently and still runs Format on Save + returns content
+  buffer = 'const y=2\n';
+  version = 10;
+  const savedAfterTimeout = await runSavePipeline({
+    editor: fakeEditor,
+    projectId: 'proj-save',
+    filePath: 'src/App.tsx',
+    snapshot: makeCombinedSnapshot(true, true),
+    monacoLanguage: 'typescript',
+    autoFixTimeoutMs: 20,
+    autoFixDeps: {
+      flushSyncNow: async () => undefined,
+      getModelMarkers: () => [],
+      getCodeActions: (_pid, _req, signal) =>
+        new Promise((resolve) => {
+          const t = setTimeout(() => resolve([]), 500);
+          signal?.addEventListener(
+            'abort',
+            () => {
+              clearTimeout(t);
+              resolve([]);
+            },
+            { once: true },
+          );
+        }),
+      applyClosedEdits: async () => undefined,
+      executeCommand: async () => undefined,
+    },
+    formatRequest: async () => ({
+      formatted: true,
+      formatterId: 'formatter.prettier',
+      edits: [
+        { range: { line: 1, column: 1, endLine: 2, endColumn: 1 }, newText: 'const y = 2;\n' },
+      ],
+    }),
+  });
+  assert.equal(savedAfterTimeout, 'const y = 2;\n');
 });

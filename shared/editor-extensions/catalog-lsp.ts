@@ -1,9 +1,17 @@
 /**
  * @file 维护宿主内置 LSP 语言服务扩展目录（单向依赖 shared/editor-extensions/types）。
  * @implementation 声明内置与社区托管 LSP 扩展清单及声明式 launchSpec 启动契约，供服务端 GenericStdioLspAdapter 单源驱动。
- * @updated 2026-12-28T14:05:00-08:00
+ * @updated 2026-12-30T05:25:00-08:00
  */
 import type { EditorExtensionManifest, EditorExtensionSettingField } from './types.js';
+
+const FIX_ON_SAVE_SETTING_FIELD: EditorExtensionSettingField = {
+  key: 'fixOnSave',
+  type: 'boolean',
+  labelKey: 'editorExtensions.settings.fixOnSave.label',
+  descriptionKey: 'editorExtensions.settings.fixOnSave.description',
+  defaultValue: true,
+};
 
 const REGISTRY_SETTINGS_FIELDS: readonly EditorExtensionSettingField[] = [
   {
@@ -58,6 +66,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
       hookId: 'typescript',
     },
     settingsSchema: [
+      FIX_ON_SAVE_SETTING_FIELD,
       {
         key: 'engine',
         type: 'enum',
@@ -162,7 +171,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
         },
       },
     },
-    settingsSchema: [...REGISTRY_SETTINGS_FIELDS],
+    settingsSchema: [FIX_ON_SAVE_SETTING_FIELD, ...REGISTRY_SETTINGS_FIELDS],
   },
   {
     id: 'lsp.ruff',
@@ -180,6 +189,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
       rootMarkers: ['ruff.toml', '.ruff.toml', 'pyproject.toml', 'setup.cfg'],
       probeStrategy: 'python',
     },
+    settingsSchema: [FIX_ON_SAVE_SETTING_FIELD],
   },
   {
     id: 'lsp.go',
@@ -211,6 +221,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
         },
       },
     },
+    settingsSchema: [FIX_ON_SAVE_SETTING_FIELD],
   },
   {
     id: 'lsp.rust',
@@ -236,6 +247,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
         },
       },
     },
+    settingsSchema: [FIX_ON_SAVE_SETTING_FIELD],
   },
   {
     id: 'lsp.html',
@@ -397,6 +409,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
       rootMarkers: ['compile_commands.json', '.clangd', 'CMakeLists.txt', 'Makefile'],
       probeStrategy: 'c-cpp',
     },
+    settingsSchema: [FIX_ON_SAVE_SETTING_FIELD],
   },
   {
     id: 'lsp.java',
@@ -427,6 +440,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
       initializeTimeoutMs: 60_000,
       hookId: 'java',
     },
+    settingsSchema: [FIX_ON_SAVE_SETTING_FIELD],
   },
   {
     id: 'lsp.vue',
@@ -465,7 +479,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
       probeStrategy: 'node',
       hookId: 'vue',
     },
-    settingsSchema: [...REGISTRY_SETTINGS_FIELDS],
+    settingsSchema: [FIX_ON_SAVE_SETTING_FIELD, ...REGISTRY_SETTINGS_FIELDS],
   },
   {
     id: 'lsp.svelte',
@@ -495,7 +509,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
       },
       probeStrategy: 'node',
     },
-    settingsSchema: [...REGISTRY_SETTINGS_FIELDS],
+    settingsSchema: [FIX_ON_SAVE_SETTING_FIELD, ...REGISTRY_SETTINGS_FIELDS],
   },
   {
     id: 'lsp.zig',
@@ -513,6 +527,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
       rootMarkers: ['build.zig', 'build.zig.zon'],
       probeStrategy: 'system',
     },
+    settingsSchema: [FIX_ON_SAVE_SETTING_FIELD],
   },
   {
     id: 'lsp.toml',
@@ -547,6 +562,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
       rootMarkers: ['.luarc.json', '.luarc.jsonc', '.git'],
       probeStrategy: 'system',
     },
+    settingsSchema: [FIX_ON_SAVE_SETTING_FIELD],
   },
   {
     id: 'lsp.prisma',
@@ -671,6 +687,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
       probeStrategy: 'jvm',
       initializeTimeoutMs: 60_000,
     },
+    settingsSchema: [FIX_ON_SAVE_SETTING_FIELD],
   },
   {
     id: 'lsp.ast-grep',
@@ -691,6 +708,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
       requireRootMarker: false,
       hookId: 'ast-grep',
     },
+    settingsSchema: [FIX_ON_SAVE_SETTING_FIELD],
   },
   {
     id: 'lsp.oxlint',
@@ -785,6 +803,7 @@ export const BUILTIN_LSP_EXTENSIONS: readonly EditorExtensionManifest[] = [
       hookId: 'oxlint',
     },
     settingsSchema: [
+      FIX_ON_SAVE_SETTING_FIELD,
       {
         key: 'run',
         type: 'enum',

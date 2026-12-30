@@ -232,6 +232,9 @@ export const ZH_PANELS_MESSAGES = {
   'editorExtensions.settings.formatOnSave.label': '保存时自动格式化（Format on Save）',
   'editorExtensions.settings.formatOnSave.description':
     '按 Cmd/Ctrl+S 保存前自动执行格式化（2.5s 超时保护，不阻塞保存）。',
+  'editorExtensions.settings.fixOnSave.label': '保存时自动修复（Auto-Fix on Save）',
+  'editorExtensions.settings.fixOnSave.description':
+    '按 Cmd/Ctrl+S 保存前自动补全缺失导入并应用 LSP source.fixAll 修复，再执行格式化（1.5s 超时保护，不阻塞保存）。',
   'editorExtensions.settings.emmetDefaultLang.label': 'HTML 默认语言属性（lang）',
   'editorExtensions.settings.emmetDefaultLang.description':
     '展开 HTML 模板（!）时默认写入的 lang 属性值，例如 en 或 zh-CN。',

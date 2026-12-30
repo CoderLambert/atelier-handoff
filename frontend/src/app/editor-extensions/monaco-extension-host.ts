@@ -294,7 +294,8 @@ export class MonacoExtensionHost {
           dispose() {
             mountCallbacks.delete(wrapped);
             for (const [editor, d] of owned.entries()) {
-              record.editorDisposables.get(editor)?.delete(d);
+              const removed = record.editorDisposables.get(editor)?.delete(d) ?? false;
+              if (!removed) continue;
               try {
                 d.dispose();
               } catch {

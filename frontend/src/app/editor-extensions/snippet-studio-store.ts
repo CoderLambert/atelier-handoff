@@ -1,10 +1,10 @@
 /**
  * @file 维护代码片段工作台（Snippet Studio）的全局开关与初始种子状态（支持从编辑器选区或快捷动作唤起）。
- * @implementation 基于 useSyncExternalStore 的轻量外部状态容器，避免在工作区顶层堆砌模态框状态。
- * @updated 2026-12-30T16:20:00+08:00
+ * @implementation 基于 useSyncExternalStore 的轻量外部状态容器，支持透传选区正文与反向提取的声明式自动导入列表，避免在工作区顶层堆砌模态框状态。
+ * @updated 2026-12-30T05:20:00-08:00
  */
 import { useSyncExternalStore } from 'react';
-import type { SnippetPackSourceLayer } from '@shared/editor-extensions';
+import type { SnippetImportSpec, SnippetPackSourceLayer } from '@shared/editor-extensions';
 
 export interface SnippetStudioSeed {
   readonly projectId?: string | null;
@@ -12,6 +12,7 @@ export interface SnippetStudioSeed {
   readonly initialPackId?: string;
   readonly initialLanguage?: string;
   readonly selectionBody?: string;
+  readonly selectionImports?: readonly SnippetImportSpec[];
 }
 
 export interface SnippetStudioState {

@@ -1,7 +1,7 @@
 /**
  * @file 内置 Vue 3 Composition API 只读基线片段包。
- * @implementation 提供 <script setup> 单文件组件骨架、watch 清理回调与 computed 派生计算模板，全量带稳定语义 ID。
- * @updated 2026-12-30T14:25:00+08:00
+ * @implementation 提供 <script setup> 单文件组件骨架、watch 清理回调与 computed 派生计算模板，全量带稳定语义 ID 与声明式自动导入。
+ * @updated 2026-12-30T05:17:00-08:00
  */
 import type { SnippetPackFile } from '../snippet-schema.js';
 
@@ -57,6 +57,7 @@ export const BUILTIN_VUE_SNIPPET_PACK: SnippetPackFile = {
       notes: ['侦听 reactive 对象属性时应传入 getter 函数 () => state.field。'],
       docsUrl: 'https://vuejs.org/guide/essentials/watchers.html',
       previewLanguage: 'ts',
+      imports: [{ module: 'vue', named: ['watch'] }],
       body: [
         'watch(',
         '  () => ${1:source.value},',

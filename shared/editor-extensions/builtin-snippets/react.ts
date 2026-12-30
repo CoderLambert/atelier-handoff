@@ -1,7 +1,7 @@
 /**
  * @file 内置 React & TypeScript 只读基线片段包（全量稳定语义 ID）。
  * @implementation 保留 PR #199 全部 14 条 React/TS 片段并补齐稳定 id、whenToUse、tags 与 supportsSurround 能力，作为 builtin 层唯一事实源。
- * @updated 2026-12-30T14:25:00+08:00
+ * @updated 2026-12-30T05:17:00-08:00
  */
 import type { SnippetPackFile } from '../snippet-schema.js';
 
@@ -83,6 +83,7 @@ export const BUILTIN_REACT_SNIPPET_PACK: SnippetPackFile = {
         '初始化开销较大时传入惰性初始化函数 useState(() => computeInitial())，避免每次重渲染重复执行。',
       ],
       docsUrl: 'https://react.dev/reference/react/useState',
+      imports: [{ module: 'react', named: ['useState'] }],
       body: 'const [${1:state}, set${1/(.*)/${1:/capitalize}/}] = useState(${2:initialValue});',
       example: 'const [count, setCount] = useState(0);',
       source: { origin: 'builtin' },
@@ -101,6 +102,7 @@ export const BUILTIN_REACT_SNIPPET_PACK: SnippetPackFile = {
         '异步请求或订阅务必在 return () => { ... } 清理函数中取消，防止竞态与内存泄漏。',
       ],
       docsUrl: 'https://react.dev/reference/react/useEffect',
+      imports: [{ module: 'react', named: ['useEffect'] }],
       body: ['useEffect(() => {', '  $1', '  return () => {', '    $2', '  };', '}, [$3]);'],
       source: { origin: 'builtin' },
     },
@@ -118,6 +120,7 @@ export const BUILTIN_REACT_SNIPPET_PACK: SnippetPackFile = {
         '仅用于确有性能开销的计算或向 React.memo 子组件稳定传递引用，避免对简单运算过度缓存。',
       ],
       docsUrl: 'https://react.dev/reference/react/useMemo',
+      imports: [{ module: 'react', named: ['useMemo'] }],
       body: ['const ${1:memoized} = useMemo(() => {', '  return $2;', '}, [$3]);'],
       example: 'const visibleItems = useMemo(() => items.filter((i) => i.active), [items]);',
       source: { origin: 'builtin' },
@@ -136,6 +139,7 @@ export const BUILTIN_REACT_SNIPPET_PACK: SnippetPackFile = {
         '若回调内部引用了最新状态，请列入依赖数组或改用 setState(prev => ...) 减少依赖。',
       ],
       docsUrl: 'https://react.dev/reference/react/useCallback',
+      imports: [{ module: 'react', named: ['useCallback'] }],
       body: ['const ${1:callback} = useCallback(($2) => {', '  $3', '}, [$4]);'],
       source: { origin: 'builtin' },
     },
@@ -153,6 +157,7 @@ export const BUILTIN_REACT_SNIPPET_PACK: SnippetPackFile = {
         '避免在渲染过程中读写 ref.current，应在事件处理器或 useEffect 中访问。',
       ],
       docsUrl: 'https://react.dev/reference/react/useRef',
+      imports: [{ module: 'react', named: ['useRef'] }],
       body: 'const ${1:ref} = useRef<${2:HTMLDivElement} | null>(null);',
       source: { origin: 'builtin' },
     },
@@ -169,6 +174,7 @@ export const BUILTIN_REACT_SNIPPET_PACK: SnippetPackFile = {
         '建议封装自定义 Hook（如 useAuth）并在缺失 Provider 时抛出清晰错误。',
       ],
       docsUrl: 'https://react.dev/reference/react/useContext',
+      imports: [{ module: 'react', named: ['useContext'] }],
       body: 'const ${1:value} = useContext(${2:MyContext});',
       source: { origin: 'builtin' },
     },
@@ -186,6 +192,7 @@ export const BUILTIN_REACT_SNIPPET_PACK: SnippetPackFile = {
         'dispatch 函数引用在组件生命周期内保持稳定，可安全传给子组件或列入依赖。',
       ],
       docsUrl: 'https://react.dev/reference/react/useReducer',
+      imports: [{ module: 'react', named: ['useReducer'] }],
       body: 'const [${1:state}, ${2:dispatch}] = useReducer(${3:reducer}, ${4:initialState});',
       source: { origin: 'builtin' },
     },
@@ -203,6 +210,7 @@ export const BUILTIN_REACT_SNIPPET_PACK: SnippetPackFile = {
         '返回对象或元组时尽量保持字段语义清晰，便于调用方按需解构。',
       ],
       docsUrl: 'https://react.dev/learn/reusing-logic-with-custom-hooks',
+      imports: [{ module: 'react', named: ['useState'] }],
       body: [
         'export function use${1:Feature}(${2:initialValue}: ${3:string}) {',
         '  const [value, setValue] = useState(${2:initialValue});',
