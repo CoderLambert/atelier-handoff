@@ -1,7 +1,7 @@
 /**
  * @file 提供流式 Markdown 渲染和共享代码高亮加载器。
- * @implementation 组合 Streamdown、格式插件、标题锚点与 [TOC] 目录展开及安全 URL 过滤，允许调用方接管网页链接与代码块剪贴板写入。按需加载高亮器并缓存，失败后可重试。
- * @updated 2026-12-30T09:50:00-08:00
+ * @implementation 组合 Streamdown、格式插件、标题锚点与 [TOC]/目录列表卡片展开及安全 URL 过滤，允许调用方接管网页链接与代码块剪贴板写入。按需加载高亮器并缓存，失败后可重试。
+ * @updated 2026-12-30T11:12:00-08:00
  */
 import {
   createContext,
@@ -32,7 +32,13 @@ import {
 import { MarkdownCodeBlock } from './code-block-controls.js';
 import { markdownMessages, type MarkdownLocale, type MarkdownMessages } from './messages.js';
 import { rehypeSourceLine } from './source-line.js';
-import { extractMarkdownHeadings, rehypeTocAndHeadingIds, safeUrlTransform } from './toc.js';
+import {
+  extractMarkdownHeadings,
+  normalizeAnchorId,
+  rehypeTocAndHeadingIds,
+  safeUrlTransform,
+  slugifyHeading,
+} from './toc.js';
 
 export { markdownMessages } from './messages.js';
 export type { MarkdownLocale, MarkdownMessages } from './messages.js';
@@ -153,29 +159,56 @@ function createCodeComponent(
   };
 }
 
+let activeAnchorHitTimer: ReturnType<typeof setTimeout> | undefined;
+let activeAnchorHitEl: HTMLElement | null = null;
+
+function flashAnchorTarget(target: HTMLElement): void {
+  if (activeAnchorHitTimer !== undefined) {
+    clearTimeout(activeAnchorHitTimer);
+    activeAnchorHitTimer = undefined;
+  }
+  if (activeAnchorHitEl && activeAnchorHitEl !== target) {
+    activeAnchorHitEl.removeAttribute('data-md-anchor-hit');
+  }
+  target.setAttribute('data-md-anchor-hit', 'true');
+  activeAnchorHitEl = target;
+  activeAnchorHitTimer = setTimeout(() => {
+    target.removeAttribute('data-md-anchor-hit');
+    if (activeAnchorHitEl === target) {
+      activeAnchorHitEl = null;
+    }
+    activeAnchorHitTimer = undefined;
+  }, 1400);
+}
+
 function scrollToMarkdownAnchor(anchorEl: HTMLAnchorElement, rawHash: string): void {
   const rawId = rawHash.slice(1);
   if (!rawId) return;
-  let decodedId = rawId;
-  try {
-    decodedId = decodeURIComponent(rawId);
-  } catch {
-    decodedId = rawId;
-  }
+  const normalizedId = normalizeAnchorId(rawHash);
+  const lowerId = normalizedId.toLowerCase();
+  const sluggedId = slugifyHeading(normalizedId);
+
   const scope = anchorEl.closest('.atelier-markdown');
-  let target: Element | null = null;
+  let target: HTMLElement | null = null;
   if (scope) {
-    const candidates = scope.querySelectorAll<HTMLElement>('[id]');
-    for (const candidate of candidates) {
-      if (candidate.id === decodedId || candidate.id === rawId) {
-        target = candidate;
-        break;
-      }
-    }
+    const candidates = Array.from(scope.querySelectorAll<HTMLElement>('[id]'));
+    target =
+      candidates.find(
+        (candidate) =>
+          candidate.id === normalizedId ||
+          candidate.id === rawId ||
+          normalizeAnchorId(candidate.id) === normalizedId,
+      ) ??
+      candidates.find((candidate) => normalizeAnchorId(candidate.id).toLowerCase() === lowerId) ??
+      candidates.find(
+        (candidate) => slugifyHeading(normalizeAnchorId(candidate.id)) === sluggedId,
+      ) ??
+      null;
   }
-  target ??= document.getElementById(decodedId) ?? document.getElementById(rawId);
+  target ??= document.getElementById(normalizedId) ?? document.getElementById(rawId);
   if (target) {
     target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    flashAnchorTarget(target);
   }
 }
 
@@ -430,13 +463,16 @@ export const Markdown = memo(function Markdown({
 
   const docHeadings = useMemo(() => extractMarkdownHeadings(text), [text]);
   const rehypePlugins = useMemo(() => {
-    const withToc = [...safePlugins, () => rehypeTocAndHeadingIds(docHeadings)];
+    const withToc = [
+      ...safePlugins,
+      () => rehypeTocAndHeadingIds(docHeadings, translations.tocTitle),
+    ];
     if (!sourceLineMap) return withToc;
     if (sourceLineOffset > 0) {
       return [...withToc, () => rehypeSourceLine(sourceLineOffset)];
     }
     return [...withToc, rehypeSourceLine];
-  }, [docHeadings, sourceLineMap, sourceLineOffset]);
+  }, [docHeadings, sourceLineMap, sourceLineOffset, translations.tocTitle]);
 
   return (
     <MessageContext.Provider value={translations}>

@@ -1,7 +1,7 @@
 /**
  * @file 定义 Markdown 渲染器的独立双语消息接口。
- * @implementation 提供完整 Streamdown 控件和降级消息，允许消费者按语言选择并覆盖个别词条。
- * @updated 2026-12-27T21:08:00-08:00
+ * @implementation 提供完整 Streamdown 控件、目录卡片标题和降级消息，允许消费者按语言选择并覆盖个别词条。
+ * @updated 2026-12-30T11:12:00-08:00
  */
 import type { StreamdownTranslations } from 'streamdown';
 
@@ -13,6 +13,7 @@ export interface MarkdownMessages extends StreamdownTranslations {
   diagramCustomConfig: string;
   copyFailed: string;
   toggleWrap: string;
+  tocTitle: string;
 }
 
 export const markdownMessages = {
@@ -22,6 +23,7 @@ export const markdownMessages = {
     copyCode: '复制代码',
     copyFailed: '复制失败，已选中代码请按 Ctrl+C',
     toggleWrap: '切换自动换行',
+    tocTitle: '目录',
     copyLink: '复制链接',
     copyTable: '复制表格',
     copyTableAsCsv: '复制为 CSV',
@@ -64,6 +66,7 @@ export const markdownMessages = {
     copyCode: 'Copy code',
     copyFailed: 'Copy failed, code selected — press Ctrl+C',
     toggleWrap: 'Toggle word wrap',
+    tocTitle: 'Contents',
     copyLink: 'Copy link',
     copyTable: 'Copy table',
     copyTableAsCsv: 'Copy as CSV',
@@ -98,6 +101,6 @@ export const markdownMessages = {
     imageFallback: 'Image',
     diagramError: 'The diagram cannot be rendered right now. You can view the Mermaid source.',
     diagramTooLarge: 'Diagram source exceeds the display limit.',
-    diagramCustomConfig: 'The diagram contains custom runtime configuration.',
+    diagramCustomConfig: 'Diagram contains custom runtime config.',
   },
 } satisfies Record<MarkdownLocale, MarkdownMessages>;

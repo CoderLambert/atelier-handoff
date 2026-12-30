@@ -1,7 +1,7 @@
 /**
- * @file 验证 Markdown 组件对 GitHub 风格安全 HTML、XSS 过滤与本地/同源工作区图片的端到端渲染。
- * @implementation 使用 react-dom/server 静态渲染真实 Markdown 文档片段，确保 <p align="center"><sub>...</sub></p> 与工作区图片正常渲染且危险标签被清除。
- * @updated 2026-12-30T10:46:00-08:00
+ * @file 验证 Markdown 组件对 GitHub 风格安全 HTML、XSS 过滤、目录卡片升级与本地/同源工作区图片的端到端渲染。
+ * @implementation 使用 react-dom/server 静态渲染真实 Markdown 文档片段，确保 <p align="center"><sub>...</sub></p>、手动目录与工作区图片正常渲染且危险标签与 user-content- 锚点错配被清除。
+ * @updated 2026-12-30T11:13:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -24,7 +24,8 @@ test('Markdown renders safe GitHub HTML tags and strips XSS scripts/handlers', (
   const html = renderToStaticMarkup(
     createElement(Markdown, {
       text: source,
-      resolveImageSrc: (src: string) => `/api/projects/p1/files/raw?path=${encodeURIComponent(src)}`,
+      resolveImageSrc: (src: string) =>
+        `/api/projects/p1/files/raw?path=${encodeURIComponent(src)}`,
     }),
   );
 
@@ -47,6 +48,36 @@ test('Markdown renders safe GitHub HTML tags and strips XSS scripts/handlers', (
   assert.ok(!html.includes('<script'), html);
   assert.ok(!html.includes('onerror'), html);
   assert.ok(!html.includes('window.__xss'), html);
+});
+
+test('Markdown upgrades manual TOC lists inside centered HTML and strips user-content- anchor mismatch', () => {
+  const source = [
+    '<div align="center">',
+    '',
+    '# atelier.',
+    '',
+    '- [atelier.](#atelier)',
+    '  - [核心功能](#核心功能)',
+    '    - [方式一：安装桌面版（Linux x64）](#方式一安装桌面版linux-x64)',
+    '',
+    '</div>',
+    '',
+    '## 核心功能',
+    '',
+    '### 方式一：安装桌面版（Linux x64）',
+  ].join('\n');
+
+  const html = renderToStaticMarkup(createElement(Markdown, { text: source, locale: 'zh-CN' }));
+
+  assert.ok(html.includes('class="atelier-md-toc"'), html);
+  assert.ok(html.includes('data-toc-source="list"'), html);
+  assert.ok(html.includes('class="atelier-md-toc-header"'), html);
+  assert.ok(html.includes('目录'), html);
+  assert.ok(!html.includes('user-content-'), html);
+  assert.ok(html.includes('href="#核心功能"'), html);
+  assert.ok(html.includes('id="核心功能"'), html);
+  assert.ok(html.includes('href="#方式一安装桌面版linux-x64"'), html);
+  assert.ok(html.includes('id="方式一安装桌面版linux-x64"'), html);
 });
 
 test('Markdown accepts loopback desktop image URLs and rejects external untrusted URLs', () => {
