@@ -22,6 +22,7 @@ import {
   type ResolvedRailKeyTip,
 } from '@features/shortcuts';
 import './activity-rail.css';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const defaultFallbackGroups: ActivityRailPluginGroups = deriveRailPluginGroups(
   resolveWorkbenchPlugins({
@@ -159,40 +160,41 @@ export function ActivityRail({
       );
 
       return (
-        <button
-          key={entry.pluginId}
-          type="button"
-          data-plugin-id={entry.pluginId}
-          data-rail-id={entry.pluginId}
-          data-rail-kind="plugin-surface"
-          className={cn('activity-rail-btn', isSurfaceOpen && 'is-panel-open')}
-          aria-label={ariaLabel}
-          aria-pressed={isSurfaceOpen}
-          title={baseLabel}
-          onClick={() => {
-            if (existingTab && isSurfaceActive) {
-              pluginSurfaceRegistry.closeTab(existingTab.key);
-              return;
-            }
-            if (existingTab) {
-              pluginSurfaceRegistry.focusTab(existingTab.key);
-              return;
-            }
-            pluginSurfaceRegistry.requestOpenSurface(entry.pluginId, {
-              surfaceId,
-              resourceKey: surfaceId,
-              title: entry.surfaceTitle ?? baseLabel,
-            });
-            void trustedPluginLoader.activateByEvent(`onSurface:${surfaceId}`, entry.pluginId);
-          }}
-        >
-          <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
-          {keyTip ? (
-            <kbd className="activity-rail-keytip" aria-hidden="true">
-              {keyTip}
-            </kbd>
-          ) : null}
-        </button>
+        <AppTooltip key={entry.pluginId} content={baseLabel} side="right">
+          <button
+            type="button"
+            data-plugin-id={entry.pluginId}
+            data-rail-id={entry.pluginId}
+            data-rail-kind="plugin-surface"
+            className={cn('activity-rail-btn', isSurfaceOpen && 'is-panel-open')}
+            aria-label={ariaLabel}
+            aria-pressed={isSurfaceOpen}
+
+            onClick={() => {
+              if (existingTab && isSurfaceActive) {
+                pluginSurfaceRegistry.closeTab(existingTab.key);
+                return;
+              }
+              if (existingTab) {
+                pluginSurfaceRegistry.focusTab(existingTab.key);
+                return;
+              }
+              pluginSurfaceRegistry.requestOpenSurface(entry.pluginId, {
+                surfaceId,
+                resourceKey: surfaceId,
+                title: entry.surfaceTitle ?? baseLabel,
+              });
+              void trustedPluginLoader.activateByEvent(`onSurface:${surfaceId}`, entry.pluginId);
+            }}
+          >
+            <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+            {keyTip ? (
+              <kbd className="activity-rail-keytip" aria-hidden="true">
+                {keyTip}
+              </kbd>
+            ) : null}
+          </button>
+        </AppTooltip>
       );
     }
 
@@ -212,29 +214,30 @@ export function ActivityRail({
       const title = reason ? `${baseLabel} · ${reason}` : baseLabel;
 
       return (
-        <button
-          key={entry.pluginId}
-          ref={(el) => onToolButtonRef?.(panelId, el)}
-          type="button"
-          data-plugin-id={entry.pluginId}
-          data-rail-id={entry.pluginId}
-          data-rail-kind="right-panel"
-          className={cn('activity-rail-btn', isPanelOpen && 'is-panel-open')}
-          aria-label={ariaLabel}
-          aria-pressed={isPanelOpen}
-          disabled={disabled}
-          title={title}
-          onClick={(event) => {
-            if (!disabled) onToggleToolPanel?.(panelId, event.currentTarget);
-          }}
-        >
-          <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
-          {!disabled && keyTip ? (
-            <kbd className="activity-rail-keytip" aria-hidden="true">
-              {keyTip}
-            </kbd>
-          ) : null}
-        </button>
+        <AppTooltip key={entry.pluginId} content={title} side="right">
+          <button
+            ref={(el) => onToolButtonRef?.(panelId, el)}
+            type="button"
+            data-plugin-id={entry.pluginId}
+            data-rail-id={entry.pluginId}
+            data-rail-kind="right-panel"
+            className={cn('activity-rail-btn', isPanelOpen && 'is-panel-open')}
+            aria-label={ariaLabel}
+            aria-pressed={isPanelOpen}
+            disabled={disabled}
+
+            onClick={(event) => {
+              if (!disabled) onToggleToolPanel?.(panelId, event.currentTarget);
+            }}
+          >
+            <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+            {!disabled && keyTip ? (
+              <kbd className="activity-rail-keytip" aria-hidden="true">
+                {keyTip}
+              </kbd>
+            ) : null}
+          </button>
+        </AppTooltip>
       );
     }
 
@@ -243,44 +246,45 @@ export function ActivityRail({
     const title = isTickets && attentionLabel ? `${baseLabel} · ${attentionLabel}` : baseLabel;
 
     return (
-      <button
-        key={entry.pluginId}
-        type="button"
-        data-plugin-id={entry.pluginId}
-        data-rail-id={entry.pluginId}
-        data-rail-kind="main-view"
-        className={cn('activity-rail-btn', isActive && 'is-active')}
-        aria-label={ariaLabel}
-        aria-current={isActive ? 'page' : undefined}
-        title={title}
-        onClick={() => {
-          if (
-            entry.viewId === 'chat' ||
-            entry.viewId === 'tickets' ||
-            entry.viewId === 'extensions' ||
-            entry.viewId === 'agents' ||
-            entry.viewId === 'schedules'
-          ) {
-            onSelectNav(entry.viewId);
-            return;
-          }
-          if (entry.viewPath) {
-            onSelectPluginView?.(entry.viewPath);
-          }
-        }}
-      >
-        <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
-        {isTickets && needsAttentionCount > 0 ? (
-          <span className="activity-rail-badge" aria-hidden="true">
-            {needsAttentionCount > 99 ? '99+' : needsAttentionCount}
-          </span>
-        ) : null}
-        {keyTip ? (
-          <kbd className="activity-rail-keytip" aria-hidden="true">
-            {keyTip}
-          </kbd>
-        ) : null}
-      </button>
+      <AppTooltip key={entry.pluginId} content={title} side="right">
+        <button
+          type="button"
+          data-plugin-id={entry.pluginId}
+          data-rail-id={entry.pluginId}
+          data-rail-kind="main-view"
+          className={cn('activity-rail-btn', isActive && 'is-active')}
+          aria-label={ariaLabel}
+          aria-current={isActive ? 'page' : undefined}
+
+          onClick={() => {
+            if (
+              entry.viewId === 'chat' ||
+              entry.viewId === 'tickets' ||
+              entry.viewId === 'extensions' ||
+              entry.viewId === 'agents' ||
+              entry.viewId === 'schedules'
+            ) {
+              onSelectNav(entry.viewId);
+              return;
+            }
+            if (entry.viewPath) {
+              onSelectPluginView?.(entry.viewPath);
+            }
+          }}
+        >
+          <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+          {isTickets && needsAttentionCount > 0 ? (
+            <span className="activity-rail-badge" aria-hidden="true">
+              {needsAttentionCount > 99 ? '99+' : needsAttentionCount}
+            </span>
+          ) : null}
+          {keyTip ? (
+            <kbd className="activity-rail-keytip" aria-hidden="true">
+              {keyTip}
+            </kbd>
+          ) : null}
+        </button>
+      </AppTooltip>
     );
   };
 
@@ -340,37 +344,41 @@ export function ActivityRail({
         </nav>
       </div>
       <div className="activity-rail-footer">
-        <button
-          type="button"
-          data-rail-id="footer.search"
-          className="activity-rail-btn"
-          aria-label={nav('sidebar.search')}
-          title={nav('sidebar.search')}
-          onClick={onOpenSearch}
-        >
-          <Search size={18} strokeWidth={1.9} aria-hidden="true" />
-          {railKeyTipById.get('footer.search')?.key ? (
-            <kbd className="activity-rail-keytip" aria-hidden="true">
-              {railKeyTipById.get('footer.search')?.key}
-            </kbd>
-          ) : null}
-        </button>
-        <button
-          type="button"
-          data-rail-id="footer.settings"
-          className={cn('activity-rail-btn', activeNav === 'settings' && 'is-active')}
-          aria-label={nav('sidebar.settings')}
-          aria-current={activeNav === 'settings' ? 'page' : undefined}
-          title={nav('sidebar.settings')}
-          onClick={onOpenSettings}
-        >
-          <Settings size={18} strokeWidth={1.9} aria-hidden="true" />
-          {railKeyTipById.get('footer.settings')?.key ? (
-            <kbd className="activity-rail-keytip" aria-hidden="true">
-              {railKeyTipById.get('footer.settings')?.key}
-            </kbd>
-          ) : null}
-        </button>
+        <AppTooltip content={nav('sidebar.search')} side="right">
+          <button
+            type="button"
+            data-rail-id="footer.search"
+            className="activity-rail-btn"
+            aria-label={nav('sidebar.search')}
+
+            onClick={onOpenSearch}
+          >
+            <Search size={18} strokeWidth={1.9} aria-hidden="true" />
+            {railKeyTipById.get('footer.search')?.key ? (
+              <kbd className="activity-rail-keytip" aria-hidden="true">
+                {railKeyTipById.get('footer.search')?.key}
+              </kbd>
+            ) : null}
+          </button>
+        </AppTooltip>
+        <AppTooltip content={nav('sidebar.settings')} side="right">
+          <button
+            type="button"
+            data-rail-id="footer.settings"
+            className={cn('activity-rail-btn', activeNav === 'settings' && 'is-active')}
+            aria-label={nav('sidebar.settings')}
+            aria-current={activeNav === 'settings' ? 'page' : undefined}
+
+            onClick={onOpenSettings}
+          >
+            <Settings size={18} strokeWidth={1.9} aria-hidden="true" />
+            {railKeyTipById.get('footer.settings')?.key ? (
+              <kbd className="activity-rail-keytip" aria-hidden="true">
+                {railKeyTipById.get('footer.settings')?.key}
+              </kbd>
+            ) : null}
+          </button>
+        </AppTooltip>
       </div>
     </aside>
   );

@@ -18,6 +18,7 @@ import {
   type WorkbenchNavigationSnapshot,
 } from '../workbench-navigation-store';
 import { startWindowPointerResize } from './shell-helpers';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export interface WorkbenchAgentSidebarProps {
   readonly navState: WorkbenchNavigationSnapshot;
@@ -72,40 +73,47 @@ export function WorkbenchAgentSidebar({
           <div className="wb-agent-sidebar-title-wrap">
             <Bot className="size-3.5 shrink-0" aria-hidden="true" />
             <span className="wb-agent-sidebar-badge">{t('workbench.agentSidebarRegion')}</span>
-            <span className="wb-agent-sidebar-session" title={sessionTitle}>
-              {sessionTitle || t('workbench.agentNewChat')}
-            </span>
+            <AppTooltip content={sessionTitle} side="bottom">
+              <span className="wb-agent-sidebar-session">
+                {sessionTitle || t('workbench.agentNewChat')}
+              </span>
+            </AppTooltip>
             {navState.backgroundAiState === 'streaming' ? (
-              <span
-                className="wb-ai-dot"
-                data-ai-state="streaming"
-                role="status"
-                aria-label={aiStatusLabel}
-                title={aiStatusLabel}
-              />
+              <AppTooltip content={aiStatusLabel} side="bottom">
+                <span
+                  className="wb-ai-dot"
+                  data-ai-state="streaming"
+                  role="status"
+                  aria-label={aiStatusLabel}
+                />
+              </AppTooltip>
             ) : null}
           </div>
           <div className="wb-agent-sidebar-actions">
-            <Button
-              type="button"
-              size="icon-xs"
-              variant="ghost"
-              aria-label={t('workbench.expandAgentChat')}
-              title={t('workbench.expandAgentChat')}
-              onClick={onReturnToChat}
-            >
-              <Maximize2 className="size-3.5" aria-hidden="true" />
-            </Button>
-            <Button
-              type="button"
-              size="icon-xs"
-              variant="ghost"
-              aria-label={t('workbench.closeAgentSidebar')}
-              title={t('workbench.closeAgentSidebar')}
-              onClick={() => workbenchNavigationStore.setAgentSidebarOpen(false)}
-            >
-              <X className="size-3.5" aria-hidden="true" />
-            </Button>
+            <AppTooltip content={t('workbench.expandAgentChat')} side="bottom">
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                aria-label={t('workbench.expandAgentChat')}
+
+                onClick={onReturnToChat}
+              >
+                <Maximize2 className="size-3.5" aria-hidden="true" />
+              </Button>
+            </AppTooltip>
+            <AppTooltip content={t('workbench.closeAgentSidebar')} side="bottom">
+              <Button
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                aria-label={t('workbench.closeAgentSidebar')}
+
+                onClick={() => workbenchNavigationStore.setAgentSidebarOpen(false)}
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </Button>
+            </AppTooltip>
           </div>
         </div>
         <div className="wb-agent-sidebar-body">{agentSidebar}</div>

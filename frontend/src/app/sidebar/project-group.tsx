@@ -20,6 +20,7 @@ import type { ProjectSessionGroup } from '../session/tree';
 import { SidebarSessionGroupBody } from './session-group-body';
 import type { SessionAction } from './session-menu';
 import type { ActiveSessionDrag } from './session-row';
+import { AppTooltip } from '@components/ui/tooltip';
 
 const PROJECT_DRAG_MIME = 'application/x-atelier-project';
 const GROUP_LAYOUT_TRANSITION: Transition = {
@@ -265,33 +266,39 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
         onDragStart={canDragProject ? handleProjectDragStart : undefined}
         onDragEnd={canDragProject ? handleProjectDragEnd : undefined}
       >
-        <button
-          type="button"
-          className="sidebar-project-toggle"
-          aria-expanded={expanded}
-          aria-controls={groupDomId}
-          title={group.project?.path ?? projectTitle}
-          onClick={() => onToggleProject(group.projectId, expanded)}
-          disabled={Boolean(filter)}
-        >
-          <Chevron aria-hidden="true" />
-          <FolderOpen aria-hidden="true" />
-          <span className="truncate">{projectTitle}</span>
-          {group.sessionCount > 0 ? (
-            <span className="sidebar-project-count">{numberFormat.format(group.sessionCount)}</span>
-          ) : null}
-        </button>
-        {canCreate ? (
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            className="sidebar-project-new"
-            aria-label={t('sidebar.newProjectSession', { title: projectTitle })}
-            title={t('sidebar.newProjectSession', { title: projectTitle })}
-            onClick={() => (onNewProject ? onNewProject(group.projectId) : onNew())}
+        <AppTooltip content={group.project?.path ?? projectTitle} side="top">
+          <button
+            type="button"
+            className="sidebar-project-toggle"
+            aria-expanded={expanded}
+            aria-controls={groupDomId}
+
+            onClick={() => onToggleProject(group.projectId, expanded)}
+            disabled={Boolean(filter)}
           >
-            <Plus aria-hidden="true" />
-          </Button>
+            <Chevron aria-hidden="true" />
+            <FolderOpen aria-hidden="true" />
+            <span className="truncate">{projectTitle}</span>
+            {group.sessionCount > 0 ? (
+              <span className="sidebar-project-count">
+                {numberFormat.format(group.sessionCount)}
+              </span>
+            ) : null}
+          </button>
+        </AppTooltip>
+        {canCreate ? (
+          <AppTooltip content={t('sidebar.newProjectSession', { title: projectTitle })} side="top">
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              className="sidebar-project-new"
+              aria-label={t('sidebar.newProjectSession', { title: projectTitle })}
+
+              onClick={() => (onNewProject ? onNewProject(group.projectId) : onNew())}
+            >
+              <Plus aria-hidden="true" />
+            </Button>
+          </AppTooltip>
         ) : null}
       </div>
       <SidebarSessionGroupBody

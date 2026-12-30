@@ -7,6 +7,7 @@ import { memo } from 'react';
 import { FolderPlus } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export const SidebarFooter = memo(function SidebarFooter({
   onProjects,
@@ -16,18 +17,19 @@ export const SidebarFooter = memo(function SidebarFooter({
   const { t } = useUiTranslation('navigation');
   return (
     <div className="sidebar-bottom">
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="sidebar-footer-item"
-        onClick={onProjects}
-        aria-label={t('sidebar.addProject')}
-        title={t('sidebar.workspaceSettings')}
-      >
-        <FolderPlus aria-hidden="true" />
-        <span className="truncate">{t('sidebar.addProject')}</span>
-      </Button>
+      <AppTooltip content={t('sidebar.workspaceSettings')} side="top">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="sidebar-footer-item"
+          onClick={onProjects}
+          aria-label={t('sidebar.addProject')}
+        >
+          <FolderPlus aria-hidden="true" />
+          <span className="truncate">{t('sidebar.addProject')}</span>
+        </Button>
+      </AppTooltip>
     </div>
   );
 });

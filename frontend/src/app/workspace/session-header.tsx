@@ -10,6 +10,7 @@ import { Button } from '@components/ui/button';
 import { SessionWorktree } from '@features/git';
 import { useUiTranslation } from '@/i18n';
 import { useProjectGitBranch } from '@/use-query/git/use-git-overview';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export function WorkspaceSessionBranch({
   context: { project, workspace },
@@ -37,30 +38,34 @@ export function WorkspaceSessionBranch({
   const description = t('worktree.currentBranch', { branch: label });
   if (readOnly || !onOpen) {
     return (
-      <span
-        className="workspace-branch-trigger workspace-branch-readonly"
-        title={description}
-        aria-label={description}
-      >
-        <GitBranch aria-hidden="true" />
-        <span className="truncate">{label}</span>
-      </span>
+      <AppTooltip content={description} side="bottom">
+        <span
+          className="workspace-branch-trigger workspace-branch-readonly"
+
+          aria-label={description}
+        >
+          <GitBranch aria-hidden="true" />
+          <span className="truncate">{label}</span>
+        </span>
+      </AppTooltip>
     );
   }
   return (
-    <Button
-      size="xs"
-      variant="ghost"
-      className="workspace-branch-trigger"
-      title={description}
-      aria-label={description}
-      aria-description={workspace?.mode === 'linked' ? t('scope.managed') : undefined}
-      disabled={disabled}
-      onClick={onOpen}
-    >
-      <GitBranch data-icon="inline-start" aria-hidden="true" />
-      <span className="truncate">{label}</span>
-    </Button>
+    <AppTooltip content={description} side="bottom">
+      <Button
+        size="xs"
+        variant="ghost"
+        className="workspace-branch-trigger"
+
+        aria-label={description}
+        aria-description={workspace?.mode === 'linked' ? t('scope.managed') : undefined}
+        disabled={disabled}
+        onClick={onOpen}
+      >
+        <GitBranch data-icon="inline-start" aria-hidden="true" />
+        <span className="truncate">{label}</span>
+      </Button>
+    </AppTooltip>
   );
 }
 
@@ -109,17 +114,14 @@ export function WorkspaceSessionHeader({
           </Button>
         ) : null}
         {snapshot.agent ? (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={onOpenAgents}
-            title={t('session.manageAgent')}
-          >
-            {t('session.agentVersion', {
-              name: snapshot.agent.name,
-              version: snapshot.agent.version,
-            })}
-          </Button>
+          <AppTooltip content={t('session.manageAgent')} side="bottom">
+            <Button size="sm" variant="outline" onClick={onOpenAgents}>
+              {t('session.agentVersion', {
+                name: snapshot.agent.name,
+                version: snapshot.agent.version,
+              })}
+            </Button>
+          </AppTooltip>
         ) : null}
       </div>
       {worktreeNotice ? (

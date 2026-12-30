@@ -20,6 +20,7 @@ import type { Session } from '@shared/types';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { SessionAction } from '../types';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export type { SessionAction } from '../types';
 
@@ -56,17 +57,18 @@ export function SidebarSessionMenu({
   const showOrderGroup = canReorder && Boolean(onPin || onUnpin || onMove);
   return (
     <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="sidebar-session-menu-trigger"
-          aria-label={t('sessionMenu.manage', { title: session.title })}
-          title={t('sessionMenu.manage', { title: session.title })}
-        >
-          <Ellipsis aria-hidden="true" />
-        </Button>
-      </DropdownMenu.Trigger>
+      <AppTooltip content={t('sessionMenu.manage', { title: session.title })} side="top">
+        <DropdownMenu.Trigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="sidebar-session-menu-trigger"
+            aria-label={t('sessionMenu.manage', { title: session.title })}
+          >
+            <Ellipsis aria-hidden="true" />
+          </Button>
+        </DropdownMenu.Trigger>
+      </AppTooltip>
       <DropdownMenu.Portal container={boundary}>
         <DropdownMenu.Content
           className="sidebar-session-menu"

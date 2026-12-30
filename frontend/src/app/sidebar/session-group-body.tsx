@@ -18,6 +18,7 @@ import {
   type ActiveSessionDrag,
   type SessionProjectSubtitle,
 } from './session-row';
+import { AppTooltip } from '@components/ui/tooltip';
 
 export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
   groupId,
@@ -193,17 +194,19 @@ export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
             </button>
           ) : null}
           {hasManualOrder ? (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              className="sidebar-reset-order"
-              aria-label={t('sidebar.resetGroupOrder')}
-              title={t('sidebar.resetGroupOrder')}
-              onClick={() => onResetGroupOrder(groupId)}
-            >
-              <RotateCcw aria-hidden="true" />
-            </Button>
+            <AppTooltip content={t('sidebar.resetGroupOrder')} side="top">
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                className="sidebar-reset-order"
+                aria-label={t('sidebar.resetGroupOrder')}
+
+                onClick={() => onResetGroupOrder(groupId)}
+              >
+                <RotateCcw aria-hidden="true" />
+              </Button>
+            </AppTooltip>
           ) : null}
         </div>
       ) : null}
