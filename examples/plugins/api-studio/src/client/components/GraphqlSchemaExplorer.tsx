@@ -108,8 +108,8 @@ export function GraphqlSchemaExplorer({
   };
 
   const handleBack = () => {
-    if (navStack.length === 0) return;
-    const prev = navStack[navStack.length - 1]!;
+    const prev = navStack[navStack.length - 1];
+    if (!prev) return;
     setNavStack((s) => s.slice(0, -1));
     setSelected(prev);
     if (prev.kind === 'query') setActiveTab('queries');
@@ -128,7 +128,8 @@ export function GraphqlSchemaExplorer({
     else if (e.key === 'End') nextIdx = EXPLORER_TABS.length - 1;
     if (nextIdx >= 0) {
       e.preventDefault();
-      const target = EXPLORER_TABS[nextIdx]!;
+      const target = EXPLORER_TABS[nextIdx];
+      if (!target) return;
       setActiveTab(target);
       tabRefs.current[target]?.focus();
     }

@@ -112,7 +112,7 @@ export function GraphqlBodyPane({
           <span>{t('gqlSchemaBtn')}</span>
           {store.graphqlSchemas[activeTab.tabId] && (
             <span className="as-gql-schema-count as-tabular">
-              {store.graphqlSchemas[activeTab.tabId]!.schema.stats.totalTypes}
+              {store.graphqlSchemas[activeTab.tabId]?.schema.stats.totalTypes}
             </span>
           )}
         </button>

@@ -165,8 +165,10 @@ export function ImportSpecModal({
       else if (e.key === 'Home') nextIdx = 0;
       else if (e.key === 'End') nextIdx = filterTabs.length - 1;
       if (nextIdx >= 0) {
+        const nextTab = filterTabs[nextIdx];
+        if (!nextTab) return;
         e.preventDefault();
-        setDiffFilter(filterTabs[nextIdx]!.id);
+        setDiffFilter(nextTab.id);
         const container = e.currentTarget.parentElement;
         const nextBtn = container?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIdx];
         nextBtn?.focus();

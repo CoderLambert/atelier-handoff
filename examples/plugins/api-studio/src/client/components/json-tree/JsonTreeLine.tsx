@@ -58,7 +58,9 @@ export function JsonTreeLine({
           <button
             type="button"
             className="as-jtv-fold-btn"
-            onClick={() => onToggleCollapse(line.nodePath!)}
+            onClick={() => {
+              if (line.nodePath) onToggleCollapse(line.nodePath);
+            }}
             aria-label={line.collapsed ? 'Expand node' : 'Collapse node'}
             aria-expanded={!line.collapsed}
           >

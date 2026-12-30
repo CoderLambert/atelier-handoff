@@ -50,27 +50,35 @@ export function DocCodeSamplesSection({
             const curIdx = CODE_SAMPLE_LANGS.findIndex((item) => item.id === codeLang);
             if (e.key === 'ArrowRight') {
               e.preventDefault();
-              const next = CODE_SAMPLE_LANGS[(curIdx + 1) % CODE_SAMPLE_LANGS.length]!;
-              onChangeCodeLang(next.id);
-              codeTabRefs.current[next.id]?.focus();
+              const next = CODE_SAMPLE_LANGS[(curIdx + 1) % CODE_SAMPLE_LANGS.length];
+              if (next) {
+                onChangeCodeLang(next.id);
+                codeTabRefs.current[next.id]?.focus();
+              }
             } else if (e.key === 'ArrowLeft') {
               e.preventDefault();
               const prev =
                 CODE_SAMPLE_LANGS[
                   (curIdx - 1 + CODE_SAMPLE_LANGS.length) % CODE_SAMPLE_LANGS.length
-                ]!;
-              onChangeCodeLang(prev.id);
-              codeTabRefs.current[prev.id]?.focus();
+                ];
+              if (prev) {
+                onChangeCodeLang(prev.id);
+                codeTabRefs.current[prev.id]?.focus();
+              }
             } else if (e.key === 'Home') {
               e.preventDefault();
-              const first = CODE_SAMPLE_LANGS[0]!;
-              onChangeCodeLang(first.id);
-              codeTabRefs.current[first.id]?.focus();
+              const first = CODE_SAMPLE_LANGS[0];
+              if (first) {
+                onChangeCodeLang(first.id);
+                codeTabRefs.current[first.id]?.focus();
+              }
             } else if (e.key === 'End') {
               e.preventDefault();
-              const last = CODE_SAMPLE_LANGS[CODE_SAMPLE_LANGS.length - 1]!;
-              onChangeCodeLang(last.id);
-              codeTabRefs.current[last.id]?.focus();
+              const last = CODE_SAMPLE_LANGS[CODE_SAMPLE_LANGS.length - 1];
+              if (last) {
+                onChangeCodeLang(last.id);
+                codeTabRefs.current[last.id]?.focus();
+              }
             }
           }}
         >

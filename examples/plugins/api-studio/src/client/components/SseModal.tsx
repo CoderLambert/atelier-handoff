@@ -207,8 +207,10 @@ export function SseModalContent({ store, actions, sdk, ui, t }: SseModalProps): 
     else if (e.key === 'Home') nextIdx = 0;
     else if (e.key === 'End') nextIdx = tabs.length - 1;
     if (nextIdx !== null) {
+      const nextTab = tabs[nextIdx];
+      if (!nextTab) return;
       e.preventDefault();
-      setConfigTab(tabs[nextIdx]!);
+      setConfigTab(nextTab);
       focusSiblingTab(e, nextIdx);
     }
   };
@@ -221,8 +223,10 @@ export function SseModalContent({ store, actions, sdk, ui, t }: SseModalProps): 
     else if (e.key === 'Home') nextIdx = 0;
     else if (e.key === 'End') nextIdx = tabs.length - 1;
     if (nextIdx !== null) {
+      const nextTab = tabs[nextIdx];
+      if (!nextTab) return;
       e.preventDefault();
-      setViewTab(tabs[nextIdx]!);
+      setViewTab(nextTab);
       focusSiblingTab(e, nextIdx);
     }
   };

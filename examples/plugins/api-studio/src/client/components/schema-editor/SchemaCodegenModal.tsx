@@ -100,8 +100,10 @@ export function SchemaCodegenModal({
                 else if (e.key === 'Home') nextIdx = 0;
                 else if (e.key === 'End') nextIdx = order.length - 1;
                 if (nextIdx >= 0) {
+                  const nextLang = order[nextIdx];
+                  if (!nextLang) return;
                   e.preventDefault();
-                  setCodegenLang(order[nextIdx]!);
+                  setCodegenLang(nextLang);
                   setCopiedCode(false);
                   e.currentTarget
                     .querySelectorAll<HTMLButtonElement>('[role="tab"]')

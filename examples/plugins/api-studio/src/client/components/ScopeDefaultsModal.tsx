@@ -66,9 +66,10 @@ export function ScopeDefaultsModal({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [actions]);
 
-  if (!col || (target.kind === 'folder' && !folder)) return null;
-  const scopeId = target.kind === 'folder' ? folder!.id : col.id;
-  const scopeName = target.kind === 'folder' ? `${col.name} / ${folder!.name}` : col.name;
+  if (!col) return null;
+  if (target.kind === 'folder' && !folder) return null;
+  const scopeId = target.kind === 'folder' && folder ? folder.id : col.id;
+  const scopeName = target.kind === 'folder' && folder ? `${col.name} / ${folder.name}` : col.name;
 
   const handleSave = async () => {
     setSaving(true);
@@ -154,8 +155,10 @@ export function ScopeDefaultsModal({
               else if (e.key === 'Home') nextIdx = 0;
               else if (e.key === 'End') nextIdx = order.length - 1;
               if (nextIdx >= 0) {
+                const nextTab = order[nextIdx];
+                if (!nextTab) return;
                 e.preventDefault();
-                setTab(order[nextIdx]!);
+                setTab(nextTab);
                 e.currentTarget
                   .querySelectorAll<HTMLButtonElement>('[role="tab"]')
                   [nextIdx]?.focus();

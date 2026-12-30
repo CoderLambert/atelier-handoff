@@ -110,7 +110,9 @@ export function createCollectionsActions(
         collectionEndpointCounts: nextCounts,
         activeCollectionId: nextActiveColId,
         tabs: nextTabs,
-        activeTabId: activeStillExists ? runtime.getState().activeTabId : nextTabs[0]!.tabId,
+        activeTabId: activeStillExists
+          ? runtime.getState().activeTabId
+          : (nextTabs[0]?.tabId ?? null),
         schemaTabs: nextSchemaTabs,
         activeSchemaTabId: activeSchemaStillExists ? runtime.getState().activeSchemaTabId : null,
         schemasByCollection: nextSchemasByCol,
@@ -215,7 +217,9 @@ export function createCollectionsActions(
         collections: next,
         collectionEndpointCounts: nextCounts,
         tabs: nextTabs,
-        activeTabId: activeStillExists ? runtime.getState().activeTabId : nextTabs[0]!.tabId,
+        activeTabId: activeStillExists
+          ? runtime.getState().activeTabId
+          : (nextTabs[0]?.tabId ?? null),
       });
       if (runtime.refs.workerStorageMode === 'sqlite') {
         await runtime.sdk.worker.call(

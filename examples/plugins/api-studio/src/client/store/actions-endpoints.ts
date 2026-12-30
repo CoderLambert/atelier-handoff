@@ -141,7 +141,7 @@ export function createEndpointsActions(
       }
       const nextActive =
         runtime.getState().activeTabId === tabId
-          ? (nextTabs[Math.min(idx, nextTabs.length - 1)]?.tabId ?? nextTabs[0]!.tabId)
+          ? (nextTabs[Math.min(idx, nextTabs.length - 1)]?.tabId ?? nextTabs[0]?.tabId ?? null)
           : runtime.getState().activeTabId;
       runtime.setState({
         tabs: nextTabs,
@@ -252,7 +252,8 @@ export function createEndpointsActions(
       let isNewEndpoint = false;
 
       if (!targetColId) {
-        if (nextCollections.length === 0) {
+        const firstCol = nextCollections[0];
+        if (!firstCol) {
           const defaultCol: ApiCollection = {
             id: `col-default`,
             name: 'My APIs',
@@ -266,7 +267,7 @@ export function createEndpointsActions(
           targetColId = defaultCol.id;
           isNewEndpoint = true;
         } else {
-          targetColId = nextCollections[0]!.id;
+          targetColId = firstCol.id;
           isNewEndpoint = true;
           nextCollections = nextCollections.map((c) =>
             c.id === targetColId
@@ -365,7 +366,8 @@ export function createEndpointsActions(
         };
         targetBaseEp = baseEp;
         isNewEndpoint = true;
-        if (nextCollections.length === 0) {
+        const firstCol = nextCollections[0];
+        if (!firstCol) {
           const defaultCol: ApiCollection = {
             id: 'col-default',
             name: 'My APIs',
@@ -378,7 +380,7 @@ export function createEndpointsActions(
           nextCollections = [defaultCol];
           targetColId = defaultCol.id;
         } else {
-          targetColId = nextCollections[0]!.id;
+          targetColId = firstCol.id;
           nextCollections = nextCollections.map((c) =>
             c.id === targetColId
               ? { ...c, endpoints: [...c.endpoints, baseEp], updatedAt: nowIso }

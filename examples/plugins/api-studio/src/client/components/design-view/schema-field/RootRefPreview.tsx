@@ -57,7 +57,9 @@ export function RootRefPreview({
               <button
                 type="button"
                 className="as-ref-chip font-mono"
-                onClick={() => onJumpToSchema?.(node.refName!)}
+                onClick={() => {
+                  if (node.refName) onJumpToSchema?.(node.refName);
+                }}
               >
                 <span>{node.refName}</span>
               </button>
