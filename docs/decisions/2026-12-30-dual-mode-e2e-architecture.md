@@ -239,3 +239,66 @@ test('项目记忆条目新建后跨页面重载保持真实 Worker 落盘持久
 | **阶段 3：L2 组件真样式层与旧胶水清理**          | 抽离 `frontend/src/test-utils/happy-dom.ts`；启用 `project: component` 分批迁移 29 个 `esbuild + .css: empty` 测试并退役 `scripts/test-runtime-hook.mts`        | `npm run test:browser` 全绿，`npm run test:frontend` 耗时下降，全量门禁通过                                                                                |
 
 - **回退条件与路径**：全部新增测试代码收拢在 `tests/e2e/`，且未触碰生产 `dependencies`、数据库 Schema 或打包清单；若任一阶段需回退，仅需还原 `package.json`、`tsconfig*.json`、`knip.json` 对应条目并移除 `tests/e2e/`，既有 `npm test` 与 `scripts/smoke/*` 不受任何影响。
+
+---
+
+## 9. L2 组件测试提速引擎、公共封装套件与 L3 Surfaces 规范（阶段 3+ 演进）
+
+在阶段 3 完成全部 29 个 `.browser.test.ts` 迁移与旧 `chromium.launch` 测试清零后，为避免后续新增浏览器测试重复编写样板代码或拖慢执行节奏，统一采用以下提速机制、公共封装 API 与分层编写规范。
+
+### 9.1 L2 提速引擎（默认启用）
+
+1. **共享 Vendor Import Map（`tests/e2e/component/vendor-cache.ts`）**：
+   - 按 `package-lock.json` 哈希将 `react`、`react-dom`、`@radix-ui/*`、`@tanstack/react-query`、`lucide-react`、`i18next`、`react-i18next`、`@reduxjs/toolkit`、`react-redux`、`zod` 一次性预编译至 `test-results/.component-vendor-cache/<hash>/`（启用 `splitting: true` 确保单一 React 实例）。
+   - `tests/e2e/drivers/component-bundle.ts` 通过静态 ESM 代理插件将 CJS `require()` 与 ESM `import` 统一指向浏览器 `<script type="importmap">`，避免每个测试冷打包大依赖；传入自定义 `esbuildPlugins` 劫持依赖时自动回退全量打包，也可通过 `useSharedVendor: false` 或 `ATELIER_E2E_DISABLE_VENDOR_CACHE=1` 显式关闭。
+2. **`global-setup.ts` 按项目分流**：
+   - 仅运行 `--project=component` 时跳过 `build:frontend` 与 `build:plugins`，只预热共享 Vendor 缓存。
+3. **编译与挂载解耦 + 全局禁动画**：
+   - `component-bundle.ts` 内部已将编译阶段与挂载阶段解耦，后续同文件多场景需要复用编译产物时可直接透出预编译句柄。
+   - `tests/e2e/playwright.config.ts` 全局开启 `reducedMotion: 'reduce'`，消除 Radix 浮层过渡等待与点击抖动。
+
+### 9.2 L2 公共封装套件（所有新增 `.browser.test.ts` 默认使用）
+
+| 模块 | 路径 | 职责与核心 API |
+| :--- | :--- | :--- |
+| **Fixture 与错误守卫** | `#e2e/component-fixtures.js` | 注入 `mountBundle`、`apiRouter`、`allowPageErrors(pattern?)`；teardown 阶段默认断言 `pageErrors.length === 0` |
+| **声明式 HTTP/SSE 路由** | `#e2e/component/mock-api-router.js` | `apiRouter.get/post/patch/delete/all()`、`apiRouter.defer(method, path, { predicate })`（可控挂起/释放/取消检测）、`apiRouter.sse(path)`（多窗口实时推流）、`apiRouter.requests(filter)` |
+| **浏览器环境替身** | `#e2e/component/browser-stubs.js` | `installClipboardStub` / `readClipboardWrites`、`installDesktopRpcStub` / `setDesktopRpcRejectMethods` / `readDesktopRpcCalls`（均经 `page.addInitScript` 注入） |
+| **浏览器侧标准挂载壳** | `@/test-helpers/component-runtime-shell` | `renderAtelierComponent(element, { locale, theme, queryClient, tooltipProvider, reduxStore })`，默认包裹 `QueryClientProvider`（`retry: false`）与 `TooltipProvider` |
+
+### 9.3 L3 Surfaces 封装规范（`tests/e2e/surfaces/`）
+
+1. **按业务域薄封装，禁止 BasePage 继承树**：每个宿主区域或插件对应一个独立 Surface 类（如 `host-shell.ts`、`plugins/project-memory.ts`、`plugins/api-studio.ts`），仅暴露语义化动作与稳定 Locator 属性。
+2. **选择器红线**：`.e2e.ts` 用例文件内禁止编写裸 CSS 选择器或脆弱结构路径；选择器统一收口到 Surface 内部，优先级为 `getByRole` > `getByLabel` / `getByPlaceholder` > 显式语义 `data-testid`。
+3. **动作自带就绪断言，断言留在 Spec**：Surface 方法负责完成交互与等待状态稳定（例如弹窗可见/请求落盘），业务预期校验（`expect(...)`）保留在 `specs/**/*.e2e.ts` 中以保持失败定位清晰。
+4. **双模式零分叉**：Surface 内不假设 Web 或 Electron 独有状态；涉及桌面原生桥接的差异化能力统一标记 `{ tag: '@desktop-only' }`。
+
+### 9.4 L1 / L2 / L3 分层选型与最小模板
+
+- **L1（纯 Node，`frontend/src/**/*.test.ts`）**：纯函数、Reducer、Schema 校验、排序过滤、无 DOM 几何依赖的协议解析——毫秒级执行，禁止引入浏览器。
+- **L2（组件浏览器，`frontend/src/**/*.browser.test.ts`）**：真实 DOM 几何与遮挡、焦点管理与 `Escape` 栈、Radix Portal/Popover/Dialog 交互、IME 组合输入、SSE/WS 实时流与前端竞态取消。
+- **L3（全栈端到端，`tests/e2e/specs/**/*.e2e.ts`）**：跨前后端持久化、真实插件安装与 Worker 子进程通信、双主题视觉取证、`@desktop-only` Electron 原生能力。
+
+```ts
+// L2 新增组件浏览器测试标准骨架
+import { expect, test } from '#e2e/component-fixtures.js';
+
+const ENTRY_CODE = `
+  import { MyFeaturePanel } from '@features/my-feature/panel';
+  import { renderAtelierComponent } from '@/test-helpers/component-runtime-shell';
+  await renderAtelierComponent(<MyFeaturePanel projectId="p1" />, { locale: 'zh-CN' });
+`;
+
+test('my feature handles async submit and keyboard escape', async ({ page, mountBundle, apiRouter }) => {
+  apiRouter.get('/api/bootstrap', { csrfToken: 'fixture' });
+  const pendingSubmit = apiRouter.defer('POST', '/api/my-feature/submit', {
+    defaultPayload: { ok: true },
+  });
+
+  await mountBundle({ entryCode: ENTRY_CODE, onRequest: apiRouter.handler });
+  await page.getByRole('button', { name: '提交' }).click();
+  await pendingSubmit.waitForRequest();
+  pendingSubmit.release();
+  await expect(page.getByText('已保存')).toBeVisible();
+});
+```

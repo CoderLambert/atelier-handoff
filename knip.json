@@ -7,6 +7,7 @@
     "desktop/preload.cts!",
     "frontend/src/main.tsx!",
     "frontend/src/**/*.stories.{ts,tsx}",
+    "frontend/src/test-helpers/component-runtime-shell.tsx",
     "packages/markdown/src/index.tsx!",
     "shared/desktop/index.ts!",
     "shared/desktop/ui/index.ts!",
