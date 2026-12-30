@@ -1,24 +1,43 @@
 /**
  * @file 为 L2 组件浏览器测试提供统一的 esbuild 打包与本地回环挂载驱动。
- * @implementation 复用于 Playwright project: component，统一封装 frontend/tsconfig.json 打包、可选 esbuild 插件、127.0.0.1 临时 HTTP 服务（含可选 WebSocket 挂载与初始路径导航）及内联页面注入，并在发生 pageerror 时实时打印以加速排障。
+ * @implementation 复用于 Playwright project: component，统一封装 frontend/tsconfig.json 打包、共享 Vendor Import Map 加速（含 CJS require 静态 ESM 代理桥接）、compile/mount 解耦、127.0.0.1 临时 HTTP/WS 服务及页面错误收集。
  * @updated 2026-12-30T23:59:00+08:00
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { build, type Format, type Loader, type Plugin } from 'esbuild';
+import {
+  ensureComponentVendorBundle,
+  type ComponentVendorBundle,
+} from '#e2e/component/vendor-cache.js';
 import { REPO_ROOT } from '#e2e/drivers/env.js';
 
 export const FRONTEND_ROOT = path.join(REPO_ROOT, 'frontend');
 
-type ComponentRouteHandler = (
+export type ComponentRouteHandler = (
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,
 ) => void | Promise<void>;
 
-export interface MountComponentBundleOptions {
+interface CompileComponentBundleOptions {
   readonly entryCode: string;
+  readonly loader?: Loader;
+  readonly format?: Format;
+  readonly esbuildPlugins?: readonly Plugin[];
+  readonly useSharedVendor?: boolean;
+}
+
+interface CompiledComponentBundle {
+  readonly bundleText: string;
+  readonly format: Format;
+  readonly vendor: ComponentVendorBundle | null;
+}
+
+export interface MountComponentBundleOptions {
+  readonly entryCode?: string;
+  readonly compiledBundle?: CompiledComponentBundle;
   readonly loader?: Loader;
   readonly format?: Format;
   readonly htmlLang?: string;
@@ -26,6 +45,7 @@ export interface MountComponentBundleOptions {
   readonly bodyHtml?: string;
   readonly initialPath?: string;
   readonly esbuildPlugins?: readonly Plugin[];
+  readonly useSharedVendor?: boolean;
   readonly serveHttp?: boolean;
   readonly onRequest?: ComponentRouteHandler;
   readonly onServerCreated?: (server: Server) => void | Promise<void>;
@@ -58,18 +78,70 @@ export function sendJsonResponse(res: ServerResponse, statusCode: number, payloa
   res.end(body);
 }
 
-async function compileFrontendBundle(
-  entryCode: string,
-  loader: Loader,
-  format: Format,
-  esbuildPlugins?: readonly Plugin[],
-): Promise<string> {
+function createVendorExternalProxyPlugin(externalSpecifiers: readonly string[]): Plugin {
+  const externalSet = new Set(externalSpecifiers);
+  const proxyNamespace = 'atelier-vendor-proxy';
+
+  return {
+    name: 'atelier-vendor-external-proxy',
+    setup(buildApi) {
+      buildApi.onResolve({ filter: /.*/ }, (args) => {
+        if (!externalSet.has(args.path)) {
+          return undefined;
+        }
+        if (args.namespace === proxyNamespace) {
+          return { path: args.path, external: true };
+        }
+        // Static ESM imports can be marked external directly; CJS require() calls go through
+        // a tiny ESM proxy so esbuild hoists a static import instead of emitting __require().
+        if (args.kind === 'require-call' || args.kind === 'require-resolve') {
+          return { path: args.path, namespace: proxyNamespace };
+        }
+        return { path: args.path, external: true };
+      });
+
+      buildApi.onLoad({ filter: /.*/, namespace: proxyNamespace }, (args) => {
+        const spec = JSON.stringify(args.path);
+        return {
+          loader: 'js',
+          contents: [
+            `import * as __ns from ${spec};`,
+            'const __val = (__ns && typeof __ns === "object" && "default" in __ns && __ns.default) ? __ns.default : __ns;',
+            'export default __val;',
+            `export * from ${spec};`,
+          ].join('\n'),
+        };
+      });
+    },
+  };
+}
+
+async function compileComponentBundle(
+  options: CompileComponentBundleOptions,
+): Promise<CompiledComponentBundle> {
+  const loader = options.loader ?? 'tsx';
+  const format = options.format ?? 'esm';
+  const hasPlugins = Boolean(options.esbuildPlugins && options.esbuildPlugins.length > 0);
+  const shouldUseVendor =
+    format === 'esm' &&
+    process.env.ATELIER_E2E_DISABLE_VENDOR_CACHE !== '1' &&
+    (options.useSharedVendor ?? !hasPlugins);
+
+  const vendor = shouldUseVendor ? await ensureComponentVendorBundle() : null;
+  const plugins: Plugin[] = [];
+  if (options.esbuildPlugins) {
+    plugins.push(...options.esbuildPlugins);
+  }
+  if (vendor) {
+    plugins.push(createVendorExternalProxyPlugin(vendor.externalSpecifiers));
+  }
+
   const compiled = await build({
     absWorkingDir: FRONTEND_ROOT,
     stdin: {
       resolveDir: FRONTEND_ROOT,
       loader,
-      contents: entryCode,
+      contents: options.entryCode,
     },
     tsconfig: path.join(FRONTEND_ROOT, 'tsconfig.json'),
     bundle: true,
@@ -77,7 +149,7 @@ async function compileFrontendBundle(
     format,
     platform: 'browser',
     loader: { '.css': 'empty' },
-    plugins: esbuildPlugins ? [...esbuildPlugins] : undefined,
+    plugins: plugins.length > 0 ? plugins : undefined,
     alias: {
       '@atelier/markdown': path.join(REPO_ROOT, 'packages', 'markdown', 'src', 'index.tsx'),
       '@atelier/markdown/style.css': path.join(
@@ -103,24 +175,40 @@ async function compileFrontendBundle(
   if (!bundleText) {
     throw new Error('esbuild produced an empty component test bundle.');
   }
-  return bundleText;
+  return {
+    bundleText,
+    format,
+    vendor,
+  };
 }
 
 export async function mountComponentBundle(
   page: Page,
   options: MountComponentBundleOptions,
 ): Promise<MountedComponentHandle> {
-  const loader = options.loader ?? 'tsx';
-  const format = options.format ?? (options.serveHttp === false ? 'iife' : 'esm');
+  const serveHttp = options.serveHttp !== false;
+  const requestedFormat = options.format ?? (serveHttp ? 'esm' : 'iife');
   const langAttr = options.htmlLang ? ` lang="${options.htmlLang}"` : '';
   const headHtml = options.headHtml ?? '';
   const bodyHtml = options.bodyHtml ?? '<div id="app"></div>';
-  const bundleText = await compileFrontendBundle(
-    options.entryCode,
-    loader,
-    format,
-    options.esbuildPlugins,
-  );
+
+  let compiled: CompiledComponentBundle;
+  if (options.compiledBundle) {
+    compiled = options.compiledBundle;
+  } else {
+    if (!options.entryCode) {
+      throw new Error('mountComponentBundle requires either entryCode or compiledBundle.');
+    }
+    compiled = await compileComponentBundle({
+      entryCode: options.entryCode,
+      loader: options.loader,
+      format: requestedFormat,
+      esbuildPlugins: options.esbuildPlugins,
+      useSharedVendor: serveHttp ? options.useSharedVendor : false,
+    });
+  }
+
+  const { bundleText, format, vendor } = compiled;
 
   const pageErrors: string[] = [];
   const onPageError = (error: Error): void => {
@@ -129,7 +217,7 @@ export async function mountComponentBundle(
   };
   page.on('pageerror', onPageError);
 
-  if (options.serveHttp === false) {
+  if (!serveHttp) {
     const html = `<!doctype html><html${langAttr}><head><meta charset="utf-8">${headHtml}</head><body>${bodyHtml}</body></html>`;
     await page.setContent(html);
     await page.addScriptTag({
@@ -148,16 +236,31 @@ export async function mountComponentBundle(
     };
   }
 
+  const importMapTag = vendor ? `<script type="importmap">${vendor.importMapJson}</script>` : '';
   const scriptTag =
     format === 'esm'
       ? '<script type="module" src="/bundle.js"></script>'
       : '<script src="/bundle.js"></script>';
-  const indexHtml = `<!doctype html><html${langAttr}><head><meta charset="utf-8">${headHtml}</head><body>${bodyHtml}${scriptTag}</body></html>`;
+  const indexHtml = `<!doctype html><html${langAttr}><head><meta charset="utf-8">${importMapTag}${headHtml}</head><body>${bodyHtml}${scriptTag}</body></html>`;
 
   const server = createServer((req, res) => {
     void (async () => {
       try {
         const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+        if (vendor && url.pathname.startsWith('/__vendor__/')) {
+          const asset = vendor.readAsset(url.pathname);
+          if (asset) {
+            res.writeHead(200, {
+              'content-type': 'application/javascript; charset=utf-8',
+              'cache-control': 'public, max-age=3600',
+              'content-length': asset.byteLength,
+            });
+            res.end(asset);
+            return;
+          }
+          sendJsonResponse(res, 404, { ok: false, path: url.pathname });
+          return;
+        }
         if (url.pathname === '/bundle.js') {
           res.writeHead(200, {
             'content-type': 'application/javascript; charset=utf-8',

@@ -1,94 +1,66 @@
 /**
  * @file 验证前端消息 Markdown 代码块复制按钮的桌面优先与浏览器剪贴板回退。
- * @implementation 通过 Playwright component project 分别验证桌面 RPC 优先写入与 RPC 失败时回退至 navigator.clipboard。
+ * @implementation 通过 Playwright component fixture 与 browser-stubs/runtime-shell 套件验证桌面 RPC 优先写入与 RPC 拒绝时回退至 navigator.clipboard。
  * @updated 2026-12-30T23:59:00+08:00
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import {
+  installClipboardStub,
+  installDesktopRpcStub,
+  readClipboardWrites,
+  readDesktopRpcCalls,
+  setDesktopRpcRejectMethods,
+} from '#e2e/component/browser-stubs.js';
 import { expect, test } from '#e2e/component-fixtures.js';
-import { mountComponentBundle } from '#e2e/drivers/component-bundle.js';
 import { REPO_ROOT } from '#e2e/drivers/env.js';
 
 const ENTRY_CODE = `
-  import React from 'react';
-  import { createRoot } from 'react-dom/client';
-  import { TooltipProvider } from '@components/ui/tooltip';
   import { Markdown } from '@/features/chat/markdown';
-
-  window.navigatorCopies = [];
-  window.rpcCopies = [];
-  let rejectRpc = false;
-  window.setRejectRpc = (value) => {
-    rejectRpc = Boolean(value);
-  };
-
-  Object.defineProperty(navigator, 'clipboard', {
-    configurable: true,
-    value: {
-      writeText: async (text) => {
-        window.navigatorCopies.push(text);
-      },
-    },
-  });
-
-  window.atelierRpc = {
-    invoke: async (method, input) => {
-      if (method === 'clipboard.writeText') {
-        if (rejectRpc) throw new Error('Desktop RPC unavailable');
-        window.rpcCopies.push(input.text);
-        return undefined;
-      }
-      throw new Error('Unexpected RPC ' + method);
-    },
-  };
+  import { renderAtelierComponent } from '@/test-helpers/component-runtime-shell';
 
   const md = '说明文字\\n\\n\`\`\`ts\\nconst x = 1;\\nconsole.log(x);\\n\`\`\`\\n\\n行内 \`inline\`。';
-  createRoot(document.getElementById('app')).render(
-    React.createElement(TooltipProvider, null, React.createElement(Markdown, { text: md })),
-  );
+  await renderAtelierComponent(<Markdown text={md} />, { queryClient: false });
 `;
 
 test('code block copy button prefers desktop RPC and falls back to navigator.clipboard when rejected', async ({
   page,
+  mountBundle,
 }) => {
   const styles = readFileSync(path.join(REPO_ROOT, 'packages/markdown/dist/style.css'), 'utf8');
   await page.setViewportSize({ width: 1024, height: 768 });
+  await installClipboardStub(page);
+  await installDesktopRpcStub(page);
 
-  const mounted = await mountComponentBundle(page, {
+  await mountBundle({
     headHtml: `<style>${styles}</style>`,
-    bodyHtml: '<div id="app"></div>',
     entryCode: ENTRY_CODE,
   });
 
-  try {
-    const copyButton = page.locator('[data-streamdown="code-block-copy-button"]');
-    await copyButton.waitFor();
-    expect(await copyButton.isEnabled()).toBe(true);
+  const copyButton = page.locator('[data-streamdown="code-block-copy-button"]');
+  await copyButton.waitFor();
+  expect(await copyButton.isEnabled()).toBe(true);
 
-    // 1. Primary path: desktop RPC succeeds
-    await copyButton.click();
-    await page
-      .locator('[data-streamdown="code-block"] output')
-      .filter({ hasText: '已复制' })
-      .waitFor();
-    expect(await page.evaluate('window.rpcCopies')).toEqual(['const x = 1;\nconsole.log(x);\n']);
-    expect(await page.evaluate('window.navigatorCopies')).toEqual([]);
+  // 1. Primary path: desktop RPC succeeds
+  await copyButton.click();
+  await page
+    .locator('[data-streamdown="code-block"] output')
+    .filter({ hasText: '已复制' })
+    .waitFor();
+  expect(await readDesktopRpcCalls(page, 'clipboard.writeText')).toEqual([
+    { method: 'clipboard.writeText', input: { text: 'const x = 1;\nconsole.log(x);\n' } },
+  ]);
+  expect(await readClipboardWrites(page)).toEqual([]);
 
-    // Wait for copied timeout reset (2s) before retrying in fallback mode
-    await page.locator('[data-streamdown="code-block"] output').waitFor({ state: 'detached' });
+  // Wait for copied timeout reset (2s) before retrying in fallback mode
+  await page.locator('[data-streamdown="code-block"] output').waitFor({ state: 'detached' });
 
-    // 2. Fallback path: desktop RPC rejects, falls back to navigator.clipboard
-    await page.evaluate('window.setRejectRpc(true)');
-    await copyButton.click();
-    await page
-      .locator('[data-streamdown="code-block"] output')
-      .filter({ hasText: '已复制' })
-      .waitFor();
-    expect(await page.evaluate('window.navigatorCopies')).toEqual([
-      'const x = 1;\nconsole.log(x);\n',
-    ]);
-    expect(mounted.pageErrors).toEqual([]);
-  } finally {
-    await mounted.close();
-  }
+  // 2. Fallback path: desktop RPC rejects, falls back to navigator.clipboard
+  await setDesktopRpcRejectMethods(page, ['clipboard.writeText']);
+  await copyButton.click();
+  await page
+    .locator('[data-streamdown="code-block"] output')
+    .filter({ hasText: '已复制' })
+    .waitFor();
+  expect(await readClipboardWrites(page)).toEqual(['const x = 1;\nconsole.log(x);\n']);
 });

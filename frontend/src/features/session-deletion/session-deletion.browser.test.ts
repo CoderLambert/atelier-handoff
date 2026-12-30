@@ -1,15 +1,9 @@
 /**
  * @file 验证会话删除预览、二次确认、清理追踪与多窗口 SSE 同步流程。
- * @implementation 通过 Playwright component project 在双页面窗口中覆盖删除预览、冲突重试、草稿保留、清理状态轮询与 SSE 同步。
+ * @implementation 通过 Playwright component fixture、mock-api-router（含多窗口 SSE 频道）与 runtime-shell 在双页面窗口中覆盖删除预览、冲突重试、草稿保留、清理状态轮询与 SSE 同步。
  * @updated 2026-12-30T23:59:00+08:00
  */
-import type { ServerResponse } from 'node:http';
 import { expect, test } from '#e2e/component-fixtures.js';
-import {
-  mountComponentBundle,
-  readJsonBody,
-  sendJsonResponse,
-} from '#e2e/drivers/component-bundle.js';
 
 const parent = '00000000-0000-4000-8000-000000000001';
 const child = '00000000-0000-4000-8000-000000000002';
@@ -25,6 +19,8 @@ const statusRoute = `/api/session-deletions/${operationId}`;
 test('deletion preview, explicit reconfirmation, cleanup tracking and SSE in two renderer windows', async ({
   context,
   page,
+  mountBundle,
+  apiRouter,
 }) => {
   let block = true;
   let stale = true;
@@ -34,18 +30,122 @@ test('deletion preview, explicit reconfirmation, cleanup tracking and SSE in two
   let status = 'pending';
   const statuses = new Set<string>();
   const confirmations: { path: string; body: unknown }[] = [];
-  const streams = new Set<ServerResponse>();
   const remoteErrors: string[] = [];
 
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  const mounted = await mountComponentBundle(page, {
+  const sseChannel = apiRouter.sse(/^\/api\/events/);
+
+  apiRouter
+    .get('/api/bootstrap', () => {
+      const makeSession = (id: string, title: string) => ({
+        id,
+        projectId: 'p',
+        status: 'active',
+        title,
+        sdkSessionId: null,
+        createdAt: '2026-11-30T00:00:00Z',
+        updatedAt: '2026-11-30T00:00:00Z',
+        draft: { text: '', contextPaths: [], attachmentIds: [], mode: 'edit' },
+      });
+      return {
+        csrfToken: 'fixture',
+        cursor: 0,
+        config: {
+          gateway: 'http://127.0.0.1:8787',
+          model: 'claude-sonnet-4-5',
+          maxTurns: 20,
+          timeoutMs: 120000,
+        },
+        capabilities: { commands: true, nativeExecution: true, sideChat: true },
+        connection: { available: true, message: 'ready' },
+        sessions: [
+          ...(mainDeleted ? [] : [makeSession(parent, 'Project discussion')]),
+          makeSession(next, 'Next session'),
+        ],
+        projects: [],
+        runs: [],
+        artifacts: [],
+      };
+    })
+    .get(`${mainRoute}/side-chats`, () => ({
+      threads: childDeleted
+        ? []
+        : [
+            {
+              sessionId: child,
+              parentSessionId: parent,
+              projectId: 'p',
+              title: 'Scratch',
+              mode: 'discussion',
+              anchorMessageId: null,
+              createdAt: '2026-11-30T00:00:00Z',
+              contextState: 'none',
+            },
+          ],
+    }))
+    .all(/\/deletion-preview$/, (ctx) => {
+      const side = ctx.url.pathname === `${sideRoute}/deletion-preview`;
+      if (!side && failedPreview) {
+        failedPreview = false;
+        ctx.json({ error: { code: 'SERVER_BUSY' } }, 503);
+        return;
+      }
+      ctx.json({
+        version: side || stale ? version : updatedVersion,
+        sessionIds: side ? [child] : [parent],
+        impacts: side
+          ? []
+          : [
+              ...(block ? [{ kind: 'blocker', code: 'active_run', sessionId: parent }] : []),
+              {
+                kind: 'detach',
+                code: 'schedule_reselect',
+                sessionId: parent,
+                label: 'Daily report',
+              },
+              { kind: 'retain', code: 'fork_provenance', sessionId: parent, count: 2 },
+              { kind: 'delete', code: 'new_effect', sessionId: parent },
+            ],
+      });
+    })
+    .delete(new RegExp(`^(${mainRoute}|${sideRoute})$`), (ctx) => {
+      confirmations.push({ path: ctx.url.pathname, body: ctx.body });
+      if (ctx.url.pathname === mainRoute && stale) {
+        stale = false;
+        ctx.json({ error: { code: 'SESSION_DELETION_CHANGED' } }, 409);
+        return;
+      }
+      if (ctx.url.pathname === sideRoute) {
+        ctx.json({ error: { code: 'SESSION_DELETION_BLOCKED' } }, 409);
+        return;
+      }
+      mainDeleted = true;
+      ctx.json(
+        {
+          operationId,
+          rootSessionId: parent,
+          sessionIds: [parent],
+          state: 'pending',
+        },
+        202,
+      );
+    })
+    .get(statusRoute, () => {
+      statuses.add(status);
+      return {
+        operationId,
+        rootSessionId: parent,
+        sessionIds: [parent],
+        state: status,
+      };
+    });
+
+  const mounted = await mountBundle({
     bodyHtml: '<main id="app"></main>',
+    onRequest: apiRouter.handler,
     entryCode: `
-      import React, { useRef, useState } from 'react';
-      import { createRoot } from 'react-dom/client';
-      import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-      import { TooltipProvider } from '@components/ui/tooltip';
+      import { useRef, useState } from 'react';
       import { SessionManagementController } from '@/app/session/management-controller';
       import { SideChatThreadSettings } from '@features/side-chat/side-chat-thread-settings';
       import { SessionDeletionStatusIndicator } from '@features/session-deletion/session-deletion-status-indicator';
@@ -54,11 +154,9 @@ test('deletion preview, explicit reconfirmation, cleanup tracking and SSE in two
       import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
       import { useWorkspaceEvents } from '@/use-query/workspace/use-workspace-events';
       import { readDraft, updateDraft } from '@/app/drafts';
-      import { uiI18n } from '@/i18n';
+      import { renderAtelierComponent } from '@/test-helpers/component-runtime-shell';
       const parent = '${parent}', child = '${child}';
       const locale = new URLSearchParams(location.search).get('lang') || 'en';
-      await uiI18n.changeLanguage(locale);
-      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       window.seedDraft = () => updateDraft(parent, { ...readDraft(parent), text: 'draft still here' });
       window.readDraft = () => readDraft(parent).text;
       function App() {
@@ -84,143 +182,8 @@ test('deletion preview, explicit reconfirmation, cleanup tracking and SSE in two
           <SessionDeletionStatusIndicator />
         </main>;
       }
-      createRoot(document.getElementById('app')).render(
-        <QueryClientProvider client={client}>
-          <TooltipProvider>
-            <App />
-          </TooltipProvider>
-        </QueryClientProvider>,
-      );
+      await renderAtelierComponent(<App />, { locale });
     `,
-    onRequest: async (req, res, url) => {
-      const reqPath = url.pathname;
-      if (reqPath.startsWith('/api/events')) {
-        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
-        res.write(': connected\n\n');
-        streams.add(res);
-        res.on('close', () => streams.delete(res));
-        return;
-      }
-      if (reqPath === '/api/bootstrap') {
-        const makeSession = (id: string, title: string) => ({
-          id,
-          projectId: 'p',
-          status: 'active',
-          title,
-          sdkSessionId: null,
-          createdAt: '2026-11-30T00:00:00Z',
-          updatedAt: '2026-11-30T00:00:00Z',
-          draft: {
-            text: '',
-            contextPaths: [],
-            attachmentIds: [],
-            mode: 'edit',
-          },
-        });
-        sendJsonResponse(res, 200, {
-          csrfToken: 'fixture',
-          cursor: 0,
-          config: {
-            gateway: 'http://127.0.0.1:8787',
-            model: 'claude-sonnet-4-5',
-            maxTurns: 20,
-            timeoutMs: 120000,
-          },
-          capabilities: { commands: true, nativeExecution: true, sideChat: true },
-          connection: { available: true, message: 'ready' },
-          sessions: [
-            ...(mainDeleted ? [] : [makeSession(parent, 'Project discussion')]),
-            makeSession(next, 'Next session'),
-          ],
-          projects: [],
-          runs: [],
-          artifacts: [],
-        });
-        return;
-      }
-      if (reqPath === `${mainRoute}/side-chats`) {
-        sendJsonResponse(res, 200, {
-          threads: childDeleted
-            ? []
-            : [
-                {
-                  sessionId: child,
-                  parentSessionId: parent,
-                  projectId: 'p',
-                  title: 'Scratch',
-                  mode: 'discussion',
-                  anchorMessageId: null,
-                  createdAt: '2026-11-30T00:00:00Z',
-                  contextState: 'none',
-                },
-              ],
-        });
-        return;
-      }
-      if (reqPath.endsWith('/deletion-preview')) {
-        const side = reqPath === `${sideRoute}/deletion-preview`;
-        if (!side && failedPreview) {
-          failedPreview = false;
-          sendJsonResponse(res, 503, { error: { code: 'SERVER_BUSY' } });
-          return;
-        }
-        sendJsonResponse(res, 200, {
-          version: side || stale ? version : updatedVersion,
-          sessionIds: side ? [child] : [parent],
-          impacts: side
-            ? []
-            : [
-                ...(block ? [{ kind: 'blocker', code: 'active_run', sessionId: parent }] : []),
-                {
-                  kind: 'detach',
-                  code: 'schedule_reselect',
-                  sessionId: parent,
-                  label: 'Daily report',
-                },
-                { kind: 'retain', code: 'fork_provenance', sessionId: parent, count: 2 },
-                { kind: 'delete', code: 'new_effect', sessionId: parent },
-              ],
-        });
-        return;
-      }
-      if (req.method === 'DELETE' && (reqPath === mainRoute || reqPath === sideRoute)) {
-        const body = await readJsonBody(req);
-        confirmations.push({ path: reqPath, body });
-        if (reqPath === mainRoute && stale) {
-          stale = false;
-          sendJsonResponse(res, 409, { error: { code: 'SESSION_DELETION_CHANGED' } });
-          return;
-        }
-        if (reqPath === sideRoute) {
-          sendJsonResponse(res, 409, { error: { code: 'SESSION_DELETION_BLOCKED' } });
-          return;
-        }
-        mainDeleted = true;
-        sendJsonResponse(res, 202, {
-          operationId,
-          rootSessionId: parent,
-          sessionIds: [parent],
-          state: 'pending',
-        });
-        return;
-      }
-      if (reqPath === statusRoute) {
-        statuses.add(status);
-        sendJsonResponse(res, 200, {
-          operationId,
-          rootSessionId: parent,
-          sessionIds: [parent],
-          state: status,
-        });
-        return;
-      }
-      sendJsonResponse(res, 404, {});
-    },
-    onBeforeClose: () => {
-      for (const stream of streams) {
-        stream.end();
-      }
-    },
   });
 
   const remote = await context.newPage();
@@ -271,14 +234,12 @@ test('deletion preview, explicit reconfirmation, cleanup tracking and SSE in two
     await sideDialog.getByRole('button', { name: '删除侧边对话' }).click();
     await sideDialog.getByText('删除暂时受阻。请根据新预览处理阻塞项。').waitFor();
     expect(confirmations.splice(0)).toEqual([{ path: sideRoute, body: { version } }]);
-    expect(streams.size).toBe(2);
+    expect(sseChannel.connectionCount()).toBe(2);
 
     childDeleted = true;
-    for (const stream of streams) {
-      stream.write(
-        `id: 1\ndata: ${JSON.stringify({ sessionId: '', type: 'session.deletion.accepted', payload: { sessionId: child, parentSessionId: parent } })}\n\n`,
-      );
-    }
+    sseChannel.pushRaw(
+      `id: 1\ndata: ${JSON.stringify({ sessionId: '', type: 'session.deletion.accepted', payload: { sessionId: child, parentSessionId: parent } })}\n\n`,
+    );
     await sideDialog.waitFor({ state: 'hidden' });
     await sideActions.waitFor({ state: 'hidden' });
     await remote.getByText(parent, { exact: true }).waitFor();
@@ -332,9 +293,8 @@ test('deletion preview, explicit reconfirmation, cleanup tracking and SSE in two
       .getByText('Session cleanup complete.', { exact: true })
       .waitFor();
     expect([...statuses]).toEqual(['pending', 'retrying', 'completed']);
-    expect([...mounted.pageErrors, ...remoteErrors]).toEqual([]);
+    expect(remoteErrors).toEqual([]);
   } finally {
     await remote.close();
-    await mounted.close();
   }
 });

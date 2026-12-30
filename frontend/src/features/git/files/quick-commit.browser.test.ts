@@ -1,22 +1,15 @@
 /**
  * @file 验证 Git 快速提交弹窗与非阻塞 AI 自动生成提交的双语交互（Playwright L2 组件层）。
- * @implementation 复用 Playwright component fixture 挂载 GitFilesView（包裹 TooltipProvider），覆盖拆分按钮、未暂存切换、留空自动生成进度与取消及失败保留草稿。
- * @updated 2026-12-30T23:28:00+08:00
+ * @implementation 复用 Playwright component fixture、mock-api-router（含 defer 竞态/取消门闩）与 runtime-shell 挂载 GitFilesView，覆盖拆分按钮、未暂存切换、留空自动生成进度与取消及失败保留草稿。
+ * @updated 2026-12-30T23:59:00+08:00
  */
 import { expect, test } from '#e2e/component-fixtures.js';
-import { readJsonBody, sendJsonResponse } from '#e2e/drivers/component-bundle.js';
 
 const ENTRY_CODE = `
-  import React from 'react';
-  import { createRoot } from 'react-dom/client';
-  import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-  import { TooltipProvider } from '@components/ui/tooltip';
   import { GitFilesView } from '@features/git/views';
   import { uiI18n } from '@/i18n';
+  import { renderAtelierComponent } from '@/test-helpers/component-runtime-shell';
 
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 } },
-  });
   const toasts = [];
   const tree = {
     id: '11111111-1111-4111-8111-111111111111',
@@ -28,136 +21,81 @@ const ENTRY_CODE = `
     locked: false,
   };
 
-  function App() {
-    window.fixture = {
-      toasts,
-      language: (value) => uiI18n.changeLanguage(value),
-    };
-    return (
-      <GitFilesView
-        projectId="project-1"
-        tree={tree}
-        onOpenFile={() => {}}
-        busy={false}
-        onBusy={() => {}}
-        showToast={(message, type, stderr) => {
-          toasts.push({ message, type: type ?? 'success', stderr: stderr ?? '' });
-        }}
-      />
-    );
-  }
+  window.fixture = {
+    toasts,
+    language: (value) => uiI18n.changeLanguage(value),
+  };
 
-  createRoot(document.getElementById('app')).render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider>
-        <App />
-      </TooltipProvider>
-    </QueryClientProvider>,
+  await renderAtelierComponent(
+    <GitFilesView
+      projectId="project-1"
+      tree={tree}
+      onOpenFile={() => {}}
+      busy={false}
+      onBusy={() => {}}
+      showToast={(message, type, stderr) => {
+        toasts.push({ message, type: type ?? 'success', stderr: stderr ?? '' });
+      }}
+    />,
   );
 `;
 
 test('GitFilesView quick AI commit supports include-unstaged toggle, empty-message background auto-commit, cancel, and draft retention', async ({
   page,
   mountBundle,
+  apiRouter,
 }) => {
-  const draftCalls: Array<Record<string, unknown>> = [];
-  const commitCalls: Array<Record<string, unknown>> = [];
-  let holdDraft: (() => void) | null = null;
-  let notifyDraftHeld: (() => void) | null = null;
-  const waitForHeldDraft = () =>
-    new Promise<void>((resolve) => {
-      if (holdDraft) resolve();
-      else notifyDraftHeld = resolve;
-    });
-  let resolveAborted: (() => void) | null = null;
-  const draftAborted = new Promise<void>((resolve) => {
-    resolveAborted = resolve;
-  });
   let failNextCommit = false;
   const version = 'b'.repeat(64);
   const oid = 'c'.repeat(40);
+  const draftPayload = (generated: boolean) => ({
+    version,
+    branch: 'feat/builtin-anthropic-bridge',
+    files: [{ path: 'a.ts', added: 953, removed: 24 }],
+    fileCount: 2,
+    added: 953,
+    removed: 24,
+    suggestion: generated ? { title: 'feat: auto generated commit', body: '' } : null,
+    partial: false,
+  });
 
-  const mounted = await mountBundle({
+  apiRouter
+    .get('/api/bootstrap', { csrfToken: 'fixture' })
+    .get(/\/status$/, {
+      files: [
+        { path: 'a.ts', index: '.', worktree: 'M', kind: 'tracked' },
+        { path: 'b.ts', index: '?', worktree: '?', kind: 'untracked' },
+      ],
+      ignored: [],
+      rebuildable: [],
+    })
+    .get(/\/commit-plan-pending$/, { items: [] })
+    .get(/\/diff$/, { text: '+hello\n', binary: false })
+    .get(/\/commit-summary$/, {
+      branch: 'feat/builtin-anthropic-bridge',
+      staged: { fileCount: 0, added: 0, removed: 0 },
+      all: { fileCount: 2, added: 953, removed: 24 },
+    });
+
+  const heldGenerateDraft = apiRouter.defer('POST', /\/commit-draft$/, {
+    predicate: (ctx) => Boolean(ctx.body.generate),
+    defaultPayload: draftPayload(true),
+  });
+
+  apiRouter
+    .post(/\/commit-draft$/, () => draftPayload(false))
+    .post(/\/commit$/, (ctx) => {
+      if (failNextCommit) {
+        failNextCommit = false;
+        ctx.json({ error: { code: 'GIT_COMMIT_IDENTITY', message: 'No ident' } }, 409);
+        return;
+      }
+      ctx.json({ oid }, 201);
+    });
+
+  await mountBundle({
     entryCode: ENTRY_CODE,
-    async onRequest(req, res, url) {
-      const payload = await readJsonBody(req);
-      if (url.pathname === '/api/bootstrap') {
-        sendJsonResponse(res, 200, { csrfToken: 'fixture' });
-        return;
-      }
-      if (url.pathname.endsWith('/status')) {
-        sendJsonResponse(res, 200, {
-          files: [
-            { path: 'a.ts', index: '.', worktree: 'M', kind: 'tracked' },
-            { path: 'b.ts', index: '?', worktree: '?', kind: 'untracked' },
-          ],
-          ignored: [],
-          rebuildable: [],
-        });
-        return;
-      }
-      if (url.pathname.endsWith('/commit-plan-pending')) {
-        sendJsonResponse(res, 200, { items: [] });
-        return;
-      }
-      if (url.pathname.endsWith('/diff')) {
-        sendJsonResponse(res, 200, { text: '+hello\n', binary: false });
-        return;
-      }
-      if (url.pathname.endsWith('/commit-summary')) {
-        sendJsonResponse(res, 200, {
-          branch: 'feat/builtin-anthropic-bridge',
-          staged: { fileCount: 0, added: 0, removed: 0 },
-          all: { fileCount: 2, added: 953, removed: 24 },
-        });
-        return;
-      }
-      if (url.pathname.endsWith('/commit-draft')) {
-        draftCalls.push(payload);
-        if (payload.generate) {
-          await new Promise<void>((resolve) => {
-            holdDraft = () => {
-              holdDraft = null;
-              resolve();
-            };
-            notifyDraftHeld?.();
-            notifyDraftHeld = null;
-            res.once('close', () => {
-              if (!res.writableEnded) {
-                holdDraft = null;
-                resolveAborted?.();
-                resolve();
-              }
-            });
-          });
-          if (res.destroyed || res.writableEnded) return;
-        }
-        sendJsonResponse(res, 200, {
-          version,
-          branch: 'feat/builtin-anthropic-bridge',
-          files: [{ path: 'a.ts', added: 953, removed: 24 }],
-          fileCount: 2,
-          added: 953,
-          removed: 24,
-          suggestion: payload.generate ? { title: 'feat: auto generated commit', body: '' } : null,
-          partial: false,
-        });
-        return;
-      }
-      if (url.pathname.endsWith('/commit')) {
-        commitCalls.push(payload);
-        if (failNextCommit) {
-          failNextCommit = false;
-          sendJsonResponse(res, 409, {
-            error: { code: 'GIT_COMMIT_IDENTITY', message: 'No ident' },
-          });
-          return;
-        }
-        sendJsonResponse(res, 201, { oid });
-        return;
-      }
-      sendJsonResponse(res, 404, {});
-    },
+    onRequest: apiRouter.handler,
   });
 
   await page.waitForFunction(() => Boolean((window as { fixture?: unknown }).fixture));
@@ -190,7 +128,7 @@ test('GitFilesView quick AI commit supports include-unstaged toggle, empty-messa
   await page.getByRole('button', { name: '更多提交方式' }).click();
   await page.getByRole('menuitem', { name: '取消生成提交信息' }).click();
   await expect(page.getByRole('button', { name: 'AI 提交' })).toBeVisible();
-  await draftAborted;
+  await heldGenerateDraft.waitForAbort();
 
   // 3. 英文环境：留空提交并在后台完成 AI 生成与自动提交
   await page.evaluate(() =>
@@ -204,16 +142,13 @@ test('GitFilesView quick AI commit supports include-unstaged toggle, empty-messa
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button', { name: 'Generating commit message…' })).toBeVisible();
 
-  await waitForHeldDraft();
-  expect(holdDraft).not.toBeNull();
-  const releaseDraft = holdDraft as (() => void) | null;
-  if (releaseDraft) {
-    releaseDraft();
-  }
+  await heldGenerateDraft.waitForRequest();
+  heldGenerateDraft.release();
   await expect(page.getByRole('button', { name: 'AI commit' })).toBeVisible();
 
+  const commitCalls = apiRouter.requests({ method: 'POST', path: /\/commit$/ });
   expect(commitCalls).toHaveLength(1);
-  expect(commitCalls[0]).toEqual({
+  expect(commitCalls[0]?.body).toEqual({
     title: 'feat: auto generated commit',
     body: '',
     version,
@@ -252,6 +187,5 @@ test('GitFilesView quick AI commit supports include-unstaged toggle, empty-messa
   expect(toasts[0]?.type).toBe('success');
   expect(toasts[0]?.message).toContain('feat: auto generated commit');
   expect(toasts[1]?.type).toBe('error');
-  expect(draftCalls).toHaveLength(3);
-  expect(mounted.pageErrors).toEqual([]);
+  expect(apiRouter.requests({ method: 'POST', path: /\/commit-draft$/ })).toHaveLength(3);
 });
