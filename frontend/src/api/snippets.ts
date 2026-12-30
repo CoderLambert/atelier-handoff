@@ -1,11 +1,11 @@
 /**
  * @file 提供前端代码片段工作台与编辑器运行时的强类型 HTTP API 客户端。
- * @implementation 复用 api() 统一 CSRF 续期、错误解码与 Zod 边界校验，覆盖四源列表、详情、按语言解析、保存、删除、校验与 VS Code 双向导入导出。
- * @updated 2026-12-30T16:12:00+08:00
+ * @implementation 复用 api() 统一 CSRF 续期、错误解码与 Zod 边界校验（resolved 响应复用 shared/editor-extensions 的 resolvedLanguageSnippetsResponseSchema），覆盖四源列表、详情、按语言解析、保存、删除、校验与 VS Code 双向导入导出。
+ * @updated 2026-12-30T02:40:00-08:00
  */
 import {
   SNIPPET_DIAGNOSTIC_CODES,
-  pluginSnippetPackContributionSchema,
+  resolvedLanguageSnippetsResponseSchema,
   snippetPackFileSchema,
   snippetSourceLayerSchema,
   writableSnippetLayerSchema,
@@ -65,13 +65,6 @@ const snippetPackListResponseSchema = z.object({
   revision: z.string(),
   packs: z.array(snippetPackSummarySchema),
   initialDetail: snippetPackDetailResponseSchema.optional(),
-});
-
-const resolvedLanguageSnippetsResponseSchema = z.object({
-  language: z.string(),
-  revision: z.string(),
-  packs: z.array(pluginSnippetPackContributionSchema),
-  totalSnippets: z.number(),
 });
 
 const snippetDeleteResponseSchema = z.object({

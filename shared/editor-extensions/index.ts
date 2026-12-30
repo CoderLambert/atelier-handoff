@@ -1,7 +1,7 @@
 /**
  * @file 导出 shared/editor-extensions 跨端纯契约与内置 Catalog。
  * @implementation 显式命名聚合编辑器扩展类型、Zod Schema 与官方内置扩展清单，保持零 Node/React 依赖。
- * @updated 2026-12-28T11:16:00-08:00
+ * @updated 2026-12-30T02:40:00-08:00
  */
 export {
   BUILTIN_EDITOR_EXTENSIONS,
@@ -160,6 +160,7 @@ export {
   normalizeSnippetPrefixes,
   pluginSnippetItemSchema,
   pluginSnippetPackContributionSchema,
+  resolvedLanguageSnippetsResponseSchema,
   safeDocsUrlSchema,
   safePreviewLanguageSchema,
   snippetBodySchema,
