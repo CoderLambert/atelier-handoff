@@ -1,7 +1,7 @@
 /**
  * @file 通用可复用代码片段包扩展工厂（内置片段包、外部插件与服务端四源合并快照共享同一引擎）。
- * @implementation 预编译代码片段展开预览与文档缓存，采用非词字符前缀扫描修复连字符/符号前缀截断，支持 isFileTemplate 空文件置顶降噪与 supportsSurround 选区包裹。
- * @updated 2026-12-30T14:30:00+08:00
+ * @implementation 预编译代码片段展开预览与文档缓存，采用非词字符前缀扫描修复连字符/符号前缀截断，显式设置 filterText 与精确前缀 preselect，支持 isFileTemplate 空文件置顶降噪与 supportsSurround 选区包裹。
+ * @updated 2026-12-30T02:15:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PluginSnippetItem, PluginSnippetPackContribution } from '@shared/editor-extensions';
@@ -200,16 +200,21 @@ export function createSnippetPackExtension(
 
               const suggestions: Monaco.languages.CompletionItem[] = matched.map((entry) => {
                 const primaryRank = entry.isPrimaryPrefix ? '0' : '1';
+                const exactMatch = queryLower.length > 0 && entry.prefixLower === queryLower;
                 const sortPrefix = entry.snippet.isFileTemplate
                   ? shortFile
                     ? '0_snip_tpl'
-                    : '4_snip_tpl'
+                    : queryLower.length > 0
+                      ? '2_snip'
+                      : '4_snip_tpl'
                   : '2_snip';
                 return {
                   label: entry.prefix,
                   kind: snippetKind,
                   detail: entry.detail,
                   documentation: getCachedDocumentation(entry, pack, activeLanguage),
+                  filterText: entry.prefix,
+                  ...(exactMatch ? { preselect: true } : {}),
                   insertText: entry.insertText,
                   insertTextRules: insertAsSnippetRule,
                   sortText: `${sortPrefix}_${primaryRank}_${entry.prefixLower}`,

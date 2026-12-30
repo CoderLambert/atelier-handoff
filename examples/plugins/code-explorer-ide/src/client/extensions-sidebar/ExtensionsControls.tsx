@@ -1,9 +1,9 @@
 /**
- * @file ExtensionsSidebar 的顶部标题栏、作用域切换、搜索框与筛选标签条。
- * @implementation 从 ExtensionsSidebar.tsx 拆分头部与筛选控制区，保持键盘左右/Home/End 标签导航与 Tooltip 语义一致。
- * @updated 2026-12-29T23:44:00-08:00
+ * @file ExtensionsSidebar 的顶部标题栏、收拢式「+」管理菜单、作用域切换、搜索框与筛选标签条。
+ * @implementation 将低频入口（代码片段工作台、自定义 LSP）收拢至顶部克制的「+」图标下拉菜单，释放标题栏呼吸感；保留完整键盘导航、Esc 关闭与焦点恢复。
+ * @updated 2026-12-30T02:18:00-08:00
  */
-import type { KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { EditorExtensionScope } from '@atelier/plugin-sdk';
 import { FILTER_TABS, type ExtensionFilterTab } from '../extensions/model';
 import { HostTooltip } from '../host-ui-registry';
@@ -44,6 +44,34 @@ export function ExtensionsControls({
   onFilterTabChange,
   t,
 }: ExtensionsControlsProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuAnchorRef = useRef<HTMLDivElement | null>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const hasQuickActions = canOpenSnippetStudio || canAddCustomLsp;
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node | null;
+      if (target && menuAnchorRef.current?.contains(target)) return;
+      setMenuOpen(false);
+    };
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMenuOpen(false);
+        menuTriggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
+
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, idx: number) => {
     let nextIdx = idx;
     if (event.key === 'ArrowRight') nextIdx = (idx + 1) % FILTER_TABS.length;
@@ -54,7 +82,10 @@ export function ExtensionsControls({
     else return;
     event.preventDefault();
     const target = FILTER_TABS[nextIdx];
-    if (target) onFilterTabChange(target.id);
+    if (target) {
+      onFilterTabChange(target.id);
+      tabRefs.current[nextIdx]?.focus();
+    }
   };
 
   return (
@@ -67,28 +98,61 @@ export function ExtensionsControls({
           </span>
         </div>
         <div className="ce-ext-header-actions">
-          {canOpenSnippetStudio && (
-            <HostTooltip content={t('extensions.openSnippetStudio')}>
-              <button
-                type="button"
-                className="ce-btn ce-btn-outline ce-ext-add-btn"
-                aria-label={t('extensions.openSnippetStudio')}
-                onClick={onOpenSnippetStudio}
-              >
-                {t('extensions.snippetsBtn')}
-              </button>
-            </HostTooltip>
-          )}
-          {canAddCustomLsp && (
-            <HostTooltip content={t('extensions.addCustomLsp')}>
-              <button
-                type="button"
-                className="ce-btn ce-btn-outline ce-ext-add-btn"
-                onClick={onAddCustomLsp}
-              >
-                + LSP
-              </button>
-            </HostTooltip>
+          {hasQuickActions && (
+            <div className="ce-ext-menu-anchor" ref={menuAnchorRef}>
+              <HostTooltip content={t('extensions.moreActions')}>
+                <button
+                  ref={menuTriggerRef}
+                  type="button"
+                  className="ce-icon-btn"
+                  aria-label={t('extensions.moreActions')}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  data-active={menuOpen || undefined}
+                  onClick={() => setMenuOpen((prev) => !prev)}
+                >
+                  +
+                </button>
+              </HostTooltip>
+              {menuOpen && (
+                <div className="ce-ext-menu" role="menu" aria-label={t('extensions.moreActions')}>
+                  {canOpenSnippetStudio && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-ext-menu-item"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onOpenSnippetStudio();
+                      }}
+                    >
+                      <span className="ce-ext-menu-item-title">
+                        {t('extensions.openSnippetStudio')}
+                      </span>
+                      <span className="ce-ext-menu-item-desc">
+                        {t('extensions.openSnippetStudioDesc')}
+                      </span>
+                    </button>
+                  )}
+                  {canAddCustomLsp && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="ce-ext-menu-item"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onAddCustomLsp();
+                      }}
+                    >
+                      <span className="ce-ext-menu-item-title">{t('extensions.addCustomLsp')}</span>
+                      <span className="ce-ext-menu-item-desc">
+                        {t('extensions.addCustomLspDesc')}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           )}
           <HostTooltip content={t('extensions.refresh')}>
             <button
@@ -157,6 +221,9 @@ export function ExtensionsControls({
             return (
               <button
                 key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[idx] = el;
+                }}
                 type="button"
                 role="tab"
                 aria-selected={active}

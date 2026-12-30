@@ -338,3 +338,94 @@
   white-space: nowrap;
   flex-shrink: 0;
 }
+
+/* ── Quiet Header Action Menu & Contextual Filter Strips ── */
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-menu-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 60;
+  min-width: 212px;
+  padding: 4px;
+  border-radius: var(--radius-lg, 10px);
+  border: 1px solid var(--ui-border, var(--ce-border));
+  background: var(--ui-popover, var(--ce-card));
+  color: var(--ui-popover-foreground, var(--ce-fg));
+  box-shadow: var(--ui-shadow-overlay, 0 10px 28px rgba(0, 0, 0, 0.16));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-menu-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--ui-popover-foreground, var(--ce-fg));
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-menu-item:hover,
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-menu-item:focus-visible {
+  background: var(--ui-accent, var(--ce-hover));
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-menu-item-title {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ui-foreground, var(--ce-fg));
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-menu-item-desc {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ui-muted-foreground, var(--ce-muted-fg));
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: var(--ce-radius);
+  border: 1px solid var(--ce-border);
+  background: var(--ce-muted);
+  color: var(--ce-muted-fg);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-context-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+[data-plugin-id='community.code-explorer-ide'] .ce-ext-context-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 2px 8px;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-plugin-id='community.code-explorer-ide'] .ce-ext-menu-item {
+    transition: none;
+  }
+}
