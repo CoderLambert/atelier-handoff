@@ -1,10 +1,11 @@
 /**
  * @file 将 VS Code / TextMate 代码片段模板渲染为人类可读的预览代码与安全 Markdown 围栏。
- * @implementation 支持占位符默认值（含嵌套）、选项枚举（${1|a,b|}）、引用变换（capitalize/upcase/downcase）、$0 光标清理与反斜杠转义还原；围栏自动扩展反引号长度防止内容逃逸。
- * @updated 2026-12-29T21:20:00-08:00
+ * @implementation 支持占位符默认值（含嵌套与最大递归深度保护）、选项枚举（${1|a,b|}）、引用变换（保留前后缀字面量与 capitalize/upcase/downcase）、$0 光标清理与反斜杠转义还原；围栏自动扩展反引号长度防止内容逃逸。
+ * @updated 2026-12-29T21:25:00-08:00
  */
 
 const SAFE_FENCE_LANG_REGEX = /^[a-z0-9][a-z0-9+#._-]{0,31}$/iu;
+const MAX_SNIPPET_DEPTH = 16;
 
 function applyCaseTransform(value: string, modifier: string): string {
   switch (modifier) {
@@ -54,8 +55,8 @@ function findMatchingBrace(input: string, openBraceIndex: number): number {
 }
 
 function resolveTransform(rawTransform: string, sourceValue: string): string {
-  // Handle TextMate transform format: pattern/format/flags (e.g. (.*)/${1:/capitalize}/),
-  // ignoring '/' separators nested inside {...} format directives.
+  // Handle TextMate transform format: pattern/format/flags (e.g. (.*)/use${1:/capitalize}/),
+  // ignoring '/' separators nested inside {...} format directives. Never compiles untrusted regexes.
   const parts: string[] = [];
   let current = '';
   let braceDepth = 0;
@@ -81,9 +82,18 @@ function resolveTransform(rawTransform: string, sourceValue: string): string {
   parts.push(current);
 
   const format = parts[1] ?? '';
-  const caseMatch = /\$\{\d+:\/(capitalize|upcase|downcase|camelcase|pascalcase)\}/u.exec(format);
-  if (caseMatch?.[1]) {
-    return applyCaseTransform(sourceValue, caseMatch[1]);
+  if (!format) return sourceValue;
+
+  let replaced = false;
+  const rendered = format.replace(
+    /\$\{\d+:\/(capitalize|upcase|downcase|camelcase|pascalcase)\}/gu,
+    (_full, modifier: string) => {
+      replaced = true;
+      return applyCaseTransform(sourceValue, modifier);
+    },
+  );
+  if (replaced) {
+    return rendered.replace(/\$\{?\d+\}?/gu, sourceValue);
   }
   return sourceValue;
 }
@@ -92,7 +102,13 @@ function resolveSnippetPass(
   input: string,
   capturedDefaults: Map<string, string>,
   isSecondPass: boolean,
+  depth = 0,
 ): string {
+  // Fail-safe depth cap prevents stack overflow or O(depth * N) blowup on malicious nested snippets.
+  if (depth >= MAX_SNIPPET_DEPTH) {
+    return input;
+  }
+
   let out = '';
   for (let i = 0; i < input.length; i++) {
     const ch = input[i];
@@ -127,7 +143,12 @@ function resolveSnippetPass(
       const defaultMatch = /^(\d+):([\s\S]*)$/u.exec(inner);
       if (defaultMatch?.[1] !== undefined && defaultMatch[2] !== undefined) {
         const index = defaultMatch[1];
-        const resolvedDefault = resolveSnippetPass(defaultMatch[2], capturedDefaults, isSecondPass);
+        const resolvedDefault = resolveSnippetPass(
+          defaultMatch[2],
+          capturedDefaults,
+          isSecondPass,
+          depth + 1,
+        );
         if (!capturedDefaults.has(index) && resolvedDefault.length > 0) {
           capturedDefaults.set(index, resolvedDefault);
         }
@@ -163,7 +184,7 @@ function resolveSnippetPass(
       // ${TM_FILENAME_BASE:Component} or other TextMate variable with fallback
       const varMatch = /^[A-Z_]+:([\s\S]*)$/u.exec(inner);
       if (varMatch?.[1] !== undefined) {
-        out += resolveSnippetPass(varMatch[1], capturedDefaults, isSecondPass);
+        out += resolveSnippetPass(varMatch[1], capturedDefaults, isSecondPass, depth + 1);
         continue;
       }
 
@@ -193,8 +214,8 @@ export function renderSnippetPreview(body: string | readonly string[]): string {
   const raw = typeof body === 'string' ? body : body.join('\n');
   const capturedDefaults = new Map<string, string>();
   // Pass 1 collects placeholder defaults (including forward references) before pass 2 resolves everything.
-  resolveSnippetPass(raw, capturedDefaults, false);
-  return resolveSnippetPass(raw, capturedDefaults, true);
+  resolveSnippetPass(raw, capturedDefaults, false, 0);
+  return resolveSnippetPass(raw, capturedDefaults, true, 0);
 }
 
 /**

@@ -292,3 +292,138 @@ test('seedExpandSuggestionDocsDefault enables expandSuggestionDocs when unset an
   seedExpandSuggestionDocsDefault(storage);
   assert.equal(storeMap.get(EXPAND_SUGGESTION_DOCS_STORAGE_KEY), 'false');
 });
+
+test('renderSnippetPreview handles malformed braces, deep nesting cap, unknown variables, and transform literal affixes', () => {
+  // Literal prefix in transform: ${1/(.*)/use${1:/capitalize}/} -> useState
+  assert.equal(
+    renderSnippetPreview('${1:state} -> ${1/(.*)/use${1:/capitalize}/}'),
+    'state -> useState',
+  );
+
+  // Malformed / unclosed brace does not loop or throw
+  assert.equal(renderSnippetPreview('const x = ${1:unclosed'), 'const x = ${1:unclosed');
+
+  // Unknown TextMate variable without fallback resolves cleanly to empty string
+  assert.equal(renderSnippetPreview('year=${TM_CURRENT_YEAR}'), 'year=');
+
+  // Deeply nested placeholders (200 levels) hit recursion depth cap without stack overflow
+  const deep = `${'${1:'.repeat(200)}leaf${'}'.repeat(200)}`;
+  const rendered = renderSnippetPreview(deep);
+  assert.equal(typeof rendered, 'string');
+  assert.ok(rendered.includes('leaf'));
+});
+
+test('buildSnippetDocumentation neutralizes Markdown injection in description/notes and encodes docsUrl delimiters', () => {
+  const maliciousPack: PluginSnippetPackContribution = {
+    id: 'untrusted-pack',
+    kind: 'snippet-pack',
+    name: 'Untrusted [Pack]',
+    languages: ['typescript'],
+    snippets: [
+      {
+        prefix: 'evil',
+        description:
+          '[Phishing](https://evil.example) ![](https://track.example/p.png)\n# Fake Heading',
+        notes: ['Click [here](https://evil.example) now'],
+        docsUrl: 'https://example.com/ref(1)]](https://phishing.example)',
+        body: 'const x = 1;',
+      },
+    ],
+  };
+
+  const snippet = maliciousPack.snippets[0];
+  assert.ok(snippet);
+  const doc = buildSnippetDocumentation(snippet, maliciousPack, 'typescript');
+  assert.equal(doc.isTrusted, undefined);
+  // Brackets/exclamation/hash in description and notes are escaped so no clickable spoofed link or image renders
+  assert.doesNotMatch(doc.value, /\[Phishing\]\(https:\/\/evil\.example\)/);
+  assert.doesNotMatch(doc.value, /!\[\]\(https:\/\/track\.example/);
+  assert.doesNotMatch(doc.value, /^# Fake Heading/m);
+  assert.doesNotMatch(doc.value, /\[here\]\(https:\/\/evil\.example\)/);
+  // Parentheses and brackets in docsUrl destination are percent-encoded
+  assert.match(
+    doc.value,
+    /https:\/\/example\.com\/ref%281%29%5D%5D%28https:\/\/phishing\.example%29\)/,
+  );
+
+  // Direct unvalidated call with javascript: or control chars drops docsUrl completely
+  const badUrlDoc = buildSnippetDocumentation(
+    { prefix: 'x', body: 'const x = 1;', docsUrl: 'javascript:alert(1)' },
+    maliciousPack,
+    'typescript',
+  );
+  assert.doesNotMatch(badUrlDoc.value, /javascript:/);
+
+  const ctrlUrlDoc = buildSnippetDocumentation(
+    { prefix: 'x', body: 'const x = 1;', docsUrl: 'https://example.com/\n[evil](https://x)' },
+    maliciousPack,
+    'typescript',
+  );
+  assert.doesNotMatch(ctrlUrlDoc.value, /Docs:/);
+});
+
+test('createSnippetPackExtension isolates dispose errors, skips empty-scoped languages, and handles empty/duplicate prefixes', () => {
+  const disposedFlags: boolean[] = [];
+  const registeredLanguages: string[] = [];
+  const monacoWithThrowingDispose = {
+    languages: {
+      CompletionItemKind: { Snippet: 27 },
+      CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
+      registerCompletionItemProvider(
+        language: string,
+        _provider: Monaco.languages.CompletionItemProvider,
+      ) {
+        const idx = registeredLanguages.length;
+        registeredLanguages.push(language);
+        disposedFlags.push(false);
+        return {
+          dispose() {
+            if (idx === 0) throw new Error('boom on first dispose');
+            disposedFlags[idx] = true;
+          },
+        };
+      },
+    },
+  } as unknown as typeof Monaco;
+
+  const pack: PluginSnippetPackContribution = {
+    id: 'edge-pack',
+    kind: 'snippet-pack',
+    name: 'Edge Pack',
+    languages: ['typescript', 'javascript', 'plaintext'],
+    snippets: [
+      {
+        prefix: ['', 'myAlias', 'MYALIAS'],
+        scope: ['typescript', 'javascript'],
+        body: 'const ok = 1;',
+      },
+    ],
+  };
+
+  const ext = createSnippetPackExtension('plugin:demo:edge-pack', pack);
+  const sub = ext.activate({
+    monaco: monacoWithThrowingDispose,
+    getSettings: () => ({}),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: () => ({ dispose() {} }),
+    getActiveModelContext: () => undefined,
+  });
+
+  // 'plaintext' has no scoped snippets -> skipped (no no-op provider registered)
+  assert.deepEqual(registeredLanguages, ['typescript', 'javascript']);
+
+  // First dispose throws, second still executes cleanly
+  assert.doesNotThrow(() => sub.dispose());
+  assert.equal(disposedFlags[1], true);
+
+  // Missing registerCompletionItemProvider degrades safely
+  const emptyMonaco = { languages: {} } as unknown as typeof Monaco;
+  const noopSub = ext.activate({
+    monaco: emptyMonaco,
+    getSettings: () => ({}),
+    onDidChangeSettings: () => ({ dispose() {} }),
+    onDidMountEditor: () => ({ dispose() {} }),
+    getActiveModelContext: () => undefined,
+  });
+  assert.doesNotThrow(() => noopSub.dispose());
+});
