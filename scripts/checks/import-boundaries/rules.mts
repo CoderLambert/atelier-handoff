@@ -53,7 +53,6 @@ export const SCRIPTS_RATCHET_LIMIT = 800;
  */
 export const SCRIPTS_LINE_RATCHET: Readonly<Record<string, number>> = {
   'scripts/p1-smoke/driver.mts': 2387,
-  'scripts/linux/package.mts': 1581,
   'scripts/evals/harness.mts': 1270,
   'scripts/create-plugin.mts': 1185,
   'scripts/smoke/compact-layout.mts': 938,
