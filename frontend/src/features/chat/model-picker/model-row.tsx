@@ -1,10 +1,11 @@
 /**
  * @file 渲染模型选择器中的单个三列对齐模型行。
  * @implementation 采用「模型名与极简能力图标 / 输入输出单价 / 上下文窗口」三列等宽栅格，选中态使用 bg-selected 与左侧主色细条，避免多行徽章折行噪音。
- * @updated 2026-12-29T01:48:00-08:00
+ * @updated 2026-12-29T21:32:00-08:00
  */
 import type { ReactNode } from 'react';
 import { AudioLines, FileText, Image, Sparkles } from 'lucide-react';
+import { AppTooltip } from '@components/ui/tooltip';
 import { cn } from '@components/ui/utils';
 import {
   deriveModelRowMetrics,
@@ -156,21 +157,13 @@ function CapabilityIconTip({
   children: ReactNode;
 }) {
   return (
-    <span
-      className="group/cap relative inline-flex items-center justify-center rounded-sm p-0.5 hover:bg-muted/80"
-      title={label}
-      aria-label={label}
-    >
-      {children}
+    <AppTooltip content={label} side={below ? 'bottom' : 'top'}>
       <span
-        role="tooltip"
-        className={cn(
-          'pointer-events-none invisible absolute left-1/2 z-50 -translate-x-1/2 rounded-md border border-border bg-popover px-2 py-0.5 text-2xs font-medium whitespace-nowrap text-popover-foreground opacity-0 shadow-md transition-opacity duration-100 group-hover/cap:visible group-hover/cap:opacity-100',
-          below ? 'top-full mt-1.5' : 'bottom-full mb-1.5',
-        )}
+        className="inline-flex items-center justify-center rounded-sm p-0.5 hover:bg-muted/80"
+        aria-label={label}
       >
-        {label}
+        {children}
       </span>
-    </span>
+    </AppTooltip>
   );
 }
