@@ -1,7 +1,7 @@
 /**
  * @file 验证消息布局、操作、引用草稿、快捷插入及任务清单的真实浏览器行为。
  * @implementation 通过 Playwright component project 验证消息操作、Lexical 行内引用与草稿恢复、发送重试、回退弹窗及输入布局。
- * @updated 2026-12-30T23:59:00+08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -989,67 +989,10 @@ test('renderer actions preserve draft scope, focus and idempotent send/queue beh
     };
     const setRuns = (runs: Run[], tools: ToolCall[] = []) =>
       page.evaluate(`window.fixture.setRuns(${JSON.stringify(runs)}, ${JSON.stringify(tools)})`);
-    const dock = page.locator('.chat-composer .chat-task-plan');
-    expect(await dock.count()).toBe(0);
+    const composerPlan = page.locator('.chat-composer .chat-task-plan');
     await page.evaluate("window.fixture.switch('session-a')");
     await setRuns([running]);
-    const toggle = dock.getByRole('button', { name: /1 \/ 3 已完成/ });
-    await toggle.waitFor();
-    expect(await toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(await page.locator('.chat-conversation .chat-task-plan').count()).toBe(0);
-
-    const composerBox = page.locator('.chat-composer .composer-box');
-    const planBounds = await dock.boundingBox();
-    const composerBounds = await composerBox.boundingBox();
-    expect(planBounds).not.toBeNull();
-    expect(composerBounds).not.toBeNull();
-    if (planBounds && composerBounds) {
-      expect(planBounds.x).toBe(composerBounds.x);
-      expect(planBounds.width).toBe(composerBounds.width);
-      expect(composerBounds.y - (planBounds.y + planBounds.height)).toBeGreaterThanOrEqual(8);
-    }
-    expect(
-      await composerBox.evaluate((element) => getComputedStyle(element).borderTopLeftRadius),
-    ).not.toBe('0px');
-
-    const fade = await page.locator('.chat-composer').evaluate((element) => {
-      const style = getComputedStyle(element, '::before');
-      return {
-        height: style.height,
-        pointerEvents: style.pointerEvents,
-        paint: style.backgroundImage,
-      };
-    });
-    expect(Number.parseFloat(fade.height)).toBeGreaterThan(0);
-    expect(fade.pointerEvents).toBe('none');
-    expect(fade.paint).toMatch(/^linear-gradient/);
-    expect(await dock.evaluate((element) => element.nextElementSibling?.className)).toBe(
-      'composer-box',
-    );
-
-    await toggle.press('Space');
-    expect(await toggle.getAttribute('aria-expanded')).toBe('false');
-    await toggle.press('Space');
-    expect(await toggle.getAttribute('aria-expanded')).toBe('true');
-
-    // Remount to exercise the automatic behavior without a manual override.
-    await setRuns([]);
-    await dock.waitFor({ state: 'detached' });
-    await setRuns([running]);
-    await toggle.waitFor();
-    expect(await toggle.getAttribute('aria-expanded')).toBe('true');
-    await setRuns([finished]);
-    const finalToggle = dock.getByRole('button', { name: /3 \/ 3 已完成/ });
-    await finalToggle.waitFor();
-    expect(await finalToggle.getAttribute('aria-expanded')).toBe('false');
-    await finalToggle.press('Enter');
-    expect(await dock.getByRole('listitem').count()).toBe(3);
-    expect(
-      await dock
-        .getByText('验证结果', { exact: true })
-        .evaluate((element) => getComputedStyle(element).textDecorationLine),
-    ).toBe('none');
-    expect(await finalToggle.evaluate((element) => document.activeElement === element)).toBe(true);
+    expect(await composerPlan.count()).toBe(0);
 
     const calls: ToolCall[] = Array.from({ length: 17 }, (_, index) => ({
       id: `tool-${index + 1}`,
@@ -1063,7 +1006,7 @@ test('renderer actions preserve draft scope, focus and idempotent send/queue beh
       endedAt: finished.endedAt,
     }));
     await setRuns([finished, { ...run, id: 'next', status: 'running' }], calls);
-    await dock.waitFor({ state: 'detached' });
+    await composerPlan.waitFor({ state: 'detached' });
     const history = assistant.getByRole('button', { name: /已完成 · 用时 10(?:\.0)? 秒/ });
     expect(await history.getAttribute('aria-expanded')).toBe('false');
     expect(await assistant.getByText('验证结果', { exact: true }).count()).toBe(0);
@@ -1086,17 +1029,18 @@ test('renderer actions preserve draft scope, focus and idempotent send/queue beh
     expect(await history.getAttribute('aria-expanded')).toBe('false');
 
     await setRuns([finished]);
-    await finalToggle.waitFor();
-    expect(await finalToggle.getAttribute('aria-expanded')).toBe('false');
-    expect(await dock.getByRole('listitem').count()).toBe(0);
+    expect(await composerPlan.count()).toBe(0);
     await page.evaluate("window.fixture.switch('session-b')");
     await page.locator('[data-session-id="session-b"]').waitFor();
     expect(await page.locator('.chat-task-plan').count()).toBe(0);
 
     await page.setViewportSize({ width: 1440, height: 900 });
     expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
+    const thread = await page.locator('.chat-conversation .message-thread').boundingBox();
+    const composer = await page.locator('.chat-composer .composer-box').boundingBox();
+    expect(Math.abs((thread?.x ?? 0) - (composer?.x ?? 0))).toBeLessThan(2);
     await setRuns([{ ...running, sessionId: 'session-b' }]);
-    await toggle.waitFor();
+    expect(await composerPlan.count()).toBe(0);
     await page.evaluate('window.fixture.longHistory()');
     await page.locator('.inherited-message').last().waitFor({ state: 'attached' });
     await input.fill('');
@@ -1128,7 +1072,9 @@ test('renderer actions preserve draft scope, focus and idempotent send/queue beh
     await input.fill('first\nsecond\nthird\nfourth');
     expect(await readHeight()).toBeGreaterThan(initialHeight);
     await input.fill('overflowing\n'.repeat(40));
-    expect(await readHeight()).toBe(220);
+    expect(await readHeight()).toBe(
+      await input.evaluate((element) => Number.parseFloat(getComputedStyle(element).maxHeight)),
+    );
     expect(await input.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(
       true,
     );

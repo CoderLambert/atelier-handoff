@@ -1,7 +1,7 @@
 /**
  * @file 验证权威对话顺序、运行状态和原消息操作的真实浏览器表现。
  * @implementation 通过 Playwright component project 与真实样式夹具，覆盖双语续接、反序完成、工具焦点、只读折叠与轮次间距。
- * @updated 2026-12-30T23:59:00+08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -87,6 +87,25 @@ const tool = (id: string, order: number): ToolCall => ({
 
 const tools = [tool('slow', 3), tool('fast', 5)];
 
+const activityReplay: ToolCall[] = [
+  ...Array.from({ length: 20 }, (_, index): ToolCall => ({
+    ...tool(`batch-${index}`, 20 + index),
+    name: index % 4 === 3 ? 'Grep' : 'Read',
+    inputSummary: index % 4 === 3 ? 'conversation viewport' : `frontend/fixture-${index}.tsx`,
+    status: 'succeeded',
+    output: index === 0 ? 'First file contents' : '',
+    endedAt: at,
+  })),
+  {
+    ...tool('failed-search', 40),
+    name: 'Grep',
+    status: 'failed',
+    output: 'Fixture path is unavailable',
+    endedAt: at,
+  },
+  { ...tool('approval-read', 41), name: 'Read', status: 'awaiting_permission' },
+];
+
 const snapshot: Snapshot = {
   cursor: 0,
   session: {
@@ -147,6 +166,7 @@ const ENTRY_CODE = `
       <QueryClientProvider client={client}>
         <TooltipProvider>
           <Conversation
+            key={snapshot.session.id}
             snapshot={snapshot}
             stopPendingRunId={stopPendingRunId}
             onRetry={() => {}}
@@ -220,6 +240,52 @@ const ENTRY_CODE = `
       render();
     },
     locale: (locale) => uiI18n.changeLanguage(locale),
+    longHistory: (sessionId, update = false) => {
+      const message = ${JSON.stringify(messages[1])};
+      const current = { ...${JSON.stringify(run)}, sessionId };
+      const text = Array.from({ length: update ? 60 : 50 }, (_, index) =>
+        'Paragraph ' + index + ' · 对话内容 · Conversation text',
+      ).join('\\n\\n');
+      snapshot = {
+        ...snapshot,
+        session: { ...snapshot.session, id: sessionId },
+        tools: [],
+        permissions: [],
+        runs: [current],
+        messages: [{
+          ...message,
+          sessionId,
+          text,
+          transcriptParts: [{ ...message.transcriptParts[0], start: 0, end: text.length }],
+        }],
+      };
+      render();
+    },
+    activity: () => {
+      snapshot = {
+        ...snapshot,
+        tools: ${JSON.stringify(activityReplay)},
+        permissions: [{
+          id: 'fixture-approval',
+          runId: 'run',
+          sessionId: 'session',
+          toolCallId: 'approval-read',
+          kind: 'command',
+          path: null,
+          command: 'echo fixture',
+          before: null,
+          after: null,
+          diff: '',
+          baseFingerprint: null,
+          version: '1',
+          status: 'pending',
+          createdAt: ${JSON.stringify(at)},
+          expiresAt: ${JSON.stringify(at)},
+          reason: 'Fixture approval',
+        }],
+      };
+      render();
+    },
     reads: (status, prefix = 'read') => {
       snapshot = {
         ...snapshot,
@@ -321,7 +387,8 @@ test('ordered renderer preserves tool focus, full-message actions and live statu
 
   const mounted = await mountComponentBundle(page, {
     headHtml: `<style>${styles}</style>`,
-    bodyHtml: '<div id="app"></div>',
+    bodyHtml:
+      '<div id="app" style="display:flex;flex-direction:column;height:540px;width:100%"></div>',
     entryCode: ENTRY_CODE,
   });
 
@@ -427,26 +494,22 @@ test('ordered renderer preserves tool focus, full-message actions and live statu
     await page.evaluate('window.fixture.reads("succeeded")');
     expect(await firstRead.evaluate((node) => node === document.activeElement)).toBe(true);
     expect(await firstRead.isVisible()).toBe(true);
-    await page.getByRole('button', { name: '2 reads and searches completed', exact: true }).click();
+    await page.getByRole('button', { name: '2 reads', exact: true }).click();
     expect(await firstRead.isVisible()).toBe(false);
-    await page.getByRole('button', { name: '2 reads and searches completed', exact: true }).click();
+    await page.getByRole('button', { name: '2 reads', exact: true }).click();
     expect(await firstRead.isVisible()).toBe(true);
 
     await page.evaluate('window.fixture.reads("failed")');
     await page
       .locator('[data-tool-id="read-0"] .tool-detail__status[data-status="failed"]')
       .waitFor();
-    expect(
-      await page
-        .getByRole('button', { name: '2 reads and searches completed', exact: true })
-        .count(),
-    ).toBe(0);
+    expect(await page.getByRole('button', { name: '2 reads', exact: true }).count()).toBe(0);
     expect(await firstRead.isVisible()).toBe(true);
 
     await page.evaluate('window.fixture.reads("succeeded", "fresh-mouse")');
     const mouseRead = page.locator('[data-tool-id="fresh-mouse-0"] > summary');
     const toggle = page.getByRole('button', {
-      name: '2 reads and searches completed',
+      name: '2 reads',
       exact: true,
     });
     await mouseRead.waitFor({ state: 'attached' });
@@ -508,6 +571,20 @@ test('ordered renderer preserves tool focus, full-message actions and live statu
       await page.locator('[data-transcript-kind="tool"][data-transcript-order="11"]').count(),
     ).toBe(1);
 
+    await page.evaluate('window.fixture.activity()');
+    const readBatch = page.getByRole('button', { name: '15 reads, 5 searches', exact: true });
+    await expect(readBatch).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('[data-tool-id="batch-0"]')).toBeHidden();
+    await expect(page.locator('[data-tool-id="approval-read"]')).toBeVisible();
+    const failedSearch = page.locator('[data-tool-id="failed-search"]');
+    await failedSearch.locator('summary').click();
+    await expect(failedSearch.getByText('Fixture path is unavailable')).toBeVisible();
+    await readBatch.press('Enter');
+    await expect(readBatch).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('[data-tool-id^="batch-"]:visible')).toHaveCount(20);
+    await expect(page.locator('[data-transcript-order="40"]')).toBeVisible();
+    await expect(page.locator('[data-transcript-order="41"]')).toBeVisible();
+
     for (const status of ['stopped', 'failed', 'interrupted', 'completed']) {
       for (const nextLegacy of [false, true]) {
         for (const hasText of [false, true]) {
@@ -525,6 +602,196 @@ test('ordered renderer preserves tool focus, full-message actions and live statu
         }
       }
     }
+    const viewport = page.locator('#conversation-content');
+    const distance = () =>
+      viewport.evaluate(
+        (element) => element.scrollHeight - element.scrollTop - element.clientHeight,
+      );
+
+    await page.evaluate('window.fixture.longHistory("reader-session")');
+    await expect(
+      viewport.getByText('Paragraph 49 · 对话内容 · Conversation text', { exact: true }),
+    ).toBeVisible();
+    await expect.poll(distance).toBeLessThan(2);
+
+    await viewport.evaluate((element) => {
+      element.scrollTop = 330;
+    });
+    await viewport.locator('.new-messages').waitFor();
+    await page.evaluate('window.fixture.longHistory("reader-session", true)');
+    await expect(
+      viewport.getByText('Paragraph 59 · 对话内容 · Conversation text', { exact: true }),
+    ).toBeVisible();
+    await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBe(330);
+
+    await page.locator('#app').evaluate((element) => {
+      if (element instanceof HTMLElement) element.style.height = '420px';
+    });
+    await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBe(330);
+    await page.evaluate('window.fixture.longHistory("other-session")');
+    await expect(viewport.locator('[data-session-id="other-session"]')).toBeVisible();
+    await expect.poll(distance).toBeLessThan(2);
+    await page.evaluate('window.fixture.longHistory("reader-session", true)');
+    await expect(viewport.locator('[data-session-id="reader-session"]')).toBeVisible();
+    await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBe(330);
+    expect(mounted.pageErrors).toEqual([]);
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('execution details can inspect the current plan and differently scoped file changes', async ({
+  page,
+}) => {
+  const snapshotWithPlan: Snapshot = {
+    ...snapshot,
+    runs: [
+      {
+        ...run,
+        plan: [
+          { content: 'Inspect workspace', status: 'completed' },
+          { content: 'Verify state', status: 'in_progress' },
+        ],
+      },
+    ],
+    permissions: [
+      {
+        id: 'recorded-file',
+        runId: run.id,
+        sessionId: snapshot.session.id,
+        toolCallId: 'edit-file',
+        kind: 'edit',
+        path: 'reviewed.ts',
+        command: null,
+        before: 'old',
+        after: 'new',
+        diff: '',
+        baseFingerprint: null,
+        version: '1',
+        status: 'allowed',
+        createdAt: at,
+        expiresAt: at,
+        reason: 'Fixture file operation',
+      },
+    ],
+  };
+  const statusRequests: string[] = [];
+  const mounted = await mountComponentBundle(page, {
+    bodyHtml:
+      '<main style="display:grid;grid-template-columns:1fr 328px;height:480px"><div id="app"></div><div id="execution-host"></div></main>',
+    entryCode: `
+      import React from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+      import { TooltipProvider } from '@components/ui/tooltip';
+      import { SessionExecutionHost } from '@components/session-controls/session-control-slot';
+      import { SessionExecutionDetails } from '@features/chat/run/session-execution-details';
+      import { uiI18n } from '@/i18n';
+      const client = new QueryClient();
+      const snapshot = ${JSON.stringify(snapshotWithPlan)};
+      const root = createRoot(document.getElementById('app'));
+      window.traces = [];
+      window.renderSession = (gitEnabled, second = false, wide = false) => root.render(
+        <QueryClientProvider client={client}>
+          <TooltipProvider>
+            <SessionExecutionHost.Provider value={wide ? document.getElementById('execution-host') : null}>
+            <SessionExecutionDetails
+              snapshot={second ? { ...snapshot, session: { ...snapshot.session, id: 'second' }, runs: [] } : snapshot}
+              gitEnabled={gitEnabled}
+              onTrace={(id) => window.traces.push(id)}
+            />
+            </SessionExecutionHost.Provider>
+          </TooltipProvider>
+        </QueryClientProvider>
+      );
+      uiI18n.changeLanguage('en').then(() => window.renderSession(false));
+    `,
+    onRequest: (_request, response, url) => {
+      response.setHeader('Content-Type', 'application/json');
+      if (url.pathname.endsWith('/status')) {
+        statusRequests.push(url.pathname);
+        response.end(
+          JSON.stringify({
+            files: [{ path: 'other.ts', index: '.', worktree: 'M', kind: 'tracked' }],
+            ignored: [],
+            rebuildable: [],
+          }),
+        );
+      } else if (url.pathname === '/api/permissions/recorded-file/diff') {
+        response.end(JSON.stringify(snapshotWithPlan.permissions[0]));
+      } else if (url.pathname === '/api/permissions/recorded-file') {
+        response.end(JSON.stringify({ permission: snapshotWithPlan.permissions[0] }));
+      } else if (url.pathname.endsWith('/diff')) {
+        response.end(
+          JSON.stringify({
+            text: 'diff --git a/other.ts b/other.ts\n--- a/other.ts\n+++ b/other.ts\n@@ -1 +1 @@\n-old\n+new\n',
+            binary: false,
+          }),
+        );
+      } else {
+        response.end(JSON.stringify({ csrfToken: 'fixture' }));
+      }
+    },
+  });
+
+  try {
+    const trigger = page.getByRole('button', { name: /Execution details:.*1 \/ 2 complete/ });
+    await trigger.press('Enter');
+    await expect(page.locator('.session-execution-details')).toHaveAttribute(
+      'data-layout',
+      'popover',
+    );
+    await expect(page.getByRole('progressbar')).toHaveAttribute('value', '1');
+    await expect(page.getByText('Verify state', { exact: true })).toBeVisible();
+    await expect(page.locator('[data-tool-id="slow"]')).toBeVisible();
+    expect(statusRequests).toHaveLength(0);
+
+    const files = page.getByRole('tab', { name: 'File changes' });
+    await files.click();
+    await expect(page.getByText('reviewed.ts', { exact: true })).toBeVisible();
+    await expect(page.getByText('The Git plugin is disabled for this project.')).toBeVisible();
+    expect(statusRequests).toHaveLength(0);
+
+    await page.evaluate('window.renderSession(true)');
+    const diffAction = page.getByRole('button', { name: 'View other.ts (Unstaged)' });
+    await expect(page.getByText(/Includes all uncommitted worktree changes/)).toBeVisible();
+    await diffAction.click();
+    await expect(diffAction).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('.git-diff-text').getByText('new', { exact: true })).toBeVisible();
+    expect(statusRequests).toHaveLength(1);
+
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await trigger.press('Enter');
+    await expect(page.getByRole('tab', { name: 'Tasks' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('button', { name: 'View execution trace', exact: true }).click();
+    expect(await page.evaluate('window.traces')).toEqual(['run']);
+    await page.evaluate('window.renderSession(true, false, true)');
+    await trigger.press('Enter');
+    const dock = page.getByRole('complementary', { name: 'Execution details' });
+    await expect(dock).toBeFocused();
+    await expect(page.locator('#execution-host > .session-execution-details')).toHaveCount(1);
+    await expect(trigger).toHaveAttribute('aria-controls', (await dock.getAttribute('id')) ?? '');
+    await dock.getByRole('tab', { name: 'File changes' }).click();
+    const approvalFile = dock.getByRole('button', { name: /reviewed.ts/ });
+    await approvalFile.click();
+    const approval = page.getByRole('dialog', { name: 'File changes and approval' });
+    await expect(approval).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(approval).toHaveCount(0);
+    await expect(approvalFile).toBeFocused();
+    await trigger.press('Escape');
+    await expect(dock).toBeVisible();
+    await dock.getByRole('tab', { name: 'File changes' }).press('Escape');
+    await expect(dock).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await trigger.press('Enter');
+    await dock.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    await expect(trigger).toBeFocused();
+    await trigger.press('Enter');
+    await page.evaluate('window.renderSession(true, true, true)');
+    await expect(trigger).toHaveCount(0);
+    await expect(page.getByText('Verify state', { exact: true })).toHaveCount(0);
     expect(mounted.pageErrors).toEqual([]);
   } finally {
     await mounted.close();

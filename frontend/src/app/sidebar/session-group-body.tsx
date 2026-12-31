@@ -1,9 +1,9 @@
 /**
  * @file 复用置顶区、项目分组、状态分组、平铺列表与独立会话分组的公共会话列表体。
  * @implementation 统一处理渐进折叠、agy 风格轻量「查看全部 (N)」展开条、相对时间与项目副标题透传及无障碍重排接线。
- * @updated 2026-12-02T06:16:00-06:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
-import { memo, useMemo, type ReactNode } from 'react';
+import { Fragment, memo, useMemo, type ReactNode } from 'react';
 import { LayoutGroup } from 'motion/react';
 import { RotateCcw } from 'lucide-react';
 import type { Run, RunStatus, Session } from '@shared/types';
@@ -19,6 +19,7 @@ import {
   type SessionProjectSubtitle,
 } from './session-row';
 import { AppTooltip } from '@components/ui/tooltip';
+import { sidebarDateHeadings } from './session-buckets';
 
 export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
   groupId,
@@ -26,6 +27,7 @@ export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
   title,
   expanded,
   flat = false,
+  dateSort,
   showPinBadge = true,
   pinnedIds,
   visibleNodes,
@@ -68,6 +70,7 @@ export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
   title: string;
   expanded: boolean;
   flat?: boolean;
+  dateSort?: 'created' | 'updated';
   showPinBadge?: boolean;
   pinnedIds?: ReadonlySet<string>;
   visibleNodes: readonly SessionNode[];
@@ -118,6 +121,10 @@ export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
 }) {
   const { t } = useUiTranslation('navigation');
   const orderKey = useMemo(() => visibleNodes.map((n) => n.session.id).join('|'), [visibleNodes]);
+  const dates = useMemo(
+    () => (dateSort ? sidebarDateHeadings(visibleNodes, now, dateSort) : undefined),
+    [dateSort, now, visibleNodes],
+  );
   return (
     <div
       id={groupDomId}
@@ -128,47 +135,59 @@ export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
       {visibleNodes.length > 0 ? (
         <LayoutGroup id={groupDomId}>
           <ul className="history-tree" aria-label={t('sidebar.sessionTree', { title })}>
-            {visibleNodes.map((node, index) => (
-              <SidebarSessionRow
-                key={node.session.id}
-                node={node}
-                groupId={groupId}
-                pinned={pinnedIds ? pinnedIds.has(node.session.id) : manualSet.has(node.session.id)}
-                showPinBadge={showPinBadge}
-                overflowSelected={overflowSelectedId === node.session.id}
-                showRelativeTime={showRelativeTime}
-                resolveProjectSubtitle={resolveProjectSubtitle}
-                canMoveUp={index > 0}
-                canMoveDown={index < visibleNodes.length - 1}
-                activeSessionDrag={activeSessionDrag}
-                dragClearSeq={dragClearSeq}
-                layoutDependency={orderKey}
-                depth={0}
-                selected={selected}
-                selectedPath={selectedPath}
-                filter={filter}
-                treeId={treeId}
-                bySession={bySession}
-                unseenOutcomes={unseenOutcomes}
-                closedBranches={closedBranches}
-                runStatus={runStatus}
-                menuBoundary={menuBoundary}
-                now={now}
-                onSession={onSession}
-                onSessionAction={onSessionAction}
-                onToggleBranch={onToggleBranch}
-                onSessionDragStart={onSessionDragStart}
-                onDragEndAll={onDragEndAll}
-                onReorderSession={(draggedId, targetId, position) =>
-                  onReorderSession(groupId, visibleRootIds, draggedId, targetId, position)
-                }
-                onPinSession={(sessionId) => onPinSession(groupId, sessionId)}
-                onUnpinSession={(sessionId) => onUnpinSession(groupId, sessionId)}
-                onMoveSession={(sessionId, direction) =>
-                  onMoveSession(groupId, visibleRootIds, sessionId, direction)
-                }
-              />
-            ))}
+            {visibleNodes.map((node, index) => {
+              const heading = dates?.get(node.session.id);
+              return (
+                <Fragment key={node.session.id}>
+                  {heading ? (
+                    <li className="sidebar-date-heading">
+                      <span>{t(heading.key)}</span>
+                      <span>{numberFormat.format(heading.count)}</span>
+                    </li>
+                  ) : null}
+                  <SidebarSessionRow
+                    node={node}
+                    groupId={groupId}
+                    pinned={
+                      pinnedIds ? pinnedIds.has(node.session.id) : manualSet.has(node.session.id)
+                    }
+                    showPinBadge={showPinBadge}
+                    overflowSelected={overflowSelectedId === node.session.id}
+                    showRelativeTime={showRelativeTime}
+                    resolveProjectSubtitle={resolveProjectSubtitle}
+                    canMoveUp={index > 0}
+                    canMoveDown={index < visibleNodes.length - 1}
+                    activeSessionDrag={activeSessionDrag}
+                    dragClearSeq={dragClearSeq}
+                    layoutDependency={orderKey}
+                    depth={0}
+                    selected={selected}
+                    selectedPath={selectedPath}
+                    filter={filter}
+                    treeId={treeId}
+                    bySession={bySession}
+                    unseenOutcomes={unseenOutcomes}
+                    closedBranches={closedBranches}
+                    runStatus={runStatus}
+                    menuBoundary={menuBoundary}
+                    now={now}
+                    onSession={onSession}
+                    onSessionAction={onSessionAction}
+                    onToggleBranch={onToggleBranch}
+                    onSessionDragStart={onSessionDragStart}
+                    onDragEndAll={onDragEndAll}
+                    onReorderSession={(draggedId, targetId, position) =>
+                      onReorderSession(groupId, visibleRootIds, draggedId, targetId, position)
+                    }
+                    onPinSession={(sessionId) => onPinSession(groupId, sessionId)}
+                    onUnpinSession={(sessionId) => onUnpinSession(groupId, sessionId)}
+                    onMoveSession={(sessionId, direction) =>
+                      onMoveSession(groupId, visibleRootIds, sessionId, direction)
+                    }
+                  />
+                </Fragment>
+              );
+            })}
           </ul>
         </LayoutGroup>
       ) : null}
@@ -201,7 +220,6 @@ export const SidebarSessionGroupBody = memo(function SidebarSessionGroupBody({
                 variant="ghost"
                 className="sidebar-reset-order"
                 aria-label={t('sidebar.resetGroupOrder')}
-
                 onClick={() => onResetGroupOrder(groupId)}
               >
                 <RotateCcw aria-hidden="true" />

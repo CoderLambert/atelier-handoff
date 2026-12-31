@@ -1,7 +1,7 @@
 /**
  * @file 聊天对话区、Markdown 排版、消息操作与欢迎提示样式。
  * @implementation 定义消息列表、单容器代码块与表格契约、用户与助手气泡、引用徽章、复制反馈及新消息提示样式。
- * @updated 2026-12-27T21:08:00-08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 .chat-markdown {
   --markdown-bg: var(--ui-background);
@@ -21,13 +21,13 @@
   --md-cell-pad-x: 14px;
   --md-code-pad-y: 12px;
   --md-code-pad-x: 16px;
-  --md-code-font-size: 12.5px;
-  --md-header-font-size: var(--md-header-font-size);
-  --md-table-font-size: var(--md-table-font-size);
+  --md-code-font-size: var(--text-sm);
+  --md-header-font-size: var(--text-xs);
+  --md-table-font-size: var(--text-sm);
   --md-table-header-font-size: var(--text-xs);
   --md-table-code-font-size: var(--text-xs);
   font-size: var(--text-base);
-  line-height: 1.75;
+  line-height: 1.65;
 }
 
 .chat-markdown :is(h1, h2, h3) {
@@ -156,7 +156,8 @@
   font-weight: 500;
 }
 
-.chat-markdown [data-streamdown='code-block-body'] {
+/* 独立 Markdown 样式可能在会话之后加载，代码面板仍跟随宿主主题。 */
+.chat-conversation .chat-markdown [data-streamdown='code-block-body'] {
   margin: 0;
   padding: 0;
   border: 0;
@@ -166,7 +167,7 @@
   overflow-x: auto;
 }
 
-.chat-markdown [data-streamdown='code-block-body'] pre {
+.chat-conversation .chat-markdown [data-streamdown='code-block-body'] pre {
   margin: 0;
   padding: var(--md-code-pad-y) var(--md-code-pad-x);
   border: 0;
@@ -286,7 +287,7 @@
     border-radius: 6px;
   }
 
-  .chat-markdown [data-streamdown='code-block-body'] pre {
+  .chat-conversation .chat-markdown [data-streamdown='code-block-body'] pre {
     padding: 10px 12px;
   }
 
@@ -314,7 +315,8 @@
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
-  padding: 20px 20px 36px;
+  padding: 12px var(--chat-content-gutter, 16px) 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overflow-anchor: none;
   overscroll-behavior: contain;
@@ -325,12 +327,12 @@
   max-width: var(--chat-content-max-width);
   margin: 0 auto;
   width: 100%;
-  padding: 12px 0 48px;
+  padding: 8px 0 16px;
 }
 
 .chat-conversation .message {
   min-width: 0;
-  margin-bottom: 30px;
+  margin-bottom: 24px;
 }
 
 .chat-conversation .message:last-child {
@@ -345,8 +347,8 @@
 
 .chat-conversation .user-message-bubble {
   min-width: 0;
-  max-width: min(78%, var(--chat-content-max-width));
-  padding: 12px 18px;
+  max-width: min(100%, 56ch);
+  padding: 10px 14px;
   border: 1px solid color-mix(in srgb, var(--ui-border) 85%, transparent);
   border-radius: 18px 18px 6px 18px;
   background: var(--ui-muted);
@@ -432,13 +434,14 @@
 .chat-markdown :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6),
 .chat-conversation .message-text {
   max-inline-size: 100%;
+  overflow-wrap: anywhere;
 }
 
 .chat-conversation .message-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-size: var(--text-base);
-  line-height: 1.75;
+  line-height: 1.65;
 }
 
 .composer-file-mention-badge {

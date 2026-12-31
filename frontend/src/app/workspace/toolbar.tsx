@@ -1,20 +1,24 @@
 /**
  * @file 展示工作区路径、连接状态和常用操作。
- * @implementation 消费工作区传入的项目选择、左侧会话抽屉开关、会话导航及快捷操作入口，工作台工具面板入口已统一收口至左侧 ActivityRail。
- * @updated 2026-12-20T19:30:00-08:00
+ * @implementation 依据会话容器宽度收拢分支、用量与辅助操作，复用活动栏的 Git 切换入口，插件槽位只挂载一次。
+ * @updated 2027-01-01T02:14:35+08:00
  */
-import { useId, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Ellipsis, FolderOpen, Menu, PanelLeft } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Ellipsis,
+  FolderOpen,
+  GitFork,
+  Menu,
+  PanelLeft,
+} from 'lucide-react';
 import type { Project } from '@shared/types';
 import type { Snapshot } from '@/api/types';
 import { Button } from '@components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-} from '@components/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
+import { SessionControlOutlet } from '@components/session-controls/session-control-slot';
+import './session-chrome.css';
 import { SessionDeletionStatusIndicator } from '@features/session-deletion';
 import { useUiTranslation } from '@/i18n';
 import { AutoTtsMuteToggle } from '@features/voice-tts';
@@ -22,9 +26,12 @@ import { WorkspaceSessionBranch } from './session-header';
 import { AppTooltip } from '@components/ui/tooltip';
 
 interface WorkspaceToolbarProps {
+  chat: boolean;
+  gitOpen: boolean;
+  onToggleGit?: () => void;
   projectName?: string;
   projectPath?: string;
-  sessionContext?: Pick<Snapshot, 'project' | 'workspace'>;
+  sessionContext?: Pick<Snapshot, 'project' | 'workspace' | 'session'>;
   openGit: (project: Project, tab: 'worktrees') => void;
   gitBusy?: boolean;
   gitEnabled?: boolean;
@@ -46,6 +53,9 @@ interface WorkspaceToolbarProps {
 }
 
 export function WorkspaceToolbar({
+  chat,
+  gitOpen,
+  onToggleGit,
   projectName,
   projectPath,
   sessionContext,
@@ -67,8 +77,64 @@ export function WorkspaceToolbar({
   const { t } = useUiTranslation('workbench');
   const { t: navigation } = useUiTranslation('navigation');
   const connectionStatusId = useId();
+  const header = useRef<HTMLElement>(null);
+  const [narrow, setNarrow] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  useLayoutEffect(() => {
+    setShowMore(false);
+  }, [sessionContext?.session.id, chat]);
+  useLayoutEffect(() => {
+    const element = header.current;
+    if (!element || !chat) return;
+    const measure = () => setNarrow(element.clientWidth < 680);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [chat]);
+  const projectButton = (
+    <AppTooltip content={projectPath ?? projectName} side="bottom">
+      <Button
+        variant="ghost"
+        size="sm"
+        className="workspace-project-trigger"
+        onClick={() => {
+          setShowMore(false);
+          onOpenProjects?.();
+        }}
+        aria-label={navigation('sidebar.openWorkspaceSettings')}
+        aria-description={projectPath ? `${projectName ?? ''} · ${projectPath}` : projectName}
+      >
+        <FolderOpen data-icon="inline-start" aria-hidden="true" />
+        <span className="truncate">{projectName ?? t('navigation.home')}</span>
+      </Button>
+    </AppTooltip>
+  );
+  const branch = sessionContext?.project ? (
+    <WorkspaceSessionBranch
+      context={sessionContext}
+      disabled={gitBusy}
+      readOnly={!gitEnabled}
+      onOpen={
+        gitEnabled && sessionContext.project
+          ? () => {
+              if (sessionContext.project) {
+                setShowMore(false);
+                openGit(sessionContext.project, 'worktrees');
+              }
+            }
+          : undefined
+      }
+    />
+  ) : null;
+  const compactBranch = narrow || gitOpen;
+  const navigate = (action: () => void) => {
+    setShowMore(false);
+    action();
+  };
+  const gitLabel = t(gitOpen ? 'toolbar.collapseGit' : 'toolbar.openGit');
   return (
-    <header className="topbar">
+    <header className="topbar" ref={header}>
       <div className="breadcrumbs">
         {leftDrawer ? (
           <AppTooltip
@@ -95,7 +161,6 @@ export function WorkspaceToolbar({
                     : 'sidebar.expand',
               )}
               aria-pressed={leftDrawer.open}
-
               onClick={leftDrawer.onToggle}
             >
               <PanelLeft aria-hidden="true" />
@@ -108,52 +173,28 @@ export function WorkspaceToolbar({
               variant="ghost"
               className="react-chrome-action navigation"
               aria-label={t('navigation.open')}
-
               onClick={onOpenNavigation}
             >
               <Menu aria-hidden="true" />
             </Button>
           </AppTooltip>
         ) : null}
-        <AppTooltip content={projectPath ?? projectName} side="bottom">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="workspace-project-trigger"
-            onClick={onOpenProjects}
-            aria-label={navigation('sidebar.openWorkspaceSettings')}
-            aria-description={projectPath ? `${projectName ?? ''} · ${projectPath}` : projectName}
-          >
-            <FolderOpen data-icon="inline-start" aria-hidden="true" />
-            <span className="truncate">{projectName ?? t('navigation.home')}</span>
-          </Button>
-        </AppTooltip>
-        {sessionContext?.project ? (
-          <WorkspaceSessionBranch
-            context={sessionContext}
-            disabled={gitBusy}
-            readOnly={!gitEnabled}
-            onOpen={
-              gitEnabled && sessionContext.project
-                ? () => {
-                    if (sessionContext.project) {
-                      openGit(sessionContext.project, 'worktrees');
-                    }
-                  }
-                : undefined
-            }
-          />
-        ) : null}
-        <span className="breadcrumb-slash" aria-hidden="true">
-          /
-        </span>
+        {!chat && projectButton}
+        {!chat && (
+          <span className="breadcrumb-slash" aria-hidden="true">
+            /
+          </span>
+        )}
         <AppTooltip content={title} side="bottom">
           <h1 className="truncate">{title}</h1>
         </AppTooltip>
+        {!compactBranch && branch}
       </div>
       <div className="topbar-actions">
+        {!narrow && <SessionControlOutlet name="usage" />}
+        <SessionControlOutlet name="activity" />
         {sessionNavigation}
-        {sessionContext ? <AutoTtsMuteToggle /> : null}
+        {sessionContext && !narrow ? <AutoTtsMuteToggle /> : null}
         <SessionDeletionStatusIndicator />
         {!connected ? (
           <span
@@ -171,27 +212,71 @@ export function WorkspaceToolbar({
         ) : null}
         {sessionTopbar}
         {quickActions}
-        <DropdownMenu>
+        {chat && onToggleGit && (
+          <AppTooltip content={gitLabel} side="bottom">
+            <Button
+              size="xs"
+              variant={gitOpen ? 'secondary' : 'ghost'}
+              className="session-git-toggle"
+              aria-label={gitLabel}
+              aria-pressed={gitOpen}
+              disabled={gitBusy && !gitOpen}
+              onClick={onToggleGit}
+            >
+              <GitFork aria-hidden="true" />
+              <span>{t('toolbar.gitShort')}</span>
+            </Button>
+          </AppTooltip>
+        )}
+        <Popover open={showMore} onOpenChange={setShowMore}>
           <AppTooltip content={t('navigation.more')} side="bottom">
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label={t('navigation.more')}>
+            <PopoverTrigger asChild>
+              <Button
+                className="workspace-more-trigger"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t('navigation.more')}
+              >
                 <Ellipsis aria-hidden="true" />
               </Button>
-            </DropdownMenuTrigger>
+            </PopoverTrigger>
           </AppTooltip>
-          <DropdownMenuContent>
-            <DropdownMenuGroup>
-              <DropdownMenuItem disabled={!canGoBack} onSelect={onBack}>
+          <PopoverContent
+            aria-label={t('navigation.more')}
+            side="bottom"
+            className="session-actions-popover"
+          >
+            {chat && (
+              <>
+                <h2 className="wrap-anywhere">{title}</h2>
+                {projectButton}
+                {compactBranch && branch}
+                {narrow && (
+                  <>
+                    <SessionControlOutlet name="usage" />
+                    {sessionContext && <AutoTtsMuteToggle />}
+                  </>
+                )}
+                <SessionControlOutlet name="plugins" />
+              </>
+            )}
+            <div className="flex gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={!canGoBack}
+                onClick={() => navigate(onBack)}
+              >
                 <ArrowLeft aria-hidden="true" />
                 {t('navigation.back')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={onForward}>
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => navigate(onForward)}>
                 <ArrowRight aria-hidden="true" />
                 {t('navigation.forward')}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+              </Button>
+            </div>
+          </PopoverContent>
+        </Popover>
       </div>
     </header>
   );

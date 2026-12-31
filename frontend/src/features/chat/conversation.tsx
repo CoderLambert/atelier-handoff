@@ -1,7 +1,7 @@
 /**
  * @file 组合会话对话、历史轮次和审批与输出弹窗。
  * @implementation 分派记忆化轮次并管理滚动与消息操作，在所属运行尾部接入方案评审和预览。
- * @updated 2026-12-14T23:06:00-08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { Fragment, memo, useCallback, useMemo, useState, type MouseEvent } from 'react';
 import { Sparkles } from 'lucide-react';
@@ -79,6 +79,7 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
   );
   const scroll = useAutoFollowScroll({
     ...snapshot,
+    positionKey: `${props.sideChat ? 'side' : 'main'}:${snapshot.session.id}`,
     scrollToBottomRequest: props.scrollToBottomRequest,
   });
   const [permissionId, setPermissionId] = useState<string>();

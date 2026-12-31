@@ -1,0 +1,170 @@
+/**
+ * @file 为会话顶栏的执行详情提供紧凑阅读布局。
+ * @implementation 使用主题令牌组织任务标签、进度、工具列表和工作树差异；由执行详情组件加载。
+ * @updated 2027-01-01T02:14:35+08:00
+ */
+.session-execution-trigger[data-state='open'] {
+  background: var(--ui-accent);
+  color: var(--ui-accent-foreground);
+}
+
+.session-execution-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.session-execution-details {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.session-execution-details[data-layout='popover'] {
+  width: min(360px, var(--radix-popover-content-available-width, 90vw));
+}
+
+.session-execution-details[data-layout='dock'] {
+  width: 100%;
+  height: 100%;
+  background: color-mix(in srgb, var(--ui-sidebar) 38%, var(--ui-card));
+}
+
+.session-execution-details[data-layout='dock'] .session-execution-heading {
+  min-height: var(--chat-header-height, 44px);
+  padding-block: 0;
+}
+
+.session-execution-details[data-layout='dock'] .session-execution-tab-list,
+.session-execution-details[data-layout='dock'] .session-execution-body {
+  padding-inline: 20px;
+}
+
+.session-execution-details[data-layout='dock'] .session-execution-heading [data-slot='badge'] {
+  padding-inline: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.session-execution-heading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-block-end: 1px solid var(--ui-border);
+}
+
+.session-execution-heading > svg {
+  width: var(--ui-icon-size);
+  height: var(--ui-icon-size);
+  flex: none;
+  color: var(--ui-primary);
+}
+
+.session-execution-heading h2 {
+  margin: 0 auto 0 0;
+  font-size: var(--text-ui);
+  font-weight: 600;
+}
+
+.session-execution-tabs {
+  min-height: 0;
+}
+
+.session-execution-tab-list {
+  flex: none;
+  padding-inline: 12px;
+}
+
+.session-execution-body {
+  min-height: 0;
+  min-width: 0;
+  padding: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.session-execution-body h3 {
+  margin: 0 0 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.session-execution-body progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-block: 4px 12px;
+  accent-color: var(--ui-primary);
+}
+
+.session-execution-body .chat-task-plan-list {
+  max-height: none;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+}
+
+.session-execution-recent {
+  margin-block-start: 12px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--ui-border);
+}
+
+.session-execution-note {
+  margin: 4px 0 8px;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.session-execution-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.session-execution-list > li {
+  min-width: 0;
+}
+
+.session-execution-file {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: start;
+}
+
+.session-execution-file-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.session-execution-recent details.tool-detail {
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
+}
+
+.session-execution-recent details.tool-detail > summary {
+  min-height: var(--ui-size-xs);
+  padding-block: 3px;
+  border-radius: var(--radius-sm);
+}
+
+.session-execution-recent details.tool-detail[open] {
+  border-color: var(--ui-border-subtle);
+}
+
+.session-execution-recent .tool-detail__chevron {
+  order: 1;
+}
