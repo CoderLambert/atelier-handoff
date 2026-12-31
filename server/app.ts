@@ -1,7 +1,7 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
- * @implementation 任务经验按运行时订阅完成事件，关停时释放复盘监听器和项目学习请求。
- * @updated 2027-01-01T01:57:00+08:00
+ * @implementation 运行时先备份待升级数据库，任务经验按运行时订阅完成事件，关停时释放复盘监听器和项目学习请求。
+ * @updated 2027-01-01T02:24:13+08:00
  */
 import { createExperienceService, bindMemoryLearning } from '#server/modules/memory/index.js';
 import { randomBytes } from 'node:crypto';
@@ -41,7 +41,7 @@ export async function createApp(options: CreateAppOptions) {
   const nativeExecution = !!options.nativeExecution && desktopPaired && platformCaps.os !== 'other';
   let shuttingDown = false;
   const isShuttingDown = () => shuttingDown;
-  const store = new Store(options.data);
+  const store = await Store.openRuntime(options.data);
   store.recover();
   let scheduler: { wake(): void } | undefined;
   const {
