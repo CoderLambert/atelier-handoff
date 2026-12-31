@@ -1,7 +1,7 @@
 /**
  * @file 定义创建会话运行的选项类型、调用参数与默认上下文窗口回退解析。
- * @implementation 从 create-run.ts 抽取依赖接口与纯辅助函数，保持主流程聚焦在校验、落库与派发编排。
- * @updated 2026-12-27T04:18:00-06:00
+ * @implementation 分离外部输入与服务端委派的复核和原子认领钩子。
+ * @updated 2027-01-01T02:56:00+08:00
  */
 import type { ChannelQueueRoute } from '#shared/channels/channels.js';
 import {
@@ -39,6 +39,7 @@ export interface CreateRunCallOptions {
   targetProjectId?: string | null;
   scheduleDispatch?: ScheduleDispatch;
   validateChannelAdmission?: () => void;
+  delegation?: { validate(): void; accept(run: Run): void };
   command?: CreateRunCommand;
 }
 
@@ -79,7 +80,11 @@ export interface CreateRunOptions {
   isSessionDeleting(id: string): boolean;
   isSessionConfiguring?(id: string): boolean;
   sameSessionRunning(id: string): boolean;
-  assertExecutionSlot(sessionId: string, path: string | null): void;
+  assertExecutionSlot(
+    sessionId: string,
+    path: string | null,
+    source?: 'interactive' | 'restricted',
+  ): void;
   insertionAction(item: PendingSessionMessage, run: Run): InsertionMode | undefined;
   queueChanged(sessionId: string): void;
   wakeQueue(): void;
