@@ -1,7 +1,7 @@
 /**
  * @file 执行会话待处理消息的插入、撤回与恢复。
- * @implementation 复核运行和投递状态。恢复时校验待复核消息仍是授权变化的队首，确认后启动该消息，否则普通恢复并请求调度。
- * @updated 2026-12-15T01:28:00-08:00
+ * @implementation 复核投递与队首状态，外部引擎队列仅允许已验证档位，保留撤回、复核和降权。
+ * @updated 2027-01-01T03:11:44+08:00
  */
 import type { RunPermissionModeInput } from '#shared/run/permission-tier.js';
 import { AppError, type Session } from '#shared/types.js';
@@ -114,6 +114,9 @@ export function createQueueActions({
       if (session.projectId === null || store.sideChats.get(session.id)?.promoted === false) {
         throw new AppError('RUN_PERMISSION_MODE_UNSUPPORTED', '当前会话不支持同步审批档位。', 403);
       }
+      const binding = store.repos.interop.binding(session.id);
+      if (binding && binding.engine !== 'claude' && input.approvalMode)
+        throw new AppError('RUN_PERMISSION_MODE_UNSUPPORTED', '当前引擎不支持自动审批。', 403);
       if (input.maxSearchChargeFen !== undefined && input.approvalMode !== 'automatic')
         throw new AppError('AUTOMATION_BUDGET_INVALID', '费用上限适用于本轮全工具自动化。', 400);
       if (

@@ -1,0 +1,85 @@
+{
+  "create": {
+    "projectId": "p",
+    "engine": "codex",
+    "model": "gpt-5.4",
+    "draftId": "952675c7-994b-4fe7-a462-d6b2c7ede0c1"
+  },
+  "created": {
+    "target": {
+      "sessionId": "s",
+      "scope": {
+        "kind": "workspace",
+        "projectId": "p"
+      },
+      "generation": 0,
+      "engine": "codex"
+    }
+  },
+  "inspect": {
+    "engines": [
+      {
+        "engine": "claude",
+        "available": true,
+        "models": ["claude-sonnet-4-5"],
+        "approvalModes": ["readonly", "approval", "auto_edits", "trusted"],
+        "nativePolicy": "claude",
+        "capabilities": {
+          "resume": true,
+          "steer": true,
+          "approvals": true,
+          "mcp": []
+        },
+        "tools": []
+      },
+      {
+        "engine": "codex",
+        "available": true,
+        "models": ["gpt-5.4"],
+        "approvalModes": ["readonly", "approval"],
+        "nativePolicy": "read_only",
+        "capabilities": {
+          "resume": true,
+          "steer": true,
+          "approvals": true,
+          "mcp": ["stdio"]
+        },
+        "tools": [
+          "lsp_diagnostics",
+          "lsp_hover",
+          "lsp_definition",
+          "lsp_references",
+          "lsp_document_symbols",
+          "terminal_list",
+          "terminal_snapshot",
+          "terminal_wait_any",
+          "terminal_input"
+        ]
+      },
+      {
+        "engine": "acp",
+        "available": false,
+        "reason": "disabled",
+        "models": [],
+        "approvalModes": [],
+        "nativePolicy": "unavailable",
+        "capabilities": {
+          "resume": false,
+          "steer": false,
+          "approvals": false,
+          "mcp": []
+        },
+        "tools": []
+      }
+    ],
+    "target": {
+      "sessionId": "s",
+      "scope": {
+        "kind": "workspace",
+        "projectId": "p"
+      },
+      "generation": 1,
+      "engine": "codex"
+    }
+  }
+}

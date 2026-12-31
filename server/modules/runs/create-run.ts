@@ -1,7 +1,7 @@
 /**
  * @file 接收消息并创建会话运行。
- * @implementation 按会话和原运行收紧本轮记忆选择，冻结排队请求，消息引用只展示显式 MCP，执行仍使用完整挂载范围。
- * @updated 2027-01-01T01:02:30+08:00
+ * @implementation 根据持久绑定选择受控外部会话或既有 Claude 授权与模型路由，保留幂等回执、排队及执行槽复查。
+ * @updated 2027-01-01T03:11:44+08:00
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -31,7 +31,7 @@ import { resolveConsumerRunScope } from '#server/infra/store/consumer-scope.js';
 import { requireScheduleDispatch } from './schedule-dispatch.js';
 import { queuedIntent, sessionMessageInput } from './message-input.js';
 import { preparePlanInput } from './plan/input.js';
-import { prepareRunScope } from './prepare-run-scope.js';
+import { prepareEngineScope, externalConfig } from './engines/router/admission.js';
 import { assertSideChatInput, prepareSideChatPolicy } from './side-chat/policy.js';
 import {
   buildRunRecord,
@@ -248,6 +248,7 @@ export function createRunStarter({
       canDeferLease,
     });
     const {
+      external,
       revision,
       capabilities,
       bundle,
@@ -256,7 +257,7 @@ export function createRunStarter({
       resolvedInput,
       initialScope,
       recheckScope,
-    } = prepareRunScope({
+    } = prepareEngineScope(store.repos.interop, Boolean(sideChat || command || channelRoute), {
       agents,
       extensions,
       inheritance,
@@ -290,9 +291,11 @@ export function createRunStarter({
     const model =
       intent?.model ?? priorConfig?.model ?? request.model ?? session.draft.model ?? defaults.model;
     const effort = priorConfig ? priorConfig.effort : (request.effort ?? session.draft.effort);
-    const resolvedRoute = resolveRunModelRoute({ gateway, defaults, model, effort });
-    const { config: selectedConfig, target: resolvedTarget } = resolvedRoute;
-    const usingMagpie = resolvedTarget.providerKind === 'magpie';
+    const resolvedRoute = external
+      ? undefined
+      : resolveRunModelRoute({ gateway, defaults, model, effort });
+    const selectedConfig = resolvedRoute?.config ?? externalConfig(defaults, model);
+    const usingMagpie = resolvedRoute?.target.providerKind === 'magpie';
     const side =
       sideChat &&
       prepareSideChatPolicy({
@@ -395,7 +398,8 @@ export function createRunStarter({
       throw new AppError(queueScopeChanged, '排队时的授权范围已变化，请复核后继续。', 409);
     if (
       probeGateway &&
-      resolvedTarget.providerKind !== 'provider' &&
+      resolvedRoute &&
+      resolvedRoute.target.providerKind !== 'provider' &&
       !(await connection(selectedConfig, usingMagpie)).available
     )
       throw new AppError(
@@ -425,11 +429,12 @@ export function createRunStarter({
       }
     }
     const promptMessageId = randomUUID();
-    const resolvedContext = resolveContextWindow
-      ? await Promise.resolve(resolveContextWindow(model, selectedConfig)).catch(() =>
-          fallbackResolveContextWindow(model, selectedConfig),
-        )
-      : fallbackResolveContextWindow(model, selectedConfig);
+    const resolvedContext =
+      !external && resolveContextWindow
+        ? await Promise.resolve(resolveContextWindow(model, selectedConfig)).catch(() =>
+            fallbackResolveContextWindow(model, selectedConfig),
+          )
+        : fallbackResolveContextWindow(model, selectedConfig);
     const run = buildRunRecord({
       sessionId,
       projectId: project ? project.id : null,

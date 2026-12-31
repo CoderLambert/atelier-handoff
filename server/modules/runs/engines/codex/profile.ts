@@ -1,0 +1,89 @@
+/**
+ * @file 验证受信任 Codex CLI 的握手、登录状态、有效配置和模型。
+ * @implementation 查询与执行复用握手，启动线程前校验当前工作目录的 MCP 来源，只保留可见模型 ID。
+ * @updated 2027-01-01T03:11:44+08:00
+ */
+import { z } from 'zod';
+import { startCodexTransport } from '#server/infra/agent/codex/transport.js';
+import { cursor, nativeId, type Transport } from './types.js';
+import { rejectRequest } from './approvals.js';
+
+export async function handshake(transport: Transport) {
+  const init = await transport.request(
+    'initialize',
+    { clientInfo: { name: 'atelier', version: '0.2.0' } },
+    z.object({ userAgent: z.string() }),
+  );
+  if (!/^atelier\/0\.180\.0(?:\s|$)/u.test(init.userAgent)) throw new Error('unsupported_version');
+  transport.send({ method: 'initialized' });
+  const account = await transport.request(
+    'account/read',
+    { refreshToken: false },
+    z.object({ account: z.object({}).nullable(), requiresOpenaiAuth: z.boolean() }),
+  );
+  if (account.requiresOpenaiAuth && !account.account) throw new Error('login_required');
+}
+
+const configSchema = z.object({
+  config: z.object({ mcp_servers: z.record(z.string(), z.unknown()).nullish() }),
+  origins: z.record(z.string(), z.unknown()),
+});
+const modelsSchema = z.object({
+  data: z.array(z.object({ model: nativeId, hidden: z.boolean() })).max(100),
+  nextCursor: cursor,
+});
+export async function inspectProfile(transport: Transport, cwd: string) {
+  const { config, origins } = await transport.request(
+    'config/read',
+    { cwd, includeLayers: false },
+    configSchema,
+  );
+  if (
+    Object.hasOwn(config.mcp_servers ?? {}, 'atelier') ||
+    Object.keys(origins).some((k) => /^mcp_servers\.atelier(?:\.|$)/u.test(k))
+  )
+    throw new Error('mcp_conflict');
+  const disabled = z.object({ enabled: z.literal(false) });
+  if (Object.values(config.mcp_servers ?? {}).some((server) => !disabled.safeParse(server).success))
+    throw new Error('unsupported_profile');
+  const models = new Set<string>();
+  let next: string | null = null;
+  const cursors = new Set<string>();
+  do {
+    const result: z.infer<typeof modelsSchema> = await transport.request(
+      'model/list',
+      { cursor: next, limit: 100 },
+      modelsSchema,
+    );
+    for (const item of result.data) if (!item.hidden) models.add(item.model);
+    next = result.nextCursor;
+    if (next && (cursors.has(next) || cursors.size >= 10)) throw new Error('pagination_limit');
+    if (next) cursors.add(next);
+  } while (next);
+  if (!models.size) throw new Error('no_models');
+  return [...models];
+}
+
+export async function probeCodex(options: {
+  executable: string;
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  signal: AbortSignal;
+}) {
+  options.signal.throwIfAborted();
+  const transport = startCodexTransport({
+    ...options,
+    timeoutMs: 6000,
+    controlled: true,
+    disconnected: () => {},
+    receive(message) {
+      rejectRequest(transport, message);
+    },
+  });
+  try {
+    await handshake(transport);
+    return await inspectProfile(transport, options.cwd);
+  } finally {
+    await transport.close();
+  }
+}

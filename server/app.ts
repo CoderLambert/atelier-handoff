@@ -1,7 +1,7 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
- * @implementation 运行时先备份待升级数据库，Skill 使用与任务经验按运行时订阅完成事件，关停时释放复盘监听器和项目学习请求。
- * @updated 2027-01-01T02:33:50+08:00
+ * @implementation 组装运行时服务、配对 HTTP 入口及会话和引擎的统一停机流程，关停时撤销未完成探测并释放监听。
+ * @updated 2027-01-01T03:11:44+08:00
  */
 import { bindRunMemory } from '#server/modules/memory/index.js';
 import { randomBytes } from 'node:crypto';
@@ -45,6 +45,7 @@ export async function createApp(options: CreateAppOptions) {
   store.recover();
   let scheduler: { wake(): void } | undefined;
   const {
+    interop,
     plugins,
     lsp,
     messageQueue,
@@ -168,6 +169,7 @@ export async function createApp(options: CreateAppOptions) {
       automationToken: options.automationToken,
       isShuttingDown,
       routes: buildRuntimeRoutes({
+        interop: interop.sessions(lifecycle),
         memory,
         store,
         projects,
@@ -243,6 +245,7 @@ export async function createApp(options: CreateAppOptions) {
       channels?.close(),
       deletion.close(),
       runner.shutdown(),
+      interop.close(),
       gateway.dispose(),
       queueScheduler.waitForDrain(),
       scheduleScheduler.stop(),

@@ -1,8 +1,11 @@
 /**
  * @file runs 领域模块根出口。
- * @implementation 统一向其他服务端领域模块暴露公共契约与用例入口。
- * @updated 2026-12-26T12:20:00-06:00
+ * @implementation 向组合层公开受控引擎工厂、工具范围及运行用例，内部实现通过各自子域维护。
+ * @updated 2027-01-01T03:11:44+08:00
  */
+export { createCodexFactory, probeCodex, type CodexProfile } from './engines/codex/index.js';
+export { lspTools, terminalTools } from './capabilities/stdio/host.js';
+export type { EngineFactories } from './engines/router/types.js';
 export {
   commandSandboxCapabilities,
   commandsAvailable,

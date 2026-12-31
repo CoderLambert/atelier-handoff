@@ -1,7 +1,7 @@
 /**
  * @file 管理单个 Codex app-server 的 stdio 生命周期。
- * @implementation 在握手前安装有界 JSONL 解码器，分离双向请求 ID，统一清理待答请求、超时和进程组。
- * @updated 2027-01-01T02:24:18+08:00
+ * @implementation 在握手前安装有界 JSONL 解码器，将受监督进程交给本轮通道核验，统一清理超时和进程组。
+ * @updated 2027-01-01T03:11:44+08:00
  */
 import { spawn } from 'node:child_process';
 import { z } from 'zod';
@@ -50,11 +50,18 @@ export function startCodexTransport(options: {
   cwd: string;
   env: NodeJS.ProcessEnv;
   timeoutMs: number;
+  controlled?: boolean;
   signal?: AbortSignal;
   receive: (message: CodexMessage, bytes: number) => void;
   disconnected: (reason: string) => void;
 }) {
-  const child = spawn(options.executable, ['app-server', '--stdio'], {
+  const optionsForHost = options.controlled
+    ? ['shell_tool', 'hooks', 'plugins', 'apps'].flatMap((name) => [
+        '-c',
+        'features.' + name + '=false',
+      ])
+    : [];
+  const child = spawn(options.executable, ['app-server', '--stdio', ...optionsForHost], {
     ...spawnDetachedOption(),
     cwd: options.cwd,
     env: options.env,
@@ -184,6 +191,7 @@ export function startCodexTransport(options: {
   lifetime.add(() => options.signal?.removeEventListener('abort', abort));
   if (options.signal?.aborted) abort();
   return {
+    child,
     request,
     send,
     close(cause = 'closed') {

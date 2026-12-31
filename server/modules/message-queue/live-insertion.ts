@@ -1,7 +1,7 @@
 /**
  * @file 判定已排队消息的实时插入兼容性并跟踪回执。
- * @implementation 对照冻结配置、自动记忆选择和当前工具范围，跟踪实时插入、确认和失败释放回调。
- * @updated 2027-01-01T01:02:30+08:00
+ * @implementation 用冻结配置与实时绑定复核投递，仅对已附着主线程且当前可插话的 Codex 提供即时插入，保留原生会话技能校验。
+ * @updated 2027-01-01T03:11:44+08:00
  */
 import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '#shared/run/scope.js';
 import { AppError, type AppConfig, type Run } from '#shared/types.js';
@@ -22,7 +22,7 @@ export function createLiveInsertion({
   queueChanged,
   wakeQueue,
 }: {
-  store: Pick<Store, 'get'>;
+  store: Pick<Store, 'get' | 'repos'>;
   gateway: Pick<GatewayService, 'effectiveConfig' | 'magpie'>;
   runner: Pick<Runner, 'insert' | 'canInsertNow' | 'hasLiveInputSlot'>;
   messageQueue: Pick<MessageQueue, 'beginLive' | 'dispatched' | 'confirmLive' | 'releaseLive'>;
@@ -50,8 +50,21 @@ export function createLiveInsertion({
     const activeScope = resolveRunScope(run);
     if (runScope && runScopeKey(runScope) !== runScopeKey(activeScope)) return undefined;
     if (executor === 'native-v1' && !nativeExecution) return undefined;
-    const liveRoute = resolveEffectiveModelRoute(current, { model, magpieOrigin: magpie });
-    if (!liveRoute.ok) return undefined;
+    const binding = store.repos.interop.binding(run.sessionId);
+    const external = binding && binding.engine !== 'claude';
+    if (
+      external &&
+      (binding.engine !== 'codex' ||
+        !binding.nativeSessionId ||
+        !runScope ||
+        runScopeKey(binding.scope) !== runScopeKey(activeScope) ||
+        runner.canInsertNow?.(run.id) !== true)
+    )
+      return undefined;
+    const liveRoute = external
+      ? undefined
+      : resolveEffectiveModelRoute(current, { model, magpieOrigin: magpie });
+    if (liveRoute && !liveRoute.ok) return undefined;
     const compatible =
       Boolean(runner.insert) &&
       scope === run.inputScope &&
@@ -62,7 +75,7 @@ export function createLiveInsertion({
       request.effort === run.config.effort &&
       request.approvalMode === run.approvalMode &&
       request.maxSearchChargeFen === run.maxSearchChargeFen &&
-      liveRoute.config.gateway === run.config.gateway &&
+      (external || liveRoute?.config.gateway === run.config.gateway) &&
       current.limitExecution === run.config.limitExecution &&
       current.maxTurns === run.config.maxTurns &&
       current.timeoutMs === run.config.timeoutMs &&
@@ -70,6 +83,7 @@ export function createLiveInsertion({
       !request.attachmentIds.length &&
       !request.extensionSelections.length &&
       !/^\s*[/!]/u.test(request.text);
+    if (external) return compatible ? 'live' : undefined;
     if (!compatible || runner.canInsertNow?.(run.id) === false) return 'priority';
     if (isWorkspaceFreeScope(activeScope)) return 'live';
     const session = store.get('sessions', run.sessionId);
@@ -120,6 +134,11 @@ export function createLiveInsertion({
     } catch (error) {
       messageQueue.releaseLive(item, runId);
       queueChanged(sessionId);
+      if (
+        store.repos.interop.binding(sessionId)?.engine === 'codex' &&
+        !['running', 'awaiting_permission'].includes(store.get('runs', runId).status)
+      )
+        throw new AppError('LIVE_INPUT_UNAVAILABLE', '当前运行已停止，无法确认插入结果。', 409);
       throw error;
     }
     queueChanged(sessionId);

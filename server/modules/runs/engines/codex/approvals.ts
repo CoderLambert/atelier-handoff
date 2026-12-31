@@ -1,7 +1,7 @@
 /**
  * @file 为单个活动 Codex 轮次关联命令、文件及 MCP 审批。
- * @implementation 原生请求 ID 保留类型，仅投影可完整呈现的一次性授权，拒绝隐式扩权或未识别字段，按完整运行与请求归属一次性回复。
- * @updated 2027-01-01T02:28:24+08:00
+ * @implementation 按完整运行归属和原生请求类型投影审批。受控连接只对主线程中唯一匹配的 MCP 项目授予单次调用权。
+ * @updated 2027-01-01T03:11:44+08:00
  */
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
@@ -13,6 +13,7 @@ import {
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import { ResourceScope } from '#server/infra/lifecycle/resource-scope.js';
 import type { CodexMessage } from '#server/infra/agent/codex/transport.js';
+import type { CodexTurnAuthority } from './authority.js';
 import { nativeId, type Approval, type Transport } from './types.js';
 
 const approvalContext = {
@@ -51,7 +52,9 @@ const elicitation = z.object({
   serverName: z.string().min(1),
   message: z.string().min(1),
   mode: z.literal('form'),
-  _meta: z.object({ tool_params: z.unknown().optional() }).nullish(),
+  _meta: z
+    .object({ tool_name: nativeId.optional(), tool_params: z.unknown().optional() })
+    .nullish(),
   requestedSchema: z.object({
     type: z.literal('object'),
     properties: z.record(z.string(), z.unknown()),
@@ -82,6 +85,7 @@ export function createApprovals(
   route: EngineTurn,
   emit: (payload: EngineEvent['payload']) => void,
   files: ReadonlyMap<string, string>,
+  authority?: CodexTurnAuthority,
 ) {
   const waiting = new Map<string, Pending>();
   const seen = new Set<string>();
@@ -108,8 +112,13 @@ export function createApprovals(
         result.data.requestedSchema.required?.length
       )
         return rejectRequest(transport, message);
-      itemId = 'mcp-' + requestId;
-      summary = result.data.serverName + ': ' + result.data.message;
+      const matched = authority?.request(requestId, params);
+      if (authority && !matched) return rejectRequest(transport, message);
+      itemId = matched ?? 'mcp-' + requestId;
+      summary =
+        result.data.serverName +
+        ': ' +
+        (matched ? result.data._meta?.tool_name : result.data.message);
       if (result.data._meta?.tool_params !== undefined)
         summary += '\n' + JSON.stringify(result.data._meta.tool_params);
     } else if (method === 'item/commandExecution/requestApproval') {
@@ -137,6 +146,7 @@ export function createApprovals(
     const scope = new ResourceScope();
     const respond = (allow: boolean) => {
       forget(requestId);
+      if (isMcp) authority?.resolve(requestId, allow);
       if (!allow) return rejectRequest(transport, message);
       transport.send({
         id,
@@ -162,6 +172,7 @@ export function createApprovals(
   }
   return {
     request,
+    approvedRequest: (id: string, itemId: string) => authority?.pending(id, itemId) === true,
     reply(value: Approval) {
       const parsed = engineApprovalReplySchema.safeParse(value);
       if (!parsed.success) return false;
