@@ -75,7 +75,9 @@
     "test:browser:affected": "tsx scripts/e2e/select-affected-tests.mts --run component -- --workers=4",
     "test:e2e:affected": "tsx scripts/e2e/select-affected-tests.mts --run web -- --workers=2",
     "test:e2e:desktop:affected": "tsx scripts/e2e/select-affected-tests.mts --run desktop",
-    "test:e2e:report": "playwright show-report playwright-report"
+    "test:e2e:report": "playwright show-report playwright-report",
+    "check:docs": "tsx scripts/docs/check-docs-links.mts --self-test && tsx scripts/docs/check-docs-links.mts",
+    "docs:screenshots": "tsx scripts/docs/capture-readme-screenshots.mts"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.93",

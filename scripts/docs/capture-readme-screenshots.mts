@@ -1,12 +1,13 @@
 /**
  * @file 可复用的 Playwright 文档高清截图流水线（工坊经典主题 + 真实仓库数据）。
  * @implementation 通过 createApp 在隔离临时数据目录内启动真实 Atelier 运行时（开启 nativeExecution 与本地插件），绑定当前 atelier-handoff 仓库并安装全部 8 个示例插件，写入真实工程对话与定时任务，在 1440x900@2x 视口下强制切换并校验工坊经典（classic）主题，逐场景采集核心模块真实交互态截图并经 Pillow 4:4:4 压缩至 docs/assets/showcase/（单张 < 300KB）。
- * @updated 2026-12-30T14:40:00-06:00
+ * @updated 2026-12-30T21:42:00-06:00
  */
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { statSync } from 'node:fs';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { performance } from 'node:perf_hooks';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,6 +21,7 @@ import { startMockGateway } from '#e2e/drivers/mock-gateway.js';
 import { pageApiRequest, readBootstrapCsrfToken } from '#e2e/seeding/page-api.js';
 import { seedLocalPlugin } from '#e2e/seeding/plugin-seed.js';
 import { createApp } from '#server/app.js';
+import { parseScreenshotCliArgs, SHOWCASE_SHOTS } from './screenshot-cli.mjs';
 
 const OUTPUT_DIR = join(REPO_ROOT, 'docs', 'assets', 'showcase');
 const UI_THEME_STORAGE_KEY = 'atelier.ui-theme.v1';
@@ -90,15 +92,27 @@ async function captureShowcase(
   tmpPngDir: string,
   filename: string,
   waitMs = 500,
+  skipCompress = false,
 ): Promise<void> {
+  const shotStart = performance.now();
   await ensureClassicTheme(page);
   await page.waitForTimeout(waitMs);
   const rawPath = join(tmpPngDir, `${filename}.png`);
-  const outPath = join(OUTPUT_DIR, filename);
   await page.screenshot({ path: rawPath, fullPage: false });
-  const bytes = compressPngToShowcaseJpg(rawPath, outPath);
+  let outName = filename;
+  let bytes: number;
+  if (skipCompress) {
+    outName = filename.replace(/\.jpg$/, '.png');
+    const outPath = join(OUTPUT_DIR, outName);
+    await copyFile(rawPath, outPath);
+    bytes = statSync(outPath).size;
+  } else {
+    const outPath = join(OUTPUT_DIR, filename);
+    bytes = compressPngToShowcaseJpg(rawPath, outPath);
+  }
   const kb = (bytes / 1024).toFixed(1);
-  console.log(`  [captured] ${filename} (${kb} KB)`);
+  const elapsed = ((performance.now() - shotStart) / 1000).toFixed(2);
+  console.log(`  [captured] ${outName} (${kb} KB, ${elapsed}s)`);
 }
 
 function seedRealisticConversation(
@@ -287,6 +301,26 @@ process.on('unhandledRejection', (reason) => {
 });
 
 async function main(): Promise<void> {
+  const cli = parseScreenshotCliArgs(process.argv.slice(2));
+  if (cli.listOnly) {
+    console.log('Available showcase shot IDs:');
+    for (const shot of SHOWCASE_SHOTS) {
+      console.log(`  - ${shot.id} (${shot.filename}) — ${shot.label}`);
+    }
+    return;
+  }
+
+  const totalStart = performance.now();
+  const shouldRun = (id: string): boolean => cli.selectedIds.has(id);
+  const needIdeGroup =
+    shouldRun('code-workbench-markdown') ||
+    shouldRun('code-workbench-problems') ||
+    shouldRun('terminal-workbench');
+
+  console.log(
+    `Showcase capture plan: ${cli.selectedIds.size}/${SHOWCASE_SHOTS.length} shot(s)` +
+      `${cli.skipCompress ? ' [skip-compress]' : ''}`,
+  );
   await mkdir(OUTPUT_DIR, { recursive: true });
   const tmpRoot = await mkdtemp(join(tmpdir(), 'atelier-docs-showcase-'));
   const tmpPngDir = join(tmpRoot, 'raw-png');
@@ -385,197 +419,243 @@ async function main(): Promise<void> {
       .catch(() => {});
     await page.waitForTimeout(900);
 
-    // --- SHOT 1: Hero Workbench (Real Chat + Git Panel open) ---
-    console.log('Capturing Shot 1: Hero Workbench...');
     const gitRailBtn = page.locator('button[data-rail-id="atelier.git"]').first();
-    await gitRailBtn.waitFor({ state: 'visible', timeout: 10_000 });
-    await gitRailBtn.click();
-    await page.waitForTimeout(900);
-    const tsChangeItem = page
-      .locator('button, [role="button"], li')
-      .filter({ hasText: 'capture-readme-screenshots.mts' })
-      .first();
-    if (await tsChangeItem.isVisible().catch(() => false)) {
-      await tsChangeItem.click();
-      await page.waitForTimeout(500);
+    let capturedCount = 0;
+
+    // --- SHOT 1: Hero Workbench (Real Chat + Git Panel open) ---
+    if (shouldRun('hero-workbench')) {
+      console.log('Capturing Shot 1: Hero Workbench...');
+      await gitRailBtn.waitFor({ state: 'visible', timeout: 10_000 });
+      await gitRailBtn.click();
+      await page.waitForTimeout(900);
+      const tsChangeItem = page
+        .locator('button, [role="button"], li')
+        .filter({ hasText: 'capture-readme-screenshots.mts' })
+        .first();
+      if (await tsChangeItem.isVisible().catch(() => false)) {
+        await tsChangeItem.click();
+        await page.waitForTimeout(500);
+      }
+      await captureShowcase(page, tmpPngDir, 'hero-workbench.jpg', 700, cli.skipCompress);
+      capturedCount += 1;
+      await gitRailBtn.click();
+      await page.waitForTimeout(450);
     }
-    await captureShowcase(page, tmpPngDir, 'hero-workbench.jpg', 700);
 
     // --- SHOT 2: Agent Chat + 4-Tier Permission Selector Open ---
-    console.log('Capturing Shot 2: Agent Chat & 4-Tier Permissions...');
-    await gitRailBtn.click();
-    await page.waitForTimeout(450);
-    const modeBtn = page
-      .locator(
-        'button:has-text("只读"), button:has-text("受控修改"), button:has-text("自动改代码"), button:has-text("本机信任")',
-      )
-      .first();
-    await modeBtn.waitFor({ state: 'visible', timeout: 10_000 });
-    await modeBtn.click();
-    await page.waitForTimeout(450);
-    await captureShowcase(page, tmpPngDir, 'agent-chat-permissions.jpg', 400);
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(250);
-
-    // --- SHOT 3: Code Workbench — README.md Split Preview + Floating TOC ---
-    console.log('Capturing Shot 3: Code Workbench Markdown Split + Floating TOC...');
-    const openWbBtn = page.locator('button.wb-topbar-capsule').first();
-    await openWbBtn.waitFor({ state: 'visible', timeout: 15_000 });
-    await openWbBtn.click();
-    await page.waitForTimeout(900);
-
-    // Close right-hand Agent Chat drawer in IDE so Split Preview + Floating TOC get full width
-    const closeIdeChatBtn = page.locator('button:has-text("Agent 对话")').last();
-    if (await closeIdeChatBtn.isVisible().catch(() => false)) {
-      await closeIdeChatBtn.click();
-      await page.waitForTimeout(400);
+    if (shouldRun('agent-chat-permissions')) {
+      console.log('Capturing Shot 2: Agent Chat & 4-Tier Permissions...');
+      const modeBtn = page
+        .locator(
+          'button:has-text("只读"), button:has-text("受控修改"), button:has-text("自动改代码"), button:has-text("本机信任")',
+        )
+        .first();
+      await modeBtn.waitFor({ state: 'visible', timeout: 10_000 });
+      await modeBtn.click();
+      await page.waitForTimeout(450);
+      await captureShowcase(page, tmpPngDir, 'agent-chat-permissions.jpg', 400, cli.skipCompress);
+      capturedCount += 1;
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(250);
     }
 
-    const readmeNode = page
-      .locator('.ce-tree-row, [role="treeitem"]')
-      .filter({ hasText: /^README\.md$/ })
-      .first();
-    await readmeNode.waitFor({ state: 'visible', timeout: 15_000 });
-    await readmeNode.click();
-    await page.locator('.ce-toolbar--editor').waitFor({ state: 'visible', timeout: 15_000 });
+    // --- SHOTS 3, 4, 6: Code Workbench (IDE group) ---
+    if (needIdeGroup) {
+      const openWbBtn = page.locator('button.wb-topbar-capsule').first();
+      await openWbBtn.waitFor({ state: 'visible', timeout: 15_000 });
+      await openWbBtn.click();
+      await page.waitForTimeout(900);
 
-    // Switch to Split view
-    const modeButtons = page.locator(
-      '.ce-toolbar--editor .ce-segmented-toggle button.ce-segmented-btn',
-    );
-    if ((await modeButtons.count()) >= 2) {
-      await modeButtons.nth(1).click();
-      await page.locator('.ce-md-split-preview .atelier-markdown').waitFor({
+      const closeIdeChatBtn = page.locator('button:has-text("Agent 对话")').last();
+      if (await closeIdeChatBtn.isVisible().catch(() => false)) {
+        await closeIdeChatBtn.click();
+        await page.waitForTimeout(400);
+      }
+
+      if (shouldRun('code-workbench-markdown')) {
+        console.log('Capturing Shot 3: Code Workbench Markdown Split + Floating TOC...');
+        const readmeNode = page
+          .locator('.ce-tree-row, [role="treeitem"]')
+          .filter({ hasText: /^README\.md$/ })
+          .first();
+        await readmeNode.waitFor({ state: 'visible', timeout: 15_000 });
+        await readmeNode.click();
+        await page.locator('.ce-toolbar--editor').waitFor({ state: 'visible', timeout: 15_000 });
+
+        const modeButtons = page.locator(
+          '.ce-toolbar--editor .ce-segmented-toggle button.ce-segmented-btn',
+        );
+        if ((await modeButtons.count()) >= 2) {
+          await modeButtons.nth(1).click();
+          await page.locator('.ce-md-split-preview .atelier-markdown').waitFor({
+            state: 'visible',
+            timeout: 15_000,
+          });
+        }
+        const tocBtn = page
+          .locator(
+            '.ce-md-split-preview button[aria-label*="目录"], .ce-md-split-preview button[aria-label*="TOC"], .md-floating-toc-trigger',
+          )
+          .first();
+        if (await tocBtn.isVisible().catch(() => false)) {
+          await tocBtn.click();
+          await page.waitForTimeout(350);
+        }
+        await captureShowcase(
+          page,
+          tmpPngDir,
+          'code-workbench-markdown.jpg',
+          650,
+          cli.skipCompress,
+        );
+        capturedCount += 1;
+      }
+
+      if (shouldRun('code-workbench-problems')) {
+        console.log('Capturing Shot 4: Code Workbench TypeScript + Problems Panel...');
+        const quickOpenBtn = page.locator('button:has-text("快速打开")').first();
+        await quickOpenBtn.waitFor({ state: 'visible', timeout: 10_000 });
+        await quickOpenBtn.click();
+        await page.waitForTimeout(450);
+        const quickOpenInput = page
+          .locator('[role="dialog"] input, .ce-quick-open input, input[placeholder*="快速打开"]')
+          .first();
+        if (await quickOpenInput.isVisible().catch(() => false)) {
+          await quickOpenInput.fill('permission-tier.ts');
+          await page.waitForTimeout(500);
+          await page.keyboard.press('Enter');
+          await page.waitForTimeout(800);
+        }
+        const scanBtn = page.locator('button:has-text("全仓扫描")').first();
+        if (await scanBtn.isVisible().catch(() => false)) {
+          await scanBtn.click();
+          await page.waitForTimeout(1200);
+        }
+        await captureShowcase(
+          page,
+          tmpPngDir,
+          'code-workbench-problems.jpg',
+          600,
+          cli.skipCompress,
+        );
+        capturedCount += 1;
+      }
+
+      if (shouldRun('terminal-workbench')) {
+        console.log('Capturing Shot 6: Task Runner PTY Console...');
+        const ideTasksTab = page.locator('button:has-text("Tasks")').first();
+        if (await ideTasksTab.isVisible().catch(() => false)) {
+          await ideTasksTab.click();
+          await page.waitForTimeout(900);
+        }
+        await captureShowcase(page, tmpPngDir, 'terminal-workbench.jpg', 600, cli.skipCompress);
+        capturedCount += 1;
+      }
+
+      const backToChatBtn = page.locator('button:has-text("返回对话")').first();
+      if (await backToChatBtn.isVisible().catch(() => false)) {
+        await backToChatBtn.click();
+        await page.waitForTimeout(700);
+      }
+    }
+
+    // --- SHOT 5: Git Workspace — Branches & Commits + Commit Detail Diff ---
+    if (shouldRun('git-workspace-history')) {
+      console.log('Capturing Shot 5: Git Workspace History & Commit Detail...');
+      await gitRailBtn.waitFor({ state: 'visible', timeout: 10_000 });
+      await gitRailBtn.click();
+      await page.waitForTimeout(700);
+      const expandGitBtn = page
+        .locator(
+          'button[aria-label*="全屏"], button[aria-label*="最大化"], button[aria-label*="展开"]',
+        )
+        .first();
+      if (await expandGitBtn.isVisible().catch(() => false)) {
+        await expandGitBtn.click();
+        await page.waitForTimeout(500);
+      }
+      const historyTab = page.locator('button:has-text("分支与提交")').first();
+      await historyTab.waitFor({ state: 'visible', timeout: 10_000 });
+      await historyTab.click();
+      await page.waitForTimeout(1000);
+      const commitRow = page.locator('[data-commit-hash], .git-commit-row, tr[role="row"]').first();
+      if (await commitRow.isVisible().catch(() => false)) {
+        await commitRow.click();
+        await page.waitForTimeout(900);
+      }
+      await captureShowcase(page, tmpPngDir, 'git-workspace-history.jpg', 650, cli.skipCompress);
+      capturedCount += 1;
+    }
+
+    // --- SHOT 7: API Studio Plugin — Real GET /api/bootstrap ---
+    if (shouldRun('plugins-api-studio')) {
+      console.log('Capturing Shot 7: API Studio Real Request...');
+      const apiStudioBtn = page.locator('button[data-plugin-id="community.api-studio"]').first();
+      await apiStudioBtn.waitFor({ state: 'visible', timeout: 15_000 });
+      await apiStudioBtn.click();
+      const urlInput = page
+        .locator('section[aria-label="Request Editor"]')
+        .getByLabel('Request URL');
+      await urlInput.waitFor({ state: 'visible', timeout: 20_000 });
+      await urlInput.fill(`${origin}/api/bootstrap`);
+      const sendBtn = page
+        .locator('section[aria-label="Request Editor"] button.as-split-send-main')
+        .first();
+      await sendBtn.click();
+      await page.locator('section[aria-label="Response Viewer"]').waitFor({
         state: 'visible',
         timeout: 15_000,
       });
+      await captureShowcase(page, tmpPngDir, 'plugins-api-studio.jpg', 800, cli.skipCompress);
+      capturedCount += 1;
     }
-    // Expand floating TOC
-    const tocBtn = page
-      .locator(
-        '.ce-md-split-preview button[aria-label*="目录"], .ce-md-split-preview button[aria-label*="TOC"], .md-floating-toc-trigger',
-      )
-      .first();
-    if (await tocBtn.isVisible().catch(() => false)) {
-      await tocBtn.click();
-      await page.waitForTimeout(350);
-    }
-    await captureShowcase(page, tmpPngDir, 'code-workbench-markdown.jpg', 650);
-
-    // --- SHOT 4: Code Workbench — TypeScript + Problems Panel ---
-    console.log('Capturing Shot 4: Code Workbench TypeScript + Problems Panel...');
-    const quickOpenBtn = page.locator('button:has-text("快速打开")').first();
-    await quickOpenBtn.waitFor({ state: 'visible', timeout: 10_000 });
-    await quickOpenBtn.click();
-    await page.waitForTimeout(450);
-    const quickOpenInput = page
-      .locator('[role="dialog"] input, .ce-quick-open input, input[placeholder*="快速打开"]')
-      .first();
-    if (await quickOpenInput.isVisible().catch(() => false)) {
-      await quickOpenInput.fill('permission-tier.ts');
-      await page.waitForTimeout(500);
-      await page.keyboard.press('Enter');
-      await page.waitForTimeout(800);
-    }
-    // Trigger Oxlint workspace scan button if visible
-    const scanBtn = page.locator('button:has-text("全仓扫描")').first();
-    if (await scanBtn.isVisible().catch(() => false)) {
-      await scanBtn.click();
-      await page.waitForTimeout(1200);
-    }
-    await captureShowcase(page, tmpPngDir, 'code-workbench-problems.jpg', 600);
-
-    // --- SHOT 6 (in IDE bottom panel): Task Runner PTY Console ---
-    console.log('Capturing Shot 6: Task Runner PTY Console...');
-    const ideTasksTab = page.locator('button:has-text("Tasks")').first();
-    if (await ideTasksTab.isVisible().catch(() => false)) {
-      await ideTasksTab.click();
-      await page.waitForTimeout(900);
-    }
-    await captureShowcase(page, tmpPngDir, 'terminal-workbench.jpg', 600);
-
-    // --- SHOT 5: Git Workspace — Branches & Commits + Commit Detail Diff ---
-    console.log('Capturing Shot 5: Git Workspace History & Commit Detail...');
-    const backToChatBtn = page.locator('button:has-text("返回对话")').first();
-    if (await backToChatBtn.isVisible().catch(() => false)) {
-      await backToChatBtn.click();
-      await page.waitForTimeout(700);
-    }
-
-    await gitRailBtn.waitFor({ state: 'visible', timeout: 10_000 });
-    await gitRailBtn.click();
-    await page.waitForTimeout(700);
-    // Expand Git panel to fullscreen
-    const expandGitBtn = page
-      .locator(
-        'button[aria-label*="全屏"], button[aria-label*="最大化"], button[aria-label*="展开"]',
-      )
-      .first();
-    if (await expandGitBtn.isVisible().catch(() => false)) {
-      await expandGitBtn.click();
-      await page.waitForTimeout(500);
-    }
-    const historyTab = page.locator('button:has-text("分支与提交")').first();
-    await historyTab.waitFor({ state: 'visible', timeout: 10_000 });
-    await historyTab.click();
-    await page.waitForTimeout(1000);
-    const commitRow = page.locator('[data-commit-hash], .git-commit-row, tr[role="row"]').first();
-    if (await commitRow.isVisible().catch(() => false)) {
-      await commitRow.click();
-      await page.waitForTimeout(900);
-    }
-    await captureShowcase(page, tmpPngDir, 'git-workspace-history.jpg', 650);
-
-    // --- SHOT 7: API Studio Plugin — Real GET /api/health ---
-    console.log('Capturing Shot 7: API Studio Real Request...');
-    const apiStudioBtn = page.locator('button[data-plugin-id="community.api-studio"]').first();
-    await apiStudioBtn.waitFor({ state: 'visible', timeout: 15_000 });
-    await apiStudioBtn.click();
-    const urlInput = page.locator('section[aria-label="Request Editor"]').getByLabel('Request URL');
-    await urlInput.waitFor({ state: 'visible', timeout: 20_000 });
-    await urlInput.fill(`${origin}/api/bootstrap`);
-    const sendBtn = page
-      .locator('section[aria-label="Request Editor"] button.as-split-send-main')
-      .first();
-    await sendBtn.click();
-    await page.locator('section[aria-label="Response Viewer"]').waitFor({
-      state: 'visible',
-      timeout: 15_000,
-    });
-    await captureShowcase(page, tmpPngDir, 'plugins-api-studio.jpg', 800);
 
     // --- SHOT 8: Plugins Settings (All 8 Plugins Installed) ---
-    console.log('Capturing Shot 8: Plugins Settings Hub...');
-    await page.goto(`${origin}/#/settings/plugins`, { waitUntil: 'domcontentloaded' });
-    await waitForAppReady(page);
-    await captureShowcase(page, tmpPngDir, 'plugins-settings-hub.jpg', 800);
+    if (shouldRun('plugins-settings-hub')) {
+      console.log('Capturing Shot 8: Plugins Settings Hub...');
+      await page.goto(`${origin}/#/settings/plugins`, { waitUntil: 'domcontentloaded' });
+      await waitForAppReady(page);
+      await captureShowcase(page, tmpPngDir, 'plugins-settings-hub.jpg', 800, cli.skipCompress);
+      capturedCount += 1;
+    }
 
     // --- SHOT 9: Automation Schedules Panel ---
-    console.log('Capturing Shot 9: Scheduled Automation Panel...');
-    await page.goto(`${origin}/#/sessions/${encodeURIComponent(sessionId)}`, {
-      waitUntil: 'domcontentloaded',
-    });
-    await waitForAppReady(page);
-    await page.waitForTimeout(500);
-    const scheduleRailBtn = page
-      .locator('button[data-rail-id="atelier.schedules"], button[aria-label*="定时"]')
-      .first();
-    if (await scheduleRailBtn.isVisible().catch(() => false)) {
-      await scheduleRailBtn.click();
-      await page.waitForTimeout(800);
+    if (shouldRun('automation-schedules')) {
+      console.log('Capturing Shot 9: Scheduled Automation Panel...');
+      await page.goto(`${origin}/#/sessions/${encodeURIComponent(sessionId)}`, {
+        waitUntil: 'domcontentloaded',
+      });
+      await waitForAppReady(page);
+      await page.waitForTimeout(500);
+      const scheduleRailBtn = page
+        .locator('button[data-rail-id="atelier.schedules"], button[aria-label*="定时"]')
+        .first();
+      if (await scheduleRailBtn.isVisible().catch(() => false)) {
+        await scheduleRailBtn.click();
+        await page.waitForTimeout(800);
+      }
+      await captureShowcase(page, tmpPngDir, 'automation-schedules.jpg', 600, cli.skipCompress);
+      capturedCount += 1;
     }
-    await captureShowcase(page, tmpPngDir, 'automation-schedules.jpg', 600);
 
     // --- SHOT 10: Quick Actions Command Palette (Ctrl+Shift+K) ---
-    console.log('Capturing Shot 10: Quick Actions Command Palette...');
-    await page.goto(`${origin}/#/sessions/${encodeURIComponent(sessionId)}`, {
-      waitUntil: 'domcontentloaded',
-    });
-    await waitForAppReady(page);
-    await page.waitForTimeout(500);
-    await page.keyboard.press('Control+Shift+K');
-    await page.waitForTimeout(600);
-    await captureShowcase(page, tmpPngDir, 'quick-actions-palette.jpg', 500);
+    if (shouldRun('quick-actions-palette')) {
+      console.log('Capturing Shot 10: Quick Actions Command Palette...');
+      await page.goto(`${origin}/#/sessions/${encodeURIComponent(sessionId)}`, {
+        waitUntil: 'domcontentloaded',
+      });
+      await waitForAppReady(page);
+      await page.waitForTimeout(500);
+      await page.keyboard.press('Control+Shift+K');
+      await page.waitForTimeout(600);
+      await captureShowcase(page, tmpPngDir, 'quick-actions-palette.jpg', 500, cli.skipCompress);
+      capturedCount += 1;
+    }
+
+    const totalSec = ((performance.now() - totalStart) / 1000).toFixed(2);
+    console.log(
+      `Captured ${capturedCount}/${SHOWCASE_SHOTS.length} showcase shot(s) in ${totalSec}s.`,
+    );
 
     await context.close();
   } finally {
