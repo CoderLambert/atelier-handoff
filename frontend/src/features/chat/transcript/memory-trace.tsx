@@ -1,13 +1,14 @@
 /**
  * @file 用户消息中的本轮记忆依据。
- * @implementation 展开后按项目与本机个人偏好分别复查版本，只有实际组装且仍匹配的条目显示正文，编辑复用插件工作台。
- * @updated 2027-01-01T01:22:00+08:00
+ * @implementation 展开后按项目文件、项目学习与本机个人偏好分别复查版本，只有实际组装且仍匹配的条目显示正文，编辑复用插件工作台。
+ * @updated 2027-01-01T01:49:00+08:00
  */
 import { useState } from 'react';
 import { Brain } from 'lucide-react';
 import { projectMemoryPluginId, type MemoryTrace, matchReasonSchema } from '@shared/run/memory';
 import { pluginSurfaceRegistry } from '@/app/plugins';
 import { useUiTranslation } from '@/i18n';
+import { useMemoryLearning } from '@/use-query/memory/use-memory-learning';
 import { usePersonalMemory } from '@/use-query/memory/use-personal-memory';
 import { useMemoryRevisions } from '@/use-query/plugins/use-memory-revisions';
 import { Button } from '@components/ui/button';
@@ -90,15 +91,14 @@ function EntryList({ projectId, runId, trace }: Props) {
   );
 }
 
-function PersonalEntries({
-  projectId,
+function PreferenceEntries({
+  query,
   trace,
 }: {
-  projectId: string;
+  query: ReturnType<typeof usePersonalMemory> | ReturnType<typeof useMemoryLearning>;
   trace: NonNullable<MemoryTrace['personal']>;
 }) {
   const { t } = useUiTranslation('chat');
-  const query = usePersonalMemory(projectId);
   if (query.isPending || query.isFetching) return <p role="status">{t('memory.loading')}</p>;
   if (query.isError)
     return (
@@ -109,7 +109,8 @@ function PersonalEntries({
         </Button>
       </div>
     );
-  const { revision, choices } = query.data;
+  const { choices } = query.data;
+  const revision = 'candidates' in query.data ? query.data.version : query.data.revision;
   if (trace.revision !== revision || choices.length !== trace.entries.length)
     return <p>{t('memory.stale')}</p>;
   return (
@@ -136,6 +137,24 @@ function PersonalEntries({
   );
 }
 
+function PersonalEntries({
+  projectId,
+  trace,
+}: {
+  projectId: string;
+  trace: NonNullable<MemoryTrace['personal']>;
+}) {
+  return <PreferenceEntries trace={trace} query={usePersonalMemory(projectId)} />;
+}
+function LearnedEntries({
+  projectId,
+  trace,
+}: {
+  projectId: string;
+  trace: NonNullable<MemoryTrace['learned']>;
+}) {
+  return <PreferenceEntries trace={trace} query={useMemoryLearning(projectId)} />;
+}
 export function MemoryTraceButton(props: Props) {
   const { trace, projectId } = props;
   const { t } = useUiTranslation('chat');
@@ -144,6 +163,7 @@ export function MemoryTraceButton(props: Props) {
     trace.personal?.entries.filter((entry) => entry.reason === 'default').length ?? 0;
   const count =
     personalCount +
+    (trace.learned?.entries.filter((entry) => entry.reason === 'default').length ?? 0) +
     trace.entries.filter((entry) => matchReasonSchema.safeParse(entry.reason).success).length;
   const hasInput = count > 0 || trace.status === 'legacy';
   return (
@@ -163,6 +183,14 @@ export function MemoryTraceButton(props: Props) {
         </DialogHeader>
         <p>{hasInput ? t(trace.sdkRead ? 'memory.sdk' : 'memory.assembled') : t('memory.none')}</p>
         <div className="flex max-h-[52vh] flex-col gap-3 overflow-y-auto">
+          {trace.learned && (
+            <>
+              <h3 className="text-sm font-semibold">
+                {t('learning.title')} · {trace.learned.revision}
+              </h3>
+              {open && <LearnedEntries projectId={projectId} trace={trace.learned} />}
+            </>
+          )}
           {trace.personal && (
             <>
               <h3 className="text-sm font-semibold">

@@ -1,7 +1,7 @@
 /**
  * @file 汇集规则顾问预览的项目证据和宿主可用目录。
- * @implementation 固定受信 Worker 并复核项目会话，按运行授权快照筛选片段，以目录版本及作用域绑定预览。
- * @updated 2027-01-01T01:37:00+08:00
+ * @implementation 包含项目学习版本。固定受信 Worker 并复核项目会话，按运行授权快照筛选片段，以目录版本及作用域绑定预览。
+ * @updated 2027-01-01T01:49:00+08:00
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -38,7 +38,9 @@ const workerResult = z.strictObject({
 type CatalogDeps = {
   pluginLifecycle: Parameters<typeof approvedProjectMemoryDigest>[0];
   externalPluginWorkerHost?: Pick<ExternalPluginWorkerHost, 'call'>;
-  store: Pick<Store, 'get'> & Parameters<typeof createPersonalMemoryService>[0];
+  store: Pick<Store, 'get'> & { repos: Pick<Store['repos'], 'memoryLearning'> } & Parameters<
+      typeof createPersonalMemoryService
+    >[0];
   skills: Pick<SkillScope, 'context'>;
   inheritance: Pick<SkillInheritance, 'snapshot'>;
   agents: Pick<AgentProfiles, 'requireReady'>;
@@ -259,6 +261,18 @@ export function createRuleCatalog(deps: CatalogDeps) {
     }
     if (!session?.memoryDisabled) {
       try {
+        const local = store.repos.memoryLearning.read(projectId);
+        version(local?.version);
+        for (const choice of local?.choices ?? []) {
+          ranking.add({
+            kind: 'memory',
+            scope: 'project',
+            source: input.locale === 'zh' ? '项目学习' : 'Project learning',
+            line: 0,
+            paths: [],
+            excerpt: personalInstruction(choice, input.locale === 'en'),
+          });
+        }
         const personal = createPersonalMemoryService(store).read(projectId);
         version(
           personal.enabled,

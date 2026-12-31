@@ -1,7 +1,7 @@
 /**
  * @file 提供本地零外网 HTTP 网关与出站请求替身服务。
- * @implementation 绑定 127.0.0.1 随机空闲端口，提供探测与回显，仅响应带测试标记的单次规则复核，记录请求供断言。
- * @updated 2027-01-01T01:34:00+08:00
+ * @implementation 绑定 127.0.0.1 随机空闲端口，提供探测与回显，仅响应带测试标记的规则复核及两条项目学习样本，记录请求供断言。
+ * @updated 2027-01-01T01:45:00+08:00
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { z } from 'zod';
@@ -25,12 +25,14 @@ function sendJson(res: ServerResponse, statusCode: number, payload: unknown): vo
   res.end(body);
 }
 
-const reviewRequest = z.object({
-  system: z.string().startsWith('Atelier rule review v1.'),
+const utilityRequest = z.object({
   stream: z.literal(false).optional(),
   tools: z.never().optional(),
   tool_choice: z.never().optional(),
   messages: z.tuple([z.strictObject({ role: z.literal('user'), content: z.string() })]),
+});
+const reviewRequest = utilityRequest.extend({
+  system: z.string().startsWith('Atelier rule review v1.'),
 });
 const reviewData = ruleReviewDraftSchema.pick({ content: true, locale: true }).extend({
   title: z.literal('E2E rule review: npm'),
@@ -62,6 +64,33 @@ function reviewReply(body: string) {
   }
 }
 
+export const learningExamples = [
+  '每次你都说一大堆背景，我还得翻到最后看建议。',
+  '你先告诉我推荐哪一个。',
+] as const;
+const learningRequest = utilityRequest.extend({
+  system: z.string().startsWith('Atelier preference learning v1.'),
+  max_tokens: z.literal(160),
+});
+const learningData = z.strictObject({ text: z.enum(learningExamples) });
+
+function learningReply(body: string) {
+  if (!body.includes('Atelier preference learning v1.')) return;
+  try {
+    const { messages } = learningRequest.parse(JSON.parse(body));
+    learningData.parse(JSON.parse(messages[0].content));
+    const text = JSON.stringify({
+      choice: 'conclusion',
+      signal: 'correction',
+      explicit: false,
+      confidence: 0.98,
+    });
+    return { stop_reason: 'end_turn', content: [{ type: 'text', text }] };
+  } catch {
+    return;
+  }
+}
+
 export async function startMockGateway(): Promise<MockGatewayHandle> {
   const records: MockGatewayRequestRecord[] = [];
 
@@ -84,7 +113,7 @@ export async function startMockGateway(): Promise<MockGatewayHandle> {
         }
 
         if (method === 'POST' && url === '/v1/messages') {
-          const reply = reviewReply(body);
+          const reply = reviewReply(body) ?? learningReply(body);
           if (reply) return sendJson(res, 200, reply);
         }
 

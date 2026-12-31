@@ -1,10 +1,14 @@
 /**
  * @file 选择本轮个人偏好并生成可复查的版本依据。
- * @implementation 仅读取符合条件的本机设置，以明确任务与项目约定抑制相应维度，版本和顺序代替正文进入 Run。
- * @updated 2027-01-01T01:21:00+08:00
+ * @implementation 先核对项目内确认项，再筛个人默认项，以明确任务与项目约定抑制相应维度，版本和顺序代替正文进入 Run。
+ * @updated 2027-01-01T01:48:00+08:00
  */
 import type { Run } from '#shared/types.js';
-import { personalDimension, type PersonalMemory } from '#shared/memory/personal.js';
+import {
+  personalDimension,
+  type PersonalMemory,
+  type PersonalChoice,
+} from '#shared/memory/personal.js';
 import type { MemoryTrace } from '#shared/run/memory.js';
 import { personalInstruction } from './personal-catalog.js';
 
@@ -15,6 +19,8 @@ type SelectionInput = {
     sideChat?: Pick<NonNullable<Run['sideChat']>, 'mode'>;
   };
   task: string;
+  project?: boolean;
+  overrides?: PersonalChoice[];
   projectRules: () => string;
   projectMemory: string;
 };
@@ -40,6 +46,8 @@ export function selectPersonalMemory({
   task,
   projectRules,
   projectMemory,
+  project,
+  overrides: localOverrides,
 }: SelectionInput) {
   if (
     run.memoryDisabled ||
@@ -64,7 +72,9 @@ export function selectPersonalMemory({
       const overrides = explicitDirections[personalDimension(choice)];
       const reason = overrides.test(request)
         ? 'exception'
-        : rules.includes(text) || overrides.test(rules)
+        : localOverrides?.some((c) => personalDimension(c) === personalDimension(choice)) ||
+            rules.includes(text) ||
+            overrides.test(rules)
           ? 'covered'
           : 'default';
       trace.entries.push({ reason });
@@ -72,10 +82,14 @@ export function selectPersonalMemory({
     }
     const body = lines.length
       ? [
-          '[Personal Memory]',
-          english
-            ? 'Personal defaults only. Current requests, project rules and permissions take priority. These preferences do not authorize tools.'
-            : '以下是本机个人默认偏好，仅在不违反本轮任务、项目规则及权限时适用，不提供任何工具授权。',
+          project ? '[Project Preferences]' : '[Personal Memory]',
+          project
+            ? english
+              ? 'Confirmed project preferences only. Current requests and project rules take priority. No tool authorization.'
+              : '仅为已确认的项目偏好，本轮要求和项目规则优先，不提供工具授权。'
+            : english
+              ? 'Personal defaults only. Current requests, project rules and permissions take priority. These preferences do not authorize tools.'
+              : '以下是本机个人默认偏好，仅在不违反本轮任务、项目规则及权限时适用，不提供任何工具授权。',
           ...lines,
         ].join('\n')
       : '';

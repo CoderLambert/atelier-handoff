@@ -1,9 +1,112 @@
 /**
  * @file 定义对话流、消息、回溯与会话窗口双语词条。
- * @implementation 维护会话、记忆依据、规则复核与消息操作双语词条。
- * @updated 2027-01-01T01:33:00+08:00
+ * @implementation 维护会话、记忆依据、项目学习、规则复核与消息操作双语词条。
+ * @updated 2027-01-01T01:45:00+08:00
  */
 export const chatConversation = {
+  'learning.title': ['项目学习', 'Project learning'],
+  'learning.description': [
+    '仅用于本项目，保存在本机。确认的偏好会随相关任务发给模型，优先于个人偏好。本轮要求和项目文件优先级更高。',
+    'Stored on this device for this project only. Confirmed preferences are sent to the model with relevant tasks. They override personal defaults, subject to your current request and project files.',
+  ],
+  'learning.loading': ['正在读取项目学习设置…', 'Loading project learning…'],
+  'learning.loadFailed': [
+    '无法读取项目学习设置，请刷新。',
+    'Could not load project learning. Refresh to try again.',
+  ],
+  'learning.failed': [
+    '无法确认操作结果，请刷新后核对。',
+    'Could not confirm the change. Refresh to check the result.',
+  ],
+  'learning.stale': [
+    '设置或建议已变化，请刷新后重新确认。',
+    'Settings or suggestions changed. Refresh and review again.',
+  ],
+  'learning.refresh': ['刷新', 'Refresh'],
+  'learning.enabled': ['已开启学习', 'Learning is on'],
+  'learning.disabled': ['学习已关闭', 'Learning is off'],
+  'learning.paused': [
+    '网关路线已变化，学习已暂停。',
+    'The gateway route changed. Learning is paused.',
+  ],
+  'learning.noModel': [
+    '网关模型不可用。仍可管理已确认的偏好。',
+    'No gateway model is available. You can still manage confirmed preferences.',
+  ],
+  'learning.budget': [
+    '{{model}} · 今日剩余 {{remaining}} / 4 次（UTC）',
+    '{{model}} · {{remaining}} of 4 requests left today (UTC)',
+  ],
+  'learning.enable': ['开启学习', 'Enable learning'],
+  'learning.reauthorize': ['重新授权', 'Reauthorize'],
+  'learning.disable': ['关闭学习', 'Disable learning'],
+  'learning.scope': [
+    '开启后，网关会将本项目中通过本地筛选的短消息发给 {{model}} 提炼偏好，可能产生额外费用。仅处理你在普通会话中直接输入的内容，排除附件、引用、自动任务和已停用记忆的消息。',
+    'If enabled, the gateway sends short messages that pass local checks in this project to {{model}} to identify preferences. Extra charges may apply. Only your own input in regular chats is eligible. Attachments, quotes, automated tasks and messages with memory paused are excluded.',
+  ],
+  'learning.limit': [
+    '每个 UTC 日最多 4 次，失败也计入额度。每次输入最多 240 字，输出最多 160 tokens。模型只提出建议，由你确认。',
+    'Up to 4 requests per UTC day, including failures. Each request uses up to 240 input characters and 160 output tokens. You decide which suggestions to accept.',
+  ],
+  'learning.stop': [
+    '停止本项目的学习请求并清除待确认建议。已确认的偏好仍会使用，可单独忘记。',
+    'Stop learning requests and clear pending suggestions in this project. Confirmed preferences stay active until you forget them.',
+  ],
+  'learning.candidates': ['待确认', 'Suggestions'],
+  'learning.none': [
+    '暂无建议。只有打开或刷新时才会显示新建议。',
+    'No suggestions. Open or refresh this view to check for new ones.',
+  ],
+  'learning.saved': ['已确认的偏好', 'Confirmed preferences'],
+  'learning.empty': ['本项目还没有已确认的偏好。', 'No preferences confirmed for this project.'],
+  'learning.promote': [
+    '要跨项目使用，请在“个人偏好”中手动选择并保存。',
+    'To use a preference across projects, select and save it in Personal preferences.',
+  ],
+  'learning.signal.request': ['用户要求', 'Request'],
+  'learning.signal.correction': ['纠正', 'Correction'],
+  'learning.signal.approval': ['明确认可', 'Approval'],
+  'learning.signal.routine': ['重复做法', 'Repeated practice'],
+  'learning.explicit': ['明确长期要求', 'Explicit ongoing request'],
+  'learning.sessions_one': ['{{count}} 个会话', '{{count}} chat'],
+  'learning.sessions_other': ['{{count}} 个会话', '{{count}} chats'],
+  'learning.expires': ['{{date}} 到期', 'Expires {{date}}'],
+  'learning.accept': ['采用', 'Accept'],
+  'learning.dismiss': ['忽略', 'Dismiss'],
+  'learning.forget': ['忘记', 'Forget'],
+  'learning.correct': ['纠正', 'Correct'],
+  'learning.undo': ['撤销', 'Undo'],
+  'learning.updated': ['已更新本项目的偏好。', 'Project preferences updated.'],
+  'learning.use': ['本项目将使用“{{choice}}”。', 'Use “{{choice}}” for this project.'],
+  'learning.replace': [
+    '本项目将用“{{choice}}”替换“{{previous}}”。',
+    'Replace “{{previous}}” with “{{choice}}” for this project.',
+  ],
+  'learning.override': [
+    '本项目将优先使用“{{choice}}”。个人偏好“{{previous}}”在其他项目中保持不变。',
+    'Use “{{choice}}” in this project. Your personal preference “{{previous}}” stays unchanged in other projects.',
+  ],
+  'learning.suppress': [
+    '清除相关证据，30 天内不再建议原偏好。',
+    'Related evidence will be cleared. The original preference will not be suggested again for 30 days.',
+  ],
+  'learning.forgetHint': [
+    '不再使用本项目已确认的“{{choice}}”。其他来源的偏好不受影响。',
+    'Forget “{{choice}}” in this project. Preferences from other sources are unaffected.',
+  ],
+  'learning.dismissHint': [
+    '忽略本项目的“{{choice}}”建议。',
+    'Dismiss the suggestion “{{choice}}” in this project.',
+  ],
+  'learning.select': ['选择替代偏好', 'Choose a replacement'],
+  'learning.original': ['原偏好为“{{choice}}”。', 'Current preference is “{{choice}}”.'],
+  'learning.confirm.enable': ['确认开启', 'Confirm and enable'],
+  'learning.confirm.disable': ['确认关闭', 'Confirm and disable'],
+  'learning.confirm.accept': ['确认采用', 'Confirm and accept'],
+  'learning.confirm.dismiss': ['确认忽略', 'Confirm and dismiss'],
+  'learning.confirm.correct': ['确认纠正', 'Confirm and correct'],
+  'learning.confirm.forget': ['确认忘记', 'Confirm and forget'],
+  'learning.confirm.undo': ['确认撤销', 'Confirm undo'],
   'review.open': ['AI 复核规则', 'Review rule with AI'],
   'review.invalidDraft': [
     '请填写标题和规则，标题不超过 512 字，正文不超过 2,000 字。',

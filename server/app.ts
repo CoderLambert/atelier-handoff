@@ -1,8 +1,9 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
- * @implementation 委托 core-services 装配核心依赖，透传本机自动化令牌，协调请求、连接和关停。开发重启前检查写请求、活动终端和运行，并预留关停状态。
- * @updated 2026-12-28T11:32:00-08:00
+ * @implementation 运行时路由和 Runner 共享同一学习服务，关停时先取消在途提炼，保留开发重启保护。
+ * @updated 2027-01-01T01:48:00+08:00
  */
+import { bindMemoryLearning } from '#server/modules/memory/index.js';
 import { randomBytes } from 'node:crypto';
 import { createPluginWsUpgradeRoute } from './http/plugins/ws-transport.js';
 import { createProjectRoutes } from './http/projects/routes.js';
@@ -76,6 +77,8 @@ export async function createApp(options: CreateAppOptions) {
     isShuttingDown,
     getScheduler: () => scheduler,
   });
+  const learning = bindMemoryLearning(store, gateway);
+  runner.learning = learning;
   const csrfToken = randomBytes(32).toString('hex');
   const { createRun, queue, queueScheduler, readQueue } = createMessageRuntime({
     store,
@@ -164,6 +167,7 @@ export async function createApp(options: CreateAppOptions) {
       automationToken: options.automationToken,
       isShuttingDown,
       routes: buildRuntimeRoutes({
+        learning,
         store,
         projects,
         projectRoute: projectRoutes.route,
@@ -226,6 +230,7 @@ export async function createApp(options: CreateAppOptions) {
     stopListening,
     drainConnections,
     onBeforeClose: () => {
+      learning.shutdown();
       projectRoutes.cancelPicker();
       commitAnalyses.close();
       queueScheduler.detachRunnerEvents();

@@ -1,8 +1,9 @@
 /**
  * @file 定义智能体运行器契约与内部活跃运行句柄。
- * @implementation 从原 server/infra/agent/agent.ts 拆分至 runs/runner 领域子目录，供运行调度与适配器消费。
- * @updated 2026-12-29T00:52:00-08:00
+ * @implementation 运行器与单轮执行上下文接收可选的受限学习观察器。
+ * @updated 2027-01-01T01:48:00+08:00
  */
+import type { MemoryLearning } from '#server/modules/memory/index.js';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '#shared/run/bash-execution.js';
 import type { ResolvedModelPricing, Run } from '#shared/types.js';
@@ -35,6 +36,7 @@ export interface LiveRun {
 }
 
 export interface Runner extends RunnerMcpServices {
+  learning?: Pick<MemoryLearning, 'observe'>;
   start(
     run: Run,
     input: string,
@@ -59,6 +61,7 @@ export interface Runner extends RunnerMcpServices {
 }
 
 export interface AgentRunContext extends RunnerMcpServices {
+  learning?: Runner['learning'];
   store: Store;
   permissions: PermissionService;
   files: FileRecords;

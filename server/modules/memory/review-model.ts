@@ -1,7 +1,7 @@
 /**
- * @file 按当前网关配置解析单次只读规则复核。
+ * @file 按当前网关配置解析有界的只读记忆分析。
  * @implementation 通过 LlmClient 的 utility 路径发送一条纯数据消息，不带工具、历史、重试或凭据回显。
- * @updated 2027-01-01T01:32:00+08:00
+ * @updated 2027-01-01T01:47:00+08:00
  */
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import { defaultLlmClient, resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
@@ -10,7 +10,12 @@ import { sensitiveText } from './sensitive.js';
 export interface ReviewModel {
   model: string;
   route: string;
-  send: (system: string, input: string, signal: AbortSignal) => Promise<unknown>;
+  send: (
+    system: string,
+    input: string,
+    signal: AbortSignal,
+    maxTokens?: number,
+  ) => Promise<unknown>;
 }
 export function reviewModel(gateway: GatewayService): ReviewModel | undefined {
   const config = gateway.effectiveConfig();
@@ -28,14 +33,14 @@ export function reviewModel(gateway: GatewayService): ReviewModel | undefined {
       target.upstreamModelId,
       config.managedGatewayRouteId,
     ]),
-    async send(system, input, signal) {
+    async send(system, input, signal, maxTokens = 1800) {
       const response = await defaultLlmClient.send({
         target,
         system,
         taskKind: 'utility',
         messages: [{ role: 'user', content: input }],
         stream: false,
-        maxTokens: 1800,
+        maxTokens,
         maxResponseBytes: 64 * 1024,
         signal,
       });
