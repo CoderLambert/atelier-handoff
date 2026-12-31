@@ -1,7 +1,7 @@
 /**
  * @file 构造单次运行所需的运行时工具权限、系统提示词与 SDK 连接启动参数，并入队首轮提示词。
- * @implementation 项目习惯优先于个人默认值，只在 SDK 消费原创消息后安排经授权的异步提炼。
- * @updated 2027-01-01T01:48:00+08:00
+ * @implementation 验证项目和环境后按需携带一条复验经验，独立追踪偏好选择与输入流消费。
+ * @updated 2027-01-01T01:57:00+08:00
  */
 import type { LearningState } from '#shared/memory/learning.js';
 import type { PersonalMemory } from '#shared/memory/personal.js';
@@ -36,8 +36,10 @@ export function bindRunMemory(
   runId: string,
   projectId: string | null,
   learning?: AgentRunContext['learning'],
+  experience?: AgentRunContext['experience'],
 ) {
   return {
+    experience,
     readLearning: projectId ? () => store.repos.memoryLearning.read(projectId) : undefined,
     observe:
       projectId && learning
@@ -119,6 +121,7 @@ export async function startRunRuntimeSession(params: {
   turn: LiveTurnCoordinator;
   onTimeout: () => void;
   pluginHooks?: PluginRunHooks;
+  experience?: AgentRunContext['experience'];
   readLearning?: () => LearningState | null;
   observe?: ReturnType<typeof bindRunMemory>['observe'];
   readPersonal?: () => PersonalMemory;
@@ -338,6 +341,15 @@ export async function startRunRuntimeSession(params: {
       personal: personal.trace,
     };
   }
+  const experience =
+    !signal.aborted && !workspaceFree && !proposal && !run.memoryDisabled && params.experience
+      ? await params.experience.recall(run, signal)
+      : undefined;
+  if (experience)
+    trace = {
+      ...(trace ?? { status: 'checked', entries: [], omitted: 0, sdkRead: false }),
+      experience: experience.id,
+    };
   const record = (sdkRead: boolean) => {
     if (trace && !signal.aborted) {
       try {
@@ -348,13 +360,15 @@ export async function startRunRuntimeSession(params: {
     }
   };
   const included =
+    experience?.body ||
     learned?.body ||
     personal?.body ||
     trace?.status === 'legacy' ||
     trace?.entries.some(({ reason }) => matchReasonSchema.safeParse(reason).success);
   turn.enqueueInitialPrompt(
     buildInitialPrompt({
-      personalContext: [learned?.body, personal?.body].filter(Boolean).join('\n') || undefined,
+      personalContext:
+        [experience?.body, learned?.body, personal?.body].filter(Boolean).join('\n') || undefined,
       pluginPromptContext,
       native,
       mode: run.mode,

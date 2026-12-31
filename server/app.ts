@@ -1,9 +1,9 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
- * @implementation 运行时路由和 Runner 共享同一学习服务，关停时先取消在途提炼，保留开发重启保护。
- * @updated 2027-01-01T01:48:00+08:00
+ * @implementation 任务经验按运行时订阅完成事件，关停时释放复盘监听器和项目学习请求。
+ * @updated 2027-01-01T01:57:00+08:00
  */
-import { bindMemoryLearning } from '#server/modules/memory/index.js';
+import { createExperienceService, bindMemoryLearning } from '#server/modules/memory/index.js';
 import { randomBytes } from 'node:crypto';
 import { createPluginWsUpgradeRoute } from './http/plugins/ws-transport.js';
 import { createProjectRoutes } from './http/projects/routes.js';
@@ -78,7 +78,9 @@ export async function createApp(options: CreateAppOptions) {
     getScheduler: () => scheduler,
   });
   const learning = bindMemoryLearning(store, gateway);
+  const experience = createExperienceService(store, (run) => worktrees.verifyRun(run));
   runner.learning = learning;
+  runner.experience = experience;
   const csrfToken = randomBytes(32).toString('hex');
   const { createRun, queue, queueScheduler, readQueue } = createMessageRuntime({
     store,
@@ -167,7 +169,7 @@ export async function createApp(options: CreateAppOptions) {
       automationToken: options.automationToken,
       isShuttingDown,
       routes: buildRuntimeRoutes({
-        learning,
+        memory: { learning, experience },
         store,
         projects,
         projectRoute: projectRoutes.route,
@@ -230,6 +232,7 @@ export async function createApp(options: CreateAppOptions) {
     stopListening,
     drainConnections,
     onBeforeClose: () => {
+      experience.close();
       learning.shutdown();
       projectRoutes.cancelPicker();
       commitAnalyses.close();

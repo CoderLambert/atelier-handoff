@@ -1,7 +1,7 @@
 /**
- * @file 在输入工具栏选择自动记忆的停用范围、管理个人偏好和项目学习。
- * @implementation 复用宿主单选菜单，区分单轮草稿和创建时固定的会话策略，按需加载并按项目隔离偏好与学习窗口。
- * @updated 2027-01-01T01:45:00+08:00
+ * @file 在输入工具栏选择自动记忆的停用范围、管理个人偏好、项目学习和任务经验。
+ * @implementation 复用宿主单选菜单，区分单轮草稿和创建时固定的会话策略，按需加载并按项目隔离偏好、学习与复盘窗口。
+ * @updated 2027-01-01T01:55:00+08:00
  */
 import { lazy, Suspense, useRef, useState } from 'react';
 import { BookX, BrainCog } from 'lucide-react';
@@ -19,8 +19,13 @@ import {
 } from '@components/ui/dropdown-menu';
 import { AppTooltip } from '@components/ui/tooltip';
 import { useUiTranslation } from '@/i18n';
-const LearningDialog = lazy(() => import('./learning-dialog'));
-const PersonalMemoryDialog = lazy(() => import('./personal-memory-dialog'));
+
+const dialogs = {
+  personal: lazy(() => import('./personal-memory-dialog')),
+  learning: lazy(() => import('./learning-dialog')),
+  experience: lazy(() => import('./experience-dialog')),
+};
+const entries = ['personal', 'learning', 'experience'] as const;
 
 interface MemoryPauseMenuProps {
   projectId: string;
@@ -43,8 +48,8 @@ function ProjectMemoryMenu({
   newSession,
   onChange,
 }: MemoryPauseMenuProps) {
-  const [editing, setEditing] = useState<'personal' | 'learning'>();
-  const ActiveDialog = editing === 'learning' ? LearningDialog : PersonalMemoryDialog;
+  const [editing, setEditing] = useState<keyof typeof dialogs>();
+  const ActiveDialog = editing && dialogs[editing];
   const trigger = useRef<HTMLButtonElement>(null);
   const { t } = useUiTranslation('chat');
   const scope =
@@ -115,24 +120,21 @@ function ProjectMemoryMenu({
           {projectId && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem disabled={disabled} onSelect={() => setEditing('personal')}>
-                {t('personal.title')}
-              </DropdownMenuItem>
-              <DropdownMenuItem disabled={disabled} onSelect={() => setEditing('learning')}>
-                {t('learning.title')}
-              </DropdownMenuItem>
+              {entries.map((entry) => (
+                <DropdownMenuItem
+                  key={entry}
+                  disabled={disabled}
+                  onSelect={() => setEditing(entry)}
+                >
+                  {t(`${entry}.title`)}
+                </DropdownMenuItem>
+              ))}
             </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {editing && (
-        <Suspense
-          fallback={
-            <span role="status">
-              {t(editing === 'learning' ? 'learning.loading' : 'personal.loading')}
-            </span>
-          }
-        >
+      {editing && ActiveDialog && (
+        <Suspense fallback={<span role="status">{t(`${editing}.loading`)}</span>}>
           <ActiveDialog
             projectId={projectId}
             onClose={() => setEditing(undefined)}

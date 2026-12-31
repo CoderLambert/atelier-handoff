@@ -1,7 +1,7 @@
 /**
  * @file 使用 Drizzle 按状态与运行读取热路径记录。
- * @implementation 以 v11 派生列和索引实现活动运行、未结束工具、待审批、运行产物的具名查询，沿用历史 rowid 顺序并经校验映射解码。
- * @updated 2026-11-27T20:10:00+08:00
+ * @implementation 以 v11 派生列和索引实现活动运行、未结束工具、待审批、运行产物的具名查询，使用 v38 索引截取最近工具并恢复原 rowid 顺序，结果经校验映射解码。
+ * @updated 2027-01-01T01:55:00+08:00
  */
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
@@ -86,6 +86,18 @@ export function runtimeRecordRepositories(db: BetterSQLite3Database) {
           .where(eq(tools.runId, runId))
           .orderBy(insertionOrder)
           .all()
+          .map((row) => decodeRecord(records.tools, row));
+      },
+      listRecentByRun(runId: string, limit: number): ToolCall[] {
+        if (!Number.isSafeInteger(limit) || limit <= 0) return [];
+        return db
+          .select({ id: tools.id, data: tools.data })
+          .from(tools)
+          .where(eq(tools.runId, runId))
+          .orderBy(desc(rowid))
+          .limit(limit)
+          .all()
+          .reverse()
           .map((row) => decodeRecord(records.tools, row));
       },
       listActiveByRun(runId: string): ToolCall[] {

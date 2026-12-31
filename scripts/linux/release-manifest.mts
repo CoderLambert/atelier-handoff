@@ -1,7 +1,7 @@
 /**
  * @file 定义发行打包阶段对 npm package.json 清单的运行时校验与发行元数据。
- * @implementation 收口清单字段、依赖映射、Node imports 条件目标（字符串或可嵌套的条件对象，如 vfile 6.x 的 #minproc/#minurl）与包含项目学习状态的运行时迁移清单，供 Linux 打包与平台候选包复用；未知字段保留但不参与发行决策。
- * @updated 2027-01-01T01:45:00+08:00
+ * @implementation 收口清单字段、依赖映射、Node imports 条件目标（字符串或可嵌套的条件对象，如 vfile 6.x 的 #minproc/#minurl）与包含项目任务经验的运行时迁移清单，供 Linux 打包与平台候选包复用；未知字段保留但不参与发行决策。
+ * @updated 2027-01-01T01:55:00+08:00
  */
 import { z } from 'zod';
 
@@ -81,4 +81,5 @@ export const RUNTIME_MIGRATIONS = [
   'server/db/migrations/0035-git-commit-reviews.sql',
   'server/db/migrations/0036-personal-memory.sql',
   'server/db/migrations/0037-memory-learning.sql',
+  'server/db/migrations/0038-memory-experience.sql',
 ] as const;

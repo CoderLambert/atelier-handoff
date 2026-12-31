@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
- * @implementation 个人偏好、项目学习及规则复核优先于通用项目路由。
- * @updated 2027-01-01T01:48:00+08:00
+ * @implementation 向项目记忆端口绑定复盘和学习服务，在通用项目路由前核对作用域。
+ * @updated 2027-01-01T01:57:00+08:00
  */
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
 import type {
@@ -82,7 +82,7 @@ import { createVoiceRoutes } from './voice-routes.js';
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import type { RouteHandler } from './types.js';
 export function buildRuntimeRoutes(deps: {
-  learning: Parameters<typeof createMemoryRoutes>[0]['learning'];
+  memory: Parameters<typeof createMemoryRoutes>[0]['memory'];
   store: Store;
   projects: ProjectService;
   projectRoute: RouteHandler;
