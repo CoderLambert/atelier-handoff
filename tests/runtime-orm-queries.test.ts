@@ -1,7 +1,7 @@
 /**
- * @file 验证 v11 热路径索引、队列仓储和统一中断恢复。
+ * @file 验证 v11 与 v38 热路径索引、队列仓储和统一中断恢复。
  * @implementation 使用隔离 SQLite 核对 v10 升级与回滚、查询计划不全表扫描、恢复在故障时整体回滚且幂等，并对照原有队列语义。
- * @updated 2026-11-27T20:20:00+08:00
+ * @updated 2027-01-01T01:56:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -244,7 +244,7 @@ test('v11 upgrades a v10 database in place, keeps rowids and rolls a failed migr
     }
   }));
 
-test('hot-path queries search v11 indexes and never scan a record table', async () =>
+test('hot-path queries search v11 and v38 indexes and never scan a record table', async () =>
   temporary((directory) => {
     const store = new Store(join(directory, 'data'));
     try {
@@ -262,14 +262,19 @@ test('hot-path queries search v11 indexes and never scan a record table', async 
           /runs USING INDEX runs_snapshot_session/u,
         ],
         [
+          'SELECT id,data FROM tools WHERE run_id=? AND status=? ORDER BY rowid',
+          ['r', 'running'],
+          /tools USING INDEX tools_run_status \(run_id=\? AND status=\?\)/u,
+        ],
+        [
           'SELECT id,data FROM tools WHERE run_id=? AND status IN (?,?) ORDER BY rowid',
           ['r', 'running', 'awaiting_permission'],
-          /tools USING INDEX tools_run_status/u,
+          /tools USING INDEX tools_run_order \(run_id=\?\)/u,
         ],
         [
           'SELECT id,data FROM tools WHERE run_id=? ORDER BY rowid',
           ['r'],
-          /tools USING INDEX tools_run_status/u,
+          /tools USING INDEX tools_run_order \(run_id=\?\)/u,
         ],
         [
           'SELECT id,data FROM tools WHERE status IN (?,?) ORDER BY rowid',

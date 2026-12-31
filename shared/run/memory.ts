@@ -1,7 +1,7 @@
 /**
  * @file 本轮项目及个人记忆的可核验证据。
- * @implementation 项目学习与个人默认分开记版本和选项顺序，不存正文。
- * @updated 2027-01-01T01:48:00+08:00
+ * @implementation 任务经验只保留来源标识，项目与个人偏好分开记版本和选项顺序。
+ * @updated 2027-01-01T01:57:00+08:00
  */
 import { z } from 'zod';
 
@@ -37,6 +37,7 @@ export const memoryTraceSchema = z.strictObject({
   entries: z.array(decisionSchema).max(64),
   omitted: z.int().nonnegative(),
   sdkRead: z.boolean(),
+  experience: memoryRevisionSchema.optional(),
   personal: preferenceTrace.optional(),
   learned: preferenceTrace.optional(),
 });

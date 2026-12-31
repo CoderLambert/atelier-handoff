@@ -1,13 +1,14 @@
 /**
  * @file 用户消息中的本轮记忆依据。
- * @implementation 展开后按项目文件、项目学习与本机个人偏好分别复查版本，只有实际组装且仍匹配的条目显示正文，编辑复用插件工作台。
- * @updated 2027-01-01T01:49:00+08:00
+ * @implementation 复核任务经验、项目条目和偏好维度，失效后不再展示旧正文。
+ * @updated 2027-01-01T01:57:00+08:00
  */
 import { useState } from 'react';
 import { Brain } from 'lucide-react';
 import { projectMemoryPluginId, type MemoryTrace, matchReasonSchema } from '@shared/run/memory';
 import { pluginSurfaceRegistry } from '@/app/plugins';
 import { useUiTranslation } from '@/i18n';
+import { useMemoryExperience } from '@/use-query/memory/use-memory-experience';
 import { useMemoryLearning } from '@/use-query/memory/use-memory-learning';
 import { usePersonalMemory } from '@/use-query/memory/use-personal-memory';
 import { useMemoryRevisions } from '@/use-query/plugins/use-memory-revisions';
@@ -155,6 +156,24 @@ function LearnedEntries({
 }) {
   return <PreferenceEntries trace={trace} query={useMemoryLearning(projectId)} />;
 }
+function ExperienceEntry({ projectId, id }: { projectId: string; id: string }) {
+  const { t } = useUiTranslation('chat');
+  const query = useMemoryExperience(projectId);
+  if (query.isPending || query.isFetching) return <p role="status">{t('experience.loading')}</p>;
+  if (query.isError) return <p role="alert">{t('experience.failed')}</p>;
+  const item = query.data.entries.find((e) => e.id === id && e.confirmed && e.status === 'current');
+  return item ? (
+    <div className="grid gap-1 text-sm">
+      <p>
+        {item.manager} · {item.check} · {t(`experience.cause.${item.cause}`)}
+      </p>
+      <p>{t(`experience.repair.${item.repair}`)}</p>
+      <code className="text-xs">{item.runId}</code>
+    </div>
+  ) : (
+    <p>{t('memory.stale')}</p>
+  );
+}
 export function MemoryTraceButton(props: Props) {
   const { trace, projectId } = props;
   const { t } = useUiTranslation('chat');
@@ -162,6 +181,7 @@ export function MemoryTraceButton(props: Props) {
   const personalCount =
     trace.personal?.entries.filter((entry) => entry.reason === 'default').length ?? 0;
   const count =
+    (trace.experience ? 1 : 0) +
     personalCount +
     (trace.learned?.entries.filter((entry) => entry.reason === 'default').length ?? 0) +
     trace.entries.filter((entry) => matchReasonSchema.safeParse(entry.reason).success).length;
@@ -183,6 +203,12 @@ export function MemoryTraceButton(props: Props) {
         </DialogHeader>
         <p>{hasInput ? t(trace.sdkRead ? 'memory.sdk' : 'memory.assembled') : t('memory.none')}</p>
         <div className="flex max-h-[52vh] flex-col gap-3 overflow-y-auto">
+          {trace.experience && (
+            <>
+              <h3 className="text-sm font-semibold">{t('experience.title')}</h3>
+              {open && <ExperienceEntry projectId={projectId} id={trace.experience} />}
+            </>
+          )}
           {trace.learned && (
             <>
               <h3 className="text-sm font-semibold">

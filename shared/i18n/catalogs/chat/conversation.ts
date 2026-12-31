@@ -1,9 +1,82 @@
 /**
  * @file 定义对话流、消息、回溯与会话窗口双语词条。
- * @implementation 维护会话、记忆依据、项目学习、规则复核与消息操作双语词条。
- * @updated 2027-01-01T01:45:00+08:00
+ * @implementation 维护会话、记忆依据、任务经验、项目学习、规则复核与消息操作双语词条。
+ * @updated 2027-01-01T01:56:00+08:00
  */
 export const chatConversation = {
+  'experience.openTrace': ['查看原任务执行轨迹', 'View original run trace'],
+  'experience.title': ['任务经验', 'Task experience'],
+  'experience.description': [
+    '仅本项目，保存在本机。开启后复盘新完成的普通任务，不额外调用模型。仅在复盘开启时，你确认的有效经验才可能随相关任务发送给模型。',
+    'Stored on this device for this project only. Review checks newly completed regular tasks without extra model calls. While review is on, only current experiences you confirm may be sent to the model for related tasks.',
+  ],
+  'experience.loading': ['正在读取任务经验…', 'Loading task experience…'],
+  'experience.failed': [
+    '无法核实任务经验，请刷新后重试。',
+    'Could not verify task experience. Refresh and try again.',
+  ],
+  'experience.stale': [
+    '经验或证据已变化，请刷新后重新核对。',
+    'Experience or evidence has changed. Refresh and check again.',
+  ],
+  'experience.empty': [
+    '暂无任务经验。仅保留失败、修复和复验通过都有记录的任务。',
+    'No experiences yet. A task needs a recorded failure, a repair and a successful rerun.',
+  ],
+  'experience.enabled': ['已开启复盘', 'Review is on'],
+  'experience.disabled': ['复盘已关闭', 'Review is off'],
+  'experience.enable': ['开启复盘', 'Enable review'],
+  'experience.disable': ['关闭复盘', 'Disable review'],
+  'experience.start': [
+    '只记录检查结果、时间、来源标识和版本摘要，不保存命令原文或日志，也不会执行命令。',
+    'Review records checks, times, source identifiers and version fingerprints. It runs no commands and stores no raw commands or logs.',
+  ],
+  'experience.stop': [
+    '停止复盘新任务，也停止向模型提供本项目的任务经验。',
+    'Stop reviewing new tasks and sharing this project’s experiences with the model.',
+  ],
+  'experience.validity': [
+    '来源不可用、环境变化或验证超过 90 天后停止复用。',
+    'Reuse stops when the source is unavailable, the environment changes or verification is over 90 days old.',
+  ],
+  'experience.cause.dependencies': ['依赖错误', 'Dependency error'],
+  'experience.cause.types': ['类型错误', 'Type error'],
+  'experience.cause.assertion': ['断言失败', 'Assertion failed'],
+  'experience.cause.lint': ['代码规范检查失败', 'Lint check failed'],
+  'experience.repair.install': ['安装依赖', 'Installed dependencies'],
+  'experience.repair.edit': ['编辑文件', 'Edited files'],
+  'experience.status.current': ['来源与环境记录相符', 'Source and environment records match'],
+  'experience.status.expired': [
+    '验证时间不在最近 90 天内，停止复用',
+    'Verification outside the last 90 days. Reuse stopped.',
+  ],
+  'experience.status.missing': ['来源不可用，停止复用', 'Source unavailable. Reuse stopped.'],
+  'experience.status.changed': ['环境已变化，停止复用', 'Environment changed. Reuse stopped.'],
+  'experience.candidate': ['待核实', 'Needs review'],
+  'experience.confirmed': ['已确认', 'Confirmed'],
+  'experience.verified': ['复验通过 · {{time}}', 'Rerun passed · {{time}}'],
+  'experience.source': ['查看来源', 'Show sources'],
+  'experience.session': ['会话 {{id}}', 'Chat {{id}}'],
+  'experience.run': ['任务 {{id}}', 'Run {{id}}'],
+  'experience.failure': ['失败 · {{cause}}', 'Failure · {{cause}}'],
+  'experience.repairStep': ['后续操作 · {{repair}}', 'Next action · {{repair}}'],
+  'experience.proof': ['同一命令复验通过', 'Same command passed on rerun'],
+  'experience.accept': ['核实并采用', 'Review and accept'],
+  'experience.dismiss': ['拒绝', 'Reject'],
+  'experience.forget': ['忘记', 'Forget'],
+  'experience.verify': [
+    '先后顺序不能证明因果。请对照原任务，确认这项操作确实解决了问题，并且没有跳过检查或采用临时规避。',
+    'Sequence alone does not prove causation. Check the original task and confirm the repair solved the problem without skipping checks or using a temporary workaround.',
+  ],
+  'experience.rejectHint': [
+    '移除此候选，不将它作为任务经验使用。',
+    'Remove this candidate without using it as a task experience.',
+  ],
+  'experience.forgetHint': [
+    '移除此经验并停止后续复用。已发送的内容无法撤回。',
+    'Remove this experience and stop future reuse. Content already sent cannot be recalled.',
+  ],
+  'experience.confirm.dismiss': ['确认拒绝', 'Confirm rejection'],
   'learning.title': ['项目学习', 'Project learning'],
   'learning.description': [
     '仅用于本项目，保存在本机。确认的偏好会随相关任务发给模型，优先于个人偏好。本轮要求和项目文件优先级更高。',

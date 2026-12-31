@@ -1,7 +1,7 @@
 /**
  * @file 执行单次智能体运行的 SDK 会话装配、工具钩子与流消费。
- * @implementation 绑定项目学习、个人默认值和运行依据，保留 SDK 配置隔离及收尾路径。
- * @updated 2027-01-01T01:48:00+08:00
+ * @implementation 组装单轮记忆读取、学习与诊断依赖，保持 SDK 权限和隔离策略。
+ * @updated 2027-01-01T01:57:00+08:00
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
@@ -449,7 +449,7 @@ export async function executeAgentRun(
       turn,
       onTimeout: () => ctx.cancel(run.id, 'timeout'),
       pluginHooks,
-      ...bindRunMemory(ctx.store, run.id, projectId, ctx.learning),
+      ...bindRunMemory(ctx.store, run.id, projectId, ctx.learning, ctx.experience),
       signal,
       inputText,
       hasSelectedSkill: execCtx.hasSelectedSkill,

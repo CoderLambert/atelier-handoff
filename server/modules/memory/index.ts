@@ -1,8 +1,9 @@
 /**
  * @file 公开运行时记忆模块的宿主入口。
- * @implementation 公开项目学习、个人配置、当轮选择与只读规则顾问服务。
- * @updated 2027-01-01T01:48:00+08:00
+ * @implementation 公开任务复盘、项目学习、个人偏好和顾问服务。
+ * @updated 2027-01-01T01:57:00+08:00
  */
+export { createExperienceService, type ExperienceService } from './experience/service.js';
 export { bindMemoryLearning } from './learning/runtime.js';
 export type { MemoryLearning } from './learning/service.js';
 export { createPersonalMemoryService } from './personal-store.js';

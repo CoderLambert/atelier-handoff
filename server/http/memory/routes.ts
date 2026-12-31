@@ -1,10 +1,11 @@
 /**
  * @file 宿主个人偏好与项目规则复核路由。
- * @implementation 组合个人偏好、项目学习与规则复核，保存前校验作用域和确认动作。
- * @updated 2027-01-01T01:48:00+08:00
+ * @implementation 组合个人偏好、项目学习、任务经验与规则复核，保存前复核作用域。
+ * @updated 2027-01-01T01:57:00+08:00
  */
 import { learningActionSchema } from '#shared/memory/learning.js';
-import type { MemoryLearning } from '#server/modules/memory/index.js';
+import { experienceActionSchema } from '#shared/memory/experience.js';
+import type { ExperienceService, MemoryLearning } from '#server/modules/memory/index.js';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import { savePersonalMemorySchema } from '#shared/memory/personal.js';
@@ -21,7 +22,7 @@ export function createMemoryRoutes(
       store: Parameters<typeof createPersonalMemoryService>[0] & {
         repos: Pick<import('#server/store.js').Store['repos'], 'memoryLearning'>;
       };
-      learning: MemoryLearning;
+      memory: { learning: MemoryLearning; experience: ExperienceService };
       isShuttingDown: () => boolean;
     },
   resolveProjectRoot: (id: string) => string | null,
@@ -38,7 +39,8 @@ export function createMemoryRoutes(
       !projectId ||
       (parts[3] !== 'personal-memory' &&
         parts[3] !== 'memory-review' &&
-        parts[3] !== 'memory-learning')
+        parts[3] !== 'memory-learning' &&
+        parts[3] !== 'memory-experience')
     )
       return false;
     const check = () => {
@@ -46,13 +48,21 @@ export function createMemoryRoutes(
       if (!resolveProjectRoot(projectId)) throw new AppError('NOT_FOUND', '项目不存在。', 404);
     };
     check();
+    if (parts[3] === 'memory-experience') {
+      if (parts.length !== 4) return false;
+      if (method === 'GET') return json(res, await deps.memory.experience.read(projectId));
+      if (method !== 'PUT') return false;
+      const action = experienceActionSchema.parse(await body(req, 4096));
+      check();
+      return json(res, await deps.memory.experience.apply(projectId, action));
+    }
     if (parts[3] === 'memory-learning') {
       if (parts.length !== 4) return false;
-      if (method === 'GET') return json(res, deps.learning.read(projectId));
+      if (method === 'GET') return json(res, deps.memory.learning.read(projectId));
       if (method !== 'PUT') return false;
       const action = learningActionSchema.parse(await body(req, 4096));
       check();
-      return json(res, deps.learning.apply(projectId, action));
+      return json(res, deps.memory.learning.apply(projectId, action));
     }
     if (parts[3] === 'memory-review') return reviews(context);
     if (parts.length === 4 && method === 'GET') return json(res, service.read(projectId));
