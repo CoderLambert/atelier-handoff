@@ -1,10 +1,10 @@
 /**
  * @file examples/plugins/project-memory/src/client/studio/MemoryForm.tsx
- * @implementation 独立编辑召回策略与置顶状态，校验触发词并保留规则复核流程。
- * @updated 2027-01-01T00:32:00+08:00
+ * @implementation 隔离宿主建议、手动笔记与原召回方式，在本地预检及证据版本复核后保存。
+ * @updated 2027-01-01T01:34:00+08:00
  */
 
-import { useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { useRecallCopy } from '../recall-copy';
 import {
   parseTriggerList,
@@ -20,6 +20,8 @@ import { RuleAdvisor } from './RuleAdvisor';
 import { useRuleAdvisor } from './use-rule-advisor';
 import { X } from 'lucide-react';
 import { HostTooltip } from '../host-tooltip';
+
+type ReviewProps = Parameters<NonNullable<AtelierHostSDK['ui']['components']['RuleReview']>>[0];
 
 export interface MemoryFormProps {
   readonly sdk: AtelierHostSDK;
@@ -53,7 +55,7 @@ export function MemoryForm({
   content,
   tagsInput,
   pinned,
-  saving,
+  saving: writing,
   ui,
   setTitle,
   setCategory,
@@ -73,8 +75,38 @@ export function MemoryForm({
   const policy = recallSchema.safeParse(
     mode === 'triggers' ? { mode, terms: parseTriggerList(words) } : { mode },
   ).data;
+  const [reviewing, setReviewing] = useState(false);
+  const [adopted, setAdopted] = useState(false);
+  const [noteMode, setNoteMode] = useState<Recall['mode']>();
+  const guard = useRef<(() => Promise<boolean>) | null>(null);
+  const bindGuard = useCallback<ReviewProps['bindGuard']>((check) => {
+    guard.current = check;
+    setAdopted(Boolean(check));
+  }, []);
+  const generation = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      generation.current += 1;
+    },
+    [title, content, category, projectId, editingId],
+  );
+  const saving = writing || reviewing;
+  const Review = sdk.ui.components.RuleReview as ComponentType<ReviewProps> | undefined;
   const save = () => {
-    if (policy) onSubmit(policy);
+    if (!policy || saving) return;
+    const check = guard.current;
+    if (!check) {
+      if (!adopted) onSubmit(policy);
+      return;
+    }
+    const current = generation.current;
+    setReviewing(true);
+    void check()
+      .then((ok) => {
+        if (ok && current === generation.current && guard.current === check) onSubmit(policy);
+      })
+      .catch(() => sdk.ui.toast({ message: advisor.copy.changed, tone: 'warning' }))
+      .finally(() => setReviewing(false));
   };
   const textarea = useRef<HTMLTextAreaElement>(null);
   const rule = category === 'rule';
@@ -118,7 +150,7 @@ export function MemoryForm({
             <button
               key={cat.id}
               type="button"
-              disabled={saving}
+              disabled={saving || noteMode !== undefined}
               role="radio"
               aria-checked={category === cat.id}
               className="pm-tab-btn"
@@ -154,7 +186,7 @@ export function MemoryForm({
             aria-pressed={mode === choice}
             size="xs"
             variant={mode === choice ? 'secondary' : 'outline'}
-            disabled={saving || advisor.submitting}
+            disabled={saving || advisor.submitting || noteMode !== undefined}
             onClick={() => setMode(choice)}
           >
             {copy[choice]}
@@ -174,6 +206,29 @@ export function MemoryForm({
         {policy ? copy.hint[mode] : copy.invalid}
       </span>
       {rule && <RuleAdvisor advisor={advisor} Button={Button} saving={saving} />}
+      {Review && (rule || adopted || noteMode !== undefined) && (
+        <Review
+          key={projectId}
+          projectId={projectId}
+          id={editingId ?? undefined}
+          title={title}
+          content={content}
+          disabled={saving || Boolean(advisor.submitting)}
+          bindGuard={bindGuard}
+          onApply={(text, asNote) => {
+            setContent(text);
+            if (asNote) {
+              setNoteMode((previous) => previous ?? mode);
+              setCategory('note');
+              setMode('manual');
+            } else if (noteMode !== undefined) {
+              setMode(noteMode);
+              setCategory('rule');
+              setNoteMode(undefined);
+            }
+          }}
+        />
+      )}
 
       <div className="pm-form-footer">
         <div className="pm-form-meta-inputs">

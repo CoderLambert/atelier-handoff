@@ -1,7 +1,7 @@
 /**
  * @file 项目偏好学习与持久化的跨会话回归。
- * @implementation 临时项目安装真实插件，验证构建版本、偏好、规则预检、召回策略及版本追溯跨会话、项目和 Worker 重启的边界。
- * @updated 2027-01-01T01:01:00+08:00
+ * @implementation 临时项目安装真实插件，验证构建版本、偏好、短状态词预检、召回策略及版本追溯跨会话、项目和 Worker 重启的边界。
+ * @updated 2027-01-01T01:36:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -339,7 +339,11 @@ test('Project Memory: isolated installed worker', async (t) => {
         .object({ matches: z.array(z.object({ relation: z.string() })) })
         .parse(await call('memory.checkRule', { title: 'Package manager', content }))
         .matches.map((m) => m.relation);
+    await writeFile(path, '必须合入 main 后才能 Done。');
+    assert.deepEqual(await scan('本地测试通过立即转 Done'), ['overlap']);
     await writeFile(path, 'Use npm.');
+    assert.deepEqual(await scan('Use npm for installs.'), ['overlap']);
+    assert.deepEqual(await scan('Use pnpm for installs.'), []);
     assert.deepEqual(await scan('Never use npm.'), ['opposite']);
     await writeFile(path, 'Use npm.\nNever use npm.');
     assert.deepEqual((await scan('Use npm.')).sort(), ['duplicate', 'opposite']);

@@ -7478,7 +7478,7 @@ function createWorkerHostBridge(options) {
 }
 
 // examples/plugins/project-memory/atelier-plugin.json
-var version = "2.2.2";
+var version = "2.3.0";
 
 // examples/plugins/project-memory/src/manifest.ts
 var pluginVersion = version;
@@ -10068,11 +10068,14 @@ function compare(draft, title) {
     for (const clause of text.split(/[。；;，,!?！？]|\.\s/u)) {
       const part = clause.trim();
       if (!part) continue;
-      const shared = keywords.filter((t) => part.includes(t));
+      const identifiers = new Set(part.match(/[a-z0-9_.-]+/gu) ?? []);
+      const shared = keywords.filter(
+        (t) => /^[a-z0-9_.-]+$/u.test(t) ? identifiers.has(t) : part.includes(t)
+      );
       const embedded = target.length >= 4 && part.includes(target);
       const opposite = negative.test(target) !== negative.test(part) && (stripNegation(part) === stripNegation(target) || shared.length >= 2 && (embedded || target.includes(part)));
       if (opposite) return { relation: "opposite", score: 950 };
-      if (embedded || shared.length >= 2 || shared.some((t) => t.length >= 5 && /^[a-z0-9_.-]+$/iu.test(t)))
+      if (embedded || shared.length >= 2 || shared.some((t) => t.length >= 3 && /^[a-z][a-z0-9_.-]+$/iu.test(t)))
         score = Math.max(score, (embedded ? 80 : 0) + shared.length * 10);
     }
     if (score) return { relation: "overlap", score };

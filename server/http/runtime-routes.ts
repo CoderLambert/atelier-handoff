@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
- * @implementation 按领域绑定宿主端口，个人偏好先于通用项目路由匹配。
- * @updated 2027-01-01T01:20:00+08:00
+ * @implementation 按领域绑定宿主端口，个人偏好和规则复核先于通用项目路由匹配。
+ * @updated 2027-01-01T01:34:00+08:00
  */
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
 import type {
@@ -55,7 +55,7 @@ import { createPermissionRoutes } from './permissions/routes.js';
 import { createExternalPluginAssetRoute } from './plugins/asset-route.js';
 import { createPluginRoutes } from './plugins/routes.js';
 import { listHiddenSessionIds } from '#server/infra/store/scope-providers.js';
-import { createPersonalMemoryRoutes } from './memory/routes.js';
+import { createMemoryRoutes } from './memory/routes.js';
 import { createRunRoutes } from './runs/routes.js';
 import { AppError } from '#shared/errors.js';
 import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
@@ -294,7 +294,7 @@ export function buildRuntimeRoutes(deps: {
       isShuttingDown: deps.isShuttingDown,
       ...(deps.lsp.editorExtensions ? { editorExtensions: deps.lsp.editorExtensions } : {}),
     }),
-    createPersonalMemoryRoutes(deps, resolveProjectRoot),
+    createMemoryRoutes(deps, resolveProjectRoot),
     deps.projectRoute,
     createSessionDeletionRoutes(deps.deletion, desktopNative),
     ...(desktopNative ? [createSideChatRoutes(createSideChats(deps))] : []),

@@ -1,9 +1,11 @@
 /**
  * @file 提供本地零外网 HTTP 网关与出站请求替身服务。
- * @implementation 绑定 127.0.0.1 随机空闲端口，响应网关健康/模型探测与 /e2e/echo 出站回显接口，并记录收到的请求头与正文供插件出站脱敏与契约断言使用。
- * @updated 2026-12-30T23:10:00+08:00
+ * @implementation 绑定 127.0.0.1 随机空闲端口，提供探测与回显，仅响应带测试标记的单次规则复核，记录请求供断言。
+ * @updated 2027-01-01T01:34:00+08:00
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { z } from 'zod';
+import { ruleReviewDraftSchema, ruleReviewPreviewSchema } from '#shared/memory/rule-review.js';
 import type { MockGatewayHandle, MockGatewayRequestRecord } from '#e2e/contracts/runtime.js';
 
 async function readRequestBody(req: IncomingMessage): Promise<string> {
@@ -21,6 +23,43 @@ function sendJson(res: ServerResponse, statusCode: number, payload: unknown): vo
     'content-length': Buffer.byteLength(body, 'utf8'),
   });
   res.end(body);
+}
+
+const reviewRequest = z.object({
+  system: z.string().startsWith('Atelier rule review v1.'),
+  stream: z.literal(false).optional(),
+  tools: z.never().optional(),
+  tool_choice: z.never().optional(),
+  messages: z.tuple([z.strictObject({ role: z.literal('user'), content: z.string() })]),
+});
+const reviewData = ruleReviewDraftSchema.pick({ content: true, locale: true }).extend({
+  title: z.literal('E2E rule review: npm'),
+  evidence: ruleReviewPreviewSchema.shape.evidence,
+});
+
+function reviewReply(body: string) {
+  if (!body.includes('Atelier rule review v1.')) return;
+  try {
+    const { messages } = reviewRequest.parse(JSON.parse(body));
+    const { evidence } = reviewData.parse(JSON.parse(messages[0].content));
+    const rule = evidence.find(
+      (item) => item.source.includes('AGENTS.md') && item.excerpt.includes('Use npm'),
+    );
+    if (!rule) return;
+    const text = JSON.stringify({
+      suggestion: 'Use npm and commit the updated lockfile.',
+      findings: [
+        {
+          evidenceId: rule.id,
+          relation: 'overlap',
+          explanation: 'Both rules specify npm for installation.',
+        },
+      ],
+    });
+    return { stop_reason: 'end_turn', content: [{ type: 'text', text }] };
+  } catch {
+    return;
+  }
 }
 
 export async function startMockGateway(): Promise<MockGatewayHandle> {
@@ -42,6 +81,11 @@ export async function startMockGateway(): Promise<MockGatewayHandle> {
         if (url === '/health' || url === '/api/health') {
           sendJson(res, 200, { ok: true, mode: 'e2e-mock-gateway' });
           return;
+        }
+
+        if (method === 'POST' && url === '/v1/messages') {
+          const reply = reviewReply(body);
+          if (reply) return sendJson(res, 200, reply);
         }
 
         if (url === '/v1/models') {

@@ -1,9 +1,115 @@
 /**
  * @file 定义对话流、消息、回溯与会话窗口双语词条。
- * @implementation 维护会话、项目及个人记忆依据与消息操作双语词条。
- * @updated 2027-01-01T01:06:00+08:00
+ * @implementation 维护会话、记忆依据、规则复核与消息操作双语词条。
+ * @updated 2027-01-01T01:33:00+08:00
  */
 export const chatConversation = {
+  'review.open': ['AI 复核规则', 'Review rule with AI'],
+  'review.invalidDraft': [
+    '请填写标题和规则，标题不超过 512 字，正文不超过 2,000 字。',
+    'Enter a title of up to 512 characters and a rule of up to 2,000 characters.',
+  ],
+  'review.reading': ['正在本机核对规则来源…', 'Checking sources on this device…'],
+  'review.checking': ['正在复查证据…', 'Rechecking evidence…'],
+  'review.running': [
+    '正在复核，取消无法撤回已发送的内容。',
+    'Reviewing. Canceling cannot retract content already sent.',
+  ],
+  'review.local': ['本机预览 · 尚未发送给模型', 'Local preview · Nothing sent to the model yet'],
+  'review.evidence': ['复核依据', 'Review evidence'],
+  'review.partial': [
+    '只检查了部分来源，其他规则也可能适用。',
+    'Only some sources were checked. Other rules may apply.',
+  ],
+  'review.sensitive': [
+    '检测到可能的敏感信息。请移除后再预览。',
+    'Potentially sensitive information detected. Remove it and preview again.',
+  ],
+  'review.empty': [
+    '没有找到相关证据，未请求模型复核。',
+    'No relevant evidence found. No model request was made.',
+  ],
+  'review.noModel': ['未配置可用的网关模型。', 'No gateway model is configured.'],
+  'review.disclosure': [
+    '确认后，网关会将本条标题、正文、语言和下列证据发送给 {{model}} 复核一次，可能产生费用。不附带对话历史或工具。',
+    'If you confirm, the gateway sends this title, rule, language and the evidence below to {{model}} once. Charges may apply. Chat history and tools are excluded.',
+  ],
+  'review.send': ['确认发送并复核一次', 'Send and review once'],
+  'review.refresh': ['刷新预览', 'Refresh preview'],
+  'review.cancel': ['取消', 'Cancel'],
+  'review.keep': ['保留原文', 'Keep original'],
+  'review.apply': ['采用建议', 'Apply suggestion'],
+  'review.note': ['仅存笔记', 'Use as note only'],
+  'review.edit': ['可编辑建议', 'Editable suggestion'],
+  'review.draftOnly': [
+    '采用或转为笔记只会修改草稿，仍需手动保存。笔记仅供手动查阅。',
+    'Applying or converting to a note only updates the draft. Save it yourself. Notes are for manual lookup.',
+  ],
+  'review.applied': [
+    '已采用建议，尚未保存。保存时会复查原始证据。',
+    'Suggestion applied to the draft. The original evidence will be checked again when you save.',
+  ],
+  'review.asNote': [
+    '已转为仅供手动查阅的笔记草稿。保存时会复查原始证据。',
+    'Converted to a draft note for manual lookup. The original evidence will be rechecked on save.',
+  ],
+  'review.discard': ['放弃建议并恢复原文', 'Discard suggestion and restore original'],
+  'review.stale': [
+    '复核已过期。请重新预览，或放弃建议并恢复原文。',
+    'The review is out of date. Preview again or discard the suggestion and restore the original.',
+  ],
+  'review.context': [
+    '项目或会话已切换。请返回原项目或重新预览。',
+    'The project or session changed. Return to the original project or preview again.',
+  ],
+  'review.forbidden': [
+    '当前项目未授权复核，请检查插件权限。',
+    'Review is not authorized for this project. Check plugin permissions.',
+  ],
+  'review.busy': [
+    '同一条规则正在复核中，请稍后再试。',
+    'This rule is already being reviewed. Try again later.',
+  ],
+  'review.unavailable': [
+    '规则复核暂不可用，请稍后重试。',
+    'Rule review is unavailable. Try again later.',
+  ],
+  'review.invalid': [
+    '复核结果无法与证据对应，未采用建议。',
+    'The result could not be matched to the evidence. No suggestion was applied.',
+  ],
+  'review.timeout': [
+    '复核超时。请重新预览后再试。',
+    'The review timed out. Refresh the preview and try again.',
+  ],
+  'review.failed': [
+    '无法完成复核，请检查连接后重试。',
+    'Could not complete the review. Check the connection and try again.',
+  ],
+  'review.blocked': [
+    '已阻止保存。请重试保存或恢复原文。',
+    'Save blocked. Try saving again or restore the original.',
+  ],
+  'review.kind.project': ['项目规则', 'Project rule'],
+  'review.kind.scoped': ['路径规则', 'Path rule'],
+  'review.kind.skill': ['项目 Skill', 'Project skill'],
+  'review.kind.globalSkill': ['全局 Skill', 'Global skill'],
+  'review.kind.agent': ['智能体', 'Agent'],
+  'review.kind.advisor': ['专家顾问', 'Advisor'],
+  'review.kind.memory': ['项目记忆', 'Project memory'],
+  'review.kind.personal': ['个人偏好', 'Personal preference'],
+  'review.scope.project': ['项目范围', 'Project-wide'],
+  'review.scope.conditional': ['满足条件时适用', 'Conditional'],
+  'review.scope.available': ['可用，未确认加载', 'Available, loading unverified'],
+  'review.scope.automatic': ['自动提供', 'Automatic'],
+  'review.scope.selected': ['已选择', 'Selected'],
+  'review.scope.default': ['默认偏好', 'Default preference'],
+  'review.relation.independent': ['独立', 'Independent'],
+  'review.relation.duplicate': ['重复', 'Duplicate'],
+  'review.relation.complementary': ['互补', 'Complementary'],
+  'review.relation.overlap': ['范围重叠', 'Overlapping scope'],
+  'review.relation.conflict': ['冲突', 'Conflict'],
+  'review.relation.insufficient': ['证据不足', 'Insufficient evidence'],
   'memory.turn': ['本轮记忆', 'Turn memory'],
   'memory.source': [
     '项目 · .atelier/project-memory.json',
