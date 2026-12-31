@@ -139,8 +139,8 @@ test('disclosure policy keeps core tool set bounded and preserves caller annotat
   const explicitlyDeferred = resolveToolDisclosureExtras('read_tool_output', {
     alwaysLoad: false,
   });
-  assert.equal(explicitlyDeferred.alwaysLoad, false);
-  assert.ok(explicitlyDeferred.searchHint && explicitlyDeferred.searchHint.length > 0);
+  assert.equal(explicitlyDeferred?.alwaysLoad, false);
+  assert.ok(explicitlyDeferred?.searchHint && explicitlyDeferred.searchHint.length > 0);
 });
 
 test('disclosure policy resolves bilingual search hints for all deferred domains', () => {
@@ -228,11 +228,11 @@ test('small MCP toolsets (plan-proposal and plan-edit) stay alwaysLoad without e
 test('workspace-free MCP toolset stays alwaysLoad and SDK options include ToolSearch when MCP servers exist', () => {
   const host = createMinimalHost({
     projectId: null,
-    runScope: { kind: 'workspace-free', scopeId: 'wf-1' },
+    runScope: { kind: 'workspace_free' },
     run: {
       ...createMinimalHost().run,
       projectId: null,
-      workspaceFreePolicy: 'cross_project_readonly',
+      workspaceFreeToolPolicy: 'cross_project_readonly',
     },
   });
   const wf = buildRunMcpTools(host);
