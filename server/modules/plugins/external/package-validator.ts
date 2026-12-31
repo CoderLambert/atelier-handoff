@@ -1,7 +1,7 @@
 /**
  * @file 校验外部插件包路径安全、清单完整性、包摘要并执行原子安全落盘。
- * @implementation 拒绝路径穿越、大小写冲突、非法文件名、缺失入口与越权声明，按目录 0o700 / 文件 0o600 原子写入隔离安装目录。
- * @updated 2026-12-27T12:03:00-08:00
+ * @implementation 拒绝路径穿越、大小写冲突、非法文件名、缺失入口、工具重名与越权声明，按目录 0o700 / 文件 0o600 原子写入隔离安装目录。
+ * @updated 2027-01-01T01:52:00+08:00
  */
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -19,6 +19,7 @@ import {
   externalPluginManifestSchema,
   type ExternalPluginManifestFile,
 } from '#shared/plugins/index.js';
+import { analyzePluginToolConflicts } from './tool-conflicts/analyze.js';
 
 export const EXTERNAL_PLUGIN_MANIFEST_FILE = 'atelier-plugin.json';
 
@@ -267,6 +268,24 @@ export function parseAndValidatePluginManifest(
         422,
       );
     }
+  }
+
+  // Keep the persisted manifest decoder permissive for previously installed packages.
+  const [conflict] = analyzePluginToolConflicts([manifest], {
+    reservedNames: new Set(),
+    isVisible: () => true,
+  });
+  if (conflict) {
+    const paths = conflict.sources.map(
+      ({ sourceKind, index }) =>
+        `contributes.${sourceKind === 'plugin-storage' ? 'storageTools' : 'workerTools'}[${index}].name`,
+    );
+    const reason = conflict.kind === 'reserved' ? '使用了宿主保留名' : '在同一插件内重复声明';
+    throw new AppError(
+      'PLUGIN_MANIFEST_INVALID',
+      `工具「${conflict.localName}」${reason}（${paths.join('、')}）。`,
+      422,
+    );
   }
 
   if (manifest.networkAllowlist && manifest.networkAllowlist.length > 0) {
