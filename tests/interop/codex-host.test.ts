@@ -1,7 +1,7 @@
 /**
  * @file 验证 Codex 宿主的会话授权、单次调用与真实 CLI 受控工具。
  * @implementation 使用临时数据、独立引擎配置与回环模型，验证身份关联、拒绝、实际终端和重启。
- * @updated 2027-01-01T03:11:44+08:00
+ * @updated 2027-01-01T03:13:33+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -19,6 +19,8 @@ import { desktopPairingHeader } from '#shared/desktop/host.js';
 import {
   interopCreateSchema,
   interopCreatedSchema,
+  interopEngineSchema,
+  interopTargetSchema,
   interopEnginesSchema,
 } from '#shared/sessions/interop/http.js';
 import {
@@ -42,6 +44,18 @@ test('HTTP samples describe a single project target across creation and dispatch
         await readFile(new URL('../../scripts/linux/interop/http.json', import.meta.url), 'utf8'),
       ),
     );
+  const target = fixture.created.target;
+  assert.equal(interopTargetSchema.safeParse({ ...target, generation: -1 }).success, false);
+  assert.equal(
+    interopTargetSchema.safeParse({ ...target, scope: { kind: 'workspace_free' } }).success,
+    false,
+  );
+  const engine = fixture.inspect.engines.find((item) => item.engine === target.engine);
+  assert.ok(engine?.available);
+  assert.equal(
+    interopEngineSchema.safeParse({ ...engine, nativePolicy: 'unrestricted' }).success,
+    false,
+  );
   assert.equal(fixture.create.projectId, fixture.created.target.scope.projectId);
   assert.deepEqual(fixture.inspect.target, { ...fixture.created.target, generation: 1 });
 });
