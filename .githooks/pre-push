@@ -8,13 +8,32 @@ if ! command -v npm >/dev/null 2>&1; then
   exit 1
 fi
 
+BASE_REF=""
+if git rev-parse --verify origin/main >/dev/null 2>&1; then
+  BASE_REF="origin/main"
+elif git rev-parse --verify main >/dev/null 2>&1; then
+  BASE_REF="main"
+fi
+
+# Fast path: when every changed file relative to main is strictly README*.md or docs/**
+# (excluding code/config files), run the fast docs link & image-size gate instead of full tsc/oxlint.
+if [ -n "$BASE_REF" ]; then
+  CHANGED_FILES="$(git diff --name-only "$BASE_REF"...HEAD || true)"
+  if [ -n "$CHANGED_FILES" ]; then
+    NON_DOC_FILES="$(printf '%s\n' "$CHANGED_FILES" | grep -Ev '^(README(\.en)?\.md|docs/.*\.(md|jpg|jpeg|png|webp|gif|svg))$' || true)"
+    if [ -z "$NON_DOC_FILES" ]; then
+      echo "[pre-push] Docs-only changes detected — running fast docs verification (npm run check:docs)..."
+      npm run check:docs
+      exit 0
+    fi
+  fi
+fi
+
 echo "[pre-push] Running full local verification (npm run check -- --fail-fast + check:headers)..."
 npm run check -- --fail-fast
 
-if git rev-parse --verify origin/main >/dev/null 2>&1; then
-  npm run check:headers -- --base origin/main
-elif git rev-parse --verify main >/dev/null 2>&1; then
-  npm run check:headers -- --base main
+if [ -n "$BASE_REF" ]; then
+  npm run check:headers -- --base "$BASE_REF"
 else
   npm run check:headers
 fi
