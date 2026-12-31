@@ -4,7 +4,7 @@
 
 **A Local-First, Controllable AI Desktop Workbench for Your Projects**
 
-[简体中文](README.md) · [English](README.en.md) · [Feature Guides (CN)](docs/features/README.md)
+[简体中文](README.md) · [English](README.en.md) · [Core Modules](#core-modules-tour) · [Permissions](#permission-tiers--boundaries) · [Quick Start](#quick-start) · [Feature Guides (CN)](docs/features/README.md)
 
 ![Version](https://img.shields.io/badge/version-0.2.0-111827)
 ![Node](https://img.shields.io/badge/node-%3E%3D24-339933)
@@ -28,7 +28,16 @@
 
 ## Core Modules Tour
 
-A concise tour of the workbench modules below; for full workflows, shortcuts, and architecture references, see the **[Feature Guides Index](docs/features/README.md)** (currently authored in Chinese).
+Quick overview of all 6 core modules (detailed guides under **[Feature Guides Index](docs/features/README.md)** are currently authored in Chinese):
+
+| Module | Core Capabilities | Key Entry / Highlights | Deep Dive |
+| :--- | :--- | :--- | :--- |
+| **1. Chat & Permissions** | 4 permission tiers, parallel sessions, Fork/Rewind, GenUI, immutable artifacts | Live mid-run tier switch, `/plan`, `/compact` | [Chat & Permissions](docs/features/agent-chat-and-permissions.md) |
+| **2. Code Workbench** | Monaco/LSP, inline Git blame, Markdown split & floating TOC, Problems, Snippets | One-click AI fix (Oxlint/TS/ast-grep), Vim `Space` Leader | [Code Workbench](docs/features/code-workbench-and-ide.md) |
+| **3. Git & Parallel Branches** | Diff review, Quick/Multi-commit AI planning, isolated Worktrees, wave orchestration | `Ctrl+Shift+;` → `G`, Dry-Run merge matrix | [Git & Parallel Branches](docs/features/git-and-parallel-branches.md) |
+| **4. Terminal & Browser** | Session-aware PTY terminal, Task Runner console, 13 CDP browser MCP tools | Persistent hidden shells, one-click human takeover | [Terminal & Browser](docs/features/terminal-and-browser.md) |
+| **5. Plugins & Extensions** | 8 official plugins, `.claude/skills` & commands, 22 curated MCPs, 11 provider presets | Tier 1 sandbox / Tier 2 trusted host, `#` per-tool auth | [Plugins & Extensions](docs/features/plugins-and-extensions.md) |
+| **6. Automation & Remote** | Dual AI Agent / Bash schedules, webhooks, Telegram remote approvals | `Ctrl+Shift+K` Quick Actions, `/menu` mobile cards | [Automation & Remote](docs/features/automation-and-remote.md) |
 
 ### 1. Agent Chat, Four-Tier Permissions & Artifacts
 

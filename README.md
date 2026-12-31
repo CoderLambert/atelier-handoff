@@ -4,7 +4,7 @@
 
 **面向本地项目的可控 AI 桌面工作台**
 
-[简体中文](README.md) · [English](README.en.md) · [模块图文指南](docs/features/README.md)
+[简体中文](README.md) · [English](README.en.md) · [核心模块](#核心模块导览) · [权限模型](#权限模型对比) · [快速开始](#快速开始) · [模块图文指南](docs/features/README.md)
 
 ![Version](https://img.shields.io/badge/version-0.2.0-111827)
 ![Node](https://img.shields.io/badge/node-%3E%3D24-339933)
@@ -28,7 +28,16 @@
 
 ## 核心模块导览
 
-以下为各核心模块的精炼导览；完整交互流程、快捷键与设计文档索引请查阅 **[模块图文指南总览](docs/features/README.md)**。
+以下为 6 大核心模块速览；点击右侧链接可直达对应 **[模块图文指南](docs/features/README.md)**：
+
+| 模块 | 核心能力 | 关键入口 / 亮点 | 详述文档 |
+| :--- | :--- | :--- | :--- |
+| **1. 对话与权限** | 四档权限、同目录多会话并行、Fork/Rewind、GenUI、不可变交付物 | 底部权限热切换、`/plan`、`/compact` | [对话与权限](docs/features/agent-chat-and-permissions.md) |
+| **2. 代码工作台** | Monaco/LSP、Git 行内 Blame、Markdown 分屏与悬浮目录、问题面板、片段库 | Oxlint/TS/ast-grep 一键送 AI、Vim `Space` Leader | [代码工作台](docs/features/code-workbench-and-ide.md) |
+| **3. Git 与并行分支** | 差异审阅、一键/多提交 AI 规划、独立 Worktree、多分支波次编排 | `Ctrl+Shift+;` → `G`、Dry-Run 合并矩阵 | [Git 与并行分支](docs/features/git-and-parallel-branches.md) |
+| **4. 终端与浏览器** | 会话感知 PTY 终端、Task Runner 脚本台、13 个 CDP 受控浏览器工具 | 隐藏不断连、登录/验证码一键人工接管 | [终端与浏览器](docs/features/terminal-and-browser.md) |
+| **5. 插件与扩展** | 8 个官方插件、`.claude/skills` 与 commands、22 项 MCP 目录、11 家模型预设 | Tier 1 沙箱 / Tier 2 可信宿主、`#` 逐工具授权 | [插件与扩展](docs/features/plugins-and-extensions.md) |
+| **6. 自动化与远程** | AI Agent / Bash 双执行器定时任务、Webhook、Telegram 远程审批 | `Ctrl+Shift+K` 快捷指令、`/menu` 手机审批 | [自动化与远程](docs/features/automation-and-remote.md) |
 
 ### 1. 对话引擎、四档权限与交付物
 
