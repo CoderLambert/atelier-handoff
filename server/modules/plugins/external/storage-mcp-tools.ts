@@ -1,7 +1,7 @@
 /**
  * @file 将已安装并启用的外部插件声明式 storageTools 自动映射为当前会话的受控 MCP 工具。
  * @implementation 注册期按 run.mode 裁剪读写操作（readonly 收敛至 list/get，空集不注册）并为纯读工具透传 readOnlyHint；执行期统一 64 KiB 入参校验与返回值封顶、写删审批（host.approve）、TOCTOU 二次复检与 mcp.call_started/finished 审计事件。
- * @updated 2026-12-20T07:12:00-08:00
+ * @updated 2026-12-30T21:44:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -187,7 +187,10 @@ export function registerExternalPluginStorageTools(
       seenNames.add(tool.name);
 
       const isExposedReadOnly = exposedOps.every((op) => READ_STORAGE_OPERATIONS.has(op));
-      const extras = isExposedReadOnly ? READ_ONLY_PLUGIN_MCP_TOOL_EXTRAS : undefined;
+      const extras = {
+        ...(isExposedReadOnly ? READ_ONLY_PLUGIN_MCP_TOOL_EXTRAS : {}),
+        searchHint: `plugin ${plugin.id} ${tool.name} storage 插件存储`,
+      };
 
       const description =
         !isEditMode && exposedOps.length < tool.operations.length

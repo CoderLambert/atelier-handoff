@@ -1,7 +1,7 @@
 /**
  * @file 准备一轮 SDK 的环境、附件视图、临时目录和提示。
  * @implementation 准备 SDK 临时环境、基于动态上下文窗口的显式自动压缩窗口和受控提示，为独立助手与手动压缩使用直通提示，运行结束后清理临时资源。
- * @updated 2026-12-28T03:36:00-08:00
+ * @updated 2026-12-30T21:44:00-08:00
  */
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -45,6 +45,7 @@ interface RunEnvironmentPreparation {
   skills: RunSkill[];
   automaticSkills: RunSkill[];
   privateDirectory?: string;
+  deferredToolLoading?: boolean;
   attachments?: {
     ids: readonly string[];
     file: (id: string) => { attachment: { name: string; mime: string }; path: string };
@@ -97,6 +98,7 @@ export class RunEnvironment {
     skills,
     automaticSkills,
     privateDirectory,
+    deferredToolLoading = false,
     attachments,
   }: RunEnvironmentPreparation) {
     const { native, event } = this.options;
@@ -164,7 +166,9 @@ export class RunEnvironment {
       CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(compactWindow),
       CLAUDE_CONFIG_DIR: sdkDirectory,
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-      CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1',
+      ...(deferredToolLoading
+        ? { ENABLE_TOOL_SEARCH: 'true', CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: undefined }
+        : { CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1', ENABLE_TOOL_SEARCH: undefined }),
       ...(native ? { CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' } : {}),
       ...(sdkTemp
         ? { CLAUDE_CODE_TMPDIR: sdkTemp, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '0' }

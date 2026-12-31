@@ -1,7 +1,7 @@
 /**
  * @file 执行单次智能体运行的 SDK 会话装配、工具钩子与流消费。
  * @implementation 从原 server/infra/agent/agent.ts 拆分；收尾清理委托给 finalize-run.ts。
- * @updated 2026-12-29T00:42:00-08:00
+ * @updated 2026-12-30T21:44:00-08:00
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
@@ -33,6 +33,7 @@ import {
 } from '#server/modules/plugins/index.js';
 import { resolveModelTarget } from '#server/modules/providers/index.js';
 import { RunAcceptanceStop } from '../acceptance/stop.js';
+import { supportsDeferredMcpToolLoading } from '../mcp-tools/disclosure-policy.js';
 import { assembleRunTools } from '../plan/live-sdk.js';
 import { createRunPlanning } from '../plan/planning.js';
 import { PlanProposalSdk } from '../plan/proposal-sdk.js';
@@ -228,7 +229,8 @@ export async function executeAgentRun(
   const pluginLifecycle = ctx.pluginLifecycle ?? createPluginLifecycleService(pluginBase);
   const pluginStorage =
     ctx.pluginStorage ?? createPluginStorageService({ ...pluginBase, lifecycle: pluginLifecycle });
-  const { mcpServers, bindingGuidance, mcpInputs, livePlan } = assembleRunTools(
+  const deferredMcpSupported = supportsDeferredMcpToolLoading(resolveModelTarget(run.config));
+  const { mcpServers, bindingGuidance, mcpInputs, deferredMcpTools, livePlan } = assembleRunTools(
     {
       run,
       projectId,
@@ -236,6 +238,7 @@ export async function executeAgentRun(
       listProjectNames: () => new Map(ctx.store.list('projects').map((p) => [p.id, p.name])),
       workingDirectory,
       native,
+      deferredToolLoading: deferredMcpSupported,
       automaticApproval: () => ctx.store.get('runs', run.id).approvalMode === 'automatic',
       getCurrentRun: () => ctx.store.get('runs', run.id),
       allowed,
@@ -334,6 +337,7 @@ export async function executeAgentRun(
       skills: workspaceFree ? [] : skills,
       automaticSkills,
       privateDirectory: resume.privateDirectory,
+      deferredToolLoading: deferredMcpTools,
       attachments:
         !workspaceFree && allowed('attachments')
           ? {
@@ -426,6 +430,7 @@ export async function executeAgentRun(
       skillCandidates: [...candidates.keys()],
       plugins: environment.plugins,
       mcpServers,
+      deferredMcpTools,
       planning,
       controlledCanUseTool,
       proposal,

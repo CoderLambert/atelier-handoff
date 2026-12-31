@@ -1,7 +1,7 @@
 /**
  * @file 验证 Atelier MCP 工具的渐进式延迟加载策略与 SDK 元数据注入。
  * @implementation 覆盖披露策略单测与 buildRunMcpTools/buildPlanEditTools 集成校验，确认大工具集按单工具 alwaysLoad + searchHint 分层披露而小工具集保持常驻。
- * @updated 2026-12-30T22:27:00-06:00
+ * @updated 2026-12-30T21:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -13,7 +13,10 @@ import {
   resolveToolDisclosureExtras,
   resolveToolSearchHint,
   shouldAlwaysLoadMcpServer,
+  supportsDeferredMcpToolLoading,
 } from '../server/modules/runs/mcp-tools/disclosure-policy.js';
+import { createControlledCanUseTool } from '../server/modules/runs/sdk/controlled-approval.js';
+import { createRunToolHooks } from '../server/modules/runs/tools/hooks.js';
 import {
   buildPlanEditTools,
   buildRunMcpTools,
@@ -246,7 +249,7 @@ test('workspace-free MCP toolset stays alwaysLoad and SDK options include ToolSe
     );
   }
 
-  const withMcp = buildRunSdkToolOptions({
+  const withDeferredMcp = buildRunSdkToolOptions({
     native: false,
     read: true,
     delegate: false,
@@ -255,9 +258,24 @@ test('workspace-free MCP toolset stays alwaysLoad and SDK options include ToolSe
     skills: [],
     plugins: [],
     mcpServers: wf.mcpServers,
+    deferredMcpTools: true,
     planning: { enabledNativeTools: [], disabledNativeTools: [] },
   });
-  assert.ok(Array.isArray(withMcp.tools) && withMcp.tools.includes('ToolSearch'));
+  assert.ok(Array.isArray(withDeferredMcp.tools) && withDeferredMcp.tools.includes('ToolSearch'));
+
+  const withEagerMcp = buildRunSdkToolOptions({
+    native: false,
+    read: true,
+    delegate: false,
+    exploreTools: [],
+    workerTools: [],
+    skills: [],
+    plugins: [],
+    mcpServers: wf.mcpServers,
+    deferredMcpTools: false,
+    planning: { enabledNativeTools: [], disabledNativeTools: [] },
+  });
+  assert.ok(Array.isArray(withEagerMcp.tools) && !withEagerMcp.tools.includes('ToolSearch'));
 
   const withoutMcp = buildRunSdkToolOptions({
     native: false,
@@ -268,7 +286,187 @@ test('workspace-free MCP toolset stays alwaysLoad and SDK options include ToolSe
     skills: [],
     plugins: [],
     mcpServers: {},
+    deferredMcpTools: true,
     planning: { enabledNativeTools: [], disabledNativeTools: [] },
   });
   assert.ok(Array.isArray(withoutMcp.tools) && !withoutMcp.tools.includes('ToolSearch'));
+});
+
+test('supportsDeferredMcpToolLoading gates by protocol, gateway host, and env overrides', () => {
+  assert.equal(
+    supportsDeferredMcpToolLoading(
+      { protocol: 'anthropic-messages', baseUrl: 'https://api.anthropic.com' },
+      {},
+    ),
+    true,
+  );
+  assert.equal(
+    supportsDeferredMcpToolLoading(
+      { protocol: 'anthropic-messages', baseUrl: 'https://proxy.example.com/v1' },
+      {},
+    ),
+    false,
+  );
+  assert.equal(
+    supportsDeferredMcpToolLoading(
+      { protocol: 'anthropic-messages', baseUrl: 'https://proxy.example.com/v1' },
+      { ATELIER_ENABLE_MCP_DEFERRED_LOADING: '1' },
+    ),
+    true,
+  );
+  assert.equal(
+    supportsDeferredMcpToolLoading(
+      { protocol: 'openai-chat', baseUrl: 'https://api.openai.com/v1' },
+      { ATELIER_ENABLE_MCP_DEFERRED_LOADING: '1' },
+    ),
+    false,
+  );
+  assert.equal(
+    supportsDeferredMcpToolLoading(
+      { protocol: 'anthropic-messages', baseUrl: 'https://api.anthropic.com' },
+      { ENABLE_TOOL_SEARCH: 'false' },
+    ),
+    false,
+  );
+  assert.equal(
+    supportsDeferredMcpToolLoading(
+      { protocol: 'anthropic-messages', baseUrl: 'https://api.anthropic.com' },
+      { ATELIER_ENABLE_MCP_DEFERRED_LOADING: '0' },
+    ),
+    false,
+  );
+});
+
+test('buildRunMcpTools falls back to eager alwaysLoad when deferredToolLoading is false', () => {
+  const host = createMinimalHost({ deferredToolLoading: false });
+  const { mcpTools, mcpServers, deferredMcpTools } = buildRunMcpTools(host);
+  assert.ok(mcpTools.length > MCP_DEFERRED_LOADING_THRESHOLD);
+  assert.equal(deferredMcpTools, false);
+  const serverConfig = mcpServers.atelier as { instance?: SdkServerInternalInstance } | undefined;
+  assert.equal(serverConfig?.instance?.server?._instructions, undefined);
+  for (const [toolName, entry] of Object.entries(serverConfig?.instance?._registeredTools ?? {})) {
+    assert.equal(
+      entry._meta?.['anthropic/alwaysLoad'],
+      true,
+      `expected tool ${toolName} to stay alwaysLoad when deferredToolLoading is disabled`,
+    );
+  }
+});
+
+test('ToolSearch is allowed in controlled approval fallback and PreToolUse/PostToolUse hooks (bypassing default-deny plugin hooks)', async () => {
+  const host = createMinimalHost();
+  const canUseTool = createControlledCanUseTool({
+    run: host.run,
+    workingDirectory: host.workingDirectory,
+    runSignal: host.signal,
+    permissions: {
+      request: async () => {
+        throw new Error('ToolSearch must not prompt for approval');
+      },
+    } as never,
+    appToolId: (id) => id,
+    branchSignal: () => undefined,
+    finishTool: () => undefined,
+    cleanError: (e) => (e instanceof Error ? e.message : 'failed'),
+    allowed: () => true,
+    isEditMode: () => false,
+    verifyDispatch: async () => {},
+  });
+  const approval = await canUseTool('ToolSearch', { query: 'schedule' }, {
+    signal: host.signal,
+    toolUseID: 'tu-search-1',
+  } as never);
+  assert.equal(approval?.behavior, 'allow');
+
+  let pluginHookCalled = false;
+  const created: string[] = [];
+  const finished: { id: string; ok: boolean }[] = [];
+  const hooks = createRunToolHooks({
+    pluginAgentHooks: {
+      runBeforeToolCall: async () => {
+        pluginHookCalled = true;
+        return { action: 'deny', reason: 'default deny' };
+      },
+      dispatchAfterToolCall: () => {},
+    } as never,
+    pluginHookContext: { projectId: 'project-deferred', sessionId: 'session-deferred' } as never,
+    run: host.run,
+    projectId: 'project-deferred',
+    sessionId: 'session-deferred',
+    workingDirectory: host.workingDirectory,
+    native: false,
+    delegate: false,
+    sdkSessionId: 'sdk-session',
+    signal: host.signal,
+    store: {
+      get: () => host.run,
+      event: () => {},
+    } as never,
+    files: {} as never,
+    documentPaths: new Map(),
+    candidates: new Map(),
+    skillCalls: new Map(),
+    verifyCurrent: () => {},
+    allowed: () => false,
+    subagents: { actor: () => undefined } as never,
+    turn: { shouldAbort: () => false, sendInsertion: () => {} } as never,
+    ledger: {
+      hasSeenTool: () => false,
+      recordBlockedTool: () => {},
+    } as never,
+    toolGate: { issue: () => 'ticket' } as never,
+    mcpInputs: new Map(),
+    exploreTools: [],
+    workerTools: [],
+    pagedOutputIds: new Set(),
+    updatePlan: () => {},
+    appToolId: (id) => id,
+    createTool: (id, name) => {
+      created.push(`${id}:${name}`);
+      return {} as never;
+    },
+    finishTool: (id, ok) => {
+      finished.push({ id, ok: Boolean(ok) });
+      return undefined;
+    },
+    finishWithBashLog: async () => {},
+    finishBashTask: async () => {},
+    feedbackFor: () => '',
+    cleanError: (e) => (e instanceof Error ? e.message : 'failed'),
+  });
+
+  const preHook = hooks.PreToolUse[0]!.hooks[0]!;
+  const preRes = await preHook(
+    {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'ToolSearch',
+      tool_input: { query: 'schedule' },
+      tool_use_id: 'tu-search-2',
+      session_id: 'sdk-session',
+    } as never,
+    'tu-search-2',
+    { signal: host.signal },
+  );
+  assert.equal(pluginHookCalled, false);
+  assert.equal(
+    (preRes as { hookSpecificOutput?: { permissionDecision?: string } }).hookSpecificOutput
+      ?.permissionDecision,
+    'allow',
+  );
+  assert.deepEqual(created, ['tu-search-2:ToolSearch']);
+
+  const postHook = hooks.PostToolUse[0]!.hooks[0]!;
+  await postHook(
+    {
+      hook_event_name: 'PostToolUse',
+      tool_name: 'ToolSearch',
+      tool_input: { query: 'schedule' },
+      tool_response: { tools: ['list_scheduled_tasks'] },
+      tool_use_id: 'tu-search-2',
+      session_id: 'sdk-session',
+    } as never,
+    'tu-search-2',
+    { signal: host.signal },
+  );
+  assert.deepEqual(finished, [{ id: 'tu-search-2', ok: true }]);
 });

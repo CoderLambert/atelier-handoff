@@ -1,7 +1,7 @@
 /**
  * @file 装配运行的 Atelier MCP 工具并统一处理 SDK 工具回执。
  * @implementation 从注册 schema 派生票据解析器，在取消作用域内核验执行；大工具集按单工具 alwaysLoad/searchHint 渐进式披露并附带域索引 instructions，压缩轮次免挂 MCP 工具。
- * @updated 2026-12-30T22:29:00-06:00
+ * @updated 2026-12-30T21:44:00-08:00
  */
 import { createSdkMcpServer, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -45,16 +45,23 @@ export type { RunMcpToolHost, RunnerMcpServices, ToolRegistration };
 
 export const planEditServerName = 'atelier_edit';
 
-function runMcpServers(tools: McpTools, name = 'atelier'): NonNullable<Options['mcpServers']> {
-  if (!tools.length) return {};
-  const eager = shouldAlwaysLoadMcpServer(tools);
+function runMcpServers(
+  tools: McpTools,
+  name = 'atelier',
+  allowDeferred = true,
+): { mcpServers: NonNullable<Options['mcpServers']>; deferredMcpTools: boolean } {
+  if (!tools.length) return { mcpServers: {}, deferredMcpTools: false };
+  const eager = !allowDeferred || shouldAlwaysLoadMcpServer(tools);
   return {
-    [name]: createSdkMcpServer({
-      name,
-      tools,
-      ...(eager ? { alwaysLoad: true } : { instructions: ATELIER_MCP_INSTRUCTIONS }),
-      timeout: CONTROLLED_MCP_TOOL_TIMEOUT_MS,
-    }),
+    mcpServers: {
+      [name]: createSdkMcpServer({
+        name,
+        tools,
+        ...(eager ? { alwaysLoad: true } : { instructions: ATELIER_MCP_INSTRUCTIONS }),
+        timeout: CONTROLLED_MCP_TOOL_TIMEOUT_MS,
+      }),
+    },
+    deferredMcpTools: !eager,
   };
 }
 
@@ -156,7 +163,7 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
     mcpTools,
   };
   if (host.run.purpose === 'compact') {
-    return { mcpTools, mcpServers: {}, bindingGuidance: [], mcpInputs };
+    return { mcpTools, mcpServers: {}, bindingGuidance: [], mcpInputs, deferredMcpTools: false };
   }
   if (isWorkspaceFreeScope(runScope)) {
     if (workspaceFreeToolPolicy(host.run) === 'cross_project_readonly') {
@@ -164,13 +171,23 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
       registerUiTools(host, registration);
     }
     keepMcpInputs(mcpInputs, mcpTools, 'atelier');
-    return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance: [], mcpInputs };
+    return {
+      mcpTools,
+      ...runMcpServers(mcpTools, 'atelier', host.deferredToolLoading ?? true),
+      bindingGuidance: [],
+      mcpInputs,
+    };
   }
   registerBuiltinTools(host, registration);
   if (host.run.purpose === 'plan-proposal') {
     // Registration creates parsers even for filtered tools; only retain dispatched tools.
     keepMcpInputs(mcpInputs, mcpTools, 'atelier');
-    return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance: [], mcpInputs };
+    return {
+      mcpTools,
+      ...runMcpServers(mcpTools, 'atelier', host.deferredToolLoading ?? true),
+      bindingGuidance: [],
+      mcpInputs,
+    };
   }
   const publishScreenshot = host.allowed('artifact')
     ? async (data: string) => {
@@ -194,7 +211,12 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
   registerWorkbenchActionTools(host, registration);
   registerExternalPluginStorageTools(host, registration);
   registerExternalPluginWorkerTools(host, registration);
-  return { mcpTools, mcpServers: runMcpServers(mcpTools), bindingGuidance, mcpInputs };
+  return {
+    mcpTools,
+    ...runMcpServers(mcpTools, 'atelier', host.deferredToolLoading ?? true),
+    bindingGuidance,
+    mcpInputs,
+  };
 }
 
 /** Only controlled implementation operations, never Skill, browser, extension or scheduling tools. */
@@ -228,7 +250,7 @@ export function buildPlanEditTools(host: RunMcpToolHost) {
   const tools = registration.mcpTools.filter(({ name }) => operations.has(name));
   keepMcpInputs(mcpInputs, tools, planEditServerName);
   return {
-    servers: runMcpServers(tools, planEditServerName),
+    servers: runMcpServers(tools, planEditServerName, false).mcpServers,
     names: tools.map(({ name }) => name),
     mcpInputs,
   };
