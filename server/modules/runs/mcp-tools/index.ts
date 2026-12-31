@@ -1,10 +1,11 @@
 /**
  * @file 装配运行的 Atelier MCP 工具并统一处理 SDK 工具回执。
- * @implementation 从注册 schema 派生票据解析器，在取消作用域内核验执行；大工具集按单工具 alwaysLoad/searchHint 渐进式披露并附带含已挂载外部 MCP 服务摘要的域索引 instructions，压缩轮次免挂 MCP 工具。
- * @updated 2026-12-31T15:35:00+08:00
+ * @implementation 从注册 schema 派生票据解析器，在取消作用域内核验执行；大工具集按单工具 alwaysLoad/searchHint 渐进式披露并附带含 mcp_discover 命名空间目录的域索引 instructions，外部 404 提示只读降级，压缩轮次免挂 MCP 工具。
+ * @updated 2026-12-31T19:42:00+08:00
  */
 import { createSdkMcpServer, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
+import { AppError } from '#shared/errors.js';
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { isWorkspaceFreeScope, resolveRunScope } from '#shared/run/scope.js';
 import { callMcp } from '#server/infra/skills/extension-mcp.js';
@@ -13,6 +14,7 @@ import { registerBranchOrchestrationTools } from './branch-orchestration-tools.j
 import { registerBrowserTools } from './browser-tools.js';
 import { registerBuiltinTools, registerWeatherAndCommand } from './builtin-tools.js';
 import { registerExtensionTools, registerSkillBindings } from './extension-tools.js';
+import { registerDiscovery } from './discovery/catalog.js';
 import { registerLspTools } from './lsp-tools.js';
 import { registerQuickCommandTools } from './quick-command-tools.js';
 import { registerSnippetTools } from './snippet-tools.js';
@@ -49,7 +51,7 @@ function runMcpServers(
   tools: McpTools,
   name = 'atelier',
   allowDeferred = true,
-  mcp: RunMcpToolHost['mcp'] = [],
+  mcp: ReturnType<typeof registerDiscovery> = [],
 ): { mcpServers: NonNullable<Options['mcpServers']>; deferredMcpTools: boolean } {
   if (!tools.length) return { mcpServers: {}, deferredMcpTools: false };
   const eager = !allowDeferred || shouldAlwaysLoadMcpServer(tools);
@@ -129,7 +131,14 @@ function createCustomTool(
             if (summary) pagedOutputIds.add(id);
             return { content: [{ type: 'text' as const, text: summary ?? output }] };
           } catch (error) {
-            const output = cleanError(error);
+            const message = cleanError(error);
+            const output =
+              name.startsWith('external_') &&
+              error instanceof AppError &&
+              error.code === 'MCP_TOOL_FAILED' &&
+              /\bHTTP 404\b/iu.test(message)
+                ? `${message}\nHTTP 404 is not an empty result. Check scope and availability. For read-only statistics use an authorized paginated list with minimal fields if available; report unknown coverage. Do not repeat equivalent requests or redirect writes.`
+                : message;
             const saved = finishTool(id, false, output);
             const summary = saved ? modelOutputSummary(id, output, '失败') : undefined;
             if (summary) pagedOutputIds.add(id);
@@ -212,9 +221,13 @@ export function buildRunMcpTools(host: RunMcpToolHost, dispatchMcp: typeof callM
   registerWorkbenchActionTools(host, registration);
   registerExternalPluginStorageTools(host, registration);
   registerExternalPluginWorkerTools(host, registration);
+  const catalog =
+    host.deferredToolLoading !== false && !shouldAlwaysLoadMcpServer(mcpTools)
+      ? registerDiscovery(host, registration)
+      : [];
   return {
     mcpTools,
-    ...runMcpServers(mcpTools, 'atelier', host.deferredToolLoading ?? true, host.mcp),
+    ...runMcpServers(mcpTools, 'atelier', host.deferredToolLoading ?? true, catalog),
     bindingGuidance,
     mcpInputs,
   };

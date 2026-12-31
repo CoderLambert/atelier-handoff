@@ -1,7 +1,7 @@
 /**
  * @file 接收消息并创建会话运行。
- * @implementation 按“校验与准备 → 状态创建与事务落库 → 启动派发”编排，复用子模块处理类型与原子落库，保持原导出签名兼容。
- * @updated 2026-12-27T04:18:00-06:00
+ * @implementation 按“校验与准备 → 状态创建与事务落库 → 启动派发”编排，消息与排队引用仅保留显式选择的 MCP，执行仍使用完整挂载范围。
+ * @updated 2026-12-31T20:00:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -315,6 +315,10 @@ export function createRunStarter({
       resolveModelCapabilities,
     });
     const planned = initialScope();
+    // Automatic MCP mounts belong to the execution scope, not the user's message references.
+    const messageExtensions = bundle?.used.filter(
+      (ref) => ref.kind !== 'mcp' || request.extensionSelections.some(({ id }) => id === ref.id),
+    );
     const validateSession = (checkLease = true, acceptedRunId?: string) => {
       validateChannelAdmission?.();
       if (runScopeKey(currentScope(acceptedRunId)) !== runScopeKey(runScope))
@@ -345,7 +349,7 @@ export function createRunStarter({
           request,
           executor,
           retryOf,
-          bundle?.used,
+          messageExtensions,
           Boolean(validateChannelRoute || command),
           livePlan,
         ),
@@ -367,7 +371,7 @@ export function createRunStarter({
         workspaceFreeToolPolicy,
         scheduleDispatch,
         executor,
-        usedExtensions: bundle?.used,
+        usedExtensions: messageExtensions,
         skillScope: bundle?.skillScope,
         sideChatRouteKey: side?.metadata.routeKey,
         channelRoute,
@@ -443,7 +447,7 @@ export function createRunStarter({
       retryOf,
       resolvedContext,
       selectedConfig,
-      usedExtensions: bundle?.used,
+      usedExtensions: messageExtensions,
       advisor: resolvedAdvisor
         ? {
             id: resolvedAdvisor.advisor.id,

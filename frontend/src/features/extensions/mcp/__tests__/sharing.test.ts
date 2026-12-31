@@ -1,7 +1,7 @@
 /**
  * @file 验证 MCP 编辑和聊天选用的共享约束。
  * @implementation 使用 QueryClient、模拟 HTTP 响应与候选模型验证 scope、收回共享和缓存刷新。
- * @updated 2026-11-27T00:00:00+08:00
+ * @updated 2026-12-31T17:40:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -16,7 +16,7 @@ import {
   pickerCatalogItems,
   type McpExtension,
 } from '../../api';
-import { mcpChatOptions } from '../sharing';
+import { mcpChatOptions, mcpUsageMode, mcpUsageFields } from '../sharing';
 import { choices, chooseExtension, selectionReason, triggerAt } from '../../picker/model';
 
 const shared = {
@@ -36,6 +36,22 @@ const shared = {
 } satisfies McpExtension & { shareAcrossProjects: boolean };
 
 const local = { ...shared, id: 'local-docs', projectId: 'consumer', shareAcrossProjects: false };
+
+test('MCP usage preserves legacy manual defaults and changes only activation flags', () => {
+  assert.equal(mcpUsageMode({ enabled: true }), 'manual');
+  assert.equal(mcpUsageMode({ ...local, autoUseInChat: true }), 'auto');
+  assert.equal(mcpUsageMode({ ...local, enabled: false, autoUseInChat: true }), 'disabled');
+  for (const mode of ['manual', 'auto', 'disabled'] as const) {
+    const fields = mcpUsageFields(mode);
+    assert.deepEqual(fields, { enabled: mode !== 'disabled', autoUseInChat: mode === 'auto' });
+    assert.equal(mcpUsageMode(fields), mode);
+  }
+});
+
+test('shared MCP cannot become auto-discoverable even with a stale auto flag', () => {
+  assert.equal(mcpUsageMode({ ...shared, autoUseInChat: true }), 'manual');
+  assert.equal(mcpUsageMode({ ...shared, enabled: false }), 'disabled');
+});
 
 function catalog(client: QueryClient, projectId: string) {
   const state = client.getQueryState<McpExtension[]>(extensionPickerKeys.list(projectId));

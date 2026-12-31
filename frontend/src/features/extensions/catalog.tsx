@@ -1,7 +1,7 @@
 /**
  * @file 展示应用级 Skill 和项目命令、MCP 的可编辑扩展目录。
  * @implementation 按显式范围查询和修改条目，复用预览、导入和编辑弹窗。
- * @updated 2026-12-29T22:40:00-08:00
+ * @updated 2026-12-31T17:42:00+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useDeferredValue, useState } from 'react';
@@ -34,6 +34,8 @@ import { ExtensionEditor } from './editor';
 import { SkillMarket } from './market';
 import { PublicImport } from './public-import';
 import { McpImportDialog } from './mcp/import-dialog';
+import { McpUsageSelect } from './mcp/usage-select';
+import { mcpUsageFields, mcpUsageMode, type McpUsageMode } from './mcp/sharing';
 import { McpMarket } from './mcp/market';
 import { AppTooltip } from '@components/ui/tooltip';
 
@@ -82,16 +84,29 @@ export function ExtensionCatalog({
       `${item.name} ${item.description} ${item.source}`.toLocaleLowerCase().includes(searchText),
   );
   const close = () => setModal(undefined);
-  async function toggleItem(item: Extension) {
+  async function toggleItem(item: Extension, mode?: McpUsageMode) {
     if (pending) return;
     setErrors((value) => ({ ...value, [item.id]: '' }));
     try {
       await toggle.mutateAsync({
         suffix: encodeURIComponent(item.id),
         method: 'PATCH',
-        body: { version: item.version, enabled: !item.enabled },
+        body: {
+          version: item.version,
+          ...(mode ? mcpUsageFields(mode) : { enabled: !item.enabled }),
+        },
       });
-      setNotice(t(item.enabled ? 'extensions.disabledNotice' : 'extensions.enabledNotice'));
+      setNotice(
+        t(
+          mode === 'auto'
+            ? 'extensions.autoOn'
+            : mode === 'manual'
+              ? 'extensionEditor.manualNotice'
+              : item.enabled
+                ? 'extensions.disabledNotice'
+                : 'extensions.enabledNotice',
+        ),
+      );
     } catch (cause) {
       setErrors((value) => ({ ...value, [item.id]: messageOf(cause, scope.type) }));
     }
@@ -241,13 +256,23 @@ export function ExtensionCatalog({
                     <ExtensionKindIcon kind={item.kind} />
                   </span>
                   <span className="ext-card-kind">{kinds[item.kind]}</span>
-                  <Switch
-                    className="ext-switch"
-                    checked={item.enabled}
-                    aria-label={`${item.enabled ? t('extensions.disable') : t('extensions.enable')} ${item.name}`}
-                    disabled={pending}
-                    onCheckedChange={() => void toggleItem(item)}
-                  />
+                  {item.kind === 'mcp' ? (
+                    <McpUsageSelect
+                      name={item.name}
+                      value={mcpUsageMode(item)}
+                      shared={!!item.shareAcrossProjects}
+                      disabled={pending}
+                      onChange={(mode) => void toggleItem(item, mode)}
+                    />
+                  ) : (
+                    <Switch
+                      className="ext-switch"
+                      checked={item.enabled}
+                      aria-label={`${item.enabled ? t('extensions.disable') : t('extensions.enable')} ${item.name}`}
+                      disabled={pending}
+                      onCheckedChange={() => void toggleItem(item)}
+                    />
+                  )}
                 </div>
                 <button
                   type="button"

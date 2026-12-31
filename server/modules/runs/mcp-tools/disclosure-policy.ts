@@ -1,9 +1,8 @@
 /**
  * @file 定义 Atelier MCP 工具的渐进式延迟加载、跨协议能力门控与外部工具检索提示策略。
- * @implementation 按常驻核心集与域关键词映射派生单工具 alwaysLoad/searchHint，为外部 MCP 生成 <=64 字符语义工具名、清洗后检索提示与动态服务摘要 instructions，并统一放行内置协议桥、官方 Anthropic 与验明身份的托管 Shunt。
- * @updated 2026-12-31T15:35:00+08:00
+ * @implementation 按常驻核心集与域关键词映射派生单工具 alwaysLoad/searchHint，为外部 MCP 生成 <=64 字符语义工具名、清洗后检索提示、限额目录、跨语言重试及多服务分搜指引，并统一放行内置协议桥、官方 Anthropic 与验明身份的托管 Shunt。
+ * @updated 2026-12-31T20:56:00+08:00
  */
-import type { EnabledMcp } from '#server/infra/skills/extensions.js';
 import { isVerifiedManagedShuntGateway } from '#server/modules/providers/index.js';
 import type { CustomToolExtras, McpTools } from './types.js';
 
@@ -126,7 +125,7 @@ const UNSAFE_HINT_CHARS_PATTERN =
   /[\u0000-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069<>]/gu;
 const MAX_EXTERNAL_DESCRIPTION_HINT_CHARS = 120;
 const MAX_SEARCH_HINT_CHARS = 220;
-const MAX_MOUNTED_MCP_SUMMARY_SERVICES = 12;
+const SUMMARY_BYTES = 4096;
 
 function sanitizeToolNameSlug(raw: string): string {
   return raw
@@ -175,20 +174,24 @@ export function sanitizeMcpSearchHint(
 }
 
 export function buildAtelierMcpInstructions(
-  mcp: readonly Pick<EnabledMcp, 'name' | 'allowedTools' | 'tools'>[] = [],
+  mcp: readonly { namespace: string; count: number }[] = [],
 ): string {
+  if (!mcp.length) return ATELIER_MCP_INSTRUCTIONS;
   const mounted: string[] = [];
-  for (const server of mcp) {
-    if (mounted.length >= MAX_MOUNTED_MCP_SUMMARY_SERVICES) break;
-    if (!SAFE_EXTENSION_NAME_PATTERN.test(server.name)) continue;
-    const count = server.allowedTools.filter((selected) =>
-      server.tools.some((tool) => tool.name === selected.name),
-    ).length;
-    if (count <= 0) continue;
-    mounted.push(`${server.name} (${count} ${count === 1 ? 'tool' : 'tools'})`);
+  let remaining = SUMMARY_BYTES;
+  for (const { namespace, count } of mcp) {
+    if (!SAFE_EXTENSION_NAME_PATTERN.test(namespace)) continue;
+    const line = `${namespace} (${count} ${count === 1 ? 'tool' : 'tools'})`;
+    remaining -= Buffer.byteLength(line) + 2;
+    if (remaining < 0) break;
+    mounted.push(line);
   }
-  if (mounted.length === 0) return ATELIER_MCP_INSTRUCTIONS;
-  return `${ATELIER_MCP_INSTRUCTIONS}\n- mounted external MCP services: ${mounted.join(', ')} — search by service or tool keywords via ToolSearch`;
+  const more = mcp.length - mounted.length;
+  const splitHint =
+    mcp.length > 1
+      ? ' When multiple known services need discovery, issue independent parallel mcp_discover calls, one per namespace with its own query. Aim for 5 results total across limits; retry only missing scopes.'
+      : '';
+  return `${ATELIER_MCP_INSTRUCTIONS}\n- mounted external MCP services: ${mounted.join(', ')}${more ? ` (+${more} unlisted)` : ''}. Prefer mcp_discover for external tools. Restrict namespace when a service is named.${splitHint} List all services with listNamespaces:true and next.offset. If results are empty or only related tools match, retry in the catalog language with a synonym or joined compound, or browse without query in the same namespace. Verify the description before ToolSearch select: with the returned toolName. Never guess tool names.`;
 }
 
 export interface DeferredMcpTarget {

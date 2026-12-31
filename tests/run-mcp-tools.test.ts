@@ -1,11 +1,12 @@
 /**
  * @file 验证运行 MCP 工具装配、语义化外部工具名、调用边界和审批语义。
- * @implementation 使用实际 SDK 工具定义、内存运行状态和派发替身，检查票据、参数上限、授权漂移及调用事件。
- * @updated 2026-12-31T15:35:00+08:00
+ * @implementation 核对冷启动多服务、404 隔离、回执续读和嵌套工具注册；使用实际 SDK 工具定义、内存运行状态和派发替身，检查发现与撤权、票据、参数上限、授权漂移及调用事件。
+ * @updated 2026-12-31T19:42:00+08:00
  */
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import test from 'node:test';
+import { z } from 'zod';
 import type { EnabledMcp } from '../server/infra/skills/extensions.js';
 import { invokeCheckedMcp } from '../server/modules/runs/mcp-tools/checked-mcp.js';
 import { buildRunMcpTools, type RunMcpToolHost } from '../server/modules/runs/mcp-tools/index.js';
@@ -157,6 +158,240 @@ function invoke(
   return registered.handler({ arguments: args, atelierTicket: ticket }, {});
 }
 
+test('MCP discovery returns registered select targets, never dispatches, and drops revoked tools', async () => {
+  const server = service('approval');
+  server.tools.push({ name: 'secret', description: 'hidden' });
+  const { host, extensions, approvals, finished } = fixture(server);
+  host.claimTool = (ticket) => (ticket === 'ticket' ? { id: 'discovery' } : undefined);
+  const built = buildRunMcpTools(host, unexpected);
+  const discover = built.mcpTools.find((t) => t.name === 'mcp_discover');
+  assert.ok(discover);
+  const parse = built.mcpInputs.get('mcp__atelier__mcp_discover');
+  assert.ok(parse);
+  for (const args of [
+    { offset: -1 },
+    { limit: 0 },
+    { limit: 1000 },
+    { query: 'x'.repeat(513) },
+    { unknown: true },
+  ])
+    assert.throws(() => parse(args));
+  const search = async () => {
+    await discover.handler({ namespace: 'data', atelierTicket: 'ticket' }, {});
+    return finished.at(-1)?.output;
+  };
+  const catalog = await discover.handler({ listNamespaces: true, atelierTicket: 'ticket' }, {});
+  assert.match(JSON.stringify(catalog.content), /namespaces/u);
+  const output = await search();
+  assert.ok(output);
+  assert.match(output, /tools.data.lookup/u);
+  assert.match(output, /mcp__atelier__external_0_0_data_lookup/u);
+  assert.doesNotMatch(output, /secret/u);
+  assert.ok(built.mcpInputs.has('mcp__atelier__external_0_0_data_lookup'));
+  extensions.set(server.id, { ...server, allowedTools: [] });
+  assert.doesNotMatch((await search()) ?? '', /lookup/u);
+  assert.equal(approvals.length, 0);
+  assert.ok(
+    !buildRunMcpTools({ ...host, deferredToolLoading: false }).mcpTools.some(
+      (t) => t.name === 'mcp_discover',
+    ),
+  );
+});
+
+test('deleting one namespace keeps other discovery results; disconnected tools cannot execute', async () => {
+  const server = service('read');
+  const { host, extensions } = fixture(server);
+  host.mcp = [{ ...server, id: 'removed', name: 'deleted' }, server];
+  host.claimTool = () => ({ id: 'id' });
+  host.getExtension = (id) => {
+    const found = extensions.get(id);
+    if (!found) throw new AppError('NOT_FOUND', 'deleted', 404);
+    return found;
+  };
+  let dispatched = false;
+  const built = buildRunMcpTools(host, async () => {
+    dispatched = true;
+    return 'unexpected';
+  });
+  const discover = built.mcpTools.find((t) => t.name === 'mcp_discover');
+  assert.ok(discover);
+  const response = await discover.handler({}, {});
+  assert.match(JSON.stringify(response.content), /tools.data.lookup/u);
+  assert.doesNotMatch(JSON.stringify(response.content), /deleted/u);
+  extensions.set(server.id, { ...server, status: 'failed' });
+  await invoke(built, 'external_1_0_data_lookup');
+  assert.equal(dispatched, false);
+});
+
+// OpenCode 7daf7e71 tool-paths.test.ts: search scopes to a nested namespace subtree.
+test('OpenCode slack.admin includes its callable parent and descendants, not administrator', async () => {
+  const server = service('read');
+  server.name = 'slack';
+  server.tools = Object.entries({
+    admin: 'Admin',
+    'admin.invite': 'Invite',
+    'admin.users.list': 'List users',
+    'administrator.list': 'List administrators',
+    read: 'Read Slack',
+  }).map(([name, description]) => ({ name, description }));
+  server.allowedTools = server.tools.map(({ name }) => ({ name, access: 'read' }));
+  const { host } = fixture(server);
+  host.claimTool = () => ({ id: 'id' });
+  const { mcpTools, mcpInputs } = buildRunMcpTools(host, unexpected);
+  const discovery = mcpTools.find((t) => t.name === 'mcp_discover');
+  assert.ok(discovery);
+  const run = async (request: Record<string, string>) => {
+    const result = await discovery.handler(request, {});
+    const content = result.content[0];
+    assert.ok(content?.type === 'text');
+    const parsed = z
+      .object({ items: z.array(z.object({ path: z.string(), toolName: z.string() })) })
+      .parse(JSON.parse(content.text));
+    for (const item of parsed.items) assert.ok(mcpInputs.has(item.toolName));
+    return parsed.items.map((item) => item.path);
+  };
+  assert.deepEqual(await run({ query: '', namespace: 'slack.admin' }), [
+    'tools.slack.admin',
+    'tools.slack.admin.invite',
+    'tools.slack.admin.users.list',
+  ]);
+  assert.deepEqual(await run({ query: 'tools.slack.admin.users.list' }), [
+    'tools.slack.admin.users.list',
+  ]);
+});
+
+test('discovery preserves wire identifiers after path normalization collisions', async () => {
+  const server = service('read');
+  server.allowedTools = ['lookup..item', 'lookup__item'].map((name) => ({ name, access: 'read' }));
+  server.tools = server.allowedTools.map(({ name }) => ({ name, description: name }));
+  const { host } = fixture(server);
+  host.claimTool = () => ({ id: 'id' });
+  const { mcpTools } = buildRunMcpTools(host, unexpected);
+  const discovery = mcpTools.find((t) => t.name === 'mcp_discover');
+  assert.ok(discovery);
+  const result = await discovery.handler({ namespace: 'data' }, {});
+  assert.deepEqual(result.content, [
+    {
+      type: 'text',
+      text: JSON.stringify({
+        items: [
+          {
+            path: 'tools.data.lookup__item',
+            toolName: 'mcp__atelier__external_0_0_data_lookup_item',
+            description: 'lookup..item',
+          },
+          {
+            path: 'tools.data.lookup__item_2',
+            toolName: 'mcp__atelier__external_0_1_data_lookup_item',
+            description: 'lookup__item',
+          },
+        ],
+        remaining: 0,
+        next: null,
+      }),
+    },
+  ]);
+});
+
+test('cold discovery selects the requested service among identical tools and survives another service returning 404', async () => {
+  for (const order of [
+    ['alpha', 'beta'],
+    ['beta', 'alpha'],
+  ]) {
+    const servers = order.map((name) => ({ ...service('read'), name, id: name }));
+    const { host, extensions } = fixture(service('read'));
+    host.mcp = servers;
+    for (const s of servers) extensions.set(s.id, s);
+    host.claimTool = () => ({ id: 'call' });
+    const calls: string[] = [];
+    const built = buildRunMcpTools(host, async (server) => {
+      calls.push(server.name);
+      if (server.name === 'alpha')
+        throw new AppError('MCP_TOOL_FAILED', 'HTTP 404: Not Found', 502);
+      return 'ok';
+    });
+    const discover = built.mcpTools.find((t) => t.name === 'mcp_discover');
+    assert.ok(discover);
+    for (const namespace of ['alpha', 'beta']) {
+      const page = await discover.handler({ namespace, query: 'lookup' }, {});
+      const block = page.content[0];
+      assert.ok(block?.type === 'text');
+      const { items } = z
+        .object({ items: z.tuple([z.object({ toolName: z.string() })]) })
+        .parse(JSON.parse(block.text));
+      const result = await invoke(built, items[0].toolName.replace('mcp__atelier__', ''));
+      if (namespace === 'alpha') {
+        assert.equal(result.isError, true);
+        assert.match(JSON.stringify(result.content), /404.*read-only/iu);
+      } else assert.match(JSON.stringify(result.content), /ok/u);
+    }
+    assert.deepEqual(calls, ['alpha', 'beta']);
+  }
+});
+
+test('external receipt continuation follows registered page tool to the end without replaying MCP', async () => {
+  const { host } = fixture(service('read'));
+  const raw = '项目'.repeat(10001);
+  let dispatches = 0;
+  host.claimTool = (_, name) => ({ id: name.endsWith('read_tool_output') ? 'reader' : 'source' });
+  host.getTool = (id) => ({
+    id,
+    sessionId: 'session',
+    runId: 'run',
+    status: 'succeeded',
+    name:
+      id === 'reader' ? 'mcp__atelier__read_tool_output' : 'mcp__atelier__external_0_0_data_lookup',
+    inputSummary: '',
+    output: '',
+    startedAt: '',
+    endedAt: null,
+  });
+  host.finishTool = (id) => host.getTool(id);
+  host.artifacts.toolOutput = async (id) => {
+    assert.equal(id, 'source');
+    return raw;
+  };
+  const built = buildRunMcpTools(host, async () => {
+    dispatches++;
+    return raw;
+  });
+  const schema = z.object({
+    excerpt: z.string(),
+    nextOffset: z.number().nullable(),
+    continuation: z
+      .object({
+        tool: z.string(),
+        arguments: z.object({
+          toolCallId: z.string(),
+          view: z.literal('receipt'),
+          offset: z.number(),
+          limit: z.number(),
+        }),
+      })
+      .nullable(),
+  });
+  let response = await invoke(built, 'external_0_0_data_lookup');
+  let text = '';
+  for (let i = 0; i < 6; i++) {
+    const block = response.content[0];
+    assert.ok(block?.type === 'text');
+    const page = schema.parse(JSON.parse(block.text));
+    text += page.excerpt;
+    if (page.nextOffset === null) {
+      assert.equal(page.continuation, null);
+      break;
+    }
+    assert.ok(page.continuation);
+    const { tool, arguments: input } = page.continuation;
+    assert.equal(input.offset, text.length);
+    const reader = built.mcpTools.find((t) => `mcp__atelier__${t.name}` === tool);
+    assert.ok(reader);
+    response = await reader.handler(input, {});
+  }
+  assert.equal(text, raw);
+  assert.equal(dispatches, 1);
+});
+
 const identity = { server: 'data', tool: 'lookup', toolCallId: 'tool-call' };
 
 test('MCP argument limit counts encoded UTF-8 bytes before approval or dispatch', async () => {
@@ -224,6 +459,7 @@ test('registration preserves ordering, descriptors and ticket rejection, and ski
       'open_git_ai_commit',
       'open_workbench_panel',
       'open_snippet_studio',
+      'mcp_discover',
     ],
   );
   const external = tools.mcpTools.find(({ name }) => name === 'external_0_1_data_lookup');

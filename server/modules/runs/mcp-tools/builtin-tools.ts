@@ -1,14 +1,14 @@
 /**
  * @file 注册澄清、计划、项目文件、交付物、工具输出和检索工具。
- * @implementation 按模式及能力装配工具，本机模式复用原生 WebFetch 不重复挂载 mcp__atelier__web_fetch，将主任务的澄清交给宿主记录并委托审批、工作区写入、输出分页和命令登记。
- * @updated 2026-12-05T00:34:00+08:00
+ * @implementation 按模式及能力装配工具，本机模式复用原生 WebFetch 不重复挂载 mcp__atelier__web_fetch，将主任务的澄清交给宿主记录并委托审批、工作区写入、输出分页（外部回执附下一页参数）和命令登记。
+ * @updated 2026-12-31T19:42:00+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import { applyText, readProjectText } from '#server/infra/attachments/files.js';
 import { gatewaySearchArgs, searchGateway } from '#server/modules/gateway/index.js';
 import { fetchPublicWebPage, webFetchArgs } from '#server/infra/tools/web-fetch.js';
-import { canReadToolOutput } from '#server/infra/tools/output-context.js';
+import { canReadToolOutput, readOutputName } from '#server/infra/tools/output-context.js';
 import { searchToolOutput } from '#server/infra/tools/output-search.js';
 import { lookupWeather, weatherLocation } from '#server/infra/tools/weather.js';
 import { describeTaskPlanTool, taskPlanSteps } from '../plan/guidance.js';
@@ -141,14 +141,29 @@ export function registerBuiltinTools(host: RunMcpToolHost, registration: ToolReg
         const coverage = view === 'log' && item.bashLog ? { bashLog: item.bashLog } : {};
         if (query !== undefined)
           return { toolCallId, view, ...coverage, ...searchToolOutput(output, query, offset) };
+        const nextOffset = offset + limit < output.length ? offset + limit : null;
+        const externalReceipt =
+          view === 'receipt' && item.name.startsWith('mcp__atelier__external_');
         return {
           toolCallId,
           view,
           ...coverage,
+          ...(externalReceipt
+            ? {
+                sourceTruncated: output.endsWith('\n[结果已截断]'),
+                continuation:
+                  nextOffset === null
+                    ? null
+                    : {
+                        tool: readOutputName,
+                        arguments: { toolCallId, view, offset: nextOffset, limit },
+                      },
+              }
+            : {}),
           offset,
           total: output.length,
           excerpt: output.slice(offset, offset + limit),
-          nextOffset: offset + limit < output.length ? offset + limit : null,
+          nextOffset,
         };
       },
       READ_ONLY_LOCAL_ANNOTATIONS,
