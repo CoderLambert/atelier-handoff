@@ -1,7 +1,7 @@
 /**
  * @file 提供 Codex Linux 验收使用的本地 Responses 剧本。
- * @implementation 仅回环返回固定工具调用和文本，不读取引擎实际凭据。调用方负责项目、CLI 配置和测试结束时关闭连接。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 仅在回环使用固定剧本或从模拟请求读取任务标识，不依赖用户凭据。
+ * @updated 2027-01-01T03:22:44+08:00
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -9,56 +9,58 @@ import { once } from 'node:events';
 
 type Step = { name: string; args: object; native?: boolean } | { text: string } | { hold: true };
 
-export async function localResponses() {
+export async function localResponses(next?: (request: string) => Step) {
   const requests: string[] = [];
   const steps: Step[] = [];
-  const server = createServer(async (req, res) => {
-    if (req.url !== '/v1/responses') {
-      res.writeHead(404).end();
-      return;
-    }
-    let body = '';
-    req.setEncoding('utf8');
-    for await (const part of req) body += part;
-    const number = requests.push(body);
-    const id = 'resp_' + number;
-    const step = steps.shift();
-    if (!step) {
-      res.writeHead(400).end();
-      return;
-    }
-    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const event = (type: string, data: object) =>
-      res.write('event: ' + type + '\ndata: ' + JSON.stringify({ type, ...data }) + '\n\n');
-    event('response.created', { response: { id } });
-    if ('hold' in step) return;
-    if ('name' in step) {
-      event('response.output_item.done', {
-        item: {
-          type: 'function_call',
-          ...(!step.native && { namespace: 'mcp__atelier' }),
-          name: step.name,
-          call_id: 'call_' + number,
-          arguments: JSON.stringify(step.args),
-        },
+  const server = createServer((req, res) => {
+    void (async () => {
+      if (req.url !== '/v1/responses') {
+        res.writeHead(404).end();
+        return;
+      }
+      let body = '';
+      req.setEncoding('utf8');
+      for await (const part of req) body += part;
+      const number = requests.push(body);
+      const id = 'resp_' + number;
+      const step = next?.(body) ?? steps.shift();
+      if (!step) {
+        res.writeHead(400).end();
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      const event = (type: string, data: object) =>
+        res.write('event: ' + type + '\ndata: ' + JSON.stringify({ type, ...data }) + '\n\n');
+      event('response.created', { response: { id } });
+      if ('hold' in step) return;
+      if ('name' in step) {
+        event('response.output_item.done', {
+          item: {
+            type: 'function_call',
+            ...(!step.native && { namespace: 'mcp__atelier' }),
+            name: step.name,
+            call_id: 'call_' + number,
+            arguments: JSON.stringify(step.args),
+          },
+        });
+      } else {
+        const item = { type: 'message', role: 'assistant', id: 'message_' + number };
+        event('response.output_item.added', { item: { ...item, content: [] } });
+        event('response.output_text.delta', {
+          item_id: item.id,
+          output_index: 0,
+          content_index: 0,
+          delta: step.text,
+        });
+        event('response.output_item.done', {
+          item: { ...item, content: [{ type: 'output_text', text: step.text }] },
+        });
+      }
+      event('response.completed', {
+        response: { id, usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 } },
       });
-    } else {
-      const item = { type: 'message', role: 'assistant', id: 'message_' + number };
-      event('response.output_item.added', { item: { ...item, content: [] } });
-      event('response.output_text.delta', {
-        item_id: item.id,
-        output_index: 0,
-        content_index: 0,
-        delta: step.text,
-      });
-      event('response.output_item.done', {
-        item: { ...item, content: [{ type: 'output_text', text: step.text }] },
-      });
-    }
-    event('response.completed', {
-      response: { id, usage: { input_tokens: 10, output_tokens: 2, total_tokens: 12 } },
-    });
-    res.end();
+      res.end();
+    })().catch(() => res.destroy());
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');

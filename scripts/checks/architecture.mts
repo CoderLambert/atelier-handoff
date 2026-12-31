@@ -1,7 +1,7 @@
 /**
  * @file 检查项目架构规则、共享动作注册完整性与源码边界。
- * @implementation 全量扫描 .claude/rules/*.md 校验规则引用、路径范围与源码扩展名，校验 shared/actions 与 shared/plugins 聚合，并复用共享 SourceSnapshot 执行导入与数据库边界检查（原成熟平台正则守卫已迁至 scripts/checks/ast-rules/repo-rules/）。
- * @updated 2026-12-30T20:05:00Z
+ * @implementation 复用源码快照检查规则、动作和数据库边界，同时核对真实工具目录、示例清单与权限矩阵。
+ * @updated 2027-01-01T03:22:44+08:00
  */
 import assert from 'node:assert/strict';
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -535,10 +535,14 @@ export async function runArchitectureCheck(
     checkWorkbenchPlugins(root, undefined, actionsMod.allWorkbenchActions, catalogsMod.catalogs),
   ]);
   errors.push(...importErrors, ...dbErrors, ...actionErrors, ...pluginErrors);
+  const { auditReachability } = await import('./agent-interop/reachability.mjs');
+  const inventory = auditReachability(resolve(root, 'examples/plugins'));
+  for (const { owner, name, reason } of inventory.failures)
+    errors.push('Agent tool ' + owner + '/' + name + ': ' + reason);
 
   return {
     errors,
-    summary: `Checked ${ruleCheck.checkedCount} rule files, workbench action & plugin registries, source and import boundaries, and database access sites.`,
+    summary: `Checked ${ruleCheck.checkedCount} rule files, agent tool reachability, workbench action & plugin registries, source and import boundaries, and database access sites.`,
   };
 }
 
