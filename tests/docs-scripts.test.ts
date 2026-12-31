@@ -1,10 +1,13 @@
 /**
- * @file 文档截图 CLI 参数解析与文档链接校验脚本的单元测试。
- * @implementation 验证 screenshot-cli.mts 的 --list、--only（单选/多选/后缀归一化/非法 ID 拒绝）与 --skip-compress 行为，以及 check-docs-links.mts 对仓库真实 README 与 docs/features/*.md 的链接、锚点与截图体积校验。
- * @updated 2026-12-30T21:42:00-06:00
+ * @file 文档截图 CLI 参数解析、文档链接校验脚本与 pre-push 纯文档快路径的单元测试。
+ * @implementation 验证 screenshot-cli.mts 全部参数与错误分支、check-docs-links.mts 的正反向解析与安全边界（行内代码、非法 URI、目录图片、断链/坏锚点/超限图片）以及 .githooks/pre-push 纯文档快路径匹配契约。
+ * @updated 2026-12-30T22:00:00-06:00
  */
 import assert from 'node:assert/strict';
-import { dirname, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
@@ -24,15 +27,16 @@ describe('screenshot-cli', () => {
     assert.equal(parsed.selectedIds.size, SHOWCASE_SHOTS.length);
   });
 
-  it('supports --list and --skip-compress flags', () => {
-    const parsed = parseScreenshotCliArgs(['--list', '--skip-compress']);
-    assert.equal(parsed.listOnly, true);
-    assert.equal(parsed.skipCompress, true);
+  it('supports --list, --help, and --skip-compress flags', () => {
+    assert.equal(parseScreenshotCliArgs(['--list', '--skip-compress']).listOnly, true);
+    assert.equal(parseScreenshotCliArgs(['--list', '--skip-compress']).skipCompress, true);
+    assert.equal(parseScreenshotCliArgs(['--help']).listOnly, true);
+    assert.equal(parseScreenshotCliArgs(['-h']).listOnly, true);
   });
 
-  it('supports comma-separated, repeated, and .jpg-suffixed --only arguments', () => {
+  it('supports comma-separated, repeated, and .jpg/.png-suffixed --only arguments', () => {
     const parsed = parseScreenshotCliArgs([
-      '--only=hero-workbench.jpg,plugins-api-studio',
+      '--only=hero-workbench.jpg,plugins-api-studio.png',
       '--only',
       'quick-actions-palette',
     ]);
@@ -43,9 +47,14 @@ describe('screenshot-cli', () => {
     ]);
   });
 
-  it('rejects unknown shot IDs and missing --only values', () => {
+  it('rejects unknown shot IDs, missing --only values, and unknown flags', () => {
     assert.throws(() => parseScreenshotCliArgs(['--only', 'nonexistent-shot']), /Unknown shot ID/);
     assert.throws(() => parseScreenshotCliArgs(['--only']), /Missing value for --only/);
+    assert.throws(
+      () => parseScreenshotCliArgs(['--only', '--skip-compress']),
+      /Missing value for --only/,
+    );
+    assert.throws(() => parseScreenshotCliArgs(['--bogus']), /Unknown CLI argument/);
   });
 });
 
@@ -65,5 +74,76 @@ describe('check-docs-links', () => {
     assert.deepEqual(result.errors, []);
     assert.ok(result.relativeLinksChecked > 0);
     assert.ok(result.localImagesChecked > 0);
+  });
+
+  it('handles inline code spans, malformed URI encodings, directory image targets, and duplicate headings', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'atelier-docs-unit-'));
+    try {
+      mkdirSync(join(tmp, 'folder'));
+      writeFileSync(join(tmp, 'doc.md'), '# Section\n\n## Intro\n\n## Intro\n', 'utf8');
+      writeFileSync(join(tmp, 'ok.jpg'), Buffer.alloc(512));
+      writeFileSync(join(tmp, 'big.jpg'), Buffer.alloc(305 * 1024));
+      writeFileSync(
+        join(tmp, 'README.md'),
+        [
+          'Ignore inline `[fake](no-file.md)` and ~~~\n[fenced](no-file.md)\n~~~',
+          '[dup-ok](doc.md#intro-1)',
+          '[bad-uri](100%ZZ.md)',
+          '[missing](nope.md)',
+          '[bad-anchor](doc.md#missing-anchor)',
+          '![ok](ok.jpg)',
+          '![big](big.jpg)',
+          '![dir](folder)',
+        ].join('\n'),
+        'utf8',
+      );
+
+      const res = checkMarkdownFiles(tmp, [join(tmp, 'README.md')], 300);
+      assert.equal(res.errors.length, 5, `Unexpected errors: ${res.errors.join('; ')}`);
+      assert.ok(res.errors.some((e) => e.includes('invalid URI encoding')));
+      assert.ok(res.errors.some((e) => e.includes('missing target "nope.md"')));
+      assert.ok(res.errors.some((e) => e.includes('broken anchor "#missing-anchor"')));
+      assert.ok(res.errors.some((e) => e.includes('image "big.jpg"')));
+      assert.ok(res.errors.some((e) => e.includes('image target "folder" is not a file')));
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('pre-push docs-only fast path contract', () => {
+  const hookSrc = readFileSync(join(REPO_ROOT, '.githooks', 'pre-push'), 'utf8');
+  const regexMatch = /grep -Eqv '([^']+)'/.exec(hookSrc);
+
+  it('matches only README*.md, docs/features/*.md, and docs/assets/showcase/* images', () => {
+    assert.ok(regexMatch?.[1], 'Expected grep -Eqv docs-only regex in .githooks/pre-push');
+    const pattern = regexMatch[1];
+
+    const isDocsOnly = (files: readonly string[]): boolean => {
+      try {
+        execFileSync('grep', ['-Eqv', pattern], {
+          input: `${files.join('\n')}\n`,
+          stdio: ['pipe', 'ignore', 'ignore'],
+        });
+        return false; // exit 0 => found non-doc file
+      } catch (err) {
+        const status = (err as { status?: number }).status;
+        return status === 1; // exit 1 => all lines matched docs-only pattern
+      }
+    };
+
+    assert.equal(
+      isDocsOnly([
+        'README.md',
+        'README.en.md',
+        'docs/features/README.md',
+        'docs/assets/showcase/hero.jpg',
+      ]),
+      true,
+    );
+    assert.equal(isDocsOnly(['docs/decisions/2026-12-06-foo.md']), false);
+    assert.equal(isDocsOnly(['docs/development-guide.html']), false);
+    assert.equal(isDocsOnly(['README.md', 'scripts/docs/check-docs-links.mts']), false);
+    assert.equal(isDocsOnly(['docs/features/nested/sub.md']), false);
   });
 });

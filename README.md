@@ -164,7 +164,7 @@ npm ci
 | :--- | :--- |
 | `Ctrl+Shift+K` | 打开快捷指令面板（模糊搜索面板、命令、定时任务等） |
 | `Ctrl+;` | 搜索并快速切换会话 |
-| `Ctrl+Shift+;` | 导航和弦（`H`/`L` 开关左右栏，`G`/`T`/`B` 切 Git/终端/浏览器，`I` 聚焦输入，`1`/`2` 切面板，`Z`/`X` 缩放） |
+| `Ctrl+Shift+;` | 导航和弦（`H`/`L` 开关左右栏，`G`/`T`/`B` 切 Git/终端/浏览器，`I` 聚焦输入，`1`/`2` 切对话/工单，`Z`/`X` 缩放） |
 | `Alt+Shift+G` | 聚焦右侧工具栏 Rail |
 | `Ctrl+Shift+\`` / `Ctrl+Shift+\` | 终端全屏 / 当前侧栏面板全屏 |
 | `Alt+Shift+W` | 关闭当前右侧工具面板 |
@@ -180,6 +180,7 @@ npm ci
 ```sh
 npm run format:check          # 使用 Oxfmt 检查代码格式（npm run format 一键整理）
 npm run check:headers         # 检查文件头维护注释
+npm run check:docs            # 校验 README 与 docs/features/ 的链接、锚点与截图体积
 npm run check                 # 架构边界、依赖环、Query/i18n/UI/AST/Knip 门禁与全量 TypeScript 检查
 npm run check:lint:type-aware # 运行类型感知 Oxlint 静态检查
 npm run build:plugins         # 构建全部官方插件（npm run check:plugins 校验类型与产物）
@@ -189,7 +190,7 @@ npm run test:cross-platform   # 运行跨平台基础原语测试
 npm run test:e2e:affected     # 仅运行受当前改动影响的 Playwright Web 端到端测试
 ```
 
-> 文档截图由可复用的 Playwright 脚本自动生成并压缩至 `docs/assets/showcase/`：在构建前端后运行 `npx tsx scripts/docs/capture-readme-screenshots.mts` 即可在「工坊经典」主题下复现整套实拍图。
+> 文档截图由可复用的 Playwright 脚本自动生成并压缩至 `docs/assets/showcase/`：在构建前端后运行 `npm run docs:screenshots` 即可在「工坊经典」主题下复现整套实拍图（支持 `-- --list` 查看场景列表与 `-- --only <id>` 单图增量重拍）。
 
 ### 打包与验收
 

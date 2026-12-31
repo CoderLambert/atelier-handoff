@@ -1,11 +1,12 @@
 /**
  * @file 校验 README 与 docs/features/ 中所有相对链接、内部锚点与截图体积上限。
- * @implementation 扫描 README.md、README.en.md 与 docs/features/*.md（忽略代码块内文本），校验相对路径目标存在性、GitHub 风格 Markdown 锚点有效性以及 docs/assets/showcase/ 截图体积（默认 <= 300 KB），内置 --self-test 供门禁与快速验收复用。
- * @updated 2026-12-30T21:40:00-06:00
+ * @implementation 扫描 README.md、README.en.md 与 docs/features/*.md（剔除围栏代码块与行内代码），安全解码 URI 并校验相对路径目标存在性、普通文件校验、GitHub 风格 Markdown 锚点有效性以及本地图片体积上限（默认 <= 300 KB），内置 --self-test 供门禁与快速验收复用。
+ * @updated 2026-12-30T22:00:00-06:00
  */
 import assert from 'node:assert/strict';
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -39,13 +40,23 @@ export function githubSlug(heading: string): string {
 export function extractMarkdownAnchors(content: string): ReadonlySet<string> {
   const anchors = new Set<string>();
   const counts = new Map<string, number>();
-  let inCode = false;
+  let fenceChar: '`' | '~' | null = null;
   for (const line of content.split(/\r?\n/)) {
-    if (line.trim().startsWith('```')) {
-      inCode = !inCode;
+    const trimmed = line.trim();
+    if (fenceChar === null) {
+      if (trimmed.startsWith('```')) {
+        fenceChar = '`';
+        continue;
+      }
+      if (trimmed.startsWith('~~~')) {
+        fenceChar = '~';
+        continue;
+      }
+    } else if (trimmed.startsWith(fenceChar.repeat(3))) {
+      fenceChar = null;
       continue;
     }
-    if (inCode) {
+    if (fenceChar !== null) {
       continue;
     }
     const match = /^#{1,6}\s+(.+)$/.exec(line);
@@ -79,6 +90,21 @@ export function collectDefaultDocFiles(repoRoot: string): string[] {
   return files;
 }
 
+function stripCodeFromMarkdown(raw: string): string {
+  return raw
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/~~~[\s\S]*?~~~/g, '')
+    .replace(/`[^`\n]+`/g, '');
+}
+
+function safeDecodeUri(raw: string): { ok: true; value: string } | { ok: false } {
+  try {
+    return { ok: true, value: decodeURIComponent(raw) };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export function checkMarkdownFiles(
   repoRoot: string,
   filePaths: readonly string[],
@@ -103,7 +129,7 @@ export function checkMarkdownFiles(
     const relLabel = relative(repoRoot, absPath);
     const baseDir = dirname(absPath);
     const raw = readFileSync(absPath, 'utf8');
-    const stripped = raw.replace(/```[\s\S]*?```/g, '');
+    const stripped = stripCodeFromMarkdown(raw);
     const linkPattern = /(!?)\[([^\]]*)\]\(([^)]+)\)/g;
 
     for (const match of stripped.matchAll(linkPattern)) {
@@ -125,19 +151,28 @@ export function checkMarkdownFiles(
       }
 
       const hashIndex = rawTarget.indexOf('#');
-      const pathPart = decodeURIComponent(
-        hashIndex >= 0 ? rawTarget.slice(0, hashIndex) : rawTarget,
-      );
-      const anchorPart = hashIndex >= 0 ? decodeURIComponent(rawTarget.slice(hashIndex + 1)) : '';
-      const resolved = pathPart === '' ? absPath : resolve(baseDir, pathPart);
+      const rawPathPart = hashIndex >= 0 ? rawTarget.slice(0, hashIndex) : rawTarget;
+      const rawAnchorPart = hashIndex >= 0 ? rawTarget.slice(hashIndex + 1) : '';
+      const decodedPath = safeDecodeUri(rawPathPart);
+      const decodedAnchor = safeDecodeUri(rawAnchorPart);
+      if (!decodedPath.ok || !decodedAnchor.ok) {
+        errors.push(`${relLabel}: invalid URI encoding in "${rawTarget}"`);
+        continue;
+      }
 
+      const resolved = decodedPath.value === '' ? absPath : resolve(baseDir, decodedPath.value);
       if (!existsSync(resolved)) {
         errors.push(`${relLabel}: missing target "${rawTarget}"`);
         continue;
       }
 
+      const targetStat = statSync(resolved);
       if (isImage) {
-        const sizeKb = statSync(resolved).size / 1024;
+        if (!targetStat.isFile()) {
+          errors.push(`${relLabel}: image target "${rawTarget}" is not a file`);
+          continue;
+        }
+        const sizeKb = targetStat.size / 1024;
         if (sizeKb > maxImageKb) {
           errors.push(
             `${relLabel}: image "${rawTarget}" is ${sizeKb.toFixed(1)} KB (limit ${maxImageKb} KB)`,
@@ -145,11 +180,11 @@ export function checkMarkdownFiles(
         }
       }
 
-      if (anchorPart && resolved.endsWith('.md')) {
+      if (decodedAnchor.value && resolved.endsWith('.md') && targetStat.isFile()) {
         const anchors = getAnchors(resolved);
-        if (!anchors.has(anchorPart.toLowerCase())) {
+        if (!anchors.has(decodedAnchor.value.toLowerCase())) {
           errors.push(
-            `${relLabel}: broken anchor "#${anchorPart}" in ${relative(repoRoot, resolved)}`,
+            `${relLabel}: broken anchor "#${decodedAnchor.value}" in ${relative(repoRoot, resolved)}`,
           );
         }
       }
@@ -170,6 +205,7 @@ function runSelfTest(): void {
 
   const tmp = mkdtempSync(join(tmpdir(), 'atelier-check-docs-'));
   try {
+    mkdirSync(join(tmp, 'subdir'));
     writeFileSync(join(tmp, 'guide.md'), '# Guide\n\n## Details\n', 'utf8');
     writeFileSync(join(tmp, 'ok.jpg'), Buffer.alloc(1024));
     writeFileSync(join(tmp, 'huge.jpg'), Buffer.alloc(310 * 1024));
@@ -177,19 +213,24 @@ function runSelfTest(): void {
       join(tmp, 'README.md'),
       [
         '[ok](guide.md#details)',
+        'Inline code `[ignored](does-not-exist.md)` should not fail.',
         '[bad-link](missing.md)',
         '[bad-anchor](guide.md#nope)',
+        '[bad-uri](broken%E0%A4%A.md)',
         '![ok](ok.jpg)',
         '![huge](huge.jpg)',
+        '![dir](subdir)',
       ].join('\n'),
       'utf8',
     );
 
     const res = checkMarkdownFiles(tmp, [join(tmp, 'README.md')], 300);
-    assert.equal(res.errors.length, 3, `Expected 3 errors, got: ${res.errors.join('; ')}`);
+    assert.equal(res.errors.length, 5, `Expected 5 errors, got: ${res.errors.join('; ')}`);
     assert.ok(res.errors.some((e) => e.includes('missing target "missing.md"')));
     assert.ok(res.errors.some((e) => e.includes('broken anchor "#nope"')));
+    assert.ok(res.errors.some((e) => e.includes('invalid URI encoding')));
     assert.ok(res.errors.some((e) => e.includes('image "huge.jpg"')));
+    assert.ok(res.errors.some((e) => e.includes('image target "subdir" is not a file')));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -197,6 +238,11 @@ function runSelfTest(): void {
 
 function main(): void {
   const args = process.argv.slice(2);
+  const unknown = args.filter((arg) => arg !== '--self-test');
+  if (unknown.length > 0) {
+    console.error(`Unknown argument(s): ${unknown.join(', ')}. Supported: --self-test`);
+    process.exit(1);
+  }
   if (args.includes('--self-test')) {
     runSelfTest();
     console.log('Docs link & image check self-test passed.');
