@@ -1,7 +1,7 @@
 /**
  * @file 验证核心前端响应契约 Schema 对服务端真实载荷与兼容边界的解析行为。
- * @implementation 核对知识整理、Skill 建议、项目经验、学习、偏好、规则复核与既有前端契约的兼容性。
- * @updated 2027-01-01T02:17:00+08:00
+ * @implementation 核对历史回忆、知识整理、Skill 建议、项目经验、学习、偏好、规则复核与既有前端契约的兼容性。
+ * @updated 2027-01-01T02:25:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -17,6 +17,7 @@ import { extensionMutationItemResponseSchema } from '@/use-query/extensions/use-
 import { lspDocumentHighlightSchema } from '@shared/lsp';
 import { PLUGIN_WS_SUBPROTOCOL, pluginWsTicketResponseSchema } from '@shared/plugins';
 import { lspDocumentHighlightsResponseSchema } from '../lsp';
+import { historyResponseSchema, historyVerifiedResponseSchema } from '../memory-history';
 import { curatorResponseSchema } from '../curator';
 import { skillEvolutionResponseSchema } from '../skill-evolution';
 import { experienceViewResponseSchema } from '../memory-experience';
@@ -785,4 +786,18 @@ test('knowledge review validates the complete report and bounded result kinds', 
     }).success,
     false,
   );
+});
+
+test('history reads tolerate metadata and require explicit source verification', () => {
+  const view = { hits: [], next: { sessionId: 's', before: 17 }, partial: false, extra: 1 };
+  assert.deepEqual(historyResponseSchema.parse(view), view);
+  assert.equal(
+    historyResponseSchema.safeParse({ ...view, hits: [{ kind: 'rule' }] }).success,
+    false,
+  );
+  assert.equal(historyVerifiedResponseSchema.safeParse({ valid: false }).success, false);
+  assert.deepEqual(historyVerifiedResponseSchema.parse({ valid: true, extra: true }), {
+    valid: true,
+    extra: true,
+  });
 });

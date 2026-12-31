@@ -1,7 +1,7 @@
 /**
  * @file 宿主工作台壳层（HostShell）的语义化页面对象封装。
- * @implementation 封装工作台路由跳转、布局设置页主题切换、插件活动栏入口与持久化状态读取，避免在用例中散落原始选择器。
- * @updated 2026-12-30T15:40:00+08:00
+ * @implementation 封装工作台路由跳转、输入区记忆菜单、布局设置页主题切换、插件活动栏入口与持久化状态读取，避免在用例中散落原始选择器。
+ * @updated 2027-01-01T02:29:00+08:00
  */
 import { expect, type Page } from '@playwright/test';
 import type { UiTheme } from '#shared/desktop/ui/theme.js';
@@ -24,6 +24,13 @@ export class HostShellSurface {
       waitUntil: 'domcontentloaded',
     });
     await this.waitForAppReady();
+  }
+
+  async openMemoryMenu(): Promise<void> {
+    const more = this.page.getByRole('button', { name: /更多输入操作|More composer actions/ });
+    await expect(more).toBeVisible();
+    if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+    await this.page.getByRole('button', { name: /^自动记忆$|^Automatic memory$/ }).click();
   }
 
   async openLayoutSettings(): Promise<void> {
