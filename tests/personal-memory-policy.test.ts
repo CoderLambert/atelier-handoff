@@ -1,7 +1,7 @@
 /**
  * @file 验证个人偏好的可选提升和上下文优先级。
- * @implementation 按封闭目录取出无项目原文的通用选项，检验停用、例外、冲突、受限模式与错误回退。
- * @updated 2027-01-01T01:19:00+08:00
+ * @implementation 按封闭目录取出无项目原文的通用选项，检验跨来源误抑制、停用、例外、冲突、受限模式与错误回退。
+ * @updated 2027-01-01T02:42:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -122,4 +122,16 @@ test('English preference selects the English instructions for every included beh
   assert.match(output?.body ?? '', /Reply in English by default./);
   assert.match(output?.body ?? '', /Start with the conclusion./);
   assert.doesNotMatch(output?.body ?? '', /\p{Script=Han}/u);
+});
+
+test('a note about reading documentation does not displace a confirmed project preference', () => {
+  const local = selectPersonalMemory({
+    ...base,
+    project: true,
+    read: () => ({ ...profile, choices: ['conclusion'] }),
+    projectMemory: '- [NOTE] 旧版: 先读项目说明。',
+    task: '当前工作树构建失败，检查依赖。',
+  });
+  assert.match(local?.body ?? '', /先给结论/);
+  assert.equal(local?.trace.entries[0]?.reason, 'default');
 });

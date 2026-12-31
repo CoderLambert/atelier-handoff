@@ -1,7 +1,7 @@
 /**
  * @file 验收个人偏好在不同项目、模型和全新会话之间的生效边界。
- * @implementation 隔离安装项目记忆，通过同源 API 预览、确认、停用和忘记，逐轮检查真实 SDK 发往回环替身网关的模型和正文。
- * @updated 2027-01-01T01:23:00+08:00
+ * @implementation 验证本轮例外同时压住项目与个人默认值。隔离安装项目记忆，通过同源 API 预览、确认、停用和忘记，逐轮检查真实 SDK 发往回环替身网关的模型和正文。
+ * @updated 2027-01-01T02:40:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -125,6 +125,12 @@ test('only confirmed personal preferences cross project and model boundaries', a
   expect((await send(other.id, sourceModel, { reason: 'default' })).includes(preference)).toBe(
     true,
   );
+  const exception = await send(source.id, sourceModel, {
+    direction: '这次请用英文回答，给出例子。',
+  });
+  expectAbsent(exception);
+  expect(exception).toContain(marker);
+
   const deduplicated = await send(source.id, sourceModel, { reason: 'covered' });
   expect(deduplicated.includes(marker)).toBe(true);
   expect(deduplicated.split(preference).length - 1).toBe(1);

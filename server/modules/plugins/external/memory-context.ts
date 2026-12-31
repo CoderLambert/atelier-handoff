@@ -1,8 +1,9 @@
 /**
  * @file 在宿主分配的上下文额度内选择项目记忆。
- * @implementation 对已授权插件的版本化条目做严格校验，只按整条和本轮实际加载的相同指令取舍；旧包整段接纳或省略。
- * @updated 2027-01-01T01:04:00+08:00
+ * @implementation 对已授权插件的版本化条目做严格校验，整条选择，按实际项目指令及本轮标准偏好例外取舍；旧包整段接纳或省略。
+ * @updated 2027-01-01T02:40:00+08:00
  */
+import { projectPreferenceVeto } from '#shared/memory/preference-policy.js';
 import { z } from 'zod';
 import {
   matchReasonSchema,
@@ -39,6 +40,7 @@ export function fitProjectMemory(
   legacyText: string,
   limit: number,
   instructions: string,
+  task = '',
 ) {
   const skip = (status: MemoryTrace['status']) => ({ body: '', trace: emptyTrace(status) });
   if (!raw || typeof raw !== 'object' || !('memory' in raw)) {
@@ -54,6 +56,7 @@ export function fitProjectMemory(
   const activeRules = new Set(
     instructions.split(/\r?\n/u).map((line) => line.trim().replace(/^[-*+]\s+/u, '')),
   );
+  const veto = projectPreferenceVeto(task, activeRules);
   const revisions = new Set<string>();
   const header = '[Project Memory]';
   let body = '';
@@ -64,7 +67,9 @@ export function fitProjectMemory(
     let reason: MemoryTrace['entries'][number]['reason'] = entry.reason;
     if (paused) reason = 'paused';
     else if ('line' in entry) {
-      if (activeRules.has(entry.content.trim()) && entry.content.trim()) reason = 'covered';
+      const override = veto(entry.content);
+      if (override) reason = override;
+      else if (activeRules.has(entry.content.trim()) && entry.content.trim()) reason = 'covered';
       else if ((body || header).length + 1 + entry.line.length > Math.min(limit, 1800))
         reason = 'budget';
       else body = (body || header) + '\n' + entry.line;

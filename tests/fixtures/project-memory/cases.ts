@@ -1,7 +1,7 @@
 /**
  * @file 项目记忆离线评测样本。
- * @implementation 明确每次输入的完整入选集合或候选原文，另列尚待语义学习覆盖的表达。
- * @updated 2027-01-01T01:06:00+08:00
+ * @implementation 明确每次输入的完整入选集合、组合例外或候选原文，另列尚待语义学习覆盖的表达。
+ * @updated 2027-01-01T02:39:00+08:00
  */
 export const corpus = [
   {
@@ -100,11 +100,19 @@ export const recallCases = [
 export const exceptions = [
   ['开始开发', ['旧版', '语言', '调研']],
   ['这次请用英文回答。', ['旧版', '调研']],
+  ['这次请用英文回答，给出例子。', ['旧版', '调研']],
+  ['请帮我写介绍，本轮不要用中文回答。', ['旧版', '调研']],
+  ['Please reply in English this time and show a small example.', ['旧版', '调研']],
+  ['这次不用调研，请用英语回复。', ['旧版']],
   ['本轮，使用英语交流', ['旧版', '调研']],
   ['This time, reply in English.', ['旧版', '调研']],
   ['这次不用调研，先写原型。', ['旧版', '语言']],
   ['本次不要先调研！', ['旧版', '语言']],
   ['仅这次跳过调研', ['旧版', '语言']],
+  ['Write a small module in TypeScript.', ['旧版', '语言', '调研']],
+  ['Respond using JSON.', ['旧版', '语言', '调研']],
+  ['Reply in Markdown with examples.', ['旧版', '语言', '调研']],
+  ['Write in Dutch.', ['旧版', '调研']],
   ['再次开始开发', ['旧版', '语言', '调研']],
 ] as const satisfies readonly RecallCase[];
 

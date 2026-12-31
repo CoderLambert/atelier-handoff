@@ -1,7 +1,7 @@
 /**
  * @file 为只读项目记忆预览及规则顾问提供插件授权检查。
  * @implementation 复核指定插件的信任摘要和项目启用状态，旧条目只输出宿主能识别的目录 ID。
- * @updated 2027-01-01T01:33:00+08:00
+ * @updated 2027-01-01T02:41:00+08:00
  */
 import { z } from 'zod';
 import { projectMemoryPluginId } from '#shared/run/memory.js';
@@ -10,7 +10,7 @@ import type {
   PluginLifecycleService,
   ExternalPluginWorkerHost,
 } from '#server/modules/plugins/index.js';
-import { knownPreference } from './personal-catalog.js';
+import { knownPreference } from '#shared/memory/personal-catalog.js';
 
 const projectItems = z.object({ items: z.array(z.object({ content: z.string() })).max(2000) });
 

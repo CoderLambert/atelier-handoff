@@ -1,13 +1,13 @@
 /**
  * @file 对已授权的项目记忆、确认偏好和可用 Skill 进行只读整理。
  * @implementation 按召回范围比较受控偏好和保序词项，仅提示直接否定或互斥维度，截取原文前过滤敏感内容。
- * @updated 2027-01-01T02:18:00+08:00
+ * @updated 2027-01-01T02:41:00+08:00
  */
 import { z } from 'zod';
 import type { CuratorFinding } from '#shared/memory/curator.js';
 import { personalDimension, type PersonalChoice } from '#shared/memory/personal.js';
 import type { WorkflowSkill } from '#shared/memory/skill-evolution.js';
-import { knownPreference, personalInstruction } from '../personal-catalog.js';
+import { knownPreference, personalInstruction } from '#shared/memory/personal-catalog.js';
 import { sensitiveText } from '../sensitive.js';
 
 const limit = 128;
