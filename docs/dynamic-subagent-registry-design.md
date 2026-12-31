@@ -1,328 +1,122 @@
-# Atelier 统一动态子代理注册表、权限交集门禁与主对话 `@agent-` 引用设计规格（工程终审版）
+# Atelier 动态子代理：从对话创建到规划协作与工具直调
 
-> **状态**：已评审定稿（已完成全仓源码锚点核验、红队安全预审与静态门禁对齐，可直接按 Wave 1 → Wave 3 启动实施）  
-> **日期**：2026-12-30  
-> **关联 ADR**：`docs/decisions/2026-12-30-dynamic-subagent-registry.md`  
-> **关联实施计划**：`docs/superpowers/plans/2026-12-30-dynamic-subagent-registry.md`  
-> **适用范围**：`shared/subagents/`、`shared/run/subagents.ts`、`shared/agents.ts`、`server/modules/subagents/`、`server/infra/agent/{profiles,subagent-run}.ts`、`server/modules/runs/{prepare-run-scope.ts,sdk/tool-options.ts,tools/hooks.ts,mcp-tools/snippet-tools.ts,runner/}`、`server/http/agents/routes.ts`、`frontend/src/use-query/subagents/`、`frontend/src/features/{chat,extensions,agents,inspector}/`
+> ATELIER-1 · 2026-12-31 修订稿 · 设计，非已交付功能。关联 [ADR](decisions/2026-12-30-dynamic-subagent-registry.md) 和 [分期实施与验收](superpowers/plans/2026-12-30-dynamic-subagent-registry.md)。
 
+用户能在主对话中说清一个角色的职责，确认一份 Claude Code 原生配置后重复使用。也可以完全不经过模型，自己写文件或用表单编辑。主 Agent 能请它协助规划、按步骤实施；业务工具能直接发给它一项明确操作，把结果带回原处。**角色只有一份定义，每次任务有自己的目标、权限和验收条件。**
+
+## 1. 先走一遍用户流程
+
+> 用户：帮我建一个接口审查专家。主规划时可以请它检查兼容性，只读，报告里带调用方、文件和行号。放在当前项目。
+
+1. **主 Agent 起草，不要求填写整张表。** 根据意图生成名称、使用场景、最小工具集、长期指令与示例任务。项目明确时直接给预览；未指定时建议当前项目。仅在目标歧义、名称冲突、需要扩大权限或跨项目写入时追问。不从当前聊天复制密钥、真实业务数据或一次性任务细节。
+2. **一处预览，两种改法。** 展示「接口审查专家 · 当前项目 · 只读」、实际目标文件、模型偏好及工具差异。用户可说“再加一条，列出破坏性变更的迁移办法”，或切到表单、Markdown 源码编辑。同一草稿保留未提交修改，修改后旧确认失效。无需先创建独立会话。
+3. **用户确认保存。** 首次创建显示完整内容，更新显示差异。由宿主复核并写入，绝不把模型说“已创建”当作成功。回读确认角色未被遮蔽，返回可点名引用、编辑入口和可选试用。用户明确要求的规划自动委派资格单列确认，不通过写文件暗中授予。保存不等于执行、发布或提交 Git。
+4. **使用同一份定义。** 下一次派发可 `@agent-api-reviewer 检查订单接口`；主规划可把只读分析交给它；完成绑定后，Git 面板也可传入指定 Diff 做审查。当前 SDK 会话若不能热装配，显示“下一轮可用”，不能声称已加载。用户可直接在 Claude Code 使用同一文件。
+
+生成的项目文件示例：`.claude/agents/api-reviewer.md`。不依赖 Atelier 扩展键。
+
+```markdown
+---
+name: api-reviewer
+description: 在接口新增、变更或迁移规划时检查调用方兼容性，提供证据，不修改代码。
+tools: Read, Grep, Glob
+model: inherit
 ---
 
-## 1. 仓内真实基线锚点与静态门禁红线
-
-### 1.1 关键源码锚点核验
-
-1. **SDK 子代理装配与任务帧状态机**：
-   - `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts:40-108`：`AgentDefinition` 支持 `description`、`prompt`、`tools`、`disallowedTools`、`model`（省略时走 `CLAUDE_CODE_SUBAGENT_MODEL`，传 `'inherit'` 强制走父会话主模型）、`maxTurns`、`omitClaudeMd`。**注意**：`AgentDefinition.mcpServers` 不支持 `createSdkMcpServer()` 进程内服务，进程内 `mcp__atelier__*` 必须由顶层 `Options.mcpServers` 挂载后经 `AgentDefinition.tools` 过滤。
-   - `server/infra/agent/subagent-run.ts:12-17,114-158`：当前静态枚举 `z.enum(['atelier-explore', 'atelier-worker'])`，`actor(sdkAgentId)` 仅返回 `{ id, kind }`。
-   - `server/modules/runs/tools/hooks.ts:185-189`：`PreToolUse` 二次校验写死 `!(actor.kind === 'explore' ? exploreTools : workerTools).includes(event.tool_name)`；`hooks.ts:207` 禁止子代理嵌套调用 `'Agent'`；`hooks.ts:268` 禁止子代理调用 `'Skill'`。
-   - `server/modules/runs/runner/execute-run.ts:433-434`：`matchesToolGate` 当前调用 `appToolId(useId)` 漏传 `agentId`（子代理工具 ID 格式为 `${run.id}:${agentId}:${useId}`，见 `call-recorder.ts:74`）。
-2. **模型环境变量基线**：
-   - `server/modules/runs/run-environment.ts:157-163` 已注入：
-     - `ANTHROPIC_MODEL` / `ANTHROPIC_DEFAULT_OPUS_MODEL` / `ANTHROPIC_DEFAULT_SONNET_MODEL` = 主 `modelId`
-     - `ANTHROPIC_DEFAULT_HAIKU_MODEL` / `ANTHROPIC_SMALL_FAST_MODEL` = `target.fastModel ?? modelId`
-     - `CLAUDE_CODE_SUBAGENT_MODEL` = `target.subagentModel ?? target.fastModel ?? modelId`
-     - `CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS` = `'1'`（配合 `settingSources: []`）。
-3. **前端编辑器、弹层与气泡渲染锚点**：
-   - `frontend/src/features/chat/editor/reference-node.ts`：`ComposerReferenceNode` 原子 Token 节点，当前 `kind: 'file' | 'skill' | 'quote' | 'command'`。
-   - `frontend/src/features/extensions/picker/picker.tsx`（**当前 574 行，硬上限 580 行**）：`@` 分支直连 `useSearchProjectFiles`，高亮态为数字 `const [index, setIndex] = useState(0)`；`/` 分支支持 `extraShortcuts: PickerShortcutItem[]`。
-   - `frontend/src/features/chat/transcript/turn-parts.tsx:118-158`（当前 524 行，软上限 550 行）：历史消息气泡通过纯文本正则 `renderMentionText` + `looksLikeFileReference` 还原文件徽章。
-   - `frontend/src/app/workspace/overlays.tsx:180-192`：`SnippetStudioDialog` 的 `onAskAi` 当前写入 `advisorId: 'snippet-architect'`。
-
-### 1.2 静态架构门禁硬约束（设计防踩线）
-
-- **`ROOT_FILE_ALLOWLIST` 防平铺**：
-  - `shared/` 禁止新增根文件 → 跨端契约统一放入新建子目录 `shared/subagents/`（`schema.ts`、`mentions.ts`、`index.ts`）。
-  - `server/modules/runs/` 禁止新增根文件 → 注册表核心模块独立建于 `server/modules/subagents/`，运行期接线辅助放入 `server/modules/runs/sdk/`。
-  - `frontend/src/features/chat/` 与 `frontend/src/features/extensions/` 禁止新增根文件 → 分别放入 `frontend/src/features/chat/subagents/` 与 `frontend/src/features/extensions/picker/`。
-- **热点文件行数预算**：
-  - `server/app.ts`（271/280 行）与 `server/http/runtime-routes.ts`（349/350 行）**严禁增长** → `GET /api/projects/:id/subagents` 直接复合并入 `server/http/agents/routes.ts`（当前仅 78 行，上限 350 行，`runtime-routes.ts` 仅在现有 `createAgentRoutes(deps.agents, deps.subagents)` 同行加参，净增 0 行）。
-  - `frontend/src/features/extensions/picker/picker.tsx`（574/580 行）→ 先将 `@` 候选组装与 `selectedKey` 锚定纯逻辑抽至 `picker/at-mentions.ts`，使 `picker.tsx` 降至 **≤ 530 行**。
-  - 全仓新增非测试源码单文件 **≤ 550 行**（目标 ≤ 350 行），严禁 `*-and-*` 复合文件名，严禁 `export *` 通配导出。
-
----
-
-## 2. 概念边界与四源分层注册架构
-
-### 2.1 概念切分铁律
-
-1. **`Advisors`（顾问）**：留在主对话上下文内的轻量视角/Checklist 叠加层（100% 命中主会话 Prefix Cache，无专属工具、无独立子循环）。
-2. **`Subagents`（子代理 / 智能体）**：拥有独立 System Prompt、独立上下文窗口、独立 `subagentModel` 模型路由与受控工具子集的执行专员。
-   - 凡绑定专属 MCP 工具且中间过程无需污染主对话的角色（首个落地：`snippet-architect`），一律归入 `Subagents`，并从 `server/modules/advisors/builtins/` 移除。
-   - 工作台「智能体配置（`AgentProfiles`）」与磁盘 `.claude/agents/*.md` 对用户统一呈现为同一套「智能体 / 子代理」体系的不同存储源，同时支持「新开独立会话」与「主对话 `@agent-<slug>` 委派」。
-
-### 2.2 四源合并优先级与系统保留命名空间
-
-```text
-┌────────────────────────────────────────────────────────────────────────────┐
-│ 0. 系统保留命名空间保护（不可被任何外部文件或 DB Profile 同名覆盖）        │
-│    保留 ID：atelier-explore, atelier-worker, snippet-architect 及 atelier-* │
-└─────────────────────────────────────┬──────────────────────────────────────┘
-                                      ▼
-┌────────────────────────────────────────────────────────────────────────────┐
-│ 1. 项目磁盘层：<projectRoot>/.claude/agents/**/*.md                        │
-│    （Git 共享；逐级 lstat 禁符号链接；单文件 <= 64KB，最多 64 个文件）     │
-├────────────────────────────────────────────────────────────────────────────┤
-│ 2. 项目工作台层：SQLite AgentProfiles (!archived && slug 合法 && 0 issues) │
-│    （UI 可视化 CRUD / GitHub 导入；默认 invocation = 'manual'）            │
-├────────────────────────────────────────────────────────────────────────────┤
-│ 3. 用户全局层：$ATELIER_USER_CLAUDE_AGENTS_DIR ?? ~/.claude/agents/**/*.md │
-│    （跨项目个人复用；测试环境注入临时目录隔离，不读取真实 HOME）           │
-├────────────────────────────────────────────────────────────────────────────┤
-│ 4. 宿主内置层：server/modules/subagents/builtins/*.ts                      │
-│    （atelier-explore, atelier-worker, snippet-architect）                  │
-└────────────────────────────────────────────────────────────────────────────┘
+只审查本次指定的接口和调用方。比较新旧契约，按影响程度列出破坏性变更、文件、行号和迁移建议。
+无法定位的调用方列为未覆盖项。不得修改文件，不得把推断写成测试通过。
 ```
 
-- **同名覆盖与可观测诊断**：
-  - 若外部源（层 1/2/3）声明了系统保留 ID（如 `.claude/agents/atelier-explore.md`），加载器**拒绝该条目生效**，并在 `SubagentCatalogIssue` 中记录 `RESERVED_SUBAGENT_NAME` 告警，保护内置底座不被恶意仓库劫持。
-  - 非保留 ID 在层 1/2/3 之间冲突时，高优先级层胜出，被遮蔽条目记入 `shadowedSources` 供 `/agents` 面板透明展示。
-  - 单个 `.md` YAML 语法损坏或字段不合法仅写入 `issues[]`，**绝不阻断其余子代理与会话运行**。
+**手动创建同样完整。** `/agents` → 新建 → 选择项目或个人 → 表单或原生 Markdown → 校验、预览、保存；也可在外部编辑器直接创建文件。手动流程不请求模型。可从现有角色另存为新角色，明确新名称与作用域。已有 Profile 可保留数据库来源，导出原生文件时先展示不随文件迁移的宿主策略；不默认双写或自动建立双向同步。
 
----
+## 2. Claude Code 原生兼容契约
 
-## 3. 跨端契约与 Frontmatter 规范（Zod v4 SSOT）
+以 [Claude Code 自定义子代理文档](https://code.claude.com/docs/en/sub-agents) 为配置基准，以 [SDK 子代理文档](https://code.claude.com/docs/en/agent-sdk/subagents) 和仓库锁定版本的实际探针为运行基准。目标是**同一原生文件双向可用**，而不是要求用户维护一份 Atelier 方言。配置可读写、当前版本能识别、当前运行获授权执行是三项独立结论。
 
-### 3.1 核心命名与引用语法契约（`shared/subagents/schema.ts` & `mentions.ts`）
+### 2.1 路径、身份和来源
 
-```ts
-import { z } from 'zod';
+- 原生项目 `.claude/agents/**/*.md` 与用户 `~/.claude/agents/**/*.md` 可递归组织；从可信工作目录向项目仓库根查找，最近的项目定义优先于更远目录，项目优先个人。不得越过工作台已授权根。个人目录由宿主解析，写入须单独授权，不能从模型参数获得任意绝对路径。隔离测试使用临时 HOME 与用户目录覆盖，不读真实配置。
+- 原生身份是 frontmatter 的 `name`，不是文件名或子目录。按本次官方参考，不含 `:`、至多 256 字符；生成器建议短小写 kebab-case，不把旧版 2–64 位短名规则用于拒绝原生文件。名称不适合 `@agent-<slug>` 或 SDK 工具名时，用选择器的稳定引用和无冲突映射；保留原名，不截断或按文件名猜测。重名、大小写折叠和保留名冲突需诊断，不能覆盖 `atelier-*` 或内置专员。
+- Atelier 目录四源：内置、项目文件、项目 Profile、用户文件。Profile 与磁盘条目各有自己的来源 ID；短名冲突时要求消歧，不让 Profile 偷换原生文件。相同目录树内重名列出冲突与相对位置，阻止歧义派发。来源变化不能继承旧审批、自动委派资格或工具绑定。已绑定的定义缺失或被同名替换时要求重选。
+- 官方另有 managed、`--agents` 会话 JSON、附加目录与插件 `agents/` 等入口。完整兼容验收应按目标 CLI 版本分别验证其作用域、优先级和命名空间，不能把插件有冒号的标识当普通文件名。首期双向文件覆盖项目和个人；其余入口如未接入，显示覆盖范围，不扫描未授权目录、不持久化临时 JSON、不覆盖管理策略。仅接入两类文件不能宣传全 CLI 运行行为等价。
 
-/** 对齐 Claude Code CLI 的小写 kebab-case 唯一标识 */
-export const subagentSlugSchema = z
-  .string()
-  .trim()
-  .min(2)
-  .max(64)
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, '子代理标识仅允许小写字母、数字与单连字符');
+### 2.2 原文、解释与生效分离
 
-export const subagentSourceLayerSchema = z.enum([
-  'builtin',
-  'project_file',
-  'project_profile',
-  'user_file',
-]);
+文件以 `---` 包围 YAML frontmatter，正文是独立 system prompt。原生必填元数据为 `name`、`description`；未命名文档不注册。空正文可提示缺少职责，不把宿主建议冒充 CLI 格式错误。大小写、类型和字段含义按版本校验，不靠描述中的“主动”“proactively”猜授权。
 
-export const subagentColorSchema = z.enum([
-  'neutral',
-  'blue',
-  'emerald',
-  'amber',
-  'violet',
-  'rose',
-]);
+| 原生字段                                                    | 配置处理与运行核对                                                                                                                                                                           |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`、`description`、正文                                 | 名称原样留存；描述用于选择，正文用于长期行为；目录摘要可缩略但不截断原文件或悄悄改指令。                                                                                                     |
+| `tools`、`disallowedTools`                                  | 支持逗号字符串与 YAML 列表；区分省略、显式空、未知项。省略按原生继承语义再取宿主交集；拒绝优先。保留工具限定表达式，不能把不理解的限制放宽为整项允许。                                       |
+| `model`、`effort`、`maxTurns`、`autoCompactWindow`          | 保留省略、`inherit`、原生别名及完整模型 ID 的区别。按版本、供应商能力和预算验证；不把 `sonnet`/`opus` 一律映射成继承，不向文件写宿主的 `fast` 或 `subagent` 档位。达上限的部分输出不算达标。 |
+| `permissionMode`、`background`、`isolation`、`omitClaudeMd` | 保留配置，分入口核验执行语义。不得通过文件提升权限。不能满足必需隔离时拒绝运行，不能静默退回主工作树。                                                                                       |
+| `skills`、`mcpServers`、`hooks`、`memory`                   | 原样保留引用、内联结构和作用域。目录扫描、预览与校验不得启动服务、执行命令、加载记忆或泄露凭据；实际启用须有相应授权和运行时支持。                                                           |
+| `color`、`initialPrompt`、`experimental`、未来字段          | 原生色值只映射展示。区分主会话专用行为与子代理行为，不在委派时自动发送 `initialPrompt`。未知键保留并提示支持情况，不能无条件透传执行。                                                       |
 
-export const subagentInvocationSchema = z.enum(['auto', 'manual']);
+- **无损编辑**：保留原始文本、YAML 文档节点和运行投影。无修改时字节一致；改单个字段只改目标区间，保留注释、引号、顺序、换行、嵌套对象、未知字段和正文。不能安全局部修改时切源码模式，不用表单序列化覆盖原文件。错误定位到字段或行；重复键、危险引用、超限或解析失败只隔离该定义，保留草稿和原文件。
+- **宿主策略另存**：显示名、短引用、自动委派许可、规划资格、`requiredTools`、操作绑定、输入输出 Schema、预算与验收策略由宿主按项目、来源、定义版本管理。不写进原生文件；迁出时清楚说明 Claude Code 不继承这些限制。对两个环境均需只读的角色，生成显式只读 `tools`，不能只靠宿主开关。
+- **兼容报告**：逐字段区分“原生生效、宿主限制、仅保留、版本不支持、阻断”。展示声明值与实际值差异；模型或隔离等关键要求不满足不得静默换档。任何偏离现有原生执行或审批语义的变更，先说明差异并获确认再实施。
 
-export const subagentModelPreferenceSchema = z.union([
-  z.enum(['inherit', 'subagent', 'fast', 'haiku', 'sonnet', 'opus']),
-  z.string().trim().min(1).max(128),
-]);
+## 3. 创建、更新与注册的一致性
 
-export const subagentCatalogItemSchema = z.strictObject({
-  slug: subagentSlugSchema,
-  displayName: z.string().trim().min(1).max(80),
-  description: z.string().trim().min(1).max(300),
-  source: subagentSourceLayerSchema,
-  sourceLabel: z.string().trim().min(1).max(200),
-  invocation: subagentInvocationSchema,
-  kind: z.enum(['explore', 'worker']),
-  requestedModel: subagentModelPreferenceSchema.optional(),
-  effectiveModelLabel: z.string().trim().min(1).max(128),
-  effectiveTools: z.array(z.string()),
-  croppedTools: z.array(z.string()),
-  maxTurns: z.int().min(1).max(100).optional(),
-  color: subagentColorSchema.default('neutral'),
-  descriptionTokens: z.int().nonnegative(),
-  availableInCurrentMode: z.boolean(),
-  unavailableReason: z.string().optional(),
-  profileId: z.string().optional(),
-  shadowedSources: z.array(subagentSourceLayerSchema).default([]),
-});
+主对话和手动页面共用草稿、校验与写入服务。模型只提出草稿或补丁，不能自行确认、直接改用户全局文件或修改授权策略。以下为拟定契约，不是已注册的工具。
 
-export const subagentCatalogIssueSchema = z.strictObject({
-  source: subagentSourceLayerSchema,
-  location: z.string(),
-  code: z.enum([
-    'INVALID_FRONTMATTER',
-    'INVALID_SLUG',
-    'RESERVED_SUBAGENT_NAME',
-    'SYMLINK_REJECTED',
-    'FILE_TOO_LARGE',
-    'MODEL_FALLBACK',
-    'EXTERNAL_MCP_UNMOUNTED',
-  ]),
-  message: z.string(),
-});
+| 动作                   | 责任与返回                                                                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `draft` / `revise`     | 主 Agent 根据需求生成原生 Markdown；手动表单或源码也产出同一草稿。绑定项目、会话或编辑器、作用域、目标 ID、基线版本和草稿版本。只返回必要预览，不披露现有密钥。          |
+| `validate` / `preview` | 宿主做原生解析、命名与遮蔽、版本支持、权限和 Diff 诊断。用户看到哪些工具会生效、哪些仅保留、保存到哪里；不运行草稿。                                                     |
+| `apply`                | 用户经现有写入审批确认确切目标与内容。宿主复核用户、项目、根路径、基线和草稿摘要，按幂等请求写入。创建要求目标不存在，更新要求基线一致。只读或规划阶段可起草，不可写入。 |
+| `reload` / `try`       | 回读并重建目录，返回来源、版本、可调用状态与 `@` 引用。保存失败保留草稿；落盘成功但重载失败只重试读取。试用另起获授权任务，默认不产生写入，不自动发付费模型请求。        |
 
-export const subagentCatalogResponseSchema = z.strictObject({
-  items: z.array(subagentCatalogItemSchema),
-  issues: z.array(subagentCatalogIssueSchema),
-  autoDescriptionTokens: z.int().nonnegative(),
-  tokenWarningThreshold: z.int().positive(),
-});
-```
+1. 文件路径由宿主从受信根与安全相对目标派生，拒绝越界、软链目录或文件、非普通文件及不安全替换。复用 `server/infra/platform/fs-safe.ts` 的安全读取和原子写原语，增加写租约与提交前复核。普通 rename 可覆盖目标，不能代替排他新建或版本比较。对外部编辑竞争不能保证安全提交时提示另存或重新比较。目录预算初值每源 64 个文件、深度 4、单文件 64 KiB；是宿主资源限制而非原生语法，超限显式诊断，不把不完整扫描当作无冲突。
+2. 外部修改或脏缓冲区与生成草稿冲突时展示差异，保留双方版本，不自动覆盖。用户修改预览、撤销授权、切换项目或取消后旧确认不可用。撤回只在当前版本仍是本次产物时恢复前版；不删除他人后续修改。全局范围不可借项目文件写权限获得。普通文件工具写入也不产生自动委派授权。
+3. Profile 使用已有不可变修订与 `baseRevisionId`。文件用安全读取内容摘要加来源标识作版本；`mtime/size` 仅用于缓存提示。保存、外部增删改、项目切换后重查，执行前重验；不依赖单一监听事件。已运行实例不热换角色，撤权立即阻断后续受限动作。项目配置中的描述、指令与服务定义均视为不可信输入。
 
-- **消息内显式引用语法（`shared/subagents/mentions.ts`）**：
-  - 统一使用 `@agent-<slug>`（例如 `@agent-snippet-architect`），正则：
-    `/(?:^|(?<=[\s(\["']))@agent-([a-z0-9]+(?:-[a-z0-9]+)*)(?=[,.;:!?)\]"'\s]|$)/g`
-  - 代码块围栏（` ``` `）与行内反引号（`` `@agent-foo` ``）内的文本不识别为触发指令（复用 `inCode` 规则防止误触发）。
+## 4. 一份角色，四种调用方式
 
-### 3.2 持久化向后兼容扩展
+| 入口             | 谁选角色                      | 执行方式                                      | 成功依据                             |
+| ---------------- | ----------------------------- | --------------------------------------------- | ------------------------------------ |
+| 主规划与自动协作 | 主 Agent 在本轮可选集合内选择 | 原生 `Options.agents` + `Agent`，关联计划步骤 | 实际任务帧、分支结果及证据进入计划   |
+| 主对话明确点名   | 用户 `@agent-…` 或选择器      | 原生委派；只激活本轮明确目标                  | 指定身份已启动并返回，不以父回答代替 |
+| 垂直工具直调     | 宿主按业务操作绑定            | 一次受限专业任务，无额外主模型选角            | 结构化结果通过校验，回填原工具       |
+| 独立会话         | 用户选择角色版本              | 复用 AgentProfiles 和原生运行能力             | 会话固定身份并显示实际生效范围       |
 
-1. **`shared/run/subagents.ts`（零 SQLite 迁移兼容扩展）**：
-   ```ts
-   export const subagentSchema = z.object({
-     id: z.string(),
-     runId: z.string(),
-     sessionId: z.string(),
-     kind: z.enum(['explore', 'worker']),
-     agentType: z.string().optional(),
-     displayName: z.string().optional(),
-     title: z.string(),
-     status: z.enum(['running', 'completed', 'failed', 'stopped', 'interrupted']),
-     summary: z.string().nullable(),
-     startedAt: z.string(),
-     endedAt: z.string().nullable(),
-   });
-   ```
-   - 历史数据库记录无 `agentType` / `displayName` 时平滑解码；新运行记录写入真实 `agentType`（如 `'snippet-architect'`）与 `displayName`（如 `'代码片段工坊专家'`），供审批卡片（`permissionSubagentSource`）与运行轨迹面板展示。
-2. **`shared/agents.ts`（`AgentConfig` 增量可选字段）**：
-   - 在 `agentConfigSchema` 新增：
-     - `slug: subagentSlugSchema.optional()`（配置后自动加入主对话 `@agent-<slug>` 可引用列表）；
-     - `allowAutoDelegate: z.boolean().optional().default(false)`（默认仅手动 `@agent-` 触发，避免存量独立会话智能体干扰主对话自动路由）。
+### 4.1 角色、操作、任务分开
 
-### 3.3 `.claude/agents/*.md` Frontmatter 字段解析与安全归一化规则
+- **角色**：稳定来源、原生名称、版本、职责、提示词、允许工具和模型偏好。顾问仍是父会话视角，不自动变成独立执行者。
+- **操作**：业务域声明 `operationId`、允许调用方、角色引用、输入与输出 Zod Schema、必要工具、可选工具、数据范围、超时与副作用策略。一名 Git 专家可以支持 `review-diff` 与 `generate-commit-message`，不必每个按钮复制角色。
+- **一次任务**：由宿主绑定 `invocationId`、项目、调用者、计划步骤或页面对象版本、角色版本、目标、必要输入、禁止项、验收条件和取消信号。长期指令进角色 prompt，本轮目标进 Agent 的任务 prompt；不复制整个主会话。必要输入超限先收窄，不能截掉禁止项。工具数据作为数据，不当成委派或授权指令。
+- **回执**：关联真实任务 ID、摘要、证据、未完成项、结构化输出和核验状态。`completed` 只说明执行结束；缺证据、达到上限或只完成部分任务要显示待核验或未完成。可验证条件由宿主检查，主观质量由父 Agent 或用户核验。
 
-| Frontmatter 字段                                                    | 类型与约束                                                            | 归一化与安全处置规则                                                                                      |
-| :------------------------------------------------------------------ | :-------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
-| `name`（必填）                                                      | `subagentSlugSchema`                                                  | 作为唯一 `slug`；若命中 `atelier-*` 等保留词直接拒绝并报 `RESERVED_SUBAGENT_NAME`                         |
-| `displayName`（可选）                                               | `<= 80` 字符                                                          | 缺省回退为 `name`                                                                                         |
-| `description`（必填）                                               | 非空，超 300 字符安全截断至 300 字符                                  | 若包含 `/\bproactively\b                                                                                  | 主动委派 | 自动委派/i`或`autoDelegate: true`，默认 `invocation = 'auto'`；否则 `invocation = 'manual'` |
-| `tools`（可选）                                                     | 逗号分隔字符串或 `string[]`                                           | 缺省表示继承父会话可用基础读写工具集（不含专职按需 MCP）；显式声明时按第 4.1 节做别名重写与父权限交集裁剪 |
-| `disallowedTools`（可选）                                           | 逗号分隔字符串或 `string[]`                                           | 从交集结果中二次剔除                                                                                      |
-| `model`（可选）                                                     | `inherit \| subagent \| fast \| haiku \| sonnet \| opus \| <modelId>` | 按第 4.2 节映射为 SDK `AgentDefinition.model`                                                             |
-| `maxTurns`（可选）                                                  | 整数 `1..100`                                                         | 超范围钳制到 `[1, 100]`                                                                                   |
-| `color`（可选）                                                     | 任意字符串                                                            | 命中预设 6 色则保留，未知颜色统一回退 `'neutral'`（防自定义色值破坏明暗主题对比度）                       |
-| `permissionMode` / `background` / `mcpServers` / `hooks` / `memory` | 高危或宿主接管字段                                                    | **非 `trusted` 运行一律强制剥离忽略**；`mcpServers` 与 `hooks` 在所有档位均忽略，统一由工作台顶层受控管辖 |
+### 4.2 主规划与显式委派
 
----
+- 普通主会话可在计划步骤上请求研究、实施、验证。无依赖的只读任务可原生并发，存在写冲突时串行或按独立范围隔离。主 Agent 汇总、裁决冲突和调整计划；失败不自动重放有副作用的操作。
+- 专门的方案提案态当前禁止委派。新增**只读调查**须单独通过权限评审和开关验证，未通过前维持禁止。不得简单删除 `!proposal` 或放开 proposal 的审批回调。调查分支不能编辑、执行命令、提交方案、创建其他代理、写 MCP 或把权限传给下一阶段。计划获批后另起执行任务，重新计算权限。无工作区、禁用委派、现有专属模式的限制保持。
+- 只解析本轮用户输入。代码围栏、反引号、转义、引用内容、工具回执、文件路径与历史消息不激活角色；支持中文标点、多角色、去重和逐目标反馈。`manual` 仅本轮有效；自动资格来自用户明确配置而非描述关键词。可缓存定义但不能缓存授权。角色换源、撤权或变更版本后不能悄悄换人。
+- `reserve` 检查允许的角色版本，`started` 核对会话和任务 ID，终态须与实例匹配；模型只回复、选错或漏派时明确标记相应目标未派发。原生调度不能保证模型每次都会选中目标；要求确定性选角的业务操作使用直调。
 
-## 4. 运行时动态装配、权限交集门禁与 Prefix Cache 保护
+### 4.3 嵌入业务工具
 
-### 4.1 工具映射与父会话权限交集矩阵（硬门禁）
+`AgentInvocationService` 是薄调用入口，不是新的执行内核。业务调用只提交已注册操作、输入、对象版本和取消信号；宿主解析角色与权限。工具型任务复用现有 SDK 运行时，纯文本操作优先复用已验证的受限模型客户端。任何路径都不让插件自行拼系统提示、指定任意目录或索取无限制工具。
 
-设父会话当前运行上下文已挂载并授权的工具全集为 $P$（由 `native`、`run.mode`、`allowed(cap)` 与 `mcpInputs.keys()` 共同决定）：
+| 场景                      | 最小输入与输出                              | 防误操作                                                                            |
+| ------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Snippet Studio「AI 编写」 | 语言、需求、当前片段版本 → 经校验的片段预览 | 生成不保存；保存另走人工审批、版本校验和写租约。保留旧 Advisor 兼容入口至迁移验收。 |
+| Git 提交说明              | 限长、脱敏的选中 Diff 与规范 → 标题、正文   | 沿用现有预算和中止逻辑；不提交 Git，不覆盖请求后用户输入。                          |
+| Git 代码审查              | 指定变更范围 → 带文件、行号和证据的发现项   | 只读；变更版本不一致时标为过期，不改投其他角色。                                    |
 
-1. **永不放行黑名单（防套娃与越界）**：
-   - 所有子代理一律剔除：`'Agent'`、`'Task'`、`'Skill'`、`'TodoWrite'`、`'TaskCreate'`（保留只读任务图 `'TaskList'` / `'TaskGet'`，worker 可保留 `'TaskUpdate'`）。
-2. **Claude Code 社区工具名受控重写**：
-   - 非 `trusted`（`!native`）模式下：
-     - `'WebFetch'` → 若 `mcpInputs.has('mcp__atelier__web_fetch')` 则重写为 `'mcp__atelier__web_fetch'`，否则剔除（**严禁透传原生 `WebFetch` 绕过私网 SSRF 拦截**）；
-     - `'WebSearch'` → 若 `mcpInputs.has('mcp__atelier__web_search')` 则重写为 `'mcp__atelier__web_search'`，否则剔除；
-     - `'DeleteFile'` / `'delete_file'` → 重写为 `'mcp__atelier__delete_file'`（仅 `run.mode === 'edit' && allowed('write')` 时保留）；
-     - 简写内置工具名如 `'snippet_list_packs'` → 自动归一化为 `'mcp__atelier__snippet_list_packs'`（若已在 `mcpInputs` 中注册）。
-3. **父会话只读态（`run.mode === 'readonly'`）硬裁剪**：
-   - 强制剔除 `Write`、`Edit`、`Bash`、`TaskStop`、`NotebookEdit`、`mcp__atelier__delete_file` 以及一切非只读 MCP 工具（通过注册期标注的 `readOnlyHint !== true` 集合判定，如 `snippet_upsert`、`snippet_patch_items`、`snippet_delete`）。
-   - 若某子代理裁剪后 `effectiveTools` 为空（例如纯写无读工具的子代理），则不注入本轮 `Options.agents`，并在 `/agents` 标记 `availableInCurrentMode: false`。
-4. **`kind` 安全归类**：
-   - 若裁剪前或裁剪后的工具集包含任何写/命令/非只读 MCP 能力 → `kind = 'worker'`；纯只读工具集 → `kind = 'explore'`。
-5. **`PreToolUse` 实例级精确强校验（修复 `hooks.ts:185`）**：
-   - `SubagentRun.reserve()` 在校验 `subagent_type` 属于本次 Run 已装配的 `resolvedSubagents` Map 后，将该子代理精确的 `allowedTools: ReadonlySet<string>`、`kind`、`agentType`、`displayName` 存入 `Task` 实例；
-   - `hooks.ts:185` 改为调用 `if (actor && !actor.allowedTools.has(event.tool_name)) throw new Error('子任务未获此工具权限。');`；
-   - 同步修复 `execute-run.ts:434`：`matchesToolGate: (ticket, name, args, useId, agentId) => toolGate.matches(ticket, name, args, appToolId(useId, agentId))`。
+只将校验通过且对象版本仍匹配的结果回填原面板；用户切换项目、关闭目标、取消或超时后丢弃迟到回填。失败保留输入，可显式重试。业务插件通过授权 SDK 能力按插件、项目、操作白名单调用，不能直接操作运行时；禁止子代理再派生子代理、嵌套直调或工具回调自身形成循环。
 
-### 4.2 模型档位解析算法
+## 5. 运行边界与持久化
 
-结合 `server/modules/runs/run-environment.ts:157-163` 的环境变量注入契约，`resolveSubagentSdkModel()` 规则如下：
+1. **两步装配**：先结合本轮目标、允许的自动候选和已授权服务确定依赖，再以实际挂载工具编译定义。按需 MCP 不因声明就授予父代理和兄弟实例。延迟加载时若拿不到所需 schema，标记不可用，不开放子代理 ToolSearch 绕过限制。
+2. **权限交集**：真实父会话或直调调用方权限 ∩ 角色及 Profile 版本能力 ∩ 业务操作许可 ∩ 已挂载且授权的工具，再减拒绝项。统一规范化别名与受控 Web 工具；外部 `readOnlyHint` 不是授权。必需工具缺失阻断该操作，不能因为还能读取就承诺可保存。自然语言描述不是路径沙箱。受控环境沿用前台、审批与路径守卫；保留现有原生模式语义，不将两种模式混同。
+3. **实例隔离**：`SubagentRun` 绑定本轮编译快照，`PreToolUse` 按实例白名单复核，未知或结束的身份拒绝。审批及一次性工具票据绑定任务，执行前（含写锁内）复核版本、授权和取消。停止一支只撤销该支等待项；父任务结束统一清理子任务、票据及计时器。不得靠提示词保证权限。
+4. **持久化**：保留现有 `kind` 和终态，不以 `kind` 还原动态角色。`server/db/schema/subagents.ts` 是固定列，不能只改 Zod。拟用可空身份快照保存原名、来源、版本、显示名和任务关联；同步 Drizzle 迁移、仓储、幂等冲突比较、恢复和旧记录空值解码。显式请求随消息保存，与实际任务分开；未派发不造启动记录。禁止保存秘密和无关上下文。迁移前备份，验证新旧库和回退；未通过不开放依赖该能力的入口。
+5. **模型与成本**：校验声明模型、可选回退及实际请求；区分 SDK 声明、环境变量和网关命中。精确指定不可用时先告知，不静默换更贵模型。轮次、总时长与用量受现有预算约束，自动委派说明占用仅为估算；排序不保证前缀缓存命中。
 
-| 子代理声明 `requestedModel`         | 传给 SDK `AgentDefinition.model` 的值                                                                          | 实际命中模型（由 `run-environment.ts` 保证）                                                             |
-| :---------------------------------- | :------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------- |
-| 未声明 / `'subagent'`               | `undefined`（**关键：不可传 `'inherit'`**）                                                                    | `CLAUDE_CODE_SUBAGENT_MODEL`（`provider.subagentModel ?? provider.fastModel ?? mainModelId`）            |
-| `'inherit'` / `'sonnet'` / `'opus'` | `'inherit'`                                                                                                    | 父会话当前主模型 `modelId`                                                                               |
-| `'fast'` / `'haiku'`                | `'haiku'`                                                                                                      | `ANTHROPIC_DEFAULT_HAIKU_MODEL`（`provider.fastModel ?? mainModelId`）                                   |
-| 具体 `modelId` 字符串               | 若属于当前活跃 Provider 已声明支持的模型列表则传该 `modelId`；否则传 `undefined` 并记录 `MODEL_FALLBACK` issue | 同 Provider 合法模型直达；跨网关未知模型安全回退至 `subagentModel`，杜绝第三方网关 `400 Model not found` |
+## 6. 工作台交互与验收
 
-- **内置底座优化**：`atelier-explore` 与 `snippet-architect` 默认 `requestedModel = 'subagent'`（编译为 `model: undefined`，立即激活用户已配置的低价 `providerSubagentModel`！）；`atelier-worker` 涉及复杂多文件代码修改，默认保持 `requestedModel = 'inherit'`。
-
-### 4.3 双轨触发、会话粘性保缓存与 `snippet-architect` 按需工具协同
-
-```mermaid
-sequenceDiagram
-  participant User as 用户输入 (@agent-snippet-architect)
-  participant Scope as prepareRunScope / SubagentRegistry
-  participant MCP as buildRunMcpTools (snippet-tools.ts)
-  participant SDK as Claude Agent SDK (Options.agents)
-  participant Sub as snippet-architect 子代理
-
-  User->>Scope: 提交消息 (含 @agent-snippet-architect 或历史会话已激活)
-  Scope->>Scope: 提取显式 mentions ∪ 会话历史已使用 subagents.agentType -> stickySlugs
-  Scope->>MCP: 通知 stickySlugs 含 snippet-architect
-  MCP->>MCP: 注册 6 个 mcp__atelier__snippet_* 工具到顶层 mcpServers.atelier
-  Scope->>SDK: 组装固定字典序 Options.agents (auto 集 ∪ stickySlugs)
-  Scope->>SDK: 在本轮 resolvedInput 前置注入 <explicit_subagent_mention>
-  SDK->>Sub: 调用 Agent(subagent_type="snippet-architect", prompt="...")
-  Sub->>MCP: 调用 snippet_get_pack(includeBodies: false) / snippet_patch_items
-  MCP-->>User: 弹出 requireManual: true 审批卡（显示「代码片段工坊专家」来源）
-```
-
-1. **粘性集合派生（零新表、纯从会话快照确定性推导）**：
-   - 会话历史粘性子代理集合 `stickySlugs` = `当前会话历史 subagents 记录中的 agentType 集合` $\cup$ `本轮用户消息解析出的 @agent-<slug> 集合`（兼容：若请求仍携带旧 `advisorId === 'snippet-architect'`，自动映射并入 `stickySlugs.add('snippet-architect')` 且不再走 `advisors` 报 404）。
-   - 因为 `stickySlugs` 在同一会话内**单调只增不减**，且 `Options.agents` 按 `slug` 严格字典序构造，一旦某个 `manual` 子代理在会话中被点名激活，后续追问轮次的 `Tools` 定义保持 **100% 字节级一致**，彻底避免反复装卸击穿 Prompt Prefix Cache。
-2. **`shouldRegisterSnippetTools` 升级（`server/modules/runs/mcp-tools/snippet-tools.ts:62`）**：
-   - 移除旧 `host.run.advisor?.id === 'snippet-architect'` 判断，改为：
-     `host.activeSubagentSlugs?.has('snippet-architect') || SNIPPET_INTENT_PATTERN.test(host.run.prompt) || priorToolsUsedSnippet`。
-   - `snippet-architect` 内置定义默认设为 `invocation: 'auto'`（描述精炼控制在 140 字符内，仅在代码片段创建/修改场景触发），且在其 `AgentDefinition.tools` 中仅精确授予 `snippet_*` 工具集（不给 `Bash`、不给任意项目文件 `Write`/`Edit`），实现**最小权限隔离**！
-
----
-
-## 5. 前端交互与可见性设计
-
-### 5.1 `@` 统一弹层双分区与 `selectedKey` 防跳项机制
-
-改造 `frontend/src/features/extensions/picker/`（新增纯模型文件 `picker/at-mentions.ts`，为 `picker.tsx` 减负）：
-
-1. **分区过滤与肌肉记忆保护规则**：
-   - 触发条件：`trigger.symbol === '@'`（仅项目会话生效，`workspace_free` 保持不开启）。
-   - **纯路径快速短路**：当 `trigger.query` 包含 `/`、`.`（如 `.ts`）或 `:L\d+` 时，子代理候选列表直接返回 `[]`，弹层 100% 仅展示文件。
-   - **显式子代理意图置顶**：当 `trigger.query` 以 `agent` / `agent-` 开头（去前缀后匹配 `slug` / `displayName`），或 `trigger.query.length >= 2` 且精确前缀命中某个子代理 `slug` 而当前文件结果无同名文件前缀时，**「子代理」分区置顶**，首项默认高亮该子代理。
-   - **默认文件优先**：空查询 `@` 或常规词查询下，**「文件」分区置顶且默认高亮第 1 个文件**，「子代理」分区排在文件下方（空查询最多展示前 4 个可用子代理），绝不干扰高频 `@文件 + Enter` 操作。
-2. **`selectedKey` 锚定 + 轻量防抖**：
-   - `useSearchProjectFiles` 对非空 `query` 增加 `75ms` 防抖并使用 `placeholderData: keepPreviousData`；
-   - 弹层选中态由 `selectedKey: string | null`（如 `'file:src/app.ts'` 或 `'agent:snippet-architect'`）驱动：异步文件结果返回重排列表时，若当前 `selectedKey` 仍在列表中且（用户已按过方向键，或处于子代理意图置顶态），保持高亮该 `selectedKey` 不跳变！
-3. **选中插入与 Lexical 原子节点**：
-   - 在 `frontend/src/features/chat/editor/types.ts` 将 `ComposerEditorReferenceValue['kind']` 扩展为 `'file' | 'skill' | 'quote' | 'command' | 'agent'`；
-   - 选中子代理时调用 `editor.replaceSpan(token.start, token.end, '@agent-' + item.slug + ' ', { kind: 'agent', text: '@agent-' + item.slug, id: item.slug })`；
-   - `.composer-inline-agent` 采用语义色胶囊样式（与文件胶囊区分图标与色调，退格键整颗原子删除）。
-
-### 5.2 消息气泡 `@agent-<slug>` 徽章渲染（`turn-parts.tsx`）
-
-在 `frontend/src/features/chat/transcript/turn-parts.tsx:118` 的 `renderMentionText` 中（抽离行内徽章渲染小函数保持文件 `< 540` 行）：
-
-- 正则命中 `@([a-zA-Z0-9_\-./]+...)` 后：
-  1. **优先分支**：若 `rawToken` 匹配 `/^agent-([a-z0-9]+(?:-[a-z0-9]+)*)$/`，无需走 `looksLikeFileReference`，直接渲染为 `<span className="composer-agent-mention-badge">`（含 `Bot` 图标 + `@agent-` 弱化前缀 + `<strong>{slug}</strong>`）；
-  2. **原有分支**：否则继续走 `looksLikeFileReference(rawToken)` 渲染文件/目录徽章；普通 `@alice` 仍保持纯文本。
-
-### 5.3 `/agents` 快捷入口与「本会话子代理」透明化浮层
-
-1. **零侵入接入 `/agents`**：
-   - 不修改 `use-composer-command-input.ts` 草稿覆盖状态机；
-   - 在会话输入区向 `ExtensionPicker` 的 `extraShortcuts` 传入 `{ id: 'agents', name: chat('commands.agentsShort'), description: chat('commands.agentsShortHelp'), icon: Bot, choose: () => setAgentsPopoverOpen(true), disabled: caps.workspaceFree }`。
-2. **输入框工具栏轻量入口与浮层（`frontend/src/features/chat/subagents/`）**：
-   - 在 Composer 工具栏（项目会话下，与顾问控件并列但不冲突）提供紧凑状态按钮 `子代理 (N)`（`AppTooltip` 提示当前活跃数量；当存在 `issues.length > 0` 或描述 Token 超阈值时显示温和圆点提示）。
-   - 点开 `Popover` 展示：
-     - **头部概览**：当前模式（只读 / 编辑）、自动委派描述占用（`{autoDescriptionTokens} / 2000 tokens`）；
-     - **已加载子代理分组列表**：每项显示 `displayName`、`@agent-<slug>`（点击可直接插入输入框！）、来源层标签（`内置` / `项目 .claude` / `工作台配置` / `全局 ~/.claude`）、触发标签（`自动按需` / `仅 @ 手动`）、生效模型标签（如 `子代理模型 · Haiku` / `继承主模型`）、经当前会话权限裁剪后的有效工具徽标；
-     - **异常与遮蔽折叠区（`issues[]`）**：透明展示哪个 `.md` 格式有误、哪个同名文件因命中系统保留词被拦截、或哪个模型已安全回退；
-     - **底部快捷操作**：跳转「智能体配置」新建/编辑，或复制 `.claude/agents/` 示例模板路径。
-
----
-
-## 6. HTTP 接口契约
-
-复合并入 `server/http/agents/routes.ts`（路径前缀保持清晰区分）：
-
-- **`GET /api/projects/:projectId/subagents?mode=readonly|edit`**
-  - **用途**：供前端 `@` 补全弹层与 `/agents` 状态浮层读取当前项目四源合并及权限预裁剪后的子代理目录。
-  - **响应 Schema**：`subagentCatalogResponseSchema`（`200 OK`）。
-  - **查询缓存与热刷新**：前端封装于 `frontend/src/use-query/subagents/use-project-subagents.ts`，`staleTime: 10_000`，配置 `meta: { refreshOnSseReconnect: true }`；当工作台创建/修改/归档 `AgentProfile` 或打开 `/agents` 浮层时主动 `invalidateQueries` 即可秒级同步最新磁盘 `.claude/agents/*.md` 与 DB 状态。
+- `/agents` 展示可用角色、来源与版本、创建、手动编辑、复制引用、试用、受限字段和解决办法。复用现有弹层，不额外常驻大面板。表单与源码双向保留草稿，显示预览和实际效果差异。历史审批卡使用当时身份，不回查今天的同名角色。
+- `@` 空查询或路径优先文件，明确 `@agent-` 优先角色。Lexical 使用结构化引用，异步结果按稳定 `selectedKey` 保持焦点，避免 Enter 误选；历史徽章不触发委派。目录按项目、工作目录与模式预览，TanStack Query 在保存和重连后刷新；预览不是运行授权。
+- 最小闭环：一句话起草 → 手改一处 → 确认保存 → Claude Code 与 Atelier 双向识别 → 指定角色做只读规划 → 业务面板复用同一角色 → 回填可核验结果。再测重名、撤权、脏文件、缺工具、未派发、取消和旧库恢复。阶段门槛见[实施计划](superpowers/plans/2026-12-30-dynamic-subagent-registry.md)。

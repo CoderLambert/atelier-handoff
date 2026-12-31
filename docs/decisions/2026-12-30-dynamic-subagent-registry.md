@@ -1,7 +1,7 @@
 # ADR: 统一动态子代理注册表（SubagentRegistry）、权限交集门禁与主对话 `@agent-` 引用架构
 
 - **日期**：2026-12-30
-- **状态**：已评审定稿（可按 Wave 1 → Wave 3 启动实施）
+- **状态**：2026-12-31 修订提案，ATELIER-1。下方「现行决策」取代原稿冲突条款；W1 只读目录已启动，非授权变更。
 - **关联工程规格**：`docs/dynamic-subagent-registry-design.md`
 - **关联实施计划**：`docs/superpowers/plans/2026-12-30-dynamic-subagent-registry.md`
 - **前置 ADR**：
@@ -11,6 +11,30 @@
   - `docs/decisions/2026-12-30-snippet-studio-and-ai-tools.md`
 
 ---
+
+## 现行决策 · 2026-12-31
+
+**目标**：用户可以在主对话说明需求后确认一份原生配置，也可以在无模型环境直接编写。主规划、点名、业务工具与独立会话复用角色，但不共享隐含授权。[工程规格](../dynamic-subagent-registry-design.md)定义行为，[实施计划](../superpowers/plans/2026-12-30-dynamic-subagent-registry.md)定义验证顺序。下方 2026-12-30 原稿和[首次红队记录](2026-12-30-multi-source-subagent-red-team-remediation.md)仅保留历史依据，不再是施工清单。
+
+### 证据与方案选择
+
+- 本轮核对 [Claude Code 原生定义、路径与字段表](https://code.claude.com/docs/en/sub-agents) 与 [SDK 编程式委派](https://code.claude.com/docs/en/agent-sdk/subagents)。官方支持对话生成及手工编写；原生 `name` 与文件名无须相同，只有 `name`、`description` 是必填元数据。CLI 文件、SDK 定义、业务操作的能力面不同。`package.json` 锁定 SDK `0.3.358`，不沿用旧版模型优先级结论。既有基线 14/14 含 SDK 回环，不能证明动态注册或 CLI 兼容。
+- **采用原生 Markdown 作为文件角色的唯一可编辑定义**。工作台表单、主 Agent 补丁与手写同一份 YAML + 正文。Profile 仍以自身修订为权威；导出显式另存，不双写。拒绝在原生文件塞入 `requiredTools`、业务输入输出或本地授权。拒绝以短 slug 限定原生 name，拒绝描述关键词自动授权。保留原文，另行生成受限执行快照。按 CLI 版本验证原生文件往返；未知或不可执行字段展示差异而非改写。
+- **复用已有原语而非新建配置解析器**。`server/infra/skills/extension-inspect.ts:51` 的 `inspectMarkdown` 面向 Skill，规范化换行、裁剪正文且只输出投影，不适合无损写回。复用 `yaml@2.8.3` 的文档节点和受限解析、`zod@4.6.7` 领域校验；单字段编辑不能安全保留原文时退回源码。`server/infra/platform/fs-safe.ts:275` 的原子替换不等于排他新建，须验证基线、脏缓冲、路径与写入竞争。对话只提案，真实保存经宿主确认；配置中的 hooks 等不能在预览时执行。
+- **分清规划、调用与审批**。`execute-run.ts` 的 `delegate` 排除专门提案态；新增只读协作独立验证，不放开写权限。`start-connection.ts` 的 `matchesToolGate` 只传给 proposal，`plan/proposal-sdk.ts` 目前先拒绝 `agentID`，`sdk/controlled-approval.ts` 已传 `options.agentID`。不再预设“漏参导致普通子任务失败”，应由可复现用例决定。显式点名仅当轮有效，核验真实启动；不可用或漏派不得静默换人。模型选择用实际请求证明，不承诺缓存命中或价格。
+- **工具直调走薄宿主入口**。需要工具的专业任务复用 SDK 与统一审批；`server/modules/git/commit-suggestion.ts:83` 已有受限 utility 调用、预算与取消，纯文本任务不强制套两层模型。操作 Schema 归所属业务，插件只获得明确授权的操作。旧 Snippet 顾问在新入口和兼容路径验收前不能删除。
+- **可追溯身份需要存储变更**。固定列 `server/db/schema/subagents.ts` 与仓储 `start` 不会因共享 Schema 增加字段自动落库。拟采用可空身份快照、迁移与旧记录回读，历史不能恢复授权；迁移细节通过专项评审后再实施。
+
+### 红队、退出条件与回退
+
+1. 不再造执行内核、独立提示词格式或双向镜像；长任务和取消归运行时，草稿与文件事务归宿主，关闭或晚到回执不覆盖新输入。
+2. 在可疑来源、同名替换、缺少工具、权限撤销、模型或隔离不满足时拒绝相关操作。原生文件兼容不是绕过宿主权限的开关；新增行为差异先确认。禁止自动或直调路径绕过同一授权。
+3. 以隔离目录的双向 CLI 文件夹具、主对话创建和手改一致性、真实 SDK 回环、SQLite 升级重启、业务回填、双主题界面与授权后真实模型质量分别取证。未通过前不宣称全兼容或真实效果。
+4. 可分入口停用写入、规划协作或工具直调；恢复固定双角色、既有 Profile 与顾问入口。不删用户文件，不回放任务；数据库升级前留可恢复副本，旧版读写不兼容时按备份恢复。
+
+---
+
+## 历史原稿 · 2026-12-30（以下仅供追溯）
 
 ## 1. 问题与范围
 
