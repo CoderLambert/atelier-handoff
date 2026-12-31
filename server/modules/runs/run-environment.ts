@@ -167,8 +167,8 @@ export class RunEnvironment {
       CLAUDE_CONFIG_DIR: sdkDirectory,
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
       ...(deferredToolLoading
-        ? { ENABLE_TOOL_SEARCH: 'true' }
-        : { CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1' }),
+        ? { ENABLE_TOOL_SEARCH: 'true', CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: undefined }
+        : { CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1', ENABLE_TOOL_SEARCH: undefined }),
       ...(native ? { CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' } : {}),
       ...(sdkTemp
         ? { CLAUDE_CODE_TMPDIR: sdkTemp, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: '0' }
