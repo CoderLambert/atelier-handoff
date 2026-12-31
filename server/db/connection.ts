@@ -1,7 +1,7 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
- * @implementation 在启动迁移前备份旧库，让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记至 v40 原生引擎绑定与委派迁移。
- * @updated 2027-01-01T02:24:13+08:00
+ * @implementation 启动迁移前备份旧库，共享数据库句柄，组合只读项目历史查询、委派和原生绑定仓储，登记至 v40 迁移。
+ * @updated 2027-01-01T02:37:16+08:00
  */
 import { applyInterop } from './migrations/apply-interop.js';
 import { createInteropRepository } from './repositories/interop/index.js';
@@ -90,6 +90,7 @@ import { createPersonalMemoryRepository } from './repositories/personal-memory.j
 import { createMemoryLearningRepository } from './repositories/memory-learning.js';
 import { createMemoryExperienceRepository } from './repositories/memory-experience.js';
 import { createMemorySkillsRepository } from './repositories/memory-skills.js';
+import { createMemoryHistoryRepository } from './repositories/memory-history.js';
 
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
@@ -306,6 +307,7 @@ export function openWorkbenchDatabase(path: string) {
     memoryLearning: createMemoryLearningRepository(orm),
     memoryExperience: createMemoryExperienceRepository(orm),
     memorySkills: createMemorySkillsRepository(orm),
+    memoryHistory: createMemoryHistoryRepository(orm),
   };
   return {
     db,

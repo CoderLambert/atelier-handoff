@@ -1,7 +1,7 @@
 /**
  * @file 验收项目学习的显式授权、跨会话候选与后续使用边界。
  * @implementation 在隔离工作台通过真实 SDK 发出不同会话的输入，用本机网关区分提炼与聊天，验证采用、停用、跨项目隔离和忘记。
- * @updated 2027-01-01T01:46:00+08:00
+ * @updated 2027-01-01T02:29:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -89,7 +89,7 @@ test('two corrections become one project preference only after confirmation', as
     send(projectId, '描述这个模块的边界。', paused);
   const dialog = appPage.getByRole('dialog', { name: /项目学习|Project learning/ });
   const open = async () => {
-    await appPage.getByRole('button', { name: /^自动记忆$|^Automatic memory$/ }).click();
+    await hostShell.openMemoryMenu();
     await appPage.getByRole('menuitem', { name: /项目学习|Project learning/ }).click();
     await expect(dialog).toBeVisible();
   };
