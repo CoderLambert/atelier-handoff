@@ -1,7 +1,7 @@
 /**
  * @file 验证任务经验的启停、来源复查和失效处理。
  * @implementation 用本地 HTTP 替身检查双语工作流，验证轨迹跳转、环境变化和跨项目切换。
- * @updated 2027-01-01T01:54:00+08:00
+ * @updated 2027-01-01T02:11:00+08:00
  */
 import { expect, test } from '#e2e/component-fixtures.js';
 import {
@@ -235,6 +235,7 @@ test('review existing evidence manually without enabling future collection or au
     state.view = { ...initial, revision: 2, entries: [{ ...entry, confirmed: true }] };
     await click('确认采用');
     await expect(dialog.getByText('已确认', { exact: true })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: '查看原任务执行轨迹' })).toHaveCount(0);
     await expect(dialog.getByText('复盘已关闭')).toBeVisible();
     expect(writes).toEqual([
       {

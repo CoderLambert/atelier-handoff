@@ -1,9 +1,103 @@
 /**
  * @file 定义对话流、消息、回溯与会话窗口双语词条。
- * @implementation 维护会话、记忆依据、任务经验、项目学习、规则复核与消息操作双语词条。
- * @updated 2027-01-01T01:56:00+08:00
+ * @implementation 维护会话、记忆依据、任务经验、Skill 提炼、项目学习、规则复核与消息操作双语词条。
+ * @updated 2027-01-01T02:05:00+08:00
  */
 export const chatConversation = {
+  'evolution.title': ['提炼 Skill', 'Create skills'],
+  'evolution.loading': ['正在比对现有 Skill…', 'Checking existing skills…'],
+  'evolution.description': [
+    '根据本项目不同会话中已确认的有效经验起草，先比对现有 Skill。只有你确认后才会写入本机的跨项目手动库。',
+    'Drafts use confirmed, current experiences from separate chats in this project. Existing skills are checked first. Changes to the shared manual library on this device need your approval.',
+  ],
+  'evolution.empty': [
+    '暂无建议。需要至少两个独立会话中同类且有效的已确认经验。',
+    'No proposals. Matching confirmed experiences from at least two separate chats are required.',
+  ],
+  'evolution.proposals': ['待审核', 'Proposals'],
+  'evolution.history': ['本项目创建的 Skill', 'Skills created by this project'],
+  'evolution.review': ['查看建议', 'Review proposal'],
+  'evolution.versions': ['查看版本', 'View versions'],
+  'evolution.back': ['返回任务经验', 'Back to task experience'],
+  'evolution.list': ['返回列表', 'Back to list'],
+  'evolution.version': ['版本 {{version}}', 'Version {{version}}'],
+  'evolution.record': ['版本记录 · {{versions}}', 'Version history · {{versions}}'],
+  'evolution.archived': ['已归档', 'Archived'],
+  'evolution.create': ['新建', 'Create'],
+  'evolution.update': ['更新', 'Update'],
+  'evolution.protected': ['只读建议', 'Read-only suggestion'],
+  'evolution.source.generated': ['自动生成', 'Generated'],
+  'evolution.source.manual': ['手工维护', 'Manually maintained'],
+  'evolution.source.workspace': ['项目仓库', 'Project repository'],
+  'evolution.source.builtin': ['内置', 'Built-in'],
+  'evolution.source.external': ['外部安装', 'External installation'],
+  'evolution.source.host': ['本机继承', 'Inherited from this device'],
+  'evolution.runs': ['来源任务 · {{runs}}', 'Source runs · {{runs}}'],
+  'evolution.noWrite': [
+    '此 Skill 受保护。可以复制修改建议或拒绝，不能在这里改写原件。',
+    'This skill is protected. You can copy or reject the suggestion. The original cannot be edited here.',
+  ],
+  'evolution.append': ['仅展示建议附加的片段。', 'Only the suggested text to append is shown.'],
+  'evolution.body': ['Skill 正文', 'Skill body'],
+  'evolution.limit': [
+    '限 1 至 2,000 字纯文本。请勿添加敏感信息、权限声明、脚本、网络地址或私有路径。',
+    'Use 1 to 2,000 characters of plain text. Exclude sensitive information, permission declarations, scripts, network addresses and private paths.',
+  ],
+  'evolution.disclosure': [
+    '保存在本机后可跨项目手动调用，调用时正文可能发送给模型。不会自动执行，也不会授予额外权限。',
+    'After saving, you can manually use this skill across projects on this device. Its text may be sent to the model when invoked. It never runs automatically or grants extra permissions.',
+  ],
+  'evolution.consent': [
+    '已核实不含敏感信息，并同意在本机跨项目使用',
+    'I verified there is no sensitive information and approve use across projects on this device',
+  ],
+  'evolution.confirmCreate': ['确认创建', 'Confirm creation'],
+  'evolution.confirmUpdate': ['确认更新', 'Confirm update'],
+  'evolution.rejectHint': [
+    '拒绝这条建议会丢弃当前编辑，保留原 Skill 和任务经验。',
+    'Rejecting discards your edits. Existing skills and task experiences stay unchanged.',
+  ],
+  'evolution.copy': ['复制建议', 'Copy suggestion'],
+  'evolution.copied': ['已复制', 'Copied'],
+  'evolution.copyFailed': [
+    '无法复制，请手动选择文本。',
+    'Could not copy. Select the text manually.',
+  ],
+  'evolution.locked': [
+    '此项已归档或不再由本项目管理，无法撤销。',
+    'This entry is archived or no longer managed by this project. Undo is unavailable.',
+  ],
+  'evolution.archive': [
+    '没有上一个版本。撤销创建会停用并归档此 Skill，影响本机所有项目。',
+    'There is no earlier version. Undoing creation disables and archives this skill across all projects on this device.',
+  ],
+  'evolution.restore': [
+    '撤销将恢复上个版本，影响本机所有项目。请核对下方差异。',
+    'Undo restores the previous version across all projects on this device. Check the changes below.',
+  ],
+  'evolution.agreeUndo': [
+    '同意更改本机所有项目可用的 Skill',
+    'I approve this change to the skill across all projects on this device',
+  ],
+  'evolution.confirmArchive': ['确认归档', 'Confirm archive'],
+  'evolution.failed': [
+    '无法读取建议和版本，请刷新后重试。',
+    'Could not load proposals and versions. Refresh and try again.',
+  ],
+  'evolution.stale': [
+    '证据、权限或版本已变化。请保留所需编辑，返回列表后刷新。',
+    'Evidence, permissions or versions changed. Keep a copy of your edits and refresh the list.',
+  ],
+  'evolution.error': [
+    '未能确认操作结果。请检查内容，返回列表后刷新。',
+    'Could not confirm the result. Check the text and refresh the list.',
+  ],
+  'evolution.invalid': [
+    '请移除敏感信息、权限声明、脚本、网络地址和私有路径后再试。',
+    'Remove sensitive information, permission declarations, scripts, network addresses and private paths before trying again.',
+  ],
+  'evolution.saved': ['已更新手动 Skill 库。', 'Manual skill library updated.'],
+  'evolution.rejected': ['已拒绝建议。', 'Proposal rejected.'],
   'experience.openTrace': ['查看原任务执行轨迹', 'View original run trace'],
   'experience.title': ['任务经验', 'Task experience'],
   'experience.description': [

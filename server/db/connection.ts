@@ -1,7 +1,7 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
- * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记至 v38 任务经验迁移。
- * @updated 2027-01-01T01:55:00+08:00
+ * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记至 v39 Skill 审批账本迁移。
+ * @updated 2027-01-01T02:04:00+08:00
  */
 import SQLite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
@@ -74,6 +74,7 @@ import { applyGitCommitReviews } from './migrations/apply-git-commit-reviews.js'
 import { applyPersonalMemory } from './migrations/apply-personal-memory.js';
 import { applyMemoryLearning } from './migrations/apply-memory-learning.js';
 import { applyMemoryExperience } from './migrations/apply-memory-experience.js';
+import { applyMemorySkills } from './migrations/apply-memory-skills.js';
 import { ticketsRepository } from './repositories/tickets.js';
 import { pluginsRepository } from './repositories/plugins.js';
 import { branchOrchestrationRepository } from './repositories/branch-orchestration.js';
@@ -82,11 +83,12 @@ import { createGitCommitReviewsRepository } from './repositories/git-commit-revi
 import { createPersonalMemoryRepository } from './repositories/personal-memory.js';
 import { createMemoryLearningRepository } from './repositories/memory-learning.js';
 import { createMemoryExperienceRepository } from './repositories/memory-experience.js';
+import { createMemorySkillsRepository } from './repositories/memory-skills.js';
 
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
 
-export const LATEST_SCHEMA_VERSION = 38;
+export const LATEST_SCHEMA_VERSION = 39;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -239,6 +241,7 @@ export function openWorkbenchDatabase(path: string) {
     { version: 36, apply: () => applyPersonalMemory(native.exec.bind(native)) },
     { version: 37, apply: () => applyMemoryLearning(native.exec.bind(native)) },
     { version: 38, apply: () => applyMemoryExperience(native.exec.bind(native)) },
+    { version: 39, apply: () => applyMemorySkills(native.exec.bind(native)) },
   ];
   const repos = {
     appConfig: appConfigRepository(orm),
@@ -274,6 +277,7 @@ export function openWorkbenchDatabase(path: string) {
     personalMemory: createPersonalMemoryRepository(orm),
     memoryLearning: createMemoryLearningRepository(orm),
     memoryExperience: createMemoryExperienceRepository(orm),
+    memorySkills: createMemorySkillsRepository(orm),
   };
   return {
     db,

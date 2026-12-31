@@ -1,10 +1,10 @@
 /**
  * @file 管理本项目的任务复盘开关、来源核对与经验采用。
- * @implementation 按需读取证据并打开原任务执行轨迹，区分过期、来源缺失和环境变化，按用户核对的版本提交决定。
- * @updated 2027-01-01T01:56:00+08:00
+ * @implementation 按需加载 Skill 提炼与原任务轨迹，区分过期、来源缺失和环境变化，按用户核对的版本提交决定。
+ * @updated 2027-01-01T02:11:00+08:00
  */
 import { useNavigate } from '@tanstack/react-router';
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import type { ExperienceView } from '@shared/memory/experience';
 import { Button } from '@components/ui/button';
 import {
@@ -19,6 +19,8 @@ import { ApiError } from '@/api/client';
 import { useUiTranslation } from '@/i18n';
 import { useMemoryExperience } from '@/use-query/memory/use-memory-experience';
 import { useUpdateMemoryExperience } from '@/use-query/memory/use-update-memory-experience';
+
+const SkillEvolution = lazy(() => import('./skill-evolution'));
 
 type Entry = ExperienceView['entries'][number];
 type Review = { revision: number } & (
@@ -173,12 +175,19 @@ export default function ExperienceDialog({
   const navigate = useNavigate();
   const title = useRef<HTMLHeadingElement>(null);
   const [review, setReview] = useState<Review>();
+  const [skills, setSkills] = useState(false);
+  const evolution = useRef<{ back: () => void }>(null);
   const query = useMemoryExperience(projectId);
   const update = useUpdateMemoryExperience(projectId);
   const busy = update.isPending || query.isFetching;
   const stale = update.error instanceof ApiError && update.error.status === 409;
   function close() {
     if (update.isPending) return;
+    if (skills) {
+      if (evolution.current) evolution.current.back();
+      else setSkills(false);
+      return;
+    }
     if (review) setReview(undefined);
     else onClose();
   }
@@ -219,80 +228,98 @@ export default function ExperienceDialog({
           onRestoreFocus();
         }}
       >
-        <DialogHeader className="shrink-0">
-          <DialogTitle ref={title} tabIndex={-1} className="outline-none">
-            {t('experience.title')}
-          </DialogTitle>
-          <DialogDescription>{t('experience.description')}</DialogDescription>
-        </DialogHeader>
-        <div
-          key={review?.action ?? 'list'}
-          className="grid min-h-0 gap-3 overflow-y-auto px-1 text-sm"
-        >
-          {review ? (
-            <>
-              <ReviewSummary review={review} />
-              {'entry' in review && review.entry.status !== 'missing' && (
-                <Button
-                  disabled={busy}
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const { sessionId, runId } = review.entry;
-                    void navigate({
-                      to: '/sessions/$sessionId/trace/$runId',
-                      params: { sessionId, runId },
-                    });
-                    onClose();
-                  }}
-                >
-                  {t('experience.openTrace')}
-                </Button>
+        {skills ? (
+          <Suspense
+            fallback={
+              <DialogHeader>
+                <DialogTitle>{t('evolution.title')}</DialogTitle>
+                <DialogDescription>{t('evolution.loading')}</DialogDescription>
+              </DialogHeader>
+            }
+          >
+            <SkillEvolution ref={evolution} projectId={projectId} onBack={() => setSkills(false)} />
+          </Suspense>
+        ) : (
+          <>
+            <DialogHeader className="shrink-0">
+              <DialogTitle ref={title} tabIndex={-1} className="outline-none">
+                {t('experience.title')}
+              </DialogTitle>
+              <DialogDescription>{t('experience.description')}</DialogDescription>
+            </DialogHeader>
+            <div
+              key={review?.action ?? 'list'}
+              className="grid min-h-0 gap-3 overflow-y-auto px-1 text-sm"
+            >
+              {review ? (
+                <>
+                  <ReviewSummary review={review} />
+                  {'entry' in review && review.entry.status !== 'missing' && (
+                    <Button
+                      disabled={busy}
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const { sessionId, runId } = review.entry;
+                        void navigate({
+                          to: '/sessions/$sessionId/trace/$runId',
+                          params: { sessionId, runId },
+                        });
+                        onClose();
+                      }}
+                    >
+                      {t('experience.openTrace')}
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <>
+                  {query.isFetching && <p role="status">{t('experience.loading')}</p>}
+                  {(query.isError || update.isError) && (
+                    <p role="alert" className="text-destructive">
+                      {t(stale ? 'experience.stale' : 'experience.failed')}
+                    </p>
+                  )}
+                  {query.data && (
+                    <ExperienceList
+                      view={query.data}
+                      review={setReview}
+                      disabled={busy || query.isError || update.isError}
+                    />
+                  )}
+                </>
               )}
-            </>
-          ) : (
-            <>
-              {query.isFetching && <p role="status">{t('experience.loading')}</p>}
-              {(query.isError || update.isError) && (
-                <p role="alert" className="text-destructive">
-                  {t(stale ? 'experience.stale' : 'experience.failed')}
-                </p>
+            </div>
+            <DialogFooter key={'actions-' + (review?.action ?? 'list')} className="shrink-0">
+              {review ? (
+                <>
+                  <Button variant="outline" disabled={update.isPending} onClick={close}>
+                    {t('review.cancel')}
+                  </Button>
+                  <Button disabled={busy} onClick={confirm}>
+                    {t(
+                      update.isPending
+                        ? 'personal.saving'
+                        : review.action === 'dismiss'
+                          ? 'experience.confirm.dismiss'
+                          : `learning.confirm.${review.action}`,
+                    )}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button variant="outline" disabled={busy} onClick={() => setSkills(true)}>
+                    {t('evolution.title')}
+                  </Button>
+                  <Button variant="outline" disabled={busy} onClick={() => void refresh()}>
+                    {t('learning.refresh')}
+                  </Button>
+                  <Button onClick={close}>{t('personal.close')}</Button>
+                </>
               )}
-              {query.data && (
-                <ExperienceList
-                  view={query.data}
-                  review={setReview}
-                  disabled={busy || query.isError || update.isError}
-                />
-              )}
-            </>
-          )}
-        </div>
-        <DialogFooter key={review?.action ?? 'actions'} className="shrink-0">
-          {review ? (
-            <>
-              <Button variant="outline" disabled={update.isPending} onClick={close}>
-                {t('review.cancel')}
-              </Button>
-              <Button disabled={busy} onClick={confirm}>
-                {t(
-                  update.isPending
-                    ? 'personal.saving'
-                    : review.action === 'dismiss'
-                      ? 'experience.confirm.dismiss'
-                      : `learning.confirm.${review.action}`,
-                )}
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="outline" disabled={busy} onClick={() => void refresh()}>
-                {t('learning.refresh')}
-              </Button>
-              <Button onClick={close}>{t('personal.close')}</Button>
-            </>
-          )}
-        </DialogFooter>
+            </DialogFooter>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

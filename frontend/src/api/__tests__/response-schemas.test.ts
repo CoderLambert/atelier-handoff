@@ -1,7 +1,7 @@
 /**
  * @file 验证核心前端响应契约 Schema 对服务端真实载荷与兼容边界的解析行为。
- * @implementation 核对项目经验、学习、偏好、规则复核与既有前端契约的兼容性。
- * @updated 2027-01-01T01:57:00+08:00
+ * @implementation 核对 Skill 建议、项目经验、学习、偏好、规则复核与既有前端契约的兼容性。
+ * @updated 2027-01-01T02:06:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -17,6 +17,7 @@ import { extensionMutationItemResponseSchema } from '@/use-query/extensions/use-
 import { lspDocumentHighlightSchema } from '@shared/lsp';
 import { PLUGIN_WS_SUBPROTOCOL, pluginWsTicketResponseSchema } from '@shared/plugins';
 import { lspDocumentHighlightsResponseSchema } from '../lsp';
+import { skillEvolutionResponseSchema } from '../skill-evolution';
 import { experienceViewResponseSchema } from '../memory-experience';
 import { learningViewResponseSchema } from '../memory-learning';
 import { personalMemoryResponseSchema, personalPreviewResponseSchema } from '../personal-memory';
@@ -751,6 +752,15 @@ test('project experience decodes additional metadata but refuses unverified stat
   assert.deepEqual(experienceViewResponseSchema.parse(sample), sample);
   assert.equal(
     experienceViewResponseSchema.safeParse({ ...sample, entries: [{ status: 'assumed' }] }).success,
+    false,
+  );
+});
+
+test('skill evolution binds approval previews to a catalog digest', () => {
+  const sample = { revision: 1, snapshot: '0'.repeat(64), proposals: [], history: [], extra: true };
+  assert.deepEqual(skillEvolutionResponseSchema.parse(sample), sample);
+  assert.equal(
+    skillEvolutionResponseSchema.safeParse({ ...sample, snapshot: 'stale' }).success,
     false,
   );
 });
