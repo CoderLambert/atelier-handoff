@@ -1,7 +1,7 @@
 /**
- * @file 定义会话编辑器中的 Skill、命令、文件和引用行内节点。
+ * @file 定义会话编辑器中的角色、Skill、命令、文件和引用行内节点。
  * @implementation 使用不可部分编辑的文本节点保存引用；引用文本允许包含换行。
- * @updated 2026-11-30T02:49:00+08:00
+ * @updated 2027-01-01T00:49:23+08:00
  */
 import {
   $applyNodeReplacement,
@@ -18,6 +18,7 @@ type SerializedReferenceNode = SerializedTextNode & {
   kind: ReferenceKind;
   referenceId?: string;
   referenceVersion?: number;
+  binding?: ComposerEditorReferenceValue['binding'];
 };
 
 export class ComposerReferenceNode extends TextNode {
@@ -26,6 +27,7 @@ export class ComposerReferenceNode extends TextNode {
     readonly kind: ReferenceKind = 'file',
     readonly referenceId?: string,
     readonly referenceVersion?: number,
+    readonly binding?: ComposerEditorReferenceValue['binding'],
     key?: NodeKey,
   ) {
     super(text, key);
@@ -41,6 +43,7 @@ export class ComposerReferenceNode extends TextNode {
       node.kind,
       node.referenceId,
       node.referenceVersion,
+      node.binding,
       node.__key,
     );
   }
@@ -51,6 +54,7 @@ export class ComposerReferenceNode extends TextNode {
       kind: value.kind,
       id: value.referenceId,
       version: value.referenceVersion,
+      binding: value.binding,
     })
       .updateFromJSON(value)
       .setMode('token');
@@ -62,11 +66,16 @@ export class ComposerReferenceNode extends TextNode {
       kind: this.kind,
       referenceId: this.referenceId,
       referenceVersion: this.referenceVersion,
+      binding: this.binding,
     };
   }
 
   createDOM(config: EditorConfig, editor?: LexicalEditor): HTMLElement {
     const element = super.createDOM(config, editor);
+    if (this.kind === 'agent' && this.binding) {
+      element.dataset.agentMention = this.binding.slug;
+      return element;
+    }
     element.classList.add('composer-inline-reference', `composer-inline-${this.kind}`);
     element.dataset.referenceKind = this.kind;
     return element;
@@ -85,6 +94,6 @@ export function $createComposerReferenceNode(
   value: ComposerEditorReferenceValue,
 ): ComposerReferenceNode {
   return $applyNodeReplacement(
-    new ComposerReferenceNode(value.text, value.kind, value.id, value.version),
+    new ComposerReferenceNode(value.text, value.kind, value.id, value.version, value.binding),
   ).setMode('token');
 }

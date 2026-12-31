@@ -1,7 +1,7 @@
 /**
  * @file 组织所选仓库的文件变动、历史、工作树和文件标签。
- * @implementation 管理工作树、视图、文件标签和滚动位置，支持同仓按序号无损切换子视图，协调同步反馈并接入忙碌保护。
- * @updated 2026-12-29T21:53:00-08:00
+ * @implementation 管理工作树、视图、文件标签与同步反馈，切入文件标签时停用隐藏视图的审查入口。
+ * @updated 2026-12-31T22:57:00+08:00
  */
 import './git.css';
 import { useEffect, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -392,6 +392,7 @@ export function GitBoard({
           />
         ) : tab === 'files' ? (
           <GitFilesView
+            visible={!fileTabs.active}
             onOpenFile={openFile}
             key={tree.id}
             projectId={projectId}

@@ -1,11 +1,12 @@
 /**
  * @file 验证会话编辑器的纯文本坐标、原子引用与草稿同步合同。
  * @implementation 使用真实 Lexical 状态与命令测试，不依赖 React 或持久化系统。
- * @updated 2026-11-30T02:10:00+08:00
+ * @updated 2027-01-01T00:49:23+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REDO_COMMAND, UNDO_COMMAND } from 'lexical';
+import { rebasePickedRoles } from '@shared/sessions/composer-references';
 import { createComposerEditorRuntime } from '../runtime';
 import type { ComposerEditorReference, ComposerEditorSnapshot } from '../types';
 
@@ -57,6 +58,27 @@ test('reference-only change emits, same-text external echo does not replace node
   assert.equal(changes.length, 3);
 });
 
+test('picked role identity follows its token through edits, restore and undo', () => {
+  const { editor } = runtime('@agent-');
+  const binding = { slug: 'api', source: 'project_file', id: 'id', version: 'v1' } as const;
+  const role = { kind: 'agent', text: '@agent-api', binding } as const;
+  assert.ok(editor.replaceSpan(0, 7, '@agent-api ', role));
+  assert.ok(editor.replaceSpan(0, 0, '请：'));
+  const ref = { ...role, start: 2, end: 12 };
+  assert.deepEqual(editor.getReferences(), [ref]);
+  const draft = editor.getSnapshot().text;
+  const restored = runtime(draft, [ref]).editor;
+  assert.deepEqual(restored.getReferences(), [ref]);
+  assert.ok(restored.replaceSpan(2, 12, ''));
+  assert.deepEqual(restored.getReferences(), []);
+  restored.editor.dispatchCommand(UNDO_COMMAND, undefined);
+  restored.editor.read(() => {});
+  assert.deepEqual(restored.getReferences(), [ref]);
+  const updated = { ...ref, binding: { ...binding, version: 'v2' } };
+  restored.setText(draft, undefined, [updated]);
+  assert.deepEqual(restored.getReferences(), [updated]);
+});
+
 test('restores matching references, reprojects offsets, ignores malformed ranges and resets undo on new text', () => {
   const { editor, changes } = runtime('a\n@file x', [
     { kind: 'file', start: 2, end: 7, text: '@wrong' },
@@ -77,6 +99,31 @@ test('restores matching references, reprojects offsets, ignores malformed ranges
   editor.editor.read(() => {});
   assert.deepEqual(editor.getSnapshot(), { text: 'sent', start: 4, end: 4 });
   assert.equal(changes.length, 1);
+});
+
+test('prompt expansion and enhancement retain picked roles, not manual or quoted mentions', () => {
+  const binding = { slug: 'api', source: 'project_file', id: 'id', version: 'v1' } as const;
+  const ref = { kind: 'agent', text: '@agent-api', start: 8, end: 18, binding } as const;
+  const rewritten = 'Review @agent-docs and @agent-api\n> @agent-api';
+  assert.deepEqual(rebasePickedRoles(rewritten, [ref]), [{ ...ref, start: 23, end: 33 }]);
+  assert.equal(rebasePickedRoles('@agent-docs', [ref]), undefined);
+});
+
+test('a full draft cannot silently demote its last picked role to typed text', () => {
+  const file = { kind: 'file' as const, text: '@x' };
+  const files = Array.from({ length: 127 }, (_, i) => ({ ...file, start: i * 3, end: i * 3 + 2 }));
+  const text = '@x '.repeat(127);
+  const { editor } = runtime(text, files);
+  const binding = { slug: 'api', source: 'project_file', id: 'id', version: 'v1' } as const;
+  assert.ok(
+    editor.replaceSpan(text.length, text.length, '@agent-api ', {
+      kind: 'agent',
+      text: '@agent-api',
+      binding,
+    }),
+  );
+  assert.equal(editor.replaceSpan(0, 0, '@x ', file), false);
+  assert.deepEqual(editor.getReferences().at(-1)?.binding, binding);
 });
 
 test('refuses mutation through the middle of a reference and when insertion crosses the budget', () => {

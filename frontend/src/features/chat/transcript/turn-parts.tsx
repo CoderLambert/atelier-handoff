@@ -1,14 +1,16 @@
 /**
  * @file 有序对话与旧历史共用的气泡、消息页脚、审批及运行结果。
- * @implementation 保留消息操作与时间格式，校验最近用户消息对应的验收回执，按成果 ID 和指纹展示已核对的版本。
- * @updated 2026-12-25T09:10:00-08:00
+ * @implementation 保留消息操作与时间格式，校验最近用户消息对应的验收回执，将显式点名呈现为独立于任务状态的历史徽章。
+ * @updated 2026-12-31T22:47:00+08:00
  */
 import { useMemo } from 'react';
-import { Activity, File, FileCode2, Folder, RotateCcw, Shield } from 'lucide-react';
+import { Activity, Bot, File, FileCode2, Folder, RotateCcw, Shield } from 'lucide-react';
 import type { Message, Permission, Run, ToolCall } from '@shared/types';
 import { acceptanceReceipt } from '@shared/run/acceptance';
 import { looksLikeFileReference } from '@/app/workspace/composer-insert';
 import { useUiTranslation } from '@/i18n';
+import { agentMentions, messageQuoteLines } from '@features/extensions';
+import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { AdvisorSnapshotPill } from '@features/advisors';
 import { ArtifactAction, permissionOperation, StatusBadge } from '@features/inspector';
@@ -120,6 +122,27 @@ function RunResult({
 }
 
 export function renderMentionText(text: string, keyPrefix: string): React.ReactNode[] {
+  const mentions = agentMentions(text);
+  if (!mentions.length) return renderFiles(text, keyPrefix);
+  const nodes: React.ReactNode[] = [];
+  let offset = 0;
+  for (const { start, end, slug } of mentions) {
+    if (start > offset)
+      nodes.push(...renderFiles(text.slice(offset, start), `${keyPrefix}:${offset}`));
+    nodes.push(
+      <Badge key={`${keyPrefix}:agent:${start}`} variant="secondary" data-agent-mention={slug}>
+        <Bot aria-hidden="true" data-icon="inline-start" />
+        {text.slice(start, end)}
+      </Badge>,
+    );
+    offset = end;
+  }
+  if (offset < text.length)
+    nodes.push(...renderFiles(text.slice(offset), `${keyPrefix}:${offset}`));
+  return nodes;
+}
+
+function renderFiles(text: string, keyPrefix: string) {
   const regex =
     /(?:^|(?<=[\s(\["']))@([a-zA-Z0-9_\-./]+(?::L\d+(?:-L\d+)?)?)(?=[,.;:!?)\]"'\s]|$)/g;
   const nodes: React.ReactNode[] = [];
@@ -170,17 +193,18 @@ function splitUserMessageSegments(
   text: string,
 ): Array<{ kind: 'quote' | 'text'; content: string }> {
   const lines = text.split(/\r?\n/);
+  const quotes = messageQuoteLines(text);
   const segments: Array<{ kind: 'quote' | 'text'; content: string }> = [];
   let i = 0;
 
   while (i < lines.length) {
     const line = lines[i];
     if (line === undefined) break;
-    if (/^>(?: |$)/.test(line)) {
+    if (quotes.has(i)) {
       const quoteLines: string[] = [];
       while (i < lines.length) {
         const current = lines[i];
-        if (current === undefined || !/^>(?: |$)/.test(current)) break;
+        if (current === undefined || !quotes.has(i)) break;
         quoteLines.push(current.replace(/^> ?/, ''));
         i += 1;
       }
@@ -196,7 +220,7 @@ function splitUserMessageSegments(
     const textLines: string[] = [];
     while (i < lines.length) {
       const current = lines[i];
-      if (current === undefined || /^>(?: |$)/.test(current)) break;
+      if (current === undefined || quotes.has(i)) break;
       textLines.push(current);
       i += 1;
     }

@@ -1,11 +1,16 @@
 /**
  * @file 封装会话输入器的状态、引用、能力派生、附件上传、命令解析、快捷键与提交控制器。
- * @implementation 从 composer.tsx 抽离，使主组件聚焦于声明式布局与子组件组装。
- * @updated 2026-12-29T00:28:00-08:00
+ * @implementation 提交前将本地 /agents 命令交给当前补全器，普通内容保留原发送与插话链路。
+ * @updated 2027-01-01T00:49:23+08:00
  */
 import { useCallback, useId, useRef, useState } from 'react';
+import { rebasePickedRoles } from '@shared/sessions/composer-references';
 import { useUiTranslation } from '@/i18n';
-import { useSessionSkills, type ExtensionPickerHandle } from '@features/extensions';
+import {
+  isAgentsCommand,
+  useSessionSkills,
+  type ExtensionPickerHandle,
+} from '@features/extensions';
 import type { SessionSkillScope } from '@/use-query/skill-inheritance/keys';
 import { useTextEnhancement } from '@features/text-enhancement';
 import { aggregateSessionUsage } from '../context/session-quota';
@@ -130,7 +135,11 @@ export function useComposerController(props: ComposerProps) {
     disabled: caps.archived || submitting,
     onReplace(expected, text) {
       if (sendLock.current || getDraft().text !== expected) return false;
-      onDraftChange((previous) => ({ ...previous, text, composerReferences: undefined }));
+      onDraftChange((previous) => ({
+        ...previous,
+        text,
+        composerReferences: rebasePickedRoles(text, previous.composerReferences),
+      }));
       return true;
     },
   });
@@ -190,7 +199,7 @@ export function useComposerController(props: ComposerProps) {
     commands?.clearError();
     input?.focus();
   };
-  const submit = useComposerSubmit({
+  const submitMessage = useComposerSubmit({
     input,
     commandInput,
     commands,
@@ -208,6 +217,13 @@ export function useComposerController(props: ComposerProps) {
     handleAdvisorSlashSubmit: advisorSlot.handleSlashSubmit,
     handlePluginSlashSubmit: pluginCommands.handleSubmit,
   });
+  function submit(runId?: string) {
+    if (isAgentsCommand(input?.getSnapshot().text ?? '') && caps.canPickContext && !agent) {
+      pickerKeyHandlerRef.current?.browseRoles();
+      return;
+    }
+    return submitMessage(runId);
+  }
   const keymap = useComposerKeymap({
     insertRunId: caps.insertRunId,
     disabled: editorDisabled,

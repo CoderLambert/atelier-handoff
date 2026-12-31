@@ -1,7 +1,7 @@
 /**
  * @file 渲染输入区斜杠命令、Skill、MCP 工具与项目文件的浮层补全菜单。
- * @implementation 通过 Portal 渲染候选列表，支持快捷动作分组、文件匹配高亮、加载/错误重试与键盘导航提示。
- * @updated 2026-12-29T22:40:00-08:00
+ * @implementation 通过 Portal 渲染候选列表，支持快捷动作分组、点名预览、文件匹配高亮、加载/错误重试与键盘导航提示。
+ * @updated 2026-12-31T22:53:00+08:00
  */
 import { Fragment, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -14,7 +14,9 @@ import { messageOf } from '../api';
 import { ExtensionKindIcon } from '../components';
 import { skillSources } from '../inheritance/controls';
 import type { choices, CompletionTrigger } from './model';
-import type { FileCompletionRow, PickerShortcutItem } from './types';
+import { RoleOptions } from './role-options';
+import type { MentionOptions } from './use-mention-options';
+import type { PickerShortcutItem } from './types';
 import { AppTooltip } from '@components/ui/tooltip';
 
 function highlightMatch(text: string, query: string) {
@@ -41,7 +43,7 @@ interface PickerCompletionMenuProps {
   isFile: boolean;
   catalogAllowed: boolean;
   shortcuts: PickerShortcutItem[];
-  fileRows: FileCompletionRow[];
+  mentions: MentionOptions;
   rows: ReturnType<typeof choices>;
   activeCount: number;
   selectedIndex: number;
@@ -71,7 +73,7 @@ export function PickerCompletionMenu({
   isFile,
   catalogAllowed,
   shortcuts,
-  fileRows,
+  mentions,
   rows,
   activeCount,
   selectedIndex,
@@ -93,6 +95,20 @@ export function PickerCompletionMenu({
   const { t: chat } = useUiTranslation('chat');
 
   if (typeof document === 'undefined') return null;
+  const roles = (
+    <RoleOptions
+      id={id}
+      mentions={mentions}
+      selectedIndex={selectedIndex}
+      onHoverIndex={onHoverIndex}
+      onChoose={onChoose}
+    />
+  );
+  const heading = mentions.directory
+    ? t('picker.agents')
+    : mentions.showRoles
+      ? t('picker.filesAndAgents')
+      : t('picker.filesHeading');
 
   return createPortal(
     <div
@@ -106,11 +122,7 @@ export function PickerCompletionMenu({
       {!isSlash && (
         <div className="ext-completion-head">
           <strong>
-            {trigger.symbol === '@'
-              ? t('picker.filesHeading')
-              : trigger.symbol === '/'
-                ? t('picker.heading')
-                : t('common.mcpTools')}
+            {isFile ? heading : trigger.symbol === '/' ? t('picker.heading') : t('common.mcpTools')}
           </strong>
           <span>
             {trigger.symbol === '#' && !agent ? t('picker.mcpScope') : t('common.currentProject')}
@@ -122,8 +134,10 @@ export function PickerCompletionMenu({
         className="ext-completion-list"
         role="listbox"
         aria-label={
-          trigger.symbol === '@'
-            ? t('picker.chooseFile')
+          isFile
+            ? mentions.showRoles
+              ? heading
+              : t('picker.chooseFile')
             : trigger.symbol === '/'
               ? t('picker.chooseCommand')
               : t('picker.chooseMcp')
@@ -159,9 +173,11 @@ export function PickerCompletionMenu({
             ))}
           </div>
         )}
+        {isFile && mentions.rolesFirst && roles}
         {isFile ? (
-          fileRows.length ? (
-            fileRows.map((file, rowIndex) => {
+          mentions.directory ? null : mentions.files.length ? (
+            mentions.files.map((file, index) => {
+              const rowIndex = index + mentions.fileOffset;
               const queryLastSlash = trigger.query.lastIndexOf('/');
               const nameQuery =
                 queryLastSlash >= 0 ? trigger.query.slice(queryLastSlash + 1) : trigger.query;
@@ -297,6 +313,7 @@ export function PickerCompletionMenu({
             );
           })
         ) : null}
+        {isFile && !mentions.rolesFirst && roles}
         {!isFile && (previewError || (catalogAllowed && isSlash && queryIsError)) ? (
           <div className="ext-completion-empty" role="status">
             {previewError ? t('inheritance.loadFailed') : messageOf(queryError)}{' '}

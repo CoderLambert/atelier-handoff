@@ -1,7 +1,7 @@
 /**
  * @file 验证子任务的分组、审批来源解析与单分支停止逻辑。
  * @implementation 覆盖纯函数分组与 React Query 停止变更逻辑，浏览器交互用例已迁移至 browser/subagents.browser.test.ts。
- * @updated 2026-12-30T23:59:00+08:00
+ * @updated 2026-12-31T22:41:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -228,4 +228,21 @@ test('subtask stop scopes encoded identifiers and refreshes its snapshot and tra
   } finally {
     client.clear();
   }
+});
+
+test('approval keeps the dispatch identity and never resolves another run with the same id', () => {
+  const child = { ...subagent('worker'), agentType: 'api-review', displayName: 'API Review' };
+  const current = {
+    ...snapshot(),
+    subagents: [{ ...child, runId: 'old', displayName: 'OLD' }, child],
+  };
+  assert.deepEqual(permissionSubagentSource(current, approval()), {
+    id: 'worker',
+    title: 'API Review (api-review) · 任务 worker',
+  });
+  const typeOnly = { ...subagent('worker'), agentType: 'api-review' };
+  assert.deepEqual(permissionSubagentSource({ ...current, subagents: [typeOnly] }, approval()), {
+    id: 'worker',
+    title: 'api-review · 任务 worker',
+  });
 });

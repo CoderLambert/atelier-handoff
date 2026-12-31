@@ -1,12 +1,16 @@
 /**
  * @file 定义扩展和文件补全的候选、键盘动作与草稿替换。
- * @implementation 仅在输入起始位置触发斜杠补全，行中保留 #/@ 补全；从光标令牌和有效权限模式选择候选并保留草稿运行偏好。
- * @updated 2026-12-10T08:42:00-08:00
+ * @implementation 仅在输入起始位置触发斜杠补全，行中保留 #/@ 补全；保留文件路径并按中英文标点限定点名的替换范围。
+ * @updated 2027-01-01T00:49:23+08:00
  */
+import { fileMention } from '@shared/sessions/composer-references';
+import { inCode } from './mentions';
 import { getTranslator } from '@/i18n';
 import type { SkillInheritanceItem } from '@shared/extensions/skill-inheritance';
 import type { Draft, Extension, ExtensionSelection, Mode } from '@shared/types';
 import { canSelectSkill } from '../inheritance/model';
+
+export { inCode };
 
 export function selectCompletionKey(
   event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'metaKey' | 'shiftKey'>,
@@ -44,38 +48,6 @@ export interface CompletionChoice {
   skillSource?: SkillInheritanceItem['source'];
   tools?: string[];
 }
-export function inCode(text: string) {
-  let fence: { marker: string; length: number } | undefined;
-  let ticks = 0;
-  const lines = text.split('\n');
-  for (const line of lines) {
-    const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-    const markerRun = match?.[1];
-    const trailing = match?.[2] ?? '';
-    if (fence) {
-      if (
-        markerRun &&
-        markerRun[0] === fence.marker &&
-        markerRun.length >= fence.length &&
-        !trailing.trim()
-      )
-        fence = undefined;
-      continue;
-    }
-    if (markerRun && !ticks) {
-      const marker = markerRun[0];
-      if (marker) {
-        fence = { marker, length: markerRun.length };
-      }
-      continue;
-    }
-    for (const run of line.matchAll(/(?<!\\)(`+)/g)) {
-      if (!ticks) ticks = run[0].length;
-      else if (ticks === run[0].length) ticks = 0;
-    }
-  }
-  return Boolean(fence) || ticks !== 0 || /^(?: {4}|\t)/.test(lines.at(-1) ?? '');
-}
 export function triggerAt(
   value: string,
   caret: number | null,
@@ -86,11 +58,26 @@ export function triggerAt(
   let end = caret;
   while (start > 0 && !/\s/u.test(value.charAt(start - 1))) start--;
   while (end < value.length && !/\s/u.test(value.charAt(end))) end++;
+  // Bound agent tokens separately so choosing one never consumes the next mention.
+  const at = start + value.slice(start, caret).lastIndexOf('@');
+  if (at >= start && (at === start || /[，。；：、！？（【,;:(]/u.test(value.charAt(at - 1)))) {
+    const mention =
+      /^@(?:agent-[a-z0-9-]*|a(?:g(?:e(?:n(?:t)?)?)?)?)?(?=$|[\s，。；：、！？（）【】,;:!?()])/u.exec(
+        value.slice(at, end),
+      );
+    if (mention) {
+      if (caret > at + mention[0].length) return null;
+      start = at;
+      end = at + mention[0].length;
+    }
+  }
   const word = value.slice(start, end);
   const before = value.slice(start, caret);
   if (!/^(?:\/[\p{L}\p{N}_:-]*|#[\p{L}\p{N}_:.-]*(?:\/[\p{L}\p{N}_:.-]*)?|@[^\s@]*)$/u.test(word))
     return null;
   if (!before || inCode(value.slice(0, start))) return null;
+  if (word[0] === '@' && /^\s*>/.test(value.slice(value.lastIndexOf('\n', start - 1) + 1, start)))
+    return null;
   if (word[0] === '/' && value.slice(0, start).trim()) return null;
   return {
     start,
@@ -214,7 +201,7 @@ export function chooseFile(
   file: { path: string; name?: string },
 ): { draft: Draft; caret: number } {
   const cleanPath = file.path.replace(/\\/g, '/').replace(/^\/+/, '');
-  const replacement = `@${cleanPath} `;
+  const replacement = `${fileMention(cleanPath)} `;
   const before = draft.text.slice(0, trigger.start);
   const after = draft.text.slice(trigger.end);
   return {

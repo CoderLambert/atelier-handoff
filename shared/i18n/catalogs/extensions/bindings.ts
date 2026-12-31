@@ -1,7 +1,7 @@
 /**
  * @file 定义扩展绑定与选择器双语词条。
- * @implementation 维护 bindings 与 picker 词条。
- * @updated 2026-12-26T10:12:00-06:00
+ * @implementation 维护绑定、文件补全、角色目录与点名诊断词条。
+ * @updated 2026-12-31T22:49:00+08:00
  */
 export const extensionsBindings = {
   'picker.selectedLabel': ['已选择的扩展', 'Selected extensions'],
@@ -10,6 +10,35 @@ export const extensionsBindings = {
     'This Skill stays in the session. Click × to remove it.',
   ],
   'picker.heading': ['Commands & Skills', 'Commands & Skills'],
+  'picker.agents': ['子代理', 'Subagents'],
+  'picker.agentsHelp': [
+    '查看角色并插入本轮点名',
+    'Browse roles and insert a mention for this turn',
+  ],
+  'picker.filesAndAgents': ['项目文件与子代理', 'Project files and subagents'],
+  'picker.agentPreview': [
+    '仅预览 · 点名不代表已派发',
+    'Preview only · Mentioning a role does not dispatch it',
+  ],
+  'picker.agentReadonly': ['受控只读 · 本轮点名', 'Read-only · Explicit mention this turn'],
+  'picker.agentAdvisor': ['顾问 · 不单独派发', 'Advisor · No separate task'],
+  'picker.agentBuiltin': ['内置专员 · 仅展示', 'Built-in specialist · View only'],
+  'picker.agentMention': ['@agent-{slug}', '@agent-{slug}'],
+  'picker.agentUnavailable': ['未启用', 'Unavailable'],
+  'picker.agentRestricted': ['仅在受控只读模式下可点名', 'Requires controlled read-only mode'],
+  'picker.agentTools': ['缺少可用的只读工具', 'Required read-only tools unavailable'],
+  'picker.agentFields': ['包含暂不支持的配置', 'Includes unsupported settings'],
+  'picker.agentIncomplete': [
+    '目录不完整，无法核实角色',
+    'Incomplete catalog. Roles cannot be verified.',
+  ],
+  'picker.agentFailed': ['无法读取角色目录', 'Could not read the role catalog'],
+  'picker.agentIssues': ['目录诊断：{{count}} 项', 'Catalog issues: {{count}}'],
+  'picker.agentOrigin': ['{{source}} · 版本 {{version}}', '{{source}} · Version {{version}}'],
+  'picker.agentBuiltinSource': ['内置', 'Built-in'],
+  'picker.agentProjectSource': ['项目文件', 'Project file'],
+  'picker.agentPersonalSource': ['个人文件', 'Personal file'],
+  'picker.agentProfileSource': ['项目配置', 'Project profile'],
   'picker.filesHeading': ['项目文件', 'Project files'],
   'picker.chooseCommand': ['选择命令或 Skill', 'Choose a command or Skill'],
   'picker.chooseMcp': ['选择 MCP 工具', 'Choose an MCP tool'],

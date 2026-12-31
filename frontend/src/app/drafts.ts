@@ -1,7 +1,7 @@
 /**
  * @file 管理会话草稿、运行偏好与消息提交。
  * @implementation 引入按会话单调递增的 revision 收敛 store/pendingLocal/localStorage/服务端四副本写入竞争，防止旧版本覆盖新草稿，并统一从 storage-keys 读取存储键。
- * @updated 2026-12-26T02:22:00-06:00
+ * @updated 2027-01-01T00:49:23+08:00
  */
 import {
   composerTextLimit,
@@ -19,6 +19,7 @@ import {
   composerReferencesSchema,
   leadingSlashSelection,
   matchComposerReferences,
+  resolveComposerMentions,
 } from '@shared/sessions/composer-references';
 import { appendInlineQuote, parseSearchChargeLimit } from '@features/chat';
 import { draftSelectionLimit } from '@features/extensions';
@@ -377,7 +378,8 @@ export async function submitDraft(
     throw new Error(
       getTranslator('extensions')('inheritance.selectionLimit', { count: draftSelectionLimit }),
     );
-  const text = formatMessageText(input.text, messageQuotes);
+  const { text: bodyText, ...mentions } = resolveComposerMentions(input.text, composerReferences);
+  const text = formatMessageText(bodyText, messageQuotes);
   if (text.length > composerTextLimit)
     throw new Error(getTranslator('navigation')('drafts.inputTooLong'));
   const payload: Omit<SessionMessageBody, 'idempotencyKey'> = workspaceFree
@@ -393,6 +395,7 @@ export async function submitDraft(
       }
     : {
         ...input,
+        ...mentions,
         text,
         extensionSelections,
         ...(slashSelection && sideChatMode !== 'discussion'

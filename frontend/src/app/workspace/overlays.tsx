@@ -1,7 +1,7 @@
 /**
  * @file 组合工作台的弹窗、抽屉、会话切换器与提示条。
- * @implementation 集中渲染导航/变更抽屉、项目选择器、会话管理弹窗与全局通知条，减轻 Workspace 主组件体积。
- * @updated 2026-12-17T22:05:00+08:00
+ * @implementation 统一装配工作区浮层，片段工作台兼顾已打开会话与项目草稿的项目上下文。
+ * @updated 2026-12-31T22:57:00+08:00
  */
 import { lazy, Suspense, type ComponentProps, type MutableRefObject, type ReactNode } from 'react';
 import type { Project, Session } from '@shared/types';
@@ -176,7 +176,7 @@ export function WorkspaceOverlays({
       {snippetStudioOpen ? (
         <Suspense fallback={null}>
           <SnippetStudioDialog
-            activeProjectId={snapshot?.project?.id ?? null}
+            activeProjectId={snapshot?.project?.id ?? sideProps.project?.id ?? null}
             onAskAi={(prompt) => {
               const projectId = snapshot?.project?.id ?? null;
               const draftId =

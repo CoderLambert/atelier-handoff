@@ -1,7 +1,7 @@
 /**
  * @file 提供前端 API 响应中会话、工作区、消息队列与快照的结构化校验 Schema。
  * @implementation 面向服务端 JSON 线协议做前向兼容校验（z.looseObject），避免对历史持久化会话施加输入表单约束。
- * @updated 2026-12-14T21:10:00-08:00
+ * @updated 2027-01-01T00:49:23+08:00
  */
 import { z } from 'zod';
 import { installedExternalPluginSchema, pluginPreferencesSchema } from '@shared/plugins';
@@ -19,6 +19,7 @@ import type { BashExecution } from '@shared/run/bash-execution';
 import { approvalModeSchema } from '@shared/run/permission-tier';
 import type { Subagent } from '@shared/run/subagents';
 import type { ComposerReference } from '@shared/sessions/composer-references';
+import { subagentBindingsSchema } from '@shared/subagents/schema';
 import type { MessageQuote } from '@shared/sessions/message-quotes';
 import type { TranscriptPart } from '@shared/sessions/ordered-transcript';
 import { planModeSchema, type SessionPlanMode } from '@shared/sessions/session-commands';
@@ -62,7 +63,8 @@ const messageQuoteWireSchema: z.ZodType<MessageQuote> = z.looseObject({
 });
 
 const composerReferenceWireSchema: z.ZodType<ComposerReference> = z.looseObject({
-  kind: z.enum(['skill', 'command', 'file', 'quote']),
+  kind: z.enum(['skill', 'command', 'file', 'quote', 'agent']),
+  binding: subagentBindingsSchema.element.optional(),
   text: z.string(),
   start: z.number(),
   end: z.number(),

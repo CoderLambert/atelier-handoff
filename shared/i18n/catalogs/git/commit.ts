@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 提交与差异视图双语词条。
- * @implementation 维护 commit 与 diff 词条。
- * @updated 2026-12-29T00:54:00-08:00
+ * @implementation 维护提交、差异与单文件只读模型审查词条。
+ * @updated 2026-12-31T22:57:00+08:00
  */
 export const gitCommit = {
   'commit.ai': ['AI 提交', 'AI commit'],
@@ -98,6 +98,29 @@ export const gitCommit = {
   'diff.commit': ['提交 {{oid}} 的差异', 'Diff for commit {{oid}}'],
   'diff.binary': ['二进制文件已变动。', 'Binary file changed.'],
   'diff.preview': ['差异预览', 'Diff preview'],
+  'diff.review.start': ['用模型审查此 Diff', 'Review this diff with AI'],
+  'diff.review.notice': [
+    '仅发送当前差异给模型，只读，不提交。',
+    'Sends only this diff to the model. Read-only, no commits.',
+  ],
+  'diff.review.pending': ['模型正在审查…', 'Reviewing diff…'],
+  'diff.review.empty': [
+    '模型未报告问题，仍需人工核对。',
+    'No findings reported. Please verify manually.',
+  ],
+  'diff.review.failed': [
+    '未能获取有效的审查结果，请重试。',
+    'No valid review received. Please try again.',
+  ],
+  'diff.review.invalid': [
+    '请检查差异内容，最多 48,000 个字符。',
+    'Check the diff content. Limit: 48,000 characters.',
+  ],
+  'diff.review.expired': [
+    '差异或版本已变化，请重新审查。',
+    'The diff or version changed. Run a new review.',
+  ],
+  'diff.review.evidence': ['证据', 'Evidence'],
   'diff.change': ['变动', 'Change'],
   'diff.content': ['内容', 'Content'],
   'diff.empty': ['此项没有可显示的差异。', 'There is no diff to display.'],

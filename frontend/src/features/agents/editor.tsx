@@ -1,12 +1,12 @@
 /**
  * @file 提供智能体配置编辑对话框。
- * @implementation 管理配置草稿、依赖刷新和版本冲突，在保存前重新检查依赖，并处理放弃更改确认。
- * @updated 2026-12-11T07:18:00-08:00
+ * @implementation 管理配置草稿、依赖刷新和版本冲突，自动委派须对即将保存的版本单独勾选。
+ * @updated 2026-12-31T23:18:00+08:00
  */
 import { OptionsSelect } from '@components/options-select';
 import { useUiTranslation } from '@/i18n';
 import { useId, useRef, useState, type FormEvent } from 'react';
-import type { AgentCard, AgentConfig } from '@shared/types';
+import { canAutoDelegate, type AgentCard, type AgentConfig } from '@shared/agents';
 import { Plus, RefreshCw } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { Checkbox } from '@components/ui/checkbox';
@@ -59,6 +59,10 @@ export function AgentEditor({
     const base = structuredClone(initialItem?.config ?? initialConfig(template));
     return initialItem || !initialDraft ? base : { ...base, ...structuredClone(initialDraft) };
   });
+  // Only a click on this exact draft counts. Imports, edits and reloads cannot carry consent.
+  const [confirmedDraft, setConfirmedDraft] = useState<AgentConfig>();
+  const eligible = canAutoDelegate(config);
+  const allowAutoDelegate = eligible && confirmedDraft === config;
   const [working, setWorking] = useState(false);
   const lock = useRef(false);
   const [error, setError] = useState('');
@@ -71,7 +75,7 @@ export function AgentEditor({
   const archived = Boolean(item?.archived || latest?.archived);
   const missing = Boolean(item && agents.isSuccess && !latest);
   const busy = working || save.isPending;
-  const dirty = JSON.stringify(config) !== baseline;
+  const dirty = allowAutoDelegate || JSON.stringify(config) !== baseline;
   const issues = extensions.data ? dependencyIssues(config, extensions.data) : [];
   const badCapabilities = config.mode === 'readonly' && config.capabilities.some(needsEdit);
   const blocked = Boolean(
@@ -134,6 +138,7 @@ export function AgentEditor({
     if (lock.current || blocked || refresh || replacement || discard) return;
     const prepared: AgentConfig = {
       ...config,
+      allowAutoDelegate,
       name: config.name.trim(),
       description: config.description.trim(),
       instructions: config.instructions.trim(),
@@ -367,6 +372,24 @@ export function AgentEditor({
             ) : null}
             {extensions.data ? (
               <AgentDependencies config={config} items={extensions.data} onChange={change} />
+            ) : null}
+            {item?.config.allowAutoDelegate ? (
+              <p className="agent-help">{t('agentEditor.autoDelegateCurrent')}</p>
+            ) : null}
+            {!archived ? (
+              <label className="agent-check agent-capability">
+                <Checkbox
+                  aria-labelledby={`${id}-delegate`}
+                  aria-describedby={`${id}-delegate-help`}
+                  checked={allowAutoDelegate}
+                  disabled={!eligible || revisionChanged || missing}
+                  onCheckedChange={(checked) => setConfirmedDraft(checked ? config : undefined)}
+                />
+                <span>
+                  <strong id={`${id}-delegate`}>{t('agentEditor.autoDelegate')}</strong>
+                  <small id={`${id}-delegate-help`}>{t('agentEditor.autoDelegateHelp')}</small>
+                </span>
+              </label>
             ) : null}
           </fieldset>
           <AgentProblems issues={issues} label={t('agentEditor.dependencyProblems')} />

@@ -1,7 +1,7 @@
 /**
  * @file 提供应用级 Skill 与项目扩展管理页面。
- * @implementation 分开管理应用库、本机继承和旧项目 Skill 复制，保留项目命令、MCP 和 Hooks 的入口。
- * @updated 2026-12-26T12:20:00-06:00
+ * @implementation 分开管理应用库、本机继承和旧项目 Skill 复制，同时公开聊天点名范围与候选入口。
+ * @updated 2026-12-31T22:47:00+08:00
  */
 import { useCallback, useState } from 'react';
 import { Copy, FolderPlus, Monitor, Puzzle } from 'lucide-react';
@@ -224,3 +224,4 @@ export {
   removeDraftSkill,
 } from './inheritance/model';
 export type { PickerShortcutItem } from './picker/types';
+export { agentMentions, isAgentsCommand, messageQuoteLines } from './picker/mentions';

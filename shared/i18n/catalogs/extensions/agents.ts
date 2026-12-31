@@ -1,7 +1,7 @@
 /**
  * @file 定义智能体管理、编辑器与诊断问题双语词条。
- * @implementation 维护 agents、agentEditor 与 agentIssue 词条。
- * @updated 2026-12-26T02:15:00-06:00
+ * @implementation 维护 agents、agentEditor 与 agentIssue 词条，包含项目版本委派授权、原生角色草稿和诊断。
+ * @updated 2027-01-01T00:57:00+08:00
  */
 export const extensionsAgents = {
   'agents.pageTitle': ['项目智能体', 'Project agents'],
@@ -16,6 +16,137 @@ export const extensionsAgents = {
   'agents.active': ['可用智能体', 'Available agents'],
   'agents.archived': ['已归档', 'Archived'],
   'agents.create': ['创建智能体', 'Create agent'],
+  'agents.nativeCreate': ['新建原生角色', 'New native agent'],
+  'agents.nativeCatalog': ['原生角色 · {{total}}', 'Native agents · {{total}}'],
+  'agents.nativeCatalogError': [
+    '无法读取原生角色，请刷新目录。',
+    'Could not load native agents. Refresh the catalog.',
+  ],
+  'agents.nativeIncomplete': [
+    '目录存在扫描或兼容性问题，请核对文件并刷新。',
+    'Scan or compatibility issues detected. Check the files and refresh.',
+  ],
+  'agents.nativeHint': [
+    '项目：{{project}}。只新建 Claude Code 文件，不覆盖已有文件，不启动角色。',
+    'Project: {{project}}. Creates a Claude Code file without overwriting existing files or running the agent.',
+  ],
+  'agents.nativeMethod': ['起草方式', 'Draft method'],
+  'agents.nativeForm': ['表单', 'Form'],
+  'agents.nativeSource': ['Markdown 源码', 'Markdown source'],
+  'agents.nativeSourceConflict': [
+    '已有手动编辑的源码。请选择要继续编辑的版本，保存前需重新预览。',
+    'You edited the Markdown. Choose which version to continue editing, then preview it again before saving.',
+  ],
+  'agents.nativeKeepSource': ['保留我的源码', 'Keep my Markdown'],
+  'agents.nativeReplaceSource': ['使用新版本', 'Use new version'],
+  'agents.nativeChat': ['从对话导入', 'From chat'],
+  'agents.nativeScope': ['保存范围', 'Destination'],
+  'agents.nativePersonal': ['个人', 'Personal'],
+  'agents.nativePersonalHint': [
+    '个人目录仅支持复制，请自行保存文件。',
+    'Personal drafts are copy-only. Save the file manually.',
+  ],
+  'agents.nativeFile': ['文件名（.md）', 'File name (.md)'],
+  'agents.nativeExampleName': ['例如：api-reviewer', 'e.g. api-reviewer'],
+  'agents.nativeExampleFile': ['例如：api-reviewer.md', 'e.g. api-reviewer.md'],
+  'agents.nativeExampleModel': ['例如：inherit', 'e.g. inherit'],
+  'agents.nativeTools': ['声明工具', 'Declared tools'],
+  'agents.nativeToolsHint': [
+    '用逗号分隔工具名。项目保存仅支持 Read、Glob、Grep，其他工具请手动配置。',
+    'Separate tool names with commas. Project saves support only Read, Glob and Grep. Configure other tools manually.',
+  ],
+  'agents.nativeModel': ['模型（可选）', 'Model (optional)'],
+  'agents.nativeTurns': ['最大轮次（1–100，可选）', 'Max turns (1–100, optional)'],
+  'agents.nativePaste': [
+    'Markdown 原文或 preview_subagent JSON',
+    'Markdown or preview_subagent JSON',
+  ],
+  'agents.nativeImportHint': [
+    '载入会替换源码。粘贴原文时请核对文件名和范围。对话回执不能授权保存。',
+    'Loading replaces the source. Check the file name and scope for pasted Markdown. Chat receipts cannot authorize saves.',
+  ],
+  'agents.nativeInvalidReceipt': [
+    '请粘贴以 --- 开头的 Markdown 原文或完整的 preview_subagent 成功回执。',
+    'Paste Markdown starting with --- or a complete successful preview_subagent receipt.',
+  ],
+  'agents.nativeLoad': ['载入草稿', 'Load draft'],
+  'agents.nativeSessions': [
+    '选择项目主会话，读取已保存的草稿',
+    'Select a project conversation to read saved drafts',
+  ],
+  'agents.nativeSessionError': [
+    '无法读取会话，请改用粘贴。',
+    'Could not read the conversation. Paste a draft instead.',
+  ],
+  'agents.nativeNoSessions': ['暂无项目主会话。', 'No project conversations yet.'],
+  'agents.nativeNoReceipts': [
+    '没有完整、成功的 preview_subagent 回执。',
+    'No complete, successful preview_subagent receipts.',
+  ],
+  'agents.nativePreview': ['预览', 'Preview'],
+  'agents.nativeReviewHint': [
+    '预览后核对完整文件和工具。切换方式或修改草稿需重新预览。请勿填写凭据。',
+    'Review the full file and tools before saving. Preview again after edits or switching methods. Do not include credentials.',
+  ],
+  'agents.nativeToolPreview': [
+    '编辑模式工具预览（不授予权限）：{{tools}}',
+    'Edit mode tool preview (not a grant): {{tools}}',
+  ],
+  'agents.nativeWarning.unmappedFields': [
+    '含未映射字段，宿主无法完整应用。',
+    'Some fields are not mapped by the host.',
+  ],
+  'agents.nativeWarning.toolsRestricted': [
+    '部分工具被限制或无法识别。',
+    'Some tools are restricted or unrecognized.',
+  ],
+  'agents.nativeWarning.toolsInherited': [
+    '未指定工具，将继承上级工具。',
+    'Tools are omitted and will be inherited.',
+  ],
+  'agents.nativeWarning.noTools': ['没有可用工具。', 'No tools available.'],
+  'agents.nativeWarning.emptyInstructions': ['缺少工作指令。', 'Instructions are empty.'],
+  'agents.nativeWarning.modelUnverified': [
+    '尚未验证模型可用性。',
+    'Model availability has not been verified.',
+  ],
+  'agents.nativeManual': [
+    '草稿含受限或高风险配置，或未获得写入确认。仅可复制后手动保存。',
+    'This draft has restricted or high-risk settings, or lacks write confirmation. Copy and save it manually.',
+  ],
+  'agents.nativeCopy': ['复制 Markdown', 'Copy Markdown'],
+  'agents.nativeCopied': ['已复制', 'Copied'],
+  'agents.nativeCopyFailed': [
+    '复制失败，请手动选择源码。',
+    'Copy failed. Select the source manually.',
+  ],
+  'agents.nativeInvalidFile': [
+    '请填写单层 .md 文件名，仅用英文字母、数字、连字符或下划线，以字母或数字开头。',
+    'Enter a single .md file name using letters, digits, hyphens or underscores. Start with a letter or digit.',
+  ],
+  'agents.nativeInvalidInput': [
+    '请检查 {{field}}。名称用小写英文或数字，可用连字符分隔；介绍、指令和工具不能为空。',
+    'Check {{field}}. Use lowercase letters or digits with optional hyphens for names. Description, instructions and tools are required.',
+  ],
+  'agents.nativePreviewError': [
+    '预览失败，已保留草稿。{{error}}',
+    'Preview failed. Your draft is preserved. {{error}}',
+  ],
+  'agents.nativeSaveError': [
+    '未确认保存结果，已保留草稿。请检查目标文件并重新预览。{{error}}',
+    'Save not confirmed. Your draft is preserved. Check the target file and preview again. {{error}}',
+  ],
+  'agents.nativeChecking': ['正在预览…', 'Previewing…'],
+  'agents.nativeSaving': ['正在保存…', 'Saving…'],
+  'agents.nativeConfirm': ['确认保存到项目', 'Confirm project save'],
+  'agents.nativeSaved': [
+    '已保存 {{target}} 并重新读取目录。',
+    'Saved {{target}} and reloaded the catalog.',
+  ],
+  'agents.nativeRefreshNeeded': [
+    '已保存 {{target}}，但重载失败。请刷新目录，不要重复保存。',
+    'Saved {{target}}, but reload failed. Refresh the catalog instead of saving again.',
+  ],
   'agents.importGithub': ['从 GitHub 导入', 'Import from GitHub'],
   'agents.importGithubTitle': ['从 GitHub 仓库导入智能体', 'Import Agent from GitHub'],
   'agents.importGithubDescription': [
@@ -176,6 +307,18 @@ export const extensionsAgents = {
   'agentEditor.invalidCapabilities': [
     '只读模式不能启用修改文件或执行命令，请调整运行模式。',
     'Read-only mode cannot modify files or run commands. Change the run mode.',
+  ],
+  'agentEditor.autoDelegate': [
+    '允许主会话自动委派给本次保存的版本',
+    'Allow the main session to delegate automatically to this new version',
+  ],
+  'agentEditor.autoDelegateHelp': [
+    '仅限受控只读任务。请填写一句话介绍，设为只读，只选读取文件、搜索中的一项或两项，且不添加 Skill 或 MCP。用途描述会进入模型上下文，请勿包含敏感信息。修改后需重新勾选。',
+    'Only controlled read-only tasks are allowed. Fill in the short introduction, select read-only mode and enable only reading files, searching or both. Remove all skills and MCP tools. The introduction enters the model context, so omit sensitive information. Check again after any edits.',
+  ],
+  'agentEditor.autoDelegateCurrent': [
+    '已发布版本已勾选自动委派，新版本不会继承。',
+    'The published version opted in. New versions do not inherit this choice.',
   ],
   'agentEditor.dependenciesTitle': ['项目依赖', 'Project dependencies'],
   'agentEditor.dependenciesHelp': [

@@ -1,7 +1,7 @@
 /**
  * @file 子任务执行记录归组与审批来源解析。
- * @implementation 按会话和运行切片聚合运行关联的子任务工具调用与权限，解析审批对应的子任务来源。
- * @updated 2026-11-27T19:30:00+08:00
+ * @implementation 按会话和运行切片聚合运行关联的子任务工具调用与权限，仅从派发快照解析审批对应的子任务身份。
+ * @updated 2026-12-31T22:47:00+08:00
  */
 import type { Subagent } from '@shared/run/subagents';
 import type { Permission, Run, ToolCall } from '@shared/types';
@@ -22,6 +22,18 @@ export interface SubagentWork {
   permissions: Permission[];
 }
 
+export function dispatchIdentity(subagent: Subagent) {
+  const name =
+    'displayName' in subagent && typeof subagent.displayName === 'string'
+      ? subagent.displayName.trim()
+      : undefined;
+  const type =
+    'agentType' in subagent && typeof subagent.agentType === 'string'
+      ? subagent.agentType.trim()
+      : undefined;
+  return name && type && name !== type ? `${name} (${type})` : name || type;
+}
+
 export function permissionSubagentSource(
   snapshot: RunWorkInput,
   permission: Permission,
@@ -40,7 +52,9 @@ export function permissionSubagentSource(
     (item) =>
       item.id === id && item.sessionId === permission.sessionId && item.runId === permission.runId,
   );
-  return { id, title: subagent?.title || id };
+  const identity = subagent && dispatchIdentity(subagent);
+  const task = subagent?.title || id;
+  return { id, title: identity && identity !== task ? `${identity} · ${task}` : task };
 }
 
 export function groupRunWork(snapshot: RunWorkInput, run: Run) {

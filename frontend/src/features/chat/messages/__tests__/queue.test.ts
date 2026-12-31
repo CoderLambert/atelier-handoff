@@ -1,7 +1,7 @@
 /**
  * @file 验证会话消息队列的前端契约、操作和展示。
  * @implementation 使用传输替身、独立 QueryClient 和静态渲染检查插入、恢复与复核请求、状态展示、正文展开及会话精准刷新。
- * @updated 2026-11-27T02:25:28+08:00
+ * @updated 2027-01-01T00:49:23+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -9,6 +9,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MutationObserver, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Run, SessionMessageQueue } from '@shared/types';
+import { TooltipProvider } from '@components/ui/tooltip';
+import { composerReferencesSchema } from '@shared/sessions/composer-references';
+import { sessionSchema } from '@/api/session-schemas';
 import { ApiError } from '@/api/client';
 import { actions, store } from '@/app/store';
 import { emptyDraft, readDraft, submitDraft } from '@/app/drafts';
@@ -59,13 +62,17 @@ function renderQueue(value: SessionMessageQueue, archived = false, available = t
       createElement(
         QueryClientProvider,
         { client },
-        createElement(MessageQueue, {
-          sessionId: 'session',
-          queue: value,
-          archived,
-          available,
-          activeRun: run,
-        }),
+        createElement(
+          TooltipProvider,
+          null,
+          createElement(MessageQueue, {
+            sessionId: 'session',
+            queue: value,
+            archived,
+            available,
+            activeRun: run,
+          }),
+        ),
       ),
     );
   } finally {
@@ -129,6 +136,51 @@ test('draft sends a pinned slash choice without leaking or retaining its inline 
   } finally {
     store.dispatch(actions.dropDraft(sessionId));
     store.dispatch(actions.dropDraft('inline-slash-fixture'));
+  }
+});
+
+test('draft sends only active picked identities and disambiguates legacy file references', async () => {
+  const binding = { id: 'original', version: 'v1', slug: 'api', source: 'project_file' } as const;
+  const token = '@agent-api';
+  const text = `${token} ${token} @agent-docs \`${token}\``;
+  const sessionId = 'new:picked-role';
+  const draft = {
+    ...emptyDraft(),
+    text,
+    composerReferences: [
+      { kind: 'file' as const, text: token, start: 0, end: 10 },
+      { kind: 'agent' as const, text: token, start: 11, end: 21, binding },
+      {
+        kind: 'agent' as const,
+        text: token,
+        start: text.lastIndexOf(token),
+        end: text.length - 1,
+        binding: { ...binding, version: 'other' },
+      },
+    ],
+  };
+  const composerReferences = composerReferencesSchema.parse(draft.composerReferences);
+  const restored = sessionSchema.parse({
+    id: sessionId,
+    projectId: 'project',
+    title: 'S',
+    status: 'active',
+    sdkSessionId: null,
+    createdAt: 'now',
+    updatedAt: 'now',
+    draft: { ...draft, composerReferences },
+  });
+  try {
+    await submitDraft(sessionId, restored.draft, async ({ body }) => {
+      assert.deepEqual(body.subagentSelections, [binding]);
+      assert.equal(body.text, '@./agent-api @agent-api @agent-docs `@agent-api`');
+      assert.equal('subagentBindings' in body, false);
+      assert.equal('composerReferences' in body, false);
+      return { queuedMessage: { id: 'queued', text: body.text, createdAt: 'now', error: null } };
+    });
+  } finally {
+    store.dispatch(actions.dropDraft(sessionId));
+    store.dispatch(actions.dropDraft('picked-role'));
   }
 });
 

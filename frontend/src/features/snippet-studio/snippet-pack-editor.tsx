@@ -1,7 +1,7 @@
 /**
  * @file 渲染代码片段工作台中间主编辑区，包括紧凑包上下文栏、单行可滚动片段标签条、核心字段+Monaco代码正文与可折叠高级元数据。
- * @implementation 复用 CodeEditorMonaco、SegmentedRadioGroup、SnippetPrimaryFields、SnippetBodyEditor 与 SnippetMetadataForm，消除多行标签堆砌与表单挤压。
- * @updated 2026-12-30T19:19:00+08:00
+ * @implementation 可视化模式按当前片段挂载模型预览，仅在用户明确采纳时通过现有正文编辑回调修改本地草稿。
+ * @updated 2026-12-31T22:57:00+08:00
  */
 import { lazy, Suspense, useRef, type KeyboardEvent } from 'react';
 import { Copy, Lock, Plus, Trash2 } from 'lucide-react';
@@ -19,6 +19,7 @@ import { SegmentedRadioGroup } from '@components/ui/segmented-radio-group';
 import { AppTooltip } from '@components/ui/tooltip';
 import { useUiTranslation } from '@/i18n';
 import { SnippetBodyEditor } from './snippet-body-editor';
+import { SnippetGeneration } from './snippet-generation';
 import { SnippetMetadataForm, SnippetPrimaryFields } from './snippet-metadata-form';
 
 const CodeEditorMonaco = lazy(() => import('@components/code/code-editor-monaco'));
@@ -28,6 +29,7 @@ export interface SnippetPackEditorProps {
   readonly isReadOnly: boolean;
   readonly isNewDraft: boolean;
   readonly projectId: string | null;
+  readonly previewVersion?: string;
   readonly draftScope: WritableSnippetLayer;
   readonly onDraftScopeChange: (scope: WritableSnippetLayer) => void;
   readonly onCloneToLayer: (scope: WritableSnippetLayer) => void;
@@ -48,6 +50,7 @@ export function SnippetPackEditor({
   isReadOnly,
   isNewDraft,
   projectId,
+  previewVersion,
   draftScope,
   onDraftScopeChange,
   onCloneToLayer,
@@ -310,6 +313,26 @@ export function SnippetPackEditor({
                   readOnly={isReadOnly}
                   onChange={onUpdateSnippet}
                 />
+                {!projectId ? (
+                  <p className="text-xs text-muted-foreground">
+                    {t('snippetStudio.generate.noProject')}
+                  </p>
+                ) : previewVersion ? (
+                  <SnippetGeneration
+                    key={JSON.stringify([
+                      projectId,
+                      draftScope,
+                      draftPack.id,
+                      selectedSnippetIdx,
+                      isReadOnly,
+                    ])}
+                    projectId={projectId}
+                    baseline={previewVersion}
+                    pack={draftPack}
+                    snippet={activeSnippet}
+                    onAccept={isReadOnly ? undefined : onUpdateSnippet}
+                  />
+                ) : null}
                 <SnippetBodyEditor
                   value={normalizeSnippetBody(activeSnippet.body)}
                   language={activeLanguage}
