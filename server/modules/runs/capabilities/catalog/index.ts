@@ -1,7 +1,7 @@
 /**
  * @file 提供与 Claude SDK 无关的运行工具目录。
- * @implementation 仅向可信派发层提供按公开名索引的处理器，严格投影失败的工具保留服务端诊断，不降低参数约束。
- * @updated 2027-01-01T02:20:00+08:00
+ * @implementation 只向可信派发层提供按公开名索引的处理器，将已校验的会话上下文和取消信号传入领域工具，保留投影失败诊断。
+ * @updated 2027-01-01T02:43:47+08:00
  */
 import { runScopeKey } from '#shared/run/scope.js';
 import type { RunMcpToolHost } from '#server/modules/runs/mcp-tools/types.js';
@@ -56,7 +56,7 @@ export function buildRunToolCatalog(host: RunMcpToolHost): {
             signal.throwIfAborted();
             await host.verifyDispatch();
             signal.throwIfAborted();
-            const result = await handler(args, context.toolCallId, context.sdkPromptId);
+            const result = await handler(args, context.toolCallId, context.sdkPromptId, context);
             if (host.run.sideChat) {
               signal.throwIfAborted();
               await host.verifyDispatch();

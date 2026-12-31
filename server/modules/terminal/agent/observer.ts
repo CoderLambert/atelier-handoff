@@ -1,11 +1,12 @@
 /**
  * @file 提供面向 Agent 的终端列表投影与统一快照/等待编排原语。
- * @implementation 支持立即读屏、多模式折叠前匹配、300s 长任务等待、screenHash/sinceHash 未变化去重、alternate 强制降级的 waitForIdle、交互提示与静默早醒，以及密码提示与退出提前收敛。
- * @updated 2026-12-24T23:55:00+08:00
+ * @implementation 按会话生成含宿主私有附着凭据的列表，在脱敏后匹配等待条件，保留 OSC 空闲、静默、交互提示、退出与增量快照。
+ * @updated 2027-01-01T02:43:47+08:00
  */
 import { createHash } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
+import { terminalAttachment } from '#shared/terminal/agent.js';
 import type {
   AgentTerminalListItem,
   TerminalSnapshotOptions,
@@ -129,8 +130,8 @@ function toSnapshotResult(
 
   return {
     terminalId: record.terminalId,
-    shellName: record.shellName,
-    ...(record.title ? { title: record.title } : {}),
+    shellName: redactSecrets(record.shellName, 'diagnostic'),
+    ...(record.title ? { title: redactSecrets(record.title, 'diagnostic') } : {}),
     state: record.state,
     reason,
     matched,
@@ -141,8 +142,8 @@ function toSnapshotResult(
     cols: data.cols,
     rows: data.rows,
     cursor: data.cursor,
-    liveCwd: data.osc.liveCwd,
-    remoteHost: data.osc.remoteHost,
+    liveCwd: data.osc.liveCwd && redactSecrets(data.osc.liveCwd, 'diagnostic'),
+    remoteHost: data.osc.remoteHost && redactSecrets(data.osc.remoteHost, 'diagnostic'),
     commandPhase: data.osc.phase,
     ...(commandElapsedMs !== undefined ? { commandElapsedMs } : {}),
     ...(sinceLastOutputMs !== undefined ? { sinceLastOutputMs } : {}),
@@ -191,16 +192,31 @@ export function listAgentTerminals(
       remoteHost: null,
       commandStartedAtMs: null,
     };
+    const attachment = entry.attachment;
+    const inputSeq = attachment?.inputSeq ?? 0;
     items.push({
+      [terminalAttachment]: {
+        sessionId,
+        projectId: record.projectId,
+        worktreeId: record.workspaceId,
+        attachmentId: attachment?.ready && !attachment.closed ? attachment.id : null,
+        inputSeq,
+        isCurrent: () =>
+          entry.attachment === attachment &&
+          !!attachment?.ready &&
+          !attachment.closed &&
+          attachment.inputSeq === inputSeq &&
+          !isTerminalClosedOrClosing(entry.record.state),
+      },
       terminalId: record.terminalId,
-      shellName: record.shellName,
-      ...(record.title ? { title: record.title } : {}),
+      shellName: redactSecrets(record.shellName, 'diagnostic'),
+      ...(record.title ? { title: redactSecrets(record.title, 'diagnostic') } : {}),
       state: record.state,
       cols: record.cols,
       rows: record.rows,
-      initialCwd: record.initialCwd,
-      liveCwd: osc.liveCwd,
-      remoteHost: osc.remoteHost,
+      initialCwd: redactSecrets(record.initialCwd, 'diagnostic'),
+      liveCwd: osc.liveCwd && redactSecrets(osc.liveCwd, 'diagnostic'),
+      remoteHost: osc.remoteHost && redactSecrets(osc.remoteHost, 'diagnostic'),
       bufferType: entry.screen?.bufferType() ?? 'normal',
       commandPhase: osc.phase,
       lastExitCode: osc.lastExitCode,
@@ -224,7 +240,9 @@ export async function captureTerminalSnapshot(
   const signal = options.signal;
   signal?.throwIfAborted();
 
-  const matcher = buildPatternsMatcher(options.pattern, options.patterns, options.isRegex);
+  const match = buildPatternsMatcher(options.pattern, options.patterns, options.isRegex);
+  // Even a boolean match against unredacted data would let a caller probe a secret.
+  const matcher = match && ((text: string) => match(redactSecrets(text, 'diagnostic')));
   const sinceHash = options.sinceHash;
   const readOptions: TerminalReadScreenOptions = {
     view: options.view,

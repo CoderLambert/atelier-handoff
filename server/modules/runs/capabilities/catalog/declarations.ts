@@ -1,7 +1,7 @@
 /**
  * @file 将各域的注册操作收集为中立工具声明。
- * @implementation 仅将各域最终推入列表的句柄绑定到声明，避免保留过滤前的处理器和解析器。
- * @updated 2027-01-01T02:20:00+08:00
+ * @implementation 只绑定各域最终注册的声明，单独传递宿主解析的执行上下文，保持 Claude 的旧调用方式。
+ * @updated 2027-01-01T02:43:47+08:00
  */
 import { z } from 'zod';
 import { allWorkbenchActions } from '#shared/actions/index.js';
@@ -11,6 +11,7 @@ import type {
   McpTools,
   ToolRegistration,
 } from '#server/modules/runs/mcp-tools/types.js';
+import type { ToolExecutionContext } from '../contract/types.js';
 import type { Declaration } from './types.js';
 
 export const readOnlyBuiltins: ReadonlySet<string> = new Set([
@@ -62,6 +63,7 @@ export function createCollector() {
         args: z.infer<z.ZodObject<S>>,
         id: string,
         sdkPromptId?: string,
+        context?: ToolExecutionContext,
       ) => Promise<unknown>,
       extras?: CustomToolExtras,
       metadata?: Parameters<CustomToolRegistrar>[5],
@@ -75,8 +77,8 @@ export function createCollector() {
         extras,
         ...(metadata ?? builtin(ownerId, name, extras)),
         // Both transports parse this same shape before entering the domain handler.
-        handler: (args, id, sdkPromptId) =>
-          handler(args as z.infer<z.ZodObject<S>>, id, sdkPromptId),
+        handler: (args, id, sdkPromptId, context) =>
+          handler(args as z.infer<z.ZodObject<S>>, id, sdkPromptId, context),
       });
       return handle;
     };
