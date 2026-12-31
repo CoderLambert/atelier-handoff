@@ -1,7 +1,7 @@
 /**
  * @file 管理对话滚动跟随、离底回底提示与新消息状态。
- * @implementation 结合滚动方向与距底距离避免流式内容撑高时误脱钩；支持离底常驻回底按钮、标记展开暂停跟随以及发送消息后强制回底。
- * @updated 2026-12-10T08:48:00-08:00
+ * @implementation 结合滚动方向与距底距离避免流式内容撑高时误脱钩；支持离底常驻回底按钮、标记展开暂停跟随、发送消息后强制回底，并在渲染进程内恢复各会话位置。
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import type { Message } from '@shared/types';
@@ -63,6 +63,9 @@ export function hasAppendedUserMessage(
   );
 }
 
+const rememberedPositions = new Map<string, number>();
+const rememberedPositionLimit = 64;
+
 export function useAutoFollowScroll({
   messages,
   runs,
@@ -71,8 +74,10 @@ export function useAutoFollowScroll({
   artifacts,
   permissions,
   scrollToBottomRequest = 0,
+  positionKey,
 }: Pick<Snapshot, 'messages' | 'runs' | 'tools' | 'subagents' | 'artifacts' | 'permissions'> & {
   scrollToBottomRequest?: number;
+  positionKey: string;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   const thread = useRef<HTMLDivElement>(null);
@@ -123,6 +128,26 @@ export function useAutoFollowScroll({
       nearBottom.current = false;
     }
   }, []);
+
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    if (!element) return;
+    const savedTop = rememberedPositions.get(positionKey);
+    nearBottom.current = savedTop === undefined;
+    if (savedTop !== undefined) {
+      element.scrollTop = savedTop;
+      lastScrollTop.current = element.scrollTop;
+    }
+    return () => {
+      rememberedPositions.delete(positionKey);
+      if (nearBottom.current) return;
+      rememberedPositions.set(positionKey, lastScrollTop.current);
+      if (rememberedPositions.size > rememberedPositionLimit) {
+        const oldest = rememberedPositions.keys().next().value;
+        if (oldest !== undefined) rememberedPositions.delete(oldest);
+      }
+    };
+  }, [positionKey]);
 
   useLayoutEffect(() => {
     const nextUserMessage = {

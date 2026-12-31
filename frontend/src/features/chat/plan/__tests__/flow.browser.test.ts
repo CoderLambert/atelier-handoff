@@ -1,13 +1,15 @@
 /**
  * @file 验证桌面规划的编辑器、快照、评审及修订预览。
- * @implementation 通过 Playwright component project 运行真实 React、Lexical、查询与工作区面板，以延迟 HTTP 夹具验证命令入口、草稿隔离、附件限制及服务端规划和评审状态。
- * @updated 2026-12-30T23:59:00+08:00
+ * @implementation 使用真实 React、Lexical 和工作区面板验证窄栏输入布局、命令入口、草稿隔离及服务端规划和评审状态。
+ * @updated 2027-01-01T02:14:35+08:00
  */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import type { Route } from '@playwright/test';
 import type { Snapshot } from '@/api/types';
 import type { Draft, Run } from '@shared/types';
 import { expect, test } from '#e2e/component-fixtures.js';
-import { mountComponentBundle } from '#e2e/drivers/component-bundle.js';
+import { FRONTEND_ROOT, mountComponentBundle } from '#e2e/drivers/component-bundle.js';
 
 const at = '2026-11-30T00:00:00.000Z';
 const version = '22222222-2222-4222-8222-222222222222';
@@ -113,7 +115,7 @@ function responseGate() {
 }
 
 const ENTRY_CODE = `
-  import React, { useState } from 'react';
+  import React, { useRef, useState } from 'react';
   import { createRoot } from 'react-dom/client';
   import { Provider } from 'react-redux';
   import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -140,6 +142,8 @@ const ENTRY_CODE = `
   function Fixture() {
     const [sessionId, select] = useState('one');
     const [notice, setNotice] = useState('');
+    const [sideChatOpen, setSideChatOpen] = useState(false);
+    const sideChatTrigger = useRef(null);
     const [, refresh] = useState(0);
     const { t } = useUiTranslation('chat');
     const { data: snap } = useSessionSnapshot(sessionId);
@@ -184,6 +188,12 @@ const ENTRY_CODE = `
           draft={getDraft()}
           getDraft={getDraft}
           desktopCommands
+          sideChatToggle={{
+            pressed: sideChatOpen,
+            disabled: false,
+            triggerRef: sideChatTrigger,
+            onToggle: () => setSideChatOpen((open) => !open),
+          }}
           defaultModel="fixture"
           onOpenPlan={panel.openPlan}
           onDraftChange={(next) => {
@@ -234,6 +244,122 @@ const ENTRY_CODE = `
     </Provider>,
   );
 `;
+
+test('Composer fits a short narrow pane and grows with the draft', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const empty = snapshot('one', { ...draft, text: '' });
+
+  await page.route('**/api/**', async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname === '/api/sessions/one') return reply(route, { ...empty, runs: [] });
+    if (pathname === '/api/config') return reply(route, { config: run.config });
+    if (pathname === '/api/advisors') return reply(route, { items: [], domains: [], issues: [] });
+    return reply(route, {});
+  });
+
+  const css = ['composer.css', 'composer-toolbar.css'].map((name) =>
+    readFileSync(path.join(FRONTEND_ROOT, 'src/features/chat/styles', name), 'utf8'),
+  );
+  const mounted = await mountComponentBundle(page, {
+    bodyHtml: '<div id="app" style="width:320px"></div>',
+    headHtml: `<style>
+      * { box-sizing: border-box; }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+      :root { --text-xs: 12px; --text-base: 14px; --ui-size-sm: 30px; }
+      ${css.join('\n')}
+    </style>`,
+    entryCode: ENTRY_CODE,
+  });
+
+  try {
+    const composer = page.locator('.chat-composer');
+    const editor = composer.getByRole('textbox');
+    const launcher = composer.getByRole('button', { name: '添加或调用命令', exact: true });
+    const model = composer.getByRole('button', { name: '模型与推理深度', exact: true });
+    const mode = composer.getByRole('combobox', { name: '运行模式', exact: true });
+    const voice = composer.getByRole('button', { name: '语音输入', exact: true });
+    await editor.waitFor();
+
+    const measurements: Array<{ width: number; height: number; composer: number; editor: number }> =
+      [];
+    const layouts = [
+      { width: 320, height: 720, maximum: 68 },
+      { width: 460, height: 768, maximum: 68 },
+      { width: 460, height: 850, maximum: 68 },
+      { width: 770, height: 851, maximum: 120 },
+      { width: 770, height: 900, maximum: 120 },
+      { width: 896, height: 1080, maximum: 123 },
+    ];
+    for (const { width, height, maximum } of layouts) {
+      await page.setViewportSize({ width: height === 1080 ? 1920 : 1280, height });
+      await page.locator('#app').evaluate((node, value) => {
+        node.style.width = `${value}px`;
+      }, width);
+
+      const box = await composer.boundingBox();
+      const input = await editor.boundingBox();
+      if (!box || !input) throw new Error('Composer has no layout');
+      expect(box.height).toBeLessThanOrEqual(maximum);
+      expect(input.width).toBeGreaterThan(85);
+      measurements.push({ width, height, composer: box.height, editor: input.width });
+
+      for (const action of [launcher, mode, model, voice]) {
+        const control = await action.boundingBox();
+        if (!control) throw new Error('Composer control has no layout');
+        if (height <= 850) {
+          expect(
+            Math.abs(control.y + control.height / 2 - (input.y + input.height / 2)),
+          ).toBeLessThanOrEqual(3);
+        } else {
+          expect(control.y).toBeGreaterThanOrEqual(input.y + input.height);
+        }
+        expect(control.x).toBeGreaterThanOrEqual(box.x);
+        expect(control.x + control.width).toBeLessThanOrEqual(box.x + box.width);
+      }
+    }
+    await test.info().attach('composer-layout.json', {
+      body: JSON.stringify(measurements),
+      contentType: 'application/json',
+    });
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.locator('#app').evaluate((node) => {
+      node.style.width = '320px';
+    });
+    await mode.click();
+    await expect(page.getByRole('option').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await model.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    const more = composer.getByRole('button', { name: '更多输入操作', exact: true });
+    await more.press('Enter');
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    await expect(composer.getByRole('button', { name: '自动记忆', exact: true })).toBeVisible();
+    const sideChat = composer.getByRole('button', { name: '侧边对话', exact: true });
+    await sideChat.click();
+    await expect(sideChat).toHaveAttribute('aria-pressed', 'true');
+    await more.press('Enter');
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+
+    const initial = (await composer.boundingBox())?.height ?? 0;
+    await editor.fill('line one');
+    for (const line of ['line two', 'line three', 'line four']) {
+      await editor.press('End');
+      await editor.press('Shift+Enter');
+      await page.keyboard.insertText(line);
+    }
+    expect((await composer.boundingBox())?.height).toBeGreaterThan(initial + 44);
+    await editor.fill(Array.from({ length: 35 }, (_, index) => `Line ${index + 1}`).join('\n'));
+    expect(await editor.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
+    await editor.fill('');
+    expect((await composer.boundingBox())?.height).toBe(initial);
+    expect(mounted.pageErrors).toEqual([]);
+  } finally {
+    await mounted.close();
+  }
+});
 
 test('Plan stays server-authoritative through keyboard entry, failed send, feedback, and pinned history', async ({
   page,
@@ -456,17 +582,11 @@ test('Plan stays server-authoritative through keyboard entry, failed send, feedb
     await preview.getByRole('heading', { name: 'Current revision Markdown' }).waitFor();
     await page.getByText('待评审', { exact: true }).waitFor();
 
-    const statusDock = page.locator('.chat-composer .composer-status-dock');
-    await statusDock.getByRole('button', { name: '上下文详情', exact: true }).waitFor();
-    expect(
-      await page.locator('.chat-composer').evaluate((node) => {
-        const box = node.querySelector('.composer-box');
-        const context = node.querySelector('.composer-status-dock .context-usage-trigger');
-        return Boolean(
-          box && context && box.compareDocumentPosition(context) & Node.DOCUMENT_POSITION_FOLLOWING,
-        );
-      }),
-    ).toBe(true);
+    const composer = page.locator('.chat-composer');
+    const moreActions = composer.getByRole('button', { name: '更多输入操作', exact: true });
+    await moreActions.click();
+    await expect(composer.getByRole('button', { name: '上下文详情', exact: true })).toBeVisible();
+    await moreActions.click();
 
     await page.getByRole('textbox', { name: '反馈（可选）' }).fill('One risk to address');
     await page.getByRole('button', { name: '继续规划', exact: true }).click();
@@ -508,9 +628,15 @@ test('Plan stays server-authoritative through keyboard entry, failed send, feedb
     await page.getByRole('heading', { name: 'Current revision Markdown' }).waitFor();
     await review.waitFor({ state: 'detached' });
     expect(await page.getByRole('textbox', { name: 'Feedback (optional)' }).count()).toBe(0);
-    expect(
-      await statusDock.getByRole('button', { name: 'Context details', exact: true }).count(),
-    ).toBe(1);
+    const moreActionsEnglish = composer.getByRole('button', {
+      name: 'More composer actions',
+      exact: true,
+    });
+    await moreActionsEnglish.click();
+    await expect(
+      composer.getByRole('button', { name: 'Context details', exact: true }),
+    ).toBeVisible();
+    await moreActionsEnglish.click();
 
     const old = page.getByRole('button', { name: 'Preview revision 1: Initial steps' });
     await old.focus();

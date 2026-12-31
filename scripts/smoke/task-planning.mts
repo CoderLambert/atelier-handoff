@@ -1,7 +1,7 @@
 /**
  * @file 在隔离 Linux Electron 验证双语任务规划设置和聊天历史。
  * @implementation 真实 SDK 连接回环模型，检查工具可用性、同会话设置更新、关闭状态和交付修正。
- * @updated 2026-11-28T21:12:24+08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -33,6 +33,8 @@ const gateway = createServer(async (req, res) => {
     .parse(JSON.parse(raw));
   requests.push({ names: tools.map(({ name }) => name), request: raw });
   const index = requests.length;
+  // 最后一轮保持请求在途，验证收起详情不发停止，显式停止时只操作该轮。
+  if (index > 6) return;
   const zh = index === 1;
   sendModelReply(
     res,
@@ -130,7 +132,13 @@ try {
     await page.getByText('中文清单已记录。', { exact: true }).waitFor();
     await page.waitForURL('**/#/sessions/*');
     const conversation = page.url();
-    await page.locator('.chat-task-plan').first().waitFor();
+    const execution = page.locator('.session-execution-trigger');
+    await execution.click();
+    await page
+      .locator('.session-execution-details')
+      .getByText('核对历史清单', { exact: true })
+      .waitFor();
+    await page.keyboard.press('Escape');
     const settings = new URL('/#/settings/models', conversation).href;
     await page.goto(settings);
     await page.getByRole('button', { name: '任务规划', exact: true }).click();
@@ -154,6 +162,7 @@ try {
     assert.ok(
       !off.events.some((event) => event.runId === second.id && event.type === 'plan.updated'),
     );
+    await page.getByText('核对历史清单', { exact: true }).waitFor();
     assert.equal(await page.locator('.chat-task-plan').count(), 1);
     assert.equal(requests.length, 4);
     assert.ok(requests[0]?.names.includes(planningTool));
@@ -175,6 +184,8 @@ try {
 
     await page.goto(settings);
     await select(page, '界面语言', 'English');
+    await page.getByRole('combobox', { name: 'Display language' }).waitFor();
+    await page.reload();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.setSize(1280, 800));
     await page.getByRole('button', { name: 'Task planning', exact: true }).click();
     await page.getByText('Advanced settings', { exact: true }).click();
@@ -208,10 +219,12 @@ try {
     );
     const historical = page.locator('.chat-task-plan').filter({ hasText: '核对历史清单' });
     await historical.waitFor();
-    const english = page.getByRole('button', { name: 'Task plan · 1 / 1 complete' });
-    if ((await english.count()) && (await english.getAttribute('aria-expanded')) === 'false')
-      await english.click();
-    await page.getByText('Check the model override', { exact: true }).waitFor();
+    await execution.click();
+    await page
+      .locator('.session-execution-details')
+      .getByText('Check the model override', { exact: true })
+      .waitFor();
+    await page.keyboard.press('Escape');
 
     await page.goto(settings);
     await page.getByRole('button', { name: 'Task planning', exact: true }).click();
@@ -222,8 +235,26 @@ try {
       await page.getByLabel('Task breakdown prompt', { exact: true }).inputValue(),
       defaultTaskPlanningPrompt,
     );
+    await page.goto(conversation);
+    await send(page, 'Keep this turn open until I stop it.');
+    const stop = page.locator('.composer-stop-button');
+    await stop.waitFor();
+    await execution.click();
+    await page.locator('.session-execution-details').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('.session-execution-details').waitFor({ state: 'hidden' });
+    const beforeStop = await snapshot(page);
+    const last = beforeStop.runs.at(-1);
+    assert.ok(last && last.id !== restored.runs.at(-1)?.id);
+    assert.ok(['running', 'starting', 'queued'].includes(last.status));
+    await stop.click();
+    await stop.waitFor({ state: 'detached' });
+    const afterStop = await snapshot(page);
+    assert.equal(afterStop.runs.at(-1)?.id, last.id);
+    assert.equal(afterStop.runs.at(-1)?.status, 'stopped');
+    assert.deepEqual(afterStop.runs.slice(0, -1), restored.runs);
     console.log(
-      'Passed Linux Electron zh-CN 1440×900 and en 1280×800: settings, both tools gated while off, no empty card, one delivery correction, model override, custom prompt, history after reload, restore defaults.',
+      'Passed Linux Electron zh-CN 1440×900 and en 1280×800: settings, both tools gated while off, no empty card, one delivery correction, model override, custom prompt, history after reload, restore defaults, targeted stop.',
     );
   } finally {
     await app.close();

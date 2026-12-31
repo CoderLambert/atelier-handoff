@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台结构、导航工具栏与面板。
  * @implementation 管理分隔条、工具栏、响应式布局及右侧工具的全屏定位和共享按钮区。
- * @updated 2026-12-29T21:32:00-08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 @layer components {
   .react-workspace .main {
@@ -46,18 +46,7 @@
   .react-drawer .sidebar {
     height: 100dvh;
   }
-  @media (max-width: 1120px) {
-    .react-workspace.app {
-      grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-    }
-  }
   @media (max-width: 767px) {
-    .react-workspace.app {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .react-workspace > .sidebar {
-      display: none;
-    }
     .react-workspace .topbar {
       padding-inline: 10px;
       gap: 6px;
@@ -286,59 +275,6 @@
   block-size: 14px;
 }
 
-.topbar .workspace-session-tabs {
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--ui-border-subtle);
-  border-radius: var(--radius-pill);
-  background: var(--ui-muted);
-}
-
-.topbar .workspace-session-tabs .session-tab {
-  position: relative;
-  justify-content: center;
-  gap: 5px;
-  min-width: 28px;
-  min-height: 28px;
-  height: 28px;
-  padding: 0 8px;
-  margin: 0;
-  border: 0;
-  border-radius: var(--radius-pill);
-  color: var(--ui-muted-foreground);
-  font-size: var(--text-xs);
-  transition:
-    background-color var(--motion-feedback) ease,
-    color var(--motion-feedback) ease,
-    box-shadow var(--motion-feedback) ease;
-}
-
-.workspace-session-tabs .session-tab > svg {
-  flex: none;
-  inline-size: 14px;
-  block-size: 14px;
-}
-
-.workspace-session-tabs .session-tab[aria-selected='true'] {
-  background: var(--ui-card);
-  color: var(--ui-foreground);
-  box-shadow:
-    0 1px 2px var(--ui-shadow),
-    0 0 0 1px color-mix(in srgb, var(--ui-border) 75%, transparent);
-}
-
-.workspace-session-tabs .session-tab:hover:not([aria-selected='true']) {
-  background: color-mix(in srgb, var(--ui-card) 60%, transparent);
-  color: var(--ui-foreground);
-}
-
-.workspace-session-tabs .session-tab:focus-visible {
-  outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
-  outline-offset: -2px;
-}
-
 .breadcrumb-slash {
   color: var(--ui-border);
   font-size: var(--text-xs);
@@ -433,9 +369,6 @@
   }
   .topbar .workspace-branch-trigger {
     max-inline-size: 28%;
-  }
-  .topbar .workspace-session-tabs {
-    padding-inline-end: 4px;
   }
 }
 

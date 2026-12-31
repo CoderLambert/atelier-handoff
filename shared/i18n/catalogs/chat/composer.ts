@@ -1,7 +1,7 @@
 /**
  * @file 定义输入框、草稿、附件、上下文与队列双语词条。
- * @implementation 维护输入区、记忆停用、个人偏好、草稿、附件、上下文、模式和队列中英文词条。
- * @updated 2027-01-01T01:20:00+08:00
+ * @implementation 维护输入区、记忆停用、个人偏好、草稿、附件、上下文、紧凑工具栏、模式和队列中英文词条。
+ * @updated 2027-01-01T02:14:35+08:00
  */
 export const chatComposer = {
   'attachment.description': ['会话附件 · {{size}}', 'Session attachment · {{size}}'],
@@ -307,6 +307,7 @@ export const chatComposer = {
     'You can switch to the new agent version at the top of the session.',
   ],
   'composer.openCommands': ['添加或调用命令', 'Add or run a command'],
+  'composer.moreActions': ['更多输入操作', 'More composer actions'],
   'composer.upload': ['上传附件', 'Upload attachment'],
   'composer.uploadPlanUnavailable': [
     '用 /plan off 退出规划模式后可上传附件',

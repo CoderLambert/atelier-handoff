@@ -1,15 +1,14 @@
 /**
- * @file 组合会话输入区顶部提示（智能体问题、引导词、任务计划）与输入框内上下文/引用头信息。
+ * @file 组合会话输入区顶部提示（智能体问题、引导词与顾问反馈）与输入框内上下文/引用头信息。
  * @implementation 从 composer.tsx 抽离的纯视图分组组件，降低主编辑器组件体量。
- * @updated 2026-12-27T04:05:00-06:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import type { ReactNode } from 'react';
-import type { Draft, Run } from '@shared/types';
+import type { Draft } from '@shared/types';
 import type { Snapshot } from '@/api/types';
 import { useUiTranslation } from '@/i18n';
 import { cn } from '@components/ui/utils';
 import { SessionCommandOverlay, type SessionCommandsHandle } from '../commands/menu';
-import { TaskPlan } from '../plan/task-plan';
 import { stagedAttachment } from '../staged-attachments';
 import type { DraftChange } from '../hooks/use-composer-attachments';
 import type { ComposerMode } from '../run/mode';
@@ -19,13 +18,11 @@ import { ComposerAgentIssues, ComposerModeHelp, ComposerStarters } from './help'
 export function ComposerTopBanner({
   snapshot,
   archived,
-  taskPlanRun,
   advisorBanner,
   onPickStarter,
 }: {
   snapshot: Snapshot;
   archived: boolean;
-  taskPlanRun?: Run;
   advisorBanner: ReactNode;
   onPickStarter: (starter: string) => void;
 }) {
@@ -35,16 +32,6 @@ export function ComposerTopBanner({
       {agent ? <ComposerAgentIssues issues={agent.issues} canUpgrade={agent.canUpgrade} /> : null}
       {agent?.starters.length && !snapshot.messages.length && !archived ? (
         <ComposerStarters starters={agent.starters} onPick={onPickStarter} />
-      ) : null}
-      {taskPlanRun ? (
-        <TaskPlan
-          key={taskPlanRun.id}
-          steps={taskPlanRun.plan}
-          defaultOpen={
-            taskPlanRun.plan.length <= 3 &&
-            taskPlanRun.plan.some((step) => step.status !== 'completed')
-          }
-        />
       ) : null}
       {advisorBanner}
     </>

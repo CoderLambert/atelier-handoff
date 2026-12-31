@@ -1,10 +1,10 @@
 /**
  * @file 组合会话输入编辑器底部工具栏（左侧命令/增强/顾问入口与右侧模式/模型/语音/发送控件）。
- * @implementation 组合命令、增强、自动记忆与顾问入口，并复用宿主模式、模型和发送控件。
- * @updated 2027-01-01T01:07:00+08:00
+ * @implementation 在短窗口将编辑器与常用操作排在同一行，保留可展开的次要操作及其组件状态。
+ * @updated 2027-01-01T02:14:35+08:00
  */
-import type { ComponentProps, ReactNode, RefObject } from 'react';
-import { ArrowUp, Plus } from 'lucide-react';
+import { useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
+import { ArrowUp, Ellipsis, Plus } from 'lucide-react';
 import type { Draft, ReasoningEffort, Run } from '@shared/types';
 import type { SideChatMode } from '@shared/sessions/side-chat';
 import { useUiTranslation } from '@/i18n';
@@ -20,6 +20,8 @@ import { VoiceInputButton } from '../voice-input-button';
 import { AppTooltip } from '@components/ui/tooltip';
 
 export interface ComposerToolbarProps {
+  children: ReactNode;
+  contextUsage?: ReactNode;
   workspaceFree: boolean;
   discussion: boolean;
   sideChatMode?: SideChatMode;
@@ -62,6 +64,8 @@ export interface ComposerToolbarProps {
 }
 
 export function ComposerToolbar({
+  children,
+  contextUsage,
   workspaceFree,
   discussion,
   sideChatMode,
@@ -103,6 +107,8 @@ export function ComposerToolbar({
   insertRunId,
 }: ComposerToolbarProps) {
   const { t } = useUiTranslation('chat');
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreId = scopedId('composer-more-actions');
 
   return (
     <div className="composer-toolbar">
@@ -115,7 +121,6 @@ export function ComposerToolbar({
               size="icon-sm"
               className="composer-command-launcher"
               aria-label={t('composer.openCommands')}
-
               aria-haspopup="listbox"
               aria-expanded={commandMenuOpen}
               aria-controls={commandMenuOpen ? `${commandMenuId}-list` : undefined}
@@ -128,11 +133,27 @@ export function ComposerToolbar({
               <Plus aria-hidden="true" />
             </Button>
           </AppTooltip>
-        ) : (
+        ) : null}
+        <AppTooltip content={t('composer.moreActions')} side="top">
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t('composer.moreActions')}
+            aria-controls={moreId}
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((open) => !open)}
+          >
+            <Ellipsis aria-hidden="true" />
+          </Button>
+        </AppTooltip>
+      </div>
+      <div id={moreId} className="composer-more-actions" hidden={!moreOpen}>
+        {workspaceFree ? (
           <span className="px-2 text-xs text-muted-foreground">
             {t('composer.workspaceFreeReadonly')}
           </span>
-        )}
+        ) : null}
         {!sideChatMode && !transientCommand ? (
           <TextEnhanceAction action={enhancement} compact />
         ) : null}
@@ -145,9 +166,11 @@ export function ComposerToolbar({
           />
         )}
         {advisorTrigger}
+        {contextUsage}
       </div>
+      {children}
       <div className="composer-toolbar-right">
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="composer-selection-controls">
           {!workspaceFree && !discussion && (
             <ComposerModeSelector
               mode={mode}

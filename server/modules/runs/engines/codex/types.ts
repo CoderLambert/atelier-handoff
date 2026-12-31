@@ -1,0 +1,46 @@
+/**
+ * @file 定义 Codex 运行边界与原生回执投影。
+ * @implementation 复用 IA02 绑定、输入及审批契约，仅接收宿主选择的工作目录、最小环境和公开 MCP 启动配置。
+ * @updated 2027-01-01T02:24:18+08:00
+ */
+import { isAbsolute } from 'node:path';
+import { z } from 'zod';
+import {
+  engineBindingSchema,
+  engineInputSchema,
+  engineTurnSchema,
+  engineApprovalReplySchema,
+} from '#shared/sessions/interop/index.js';
+import type { startCodexTransport } from '#server/infra/agent/codex/transport.js';
+
+export type Transport = ReturnType<typeof startCodexTransport>;
+export type Input = z.infer<typeof engineInputSchema>;
+export type Approval = z.infer<typeof engineApprovalReplySchema>;
+export const nativeId = engineTurnSchema.shape.turnId;
+export const thread = z.object({
+  id: nativeId,
+  cwd: z.string(),
+  status: z.object({ type: z.enum(['idle', 'notLoaded']) }),
+});
+export const cursor = z.string().min(1).max(4096).nullable();
+export const turn = z.object({
+  id: nativeId,
+  status: z.enum(['inProgress', 'completed', 'failed', 'interrupted']),
+});
+const absolutePath = z.string().refine(isAbsolute);
+const mcp = z.strictObject({
+  command: absolutePath,
+  args: z.array(z.string().max(4096)).max(64),
+  env: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/), z.string().max(4096)),
+});
+export const startup = z.object({
+  binding: engineBindingSchema.extend({ engine: z.literal('codex') }),
+  cwd: absolutePath,
+  executable: absolutePath.optional(),
+  /** Public launch coordinates only. Never supply bearer tokens, tickets, or credentials. */
+  mcp: mcp.optional(),
+  /** The caller chooses an authorized CLI profile. Never inherit the host process environment. */
+  env: z.strictObject({ HOME: absolutePath, CODEX_HOME: absolutePath, PATH: z.string().min(1) }),
+  timeoutMs: z.int().positive().max(120000).default(15000),
+});
+export type CodexOptions = z.input<typeof startup> & { signal?: AbortSignal };

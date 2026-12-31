@@ -1,10 +1,10 @@
 /**
  * @file 按运行时到达顺序展示思考过程、正文、工具和可见通知。
  * @implementation 组合有序工具、正文和通知，记忆证据只关联本轮初始输入，实时插话不重复展示。
- * @updated 2027-01-01T01:06:00+08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react';
-import { ChevronRight, Sparkles } from 'lucide-react';
+import { BookOpen, ChevronRight, Sparkles } from 'lucide-react';
 import type { Permission, ToolCall } from '@shared/types';
 import {
   parseRenderUiToolOutput,
@@ -16,6 +16,7 @@ import { useUiTranslation } from '@/i18n';
 import { Button } from '@components/ui/button';
 import {
   ToolDetail,
+  formatDuration,
   toolDisplayStatus,
   toolOutputView,
   SubagentProgress,
@@ -31,7 +32,7 @@ import { ChatApproval, MessageFooter, RunEndSummary, UserMessageBubble } from '.
 import { areOrderedTurnPropsEqual, isActive, type OrderedTurnProps } from './turns';
 import { RenderUiCard } from '../genui';
 import { Markdown } from '../markdown';
-import { orderedTranscriptRows, type TranscriptRow } from './ordered-model';
+import { orderedTranscriptRows, readActivityKind, type TranscriptRow } from './ordered-model';
 
 function TranscriptThinkingRow({
   text,
@@ -127,15 +128,36 @@ function TranscriptTools({
   onOutput: (tool: ToolCall) => void;
   children: (tool: ToolCall) => ReactNode;
 }) {
-  const { t } = useUiTranslation('chat');
+  const { t, locale } = useUiTranslation('chat');
   const id = useId();
   const [expanded, setExpanded] = useState(false);
   const [pinned, setPinned] = useState(false);
   const foldable =
     tools.length > 1 &&
     tools.every((tool) => toolDisplayStatus(tool, toolOutputView(tool)) === 'succeeded') &&
-    !permissions.some((permission) => permission.status === 'pending');
+    !permissions.some(
+      (permission) =>
+        permission.status === 'pending' && tools.some((tool) => tool.id === permission.toolCallId),
+    );
   const open = !foldable || expanded || pinned;
+  let reads = 0;
+  let searches = 0;
+  let from = Infinity;
+  let to = -Infinity;
+  if (foldable) {
+    for (const tool of tools) {
+      if (readActivityKind(tool) === 'read') reads += 1;
+      else searches += 1;
+      from = Math.min(from, Date.parse(tool.startedAt));
+      to = Math.max(to, tool.endedAt ? Date.parse(tool.endedAt) : Number.NaN);
+    }
+  }
+  const label =
+    reads && searches
+      ? t('transcript.readSearchSummary', { reads, searches })
+      : reads
+        ? t('transcript.readSummary', { count: reads })
+        : t('transcript.searchSummary', { count: searches });
   return (
     <div
       className="transcript-tools"
@@ -146,6 +168,8 @@ function TranscriptTools({
       {foldable ? (
         <Button
           key="toggle"
+          className="transcript-batch-toggle"
+          aria-label={label}
           type="button"
           variant="ghost"
           size="xs"
@@ -157,7 +181,16 @@ function TranscriptTools({
             setExpanded(!open);
           }}
         >
-          {t('transcript.readBatch', { count: tools.length })}
+          <ChevronRight
+            data-icon="inline-start"
+            className={cn(open && 'rotate-90')}
+            aria-hidden="true"
+          />
+          <BookOpen data-icon="inline-start" aria-hidden="true" />
+          <span>{label}</span>
+          {Number.isFinite(to - from) && to > from ? (
+            <span className="tabular-nums">{formatDuration(to - from, locale)}</span>
+          ) : null}
         </Button>
       ) : null}
       <div
@@ -209,7 +242,10 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
   const renderPermission = (item: Permission) => (
     <ChatApproval permission={item} onPermission={onPermission} />
   );
-  const rows = useMemo(() => orderedTranscriptRows(run, messages, tools), [run, messages, tools]);
+  const rows = useMemo(
+    () => orderedTranscriptRows(run, messages, tools, permissions),
+    [run, messages, tools, permissions],
+  );
   const work = useMemo(
     () => groupRunWork({ session: { id: sessionId }, tools, permissions, subagents }, run),
     [sessionId, tools, permissions, subagents, run],
