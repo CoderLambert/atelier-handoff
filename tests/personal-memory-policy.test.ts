@@ -75,7 +75,7 @@ test('personal preferences are selected by dimension after real project rules an
 });
 test('disabled and ineligible runs never load personal choices; a failed read does not fail the turn', () => {
   for (const run of [
-    { memoryDisabled: true },
+    { memoryDisabled: true as const },
     { purpose: 'compact' as const },
     { purpose: 'plan-proposal' as const },
     { sideChat: { mode: 'discussion' as const } },
