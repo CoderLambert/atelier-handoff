@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 工作区、工作树与暂存区双语词条。
- * @implementation 维护 workspace、worktree、files、stash 与同步操作词条。
- * @updated 2026-12-26T10:12:00-06:00
+ * @implementation 维护仓库与分支导航、历史筛选、工作树、文件变动和同步操作词条。
+ * @updated 2027-01-01T00:50:00+08:00
  */
 export const gitWorkspace = {
   title: ['Git', 'Git'],
@@ -13,6 +13,12 @@ export const gitWorkspace = {
   'board.dock': ['恢复 Git 侧栏', 'Dock Git sidebar'],
   'board.close': ['关闭', 'Close'],
   'board.collapse': ['收起 Git 面板', 'Hide Git panel'],
+  'board.branches': ['分支', 'Branches'],
+  'board.branchTree': ['树形视图', 'Tree view'],
+  'board.branchList': ['列表视图', 'List view'],
+  'board.currentBranch': ['当前分支', 'Current branch'],
+  'board.filters': ['筛选', 'Filters'],
+  'board.activeFilters': ['筛选（{{count}}）', 'Filters ({{count}})'],
   'board.views': ['Git 视图', 'Git views'],
   'board.files': ['文件变动', 'File changes'],
   'board.history': ['分支与提交', 'Branches and commits'],
@@ -159,6 +165,7 @@ export const gitWorkspace = {
     '当前工作区存在未提交的改动，拉取更新可能导致冲突。是否自动暂存并在拉取后恢复改动？',
     'Working tree has uncommitted changes. Automatically stash and reapply changes after pulling?',
   ],
+  'sync.autoStashRebaseButton': ['自动暂存并变基拉取', 'Auto-stash & Pull (rebase)'],
   'sync.autoStashButton': ['自动暂存并拉取', 'Auto-stash & Pull'],
   'sync.viewDetails': ['查看详情', 'View details'],
   'sync.moreOptions': ['更多同步选项', 'More sync options'],

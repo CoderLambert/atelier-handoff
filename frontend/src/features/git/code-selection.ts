@@ -1,12 +1,12 @@
 /**
- * @file 读取 Git 源码视图中的选区。
- * @implementation 使用 DOM 文本偏移计算原文件行号，在高亮节点之间保持原始缩进。
- * @updated 2026-11-25T17:20:00+08:00
+ * @file 定义 Git 草稿引用来源并读取源码选区。
+ * @implementation 提交以项目和不可变 OID 标识，文件引用使用 DOM 文本偏移计算原文件行号，在高亮节点之间保持原始缩进。
+ * @updated 2027-01-01T00:51:21+08:00
  */
 import type { FileQuoteSource } from '@shared/sessions/message-quotes';
 
 export type QuoteGitCode = (
-  file: FileQuoteSource,
+  source: FileQuoteSource | { projectId: string; commitOid: string },
   text: string,
 ) => 'added' | 'duplicate' | 'limit' | 'tooLong' | 'unavailable';
 

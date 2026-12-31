@@ -1,10 +1,10 @@
 /**
  * @file 提供 GitBoard 顶部文件标签栏、操作工具条与新建开发会话对话框。
- * @implementation 从 GitBoard 主文件拆分头部交互壳层与创建弹窗，保持 ARIA tablist 键盘行为与焦点回退完全一致。
- * @updated 2026-12-29T21:50:00-06:00
+ * @implementation 在标题行用分支名标识当前工作树，组合 PR、远端同步与刷新，保留文件标签和创建会话的焦点恢复。
+ * @updated 2027-01-01T00:54:00+08:00
  */
 import { useState, type RefObject } from 'react';
-import { Check, ChevronDown, FileCode2, GitBranch, Plus, RefreshCw, X } from 'lucide-react';
+import { Check, ChevronDown, FileCode2, GitBranch, RefreshCw, X } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import {
   Dialog,
@@ -31,6 +31,7 @@ import { useGitPrStatus } from '@/use-query/git/use-git-pr-status';
 import type { GitOverview, GitWorktree } from '@shared/git/git-workbench';
 import type { GitRepoStatus } from '@shared/desktop/git';
 import { CreateDevelopmentSession } from '../create-development-session';
+import { GitBranchName } from '../history/branch-name';
 import { GitSyncButton } from '../sync-button';
 import { CreatePrDialog } from '../widgets/create-pr-dialog';
 import { PrStatusPill } from '../widgets/pr-status-pill';
@@ -191,12 +192,9 @@ export function GitBoardActionsToolbar({
   repoStatus,
   busy,
   isFetching,
-  hasOverviewError,
-  createTrigger,
   selectTree,
   onRefreshAll,
   onTriggerRefresh,
-  onOpenCreate,
   showToast,
 }: {
   projectId: string;
@@ -206,12 +204,9 @@ export function GitBoardActionsToolbar({
   repoStatus?: GitRepoStatus | null;
   busy: boolean;
   isFetching: boolean;
-  hasOverviewError: boolean;
-  createTrigger: RefObject<HTMLButtonElement | null>;
   selectTree: (id: string) => void;
   onRefreshAll: () => void;
   onTriggerRefresh: () => void;
-  onOpenCreate: () => void;
   showToast: (message: string, type?: 'success' | 'error', stderr?: string) => void;
 }) {
   const { t } = useUiTranslation('git');
@@ -223,60 +218,71 @@ export function GitBoardActionsToolbar({
     Boolean(tree && tab !== 'worktrees'),
   );
 
+  const branchName = tree?.branch ?? t('worktree.detached');
   return (
-    <div className="git-board-actions">
+    <div className="git-board-toolbar">
       {data && tree && tab !== 'worktrees' ? (
-        <Select value={tree.id} onValueChange={selectTree}>
-          <SelectTrigger className="git-tree-select" size="sm" aria-label={t('worktree.select')}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper">
+        <Select disabled={busy} value={tree.id} onValueChange={selectTree}>
+          <AppTooltip content={t('worktree.currentBranch', { branch: branchName })}>
+            <SelectTrigger
+              className="git-tree-select min-w-0 border-transparent bg-transparent px-1 text-muted-foreground"
+              size="sm"
+              aria-label={t('worktree.select')}
+            >
+              <GitBranch aria-hidden="true" />
+              <SelectValue>
+                <GitBranchName name={branchName} />
+              </SelectValue>
+            </SelectTrigger>
+          </AppTooltip>
+          <SelectContent position="popper" className="max-w-[min(80vw,540px)]">
             {data.worktrees
               .filter((item) => item.scope !== 'external')
               .map((item) => (
                 <SelectItem value={item.id} key={item.id}>
-                  {item.scope === 'project'
-                    ? t('scope.project')
-                    : (item.branch ?? t('worktree.detached'))}
+                  {item.scope === 'project' ? t('scope.project') + ' · ' : ''}
+                  {item.branch ?? t('worktree.detached')}
                 </SelectItem>
               ))}
           </SelectContent>
         </Select>
+      ) : tree ? (
+        <AppTooltip content={t('worktree.currentBranch', { branch: branchName })}>
+          <span className="git-tree-select flex items-center gap-2 text-sm text-muted-foreground">
+            <GitBranch size={16} className="shrink-0" aria-hidden="true" />
+            <GitBranchName name={branchName} />
+          </span>
+        </AppTooltip>
       ) : null}
-      {tree && tab !== 'worktrees' && (
-        <PrStatusPill data={prStatusQuery.data} onCreatePr={() => setCreatePrOpen(true)} />
-      )}
-      <GitSyncButton
-        projectId={projectId}
-        cwd={tree?.path}
-        status={repoStatus ?? null}
-        onRefreshAll={onRefreshAll}
-        showToast={showToast}
-      />
-      <AppTooltip content={t('board.refresh')} side="top">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          disabled={busy || isFetching}
-          aria-label={t('board.refresh')}
+      <div className="git-board-actions">
+        {tree && tab !== 'worktrees' && (
+          <PrStatusPill
+            className="git-board-pr"
+            data={prStatusQuery.data}
+            onCreatePr={() => setCreatePrOpen(true)}
+          />
+        )}
+        <GitSyncButton
+          projectId={projectId}
+          cwd={tree?.path}
+          status={repoStatus ?? null}
+          onRefreshAll={onRefreshAll}
+          showToast={showToast}
+        />
+        <AppTooltip content={t('board.refresh')} side="top">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            disabled={busy || isFetching}
+            aria-label={t('board.refresh')}
 
-          onClick={onTriggerRefresh}
-        >
-          <RefreshCw aria-hidden="true" />
-        </Button>
-      </AppTooltip>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        ref={createTrigger}
-        disabled={!data || hasOverviewError || busy}
-        onClick={onOpenCreate}
-      >
-        <Plus data-icon="inline-start" aria-hidden="true" />
-        {t('create.title')}
-      </Button>
+            onClick={onTriggerRefresh}
+          >
+            <RefreshCw aria-hidden="true" />
+          </Button>
+        </AppTooltip>
+      </div>
       {tree && (
         <CreatePrDialog
           open={createPrOpen}

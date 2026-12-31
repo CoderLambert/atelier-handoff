@@ -1,11 +1,12 @@
 /**
  * @file 测试 drafts.ts 的单调递增 revision 写入收敛逻辑。
- * @implementation 验证旧 revision 的异步写入与服务端控制同步不会覆盖新草稿，以及 discard 后 revision 继续单调递增。
- * @updated 2026-12-26T02:22:00-06:00
+ * @implementation 验证提交引用保留草稿与附件、限制重复或超限引用，核对旧 revision 的异步写入与服务端控制同步不会覆盖新草稿，以及 discard 后 revision 继续单调递增。
+ * @updated 2027-01-01T00:54:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  appendCommitQuote,
   applyDraftIfRevisionCurrent,
   discardDraft,
   emptyDraft,
@@ -109,6 +110,40 @@ test('syncServerDraftControls rejects stale baseRevision and preserves newer loc
       rev1,
     );
     assert.equal(applied, false);
+  } finally {
+    discardDraft(id);
+    env.restore();
+  }
+});
+
+test('commit quotes preserve pending edits and attachments, reject duplicates and limits without writing', () => {
+  const env = installMemoryLocalStorage();
+  const id = 'new:commit-quote-1';
+  const oid = 'a'.repeat(40);
+  const server = emptyDraft('edit');
+  try {
+    const edited = {
+      ...server,
+      text: 'before',
+      contextPaths: ['src/a.ts'],
+      attachmentIds: ['asset'],
+    };
+    updateDraft(id, edited);
+    assert.equal(appendCommitQuote(id, server, oid, 'selected'), 'added');
+    const expected = { ...edited, messageQuotes: [{ id: 'git-commit:' + oid, text: 'selected' }] };
+    assert.deepEqual(readDraft(id, server), expected);
+    const revision = getDraftRevision(id);
+    assert.equal(appendCommitQuote(id, server, oid, 'different locale'), 'duplicate');
+    assert.equal(appendCommitQuote(id, server, 'b'.repeat(40), 'x'.repeat(32000)), 'tooLong');
+    assert.equal(getDraftRevision(id), revision);
+    assert.deepEqual(readDraft(id, server), expected);
+    const full = {
+      ...edited,
+      messageQuotes: Array.from({ length: 5 }, (_, i) => ({ id: String(i), text: 'other' })),
+    };
+    updateDraft(id, full);
+    assert.equal(appendCommitQuote(id, server, oid, 'selected'), 'limit');
+    assert.deepEqual(readDraft(id, server), full);
   } finally {
     discardDraft(id);
     env.restore();

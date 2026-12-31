@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主与示例插件 TSX 的静态 UI 语义检查。
- * @implementation 使用 Babel 解析或复用共享只读 AST 节点，检测硬编码色板、旧控件类、Tailwind 任意像素字号、缺少显式 type 的原生 button、无标签图标按钮及裸原生表单控件；插件中 <select>/<input type="radio">/可见 <input type="file"> 直接报错，<input type="checkbox"> 与 <textarea> 归入独立插件棘轮桶。
- * @updated 2026-12-29T21:45:00-08:00
+ * @implementation 使用 Babel 解析或复用共享只读 AST 节点，检测硬编码色板、旧控件类、Tailwind 任意像素字号、缺少显式 type 的原生 button、无标签图标按钮、分支预览外的手写提示及裸原生表单控件；插件中 <select>/<input type="radio">/可见 <input type="file"> 直接报错，<input type="checkbox"> 与 <textarea> 归入独立插件棘轮桶。
+ * @updated 2027-01-01T00:48:32+08:00
  */
 import { parse } from '@babel/parser';
 import * as t from '@babel/types';
@@ -18,7 +18,6 @@ const hardcodedOverlayZIndexClass = /(?:^|:)z-(?:(40|50)|\[\s*(\d+)\s*\])$/;
 const ALLOWED_TOOLTIP_ROLE_FILES = new Set([
   'components/ui/tooltip.tsx',
   'features/git/history/branch-hover-card.tsx',
-  'features/git/history/commit-hover-card.tsx',
 ]);
 const isNativeHtmlTag = (name: string): boolean => /^[a-z]/.test(name);
 

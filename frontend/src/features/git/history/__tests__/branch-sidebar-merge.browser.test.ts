@@ -1,7 +1,7 @@
 /**
  * @file 验证 Git 分支侧栏右键合并与斜杠分组文件夹交互（Playwright L2 组件层）。
- * @implementation 复用 Playwright component fixture 挂载 GitBranchSidebar（包裹 QueryClientProvider 与 TooltipProvider），覆盖双语右键合并、冲突/脏工作树提示、树状缩进样式与跨斜杠搜索高亮。
- * @updated 2026-12-30T23:50:00+08:00
+ * @implementation 复用 Playwright component fixture 挂载 GitBranchSidebar（包裹 QueryClientProvider 与 TooltipProvider），覆盖双语右键合并、冲突/脏工作树提示、紧凑分支浏览、树状缩进与跨斜杠搜索高亮。
+ * @updated 2027-01-01T00:48:00+08:00
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -22,10 +22,16 @@ const MERGE_ENTRY_CODE = `
 
   const requests = [];
   const toasts = [];
+  const selections = [];
+  const checkouts = [];
   let refreshes = 0;
   let nextResult = { status: 'merged', stdout: '', stderr: '' };
 
   window.atelierGit = {
+    async checkoutBranch(cwd, target) {
+      checkouts.push(target);
+      return { success: true };
+    },
     async mergeBranch(request) {
       requests.push(request);
       return nextResult;
@@ -51,7 +57,7 @@ const MERGE_ENTRY_CODE = `
       : baseOverview.worktrees[0];
 
     window.fixture = {
-      requests,
+      requests, selections, checkouts,
       toasts,
       getRefreshes: () => refreshes,
       setNextResult: (res) => { nextResult = res; },
@@ -67,7 +73,7 @@ const MERGE_ENTRY_CODE = `
             overview={baseOverview}
             tree={tree}
             onSelectHead={() => {}}
-            onSelectBranch={() => {}}
+            onSelectBranch={(branch) => selections.push(branch.name)}
             onRefreshAll={() => { refreshes += 1; }}
             showToast={(message, type, stderr) => {
               toasts.push({ message, type: type ?? 'success', stderr: stderr ?? '' });
@@ -92,6 +98,9 @@ const FOLDER_ENTRY_CODE = `
     defaultOptions: { queries: { retry: false } },
   });
 
+  queryClient.setQueryData(['git','proj-1','live','tags','wt-main'],[
+    {name:'v7.3-release',oid:'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',annotated:false},
+  ]);
   const overview = {
     worktrees: [
       { id: 'wt-main', path: '/tmp/repo', branch: 'main', head: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', scope: 'project', state: 'ready', locked: false },
@@ -129,7 +138,7 @@ test('GitBranchSidebar merges current branch into clicked local branch in zh-CN 
   await page.waitForFunction(() => Boolean((window as { fixture?: unknown }).fixture));
 
   const mainBranchBtn = page.locator('.git-branch-item-btn', { hasText: /^main$/ });
-  const featABranchBtn = page.locator('ul.git-branch-folder-children .git-branch-item-btn').first();
+  const featABranchBtn = page.locator('.git-branch-item-btn', { hasText: 'feat/a' });
   const busyBranchBtn = page.locator('.git-branch-item-btn', { hasText: 'busy-branch' });
 
   // 1. 中文环境：右键 main，确认菜单项与弹窗文案，完成合并
@@ -271,6 +280,16 @@ test('GitBranchSidebar renders indented slash folders, toggles collapse, and hig
     headHtml: `<style>${css}</style>`,
   });
 
+  await expect(page.locator('.git-branch-folder-btn')).toHaveCount(0);
+  await expect(page.locator('.git-branch-item-btn')).toHaveCount(3);
+  await expect(page.locator('.git-head-badge')).toHaveCount(1);
+  const longBranch = page.getByRole('button', { name: 'feat/x/feat/chat-json', exact: true });
+  await expect(longBranch.locator('.git-branch-prefix')).toHaveText(/^feat/);
+  await expect(longBranch.locator('.git-branch-suffix')).toHaveText(/chat-json$/);
+  await longBranch.hover();
+  await expect(page.locator('.git-branch-hover-card')).toContainText('feat/x/feat/chat-json');
+  await expect(page.getByRole('tooltip')).toHaveCount(1);
+  await page.getByRole('button', { name: /树形|tree view/i }).click();
   const localFeatFolder = page
     .locator('.git-branch-folder-btn')
     .filter({ hasText: /^feat/ })
@@ -311,4 +330,37 @@ test('GitBranchSidebar renders indented slash folders, toggles collapse, and hig
   await searchInput.fill('');
   await expect(chatJsonLeaf).toBeHidden();
   await expect(localFeatFolder).not.toHaveAttribute('aria-disabled', 'true');
+});
+
+test('single click browses history, double click invokes explicit branch checkout', async ({
+  page,
+  mountBundle,
+}) => {
+  const mounted = await mountBundle({ entryCode: MERGE_ENTRY_CODE });
+  const main = page.locator('.git-branch-item-btn', { hasText: /^main$/ });
+  await main.click();
+  const events = () =>
+    page.evaluate(() => {
+      const { selections, checkouts } = (
+        window as typeof window & { fixture: { selections: string[]; checkouts: string[] } }
+      ).fixture;
+      return { selections, checkouts };
+    });
+  expect(await events()).toEqual({ selections: ['main'], checkouts: [] });
+  await main.dblclick();
+  expect((await events()).checkouts).toEqual(['main']);
+  expect(mounted.pageErrors).toEqual([]);
+});
+
+test('GitBranchSidebar keeps matching tags available when no branches match the query', async ({
+  page,
+  mountBundle,
+}) => {
+  await mountBundle({ entryCode: FOLDER_ENTRY_CODE });
+  const tag = page.getByRole('button', { name: /^v7.3-release/ });
+  await expect(tag).toBeVisible();
+  await page.getByRole('button', { name: /筛选分支|Filter branches/ }).click();
+  await page.getByRole('textbox').fill('v7.3');
+  await expect(page.locator('.git-branch-item-btn')).toHaveCount(0);
+  await expect(tag).toBeVisible({ timeout: 3000 });
 });

@@ -1,7 +1,7 @@
 /**
  * @file 渲染 Commit 详情模式下的文件卡片列表（流式或单文件卡片）。
- * @implementation 从 commit-detail-pane.tsx 拆出以保持单文件职责边界清晰，支持折叠、审阅勾选与滚动容器引用传递。
- * @updated 2026-12-29T21:50:00-06:00
+ * @implementation 从 commit-detail-pane.tsx 拆出以保持单文件职责边界清晰，支持折叠、审阅勾选与滚动容器引用传递，向文件卡片传递忽略空白偏好。
+ * @updated 2027-01-01T01:00:00+08:00
  */
 import type { RefObject } from 'react';
 import { useUiTranslation } from '@/i18n';
@@ -83,6 +83,7 @@ export function CommitDetailFilesList({
               commitOid={commitOid}
               summary={file}
               split={split}
+              ignoreWhitespace={ignoreWhitespace}
               collapsible={!isSingle}
               isCollapsed={isCollapsed}
               onToggleCollapse={() => onToggleCollapse(key)}

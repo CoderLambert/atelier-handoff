@@ -1,9 +1,16 @@
 /**
  * @file 渲染提交详情工具栏（文件树开关、双阅读模式切换、已审进度与差异视图操作）。
- * @implementation 从 GitCommitDetailPane 拆分出的单一职责工具栏组件，支持 roving tabIndex 方向键切换阅读模式。
- * @updated 2026-12-29T21:50:00-06:00
+ * @implementation 从 GitCommitDetailPane 拆分出的单一职责工具栏组件，支持上一个/下一个文件跳转与 roving tabIndex 方向键切换阅读模式。
+ * @updated 2027-01-01T00:50:00+08:00
  */
-import { ChevronsDown, ChevronsUp, PanelLeft, RotateCcw } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsDown,
+  ChevronsUp,
+  PanelLeft,
+  RotateCcw,
+} from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import { GitDiffLayoutButton } from '../diff';
@@ -11,6 +18,7 @@ import type { CommitDetailReadingMode } from './commit-detail-preferences';
 import { AppTooltip } from '@components/ui/tooltip';
 
 export interface CommitDetailToolbarProps {
+  navigation?: { index: number; count: number; move: (delta: 1 | -1) => void };
   fileCount: number;
   showTree: boolean;
   onToggleTree: () => void;
@@ -32,6 +40,7 @@ export interface CommitDetailToolbarProps {
 }
 
 export function CommitDetailToolbar({
+  navigation,
   fileCount,
   showTree,
   onToggleTree,
@@ -142,6 +151,33 @@ export function CommitDetailToolbar({
       </div>
 
       <div className="git-file-actions ms-auto">
+        {navigation && navigation.count > 1 && (
+          <>
+            <AppTooltip content={t('history.previousFile')}>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t('history.previousFile')}
+                onClick={() => navigation.move(-1)}
+              >
+                <ChevronLeft aria-hidden="true" />
+              </Button>
+            </AppTooltip>
+            <span className="text-xs tabular-nums whitespace-nowrap">
+              {navigation.index + 1} / {navigation.count}
+            </span>
+            <AppTooltip content={t('history.nextFile')}>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t('history.nextFile')}
+                onClick={() => navigation.move(1)}
+              >
+                <ChevronRight aria-hidden="true" />
+              </Button>
+            </AppTooltip>
+          </>
+        )}
         {hasTextDiff && onToggleIgnoreWhitespace && (
           <AppTooltip content={t('diff.ignoreWhitespace')} side="top">
             <Button

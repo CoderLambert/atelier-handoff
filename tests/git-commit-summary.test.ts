@@ -1,7 +1,7 @@
 /**
  * @file 验证提交摘要两阶段解析 parseRawNumstatZ 与按需单文件 Diff 读取。
- * @implementation 在真实临时仓库上覆盖根提交、M/A/D、含中文/空格/引号/制表符的重命名、纯权限变更、类型变更、二进制、子模块、空提交、合并提交、SHA-256 与大 blobSize 检测。
- * @updated 2026-12-28T23:42:00-08:00
+ * @implementation 在真实临时仓库上覆盖根提交、M/A/D、含中文/空格/引号/制表符的重命名、纯权限变更、类型变更、二进制、子模块、空提交、合并提交、SHA-256 与大 blobSize 检测，并验证忽略空白不影响默认读取。
+ * @updated 2027-01-01T01:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -36,6 +36,24 @@ async function withRepo(work: (repo: string) => Promise<void>, initArgs: string[
 }
 
 describe('git-commit-summary', () => {
+  it('can ignore whitespace when reviewing one file without changing the default patch', async () => {
+    await withRepo(async (repo) => {
+      const path = 'indent.txt';
+      for (const text of ['original', '  original']) {
+        await writeFile(join(repo, path), text + '\n');
+        git(repo, ['add', path]);
+        git(repo, ['commit', '-m', 'indent']);
+      }
+      const local = await LocalGit.open(repo);
+      const oid = git(repo, ['rev-parse', 'HEAD']).trim();
+      assert.equal(
+        (await readCommitFileDiff(local, oid, path, undefined, undefined, true)).text,
+        '',
+      );
+      assert.match((await readCommitFileDiff(local, oid, path)).text, /\+  original/u);
+    });
+  });
+
   it('handles root commit, M/A/D, CJK/space/quote/tab rename, mode-only, typechange, binary, empty, and merge commits', async () => {
     await withRepo(async (repo) => {
       // 1. Root commit with text, binary, and large minified single-line bundle
