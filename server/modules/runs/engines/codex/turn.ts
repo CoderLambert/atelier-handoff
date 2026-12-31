@@ -1,0 +1,237 @@
+/**
+ * @file 管理 Codex 当前轮次的事件顺序、交互与取消回执。
+ * @implementation 按线程与原生轮次筛选通知，合并相邻文本增量，溢出和断线显式中断，首个终态撤销审批及超时。
+ * @updated 2027-01-01T02:24:18+08:00
+ */
+import { z } from 'zod';
+import {
+  engineEventSchema,
+  engineInputSchema,
+  type EngineEvent,
+  type EngineTurn,
+} from '#shared/sessions/interop/index.js';
+import type { CodexMessage } from '#server/infra/agent/codex/transport.js';
+import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
+import { ResourceScope } from '#server/infra/lifecycle/resource-scope.js';
+import { createApprovals, rejectRequest } from './approvals.js';
+import { nativeId, turn, type Input, type Transport } from './types.js';
+
+const context = z.object({ threadId: z.string(), turnId: z.string().nullish() });
+const op = z.object({
+  item: z.object({
+    type: nativeId,
+    id: nativeId,
+    status: z.string().optional(),
+    changes: z
+      .array(
+        z.object({
+          path: z.string(),
+          kind: z.object({ move_path: z.string().nullish() }).optional(),
+        }),
+      )
+      .optional(),
+    error: z.object({ message: z.string() }).nullish(),
+  }),
+});
+const usage = z.object({
+  tokenUsage: z.object({
+    last: z.object({ inputTokens: z.int().nonnegative(), outputTokens: z.int().nonnegative() }),
+  }),
+});
+const delta = z.object({ itemId: nativeId, delta: z.string() });
+const completed = z.object({ turn });
+
+export function createTurn(
+  transport: Transport,
+  threadId: string,
+  route: EngineTurn,
+  timeoutMs: number,
+) {
+  const scope = new ResourceScope();
+  const warnings: string[] = [];
+  const queue: EngineEvent[] = [];
+  let seq = 0;
+  let bytes = 0;
+  let wake: (() => void) | undefined;
+  let done = false;
+  let canceling = false;
+  let started = false;
+  // 0.180.0 may acknowledge turn/start before the turn is active for steer/interrupt.
+  scope.setTimeout(() => {
+    if (!started) void transport.close('turn_start_timeout');
+  }, timeoutMs);
+  function confirmStart() {
+    if (started) return;
+    started = true;
+    emit({ type: 'started' });
+    for (const message of warnings) emit({ type: 'warning', message });
+    warnings.length = 0;
+    if (canceling) sendInterrupt();
+  }
+  const files = new Map<string, string>();
+  const approvals = createApprovals(transport, route, emit, files);
+  function emit(payload: EngineEvent['payload']) {
+    if (done) return;
+    if (payload.type === 'finished') {
+      done = true;
+      approvals.clear();
+      scope.dispose();
+    } else {
+      bytes += Buffer.byteLength(JSON.stringify(payload));
+      if (queue.length >= 256 || bytes > 2 * 1024 * 1024) {
+        void transport.close('queue_overflow');
+        return;
+      }
+    }
+    const last = queue.at(-1)?.payload;
+    if (
+      payload.type === 'message.delta' &&
+      last?.type === 'message.delta' &&
+      last.itemId === payload.itemId &&
+      last.text.length < 16384
+    ) {
+      last.text += payload.text;
+      bytes -= Buffer.byteLength(JSON.stringify({ ...payload, text: '' }));
+      return;
+    }
+    queue.push(engineEventSchema.parse({ ...route, seq: ++seq, payload }));
+    wake?.();
+  }
+  function receive(message: CodexMessage) {
+    const { method, params, id } = message;
+    const owner = context.safeParse(params);
+    if (done || !owner.success || owner.data.threadId !== threadId)
+      return rejectRequest(transport, message);
+    if (id !== undefined) {
+      if (canceling || owner.data.turnId !== route.turnId) return rejectRequest(transport, message);
+      confirmStart();
+      return approvals.request(message);
+    }
+    if (method === 'warning' && (!owner.data.turnId || owner.data.turnId === route.turnId)) {
+      const raw = z.object({ message: z.string().min(1) }).parse(params);
+      const message = redactSecrets(raw.message, 'checkpoint').slice(0, 2048) || 'codex_warning';
+      if (started) emit({ type: 'warning', message });
+      else if (warnings.length < 32) warnings.push(message);
+      else void transport.close('queue_overflow');
+      return;
+    }
+    if (method === 'serverRequest/resolved') {
+      approvals.resolved(
+        z.object({ requestId: z.union([z.int(), z.string()]) }).parse(params).requestId,
+      );
+      return;
+    }
+    if (method === 'turn/started' || method === 'turn/completed') {
+      const { turn } = completed.parse(params);
+      if (turn.id !== route.turnId) return;
+      confirmStart();
+      if (method === 'turn/started') return;
+      if (turn.status === 'inProgress') throw new Error('invalid_terminal');
+      if (turn.status === 'interrupted')
+        emit({
+          type: 'finished',
+          status: canceling ? 'stopped' : 'interrupted',
+          reason: 'interrupted',
+        });
+      else emit({ type: 'finished', status: turn.status });
+      return;
+    }
+    if (owner.data.turnId !== route.turnId) return rejectRequest(transport, message);
+    confirmStart();
+    if (method === 'item/agentMessage/delta') {
+      const value = delta.parse(params);
+      emit({ type: 'message.delta', itemId: value.itemId, text: value.delta });
+    } else if (method === 'thread/tokenUsage/updated') {
+      emit({ type: 'usage', ...usage.parse(params).tokenUsage.last, costUsd: null });
+    } else if (method === 'item/started' || method === 'item/completed') {
+      const { item } = op.parse(params);
+      if (item.type === 'fileChange') {
+        if (method === 'item/started' && item.changes?.length) {
+          const paths = item.changes
+            .map((entry) => [entry.path, entry.kind?.move_path].filter(Boolean).join(' → '))
+            .join('\n');
+          if (files.size < 128 && paths.length <= 4096) files.set(item.id, paths);
+        } else files.delete(item.id);
+      }
+      if (['userMessage', 'agentMessage', 'reasoning', 'plan'].includes(item.type)) return;
+      if (method === 'item/started')
+        emit({ type: 'operation.started', itemId: item.id, name: item.type });
+      else
+        emit({
+          type: 'operation.finished',
+          itemId: item.id,
+          status:
+            item.status === 'declined' ||
+            (item.type === 'mcpToolCall' && item.error?.message === 'user rejected MCP tool call')
+              ? 'denied'
+              : item.status === 'cancelled' || item.status === 'canceled'
+                ? 'canceled'
+                : item.status === 'completed' || item.status === undefined
+                  ? 'succeeded'
+                  : 'failed',
+        });
+    } else if (method === 'error') {
+      emit({ type: 'warning', message: 'codex_error' });
+    }
+  }
+  function interrupt() {
+    if (done || canceling) return;
+    canceling = true;
+    approvals.clear();
+    scope.setTimeout(() => {
+      void transport.close('interrupt_timeout');
+    }, timeoutMs);
+    if (started) sendInterrupt();
+  }
+  function sendInterrupt() {
+    void transport
+      .request('turn/interrupt', { threadId, turnId: route.turnId }, z.object({}))
+      .catch(() => {
+        if (!done) void transport.close('interrupt_failed');
+      });
+  }
+  async function steer(value: Input) {
+    const input = engineInputSchema.parse(value);
+    if (!started || done || canceling || input.type !== 'steer' || input.turnId !== route.turnId)
+      throw new Error('inactive_turn');
+    const result = await transport.request(
+      'turn/steer',
+      {
+        threadId,
+        expectedTurnId: route.turnId,
+        clientUserMessageId: input.messageId,
+        input: [{ type: 'text', text: input.text }],
+      },
+      z.object({ turnId: nativeId }),
+    );
+    if (result.turnId !== route.turnId) {
+      await transport.close('steer_mismatch');
+      throw new Error('steer_mismatch');
+    }
+  }
+  async function* events(): AsyncGenerator<EngineEvent, void> {
+    while (!done || queue.length) {
+      const event = queue.shift();
+      if (event) {
+        bytes -= Buffer.byteLength(JSON.stringify(event.payload));
+        yield event;
+      } else
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+    }
+  }
+  return {
+    receive,
+    steer,
+    interrupt,
+    events,
+    reply: approvals.reply,
+    disconnect(reason: string) {
+      emit({ type: 'finished', status: 'interrupted', reason });
+    },
+    get done() {
+      return done;
+    },
+  };
+}
