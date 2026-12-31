@@ -1,11 +1,12 @@
 /**
  * @file 注册 Project Memory 工具栏、侧栏、工作台和命令。
- * @implementation 在现有工具栏提示待确认偏好，按项目绑定快照、事件与建议操作，切换项目时重建工作台表单。
- * @updated 2026-12-31T22:22:00+08:00
+ * @implementation 按项目绑定快照和偏好建议，工具栏与侧栏区分置顶快捷入口与自动召回策略。
+ * @updated 2027-01-01T00:32:00+08:00
  */
 import { useMemo, type ComponentType } from 'react';
 import { createMemoryStore } from './memory-store';
 import { useSuggestionCopy } from './suggestion-copy';
+import { useRecallCopy } from './recall-copy';
 import type {
   AtelierHostBadgeProps,
   AtelierHostButtonProps,
@@ -161,6 +162,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
   function SidebarMemoryQuickList({ projectId }: PluginSlotRenderProps) {
     const state = useProjectMemory(projectId);
     const { Button, Badge } = hostUi;
+    const copy = useRecallCopy();
     const pinnedItems = useMemo(
       () => state.items.filter((item) => item.pinned).slice(0, 6),
       [state.items],
@@ -193,11 +195,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
 
         {pinnedItems.length === 0 ? (
           <div className="pm-sidebar-empty">
-            <span>
-              {state.loading
-                ? 'Loading project memories...'
-                : 'No pinned memories yet. Pin rules or ADRs to auto-inject them into every session.'}
-            </span>
+            <span>{state.loading ? 'Loading project memories...' : copy.empty}</span>
             {!state.loading && (
               <div>
                 <Button

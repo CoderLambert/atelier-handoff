@@ -1,7 +1,7 @@
 /**
  * @file 项目偏好学习与持久化的跨会话回归。
- * @implementation 临时项目安装真实插件，通过宿主 Hook、RPC、Worker 重启及文件故障验证确认边界。
- * @updated 2026-12-31T22:33:00+08:00
+ * @implementation 临时项目安装真实插件，验证构建版本、偏好、规则预检及召回策略跨会话、项目和 Worker 重启的边界。
+ * @updated 2027-01-01T00:52:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -25,7 +25,7 @@ const suggestion = z.object({
   previousContent: z.string().optional(),
 });
 const state = z.object({
-  items: z.array(z.object({ id: z.string(), content: z.string() })),
+  items: z.array(z.object({ id: z.string(), title: z.string(), content: z.string() })),
   suggestion: suggestion.optional(),
 });
 
@@ -103,6 +103,89 @@ test('Project Memory: isolated installed worker', async (t) => {
     const list = async () => state.parse(await call('memory.list'));
     return { call, turn, list, file: join(root, projectId, '.atelier/project-memory.json') };
   }
+  await t.test('preview, registered host and running worker agree on package version', async () => {
+    const { call } = await project('versions');
+    const registered = lifecycle.listInstalled().find((entry) => entry.id === plugin);
+    assert.equal(registered?.manifest.version, preview.manifest.version);
+    assert.equal(registered?.packageDigest, preview.packageDigest);
+    const ping = z
+      .object({ pluginId: z.literal(plugin), version: z.string() })
+      .parse(await call('ping'));
+    assert.equal(ping.version, preview.manifest.version);
+  });
+  await t.test(
+    'tool, slash command and confirmed replacement preserve explicit policies',
+    async () => {
+      const { call, list, turn } = await project('preservation');
+      await call('memory.upsert', {
+        title: '隐藏笔记',
+        content: '初版',
+        recall: { mode: 'manual' },
+      });
+      await call('tools.remember', { title: '隐藏笔记', content: '工具编辑', pinned: true });
+      assert.equal(await turn('b', '隐藏笔记'), '');
+      await call('commands.remember', { args: '隐藏笔记 :: 命令编辑' });
+      assert.equal(await turn('c', '命令编辑'), '');
+      await turn('a', '以后请用中文回答');
+      await call('memory.acceptSuggestion', { id: (await list()).suggestion?.id });
+      const previous = (await list()).items.find((entry) => entry.id.startsWith('preference:'));
+      assert.ok(previous);
+      await call('memory.upsert', {
+        ...previous,
+        pinned: false,
+        recall: { mode: 'triggers', terms: ['文档'] },
+      });
+      await turn('b', '以后请用英文回答');
+      await call('memory.acceptSuggestion', { id: (await list()).suggestion?.id });
+      await workerHost.terminateAndWait(plugin);
+      assert.equal(await turn('c', '评审改动'), '');
+      assert.match(await turn('d', '生成文档'), /英文/);
+    },
+  );
+  await t.test(
+    'recall policy survives restart, pin updates, explicit search and pause',
+    async () => {
+      const { call, turn, list } = await project('policy');
+      const save = (title: string, recall: unknown, pinned = true) =>
+        call('memory.upsert', { title, content: title, category: 'note', pinned, recall });
+      await save('仅查笔记', { mode: 'manual' });
+      await save('开发同步', { mode: 'triggers', terms: [' 进度同步 ', 'Plane'] });
+      await save('评审条目', { mode: 'relevant' });
+      await save('常驻约定', { mode: 'always' }, false);
+      await save('旧置顶', undefined);
+      await save('旧条目', undefined, false);
+      const plain = await turn('a', '为什么这个 planet 这么亮？');
+      assert.match(plain, /常驻约定/);
+      assert.match(plain, /旧置顶/);
+      assert.doesNotMatch(plain, /旧条目/);
+      for (const item of (await list()).items.filter((entry) => entry.title.startsWith('旧'))) {
+        await call('memory.upsert', { ...item, pinned: item.title === '旧条目' });
+      }
+      const afterPin = await turn('a', '园艺浇花');
+      assert.match(afterPin, /旧置顶/);
+      assert.doesNotMatch(afterPin, /旧条目/);
+      assert.doesNotMatch(plain, /仅查笔记|开发同步|评审条目/);
+      assert.doesNotMatch(await turn('a', '开发同步 仅查笔记'), /仅查笔记|开发同步/);
+      assert.match(await turn('b', '现在做进度同步'), /开发同步/);
+      assert.match(await turn('b', '更新 PLANE 工单'), /开发同步/);
+      assert.match(await turn('b', '请评审一下'), /评审条目/);
+      const lookup = z
+        .object({ matches: z.array(z.object({ title: z.string() })) })
+        .parse(await call('tools.recall', { query: '仅查笔记' }));
+      assert.deepEqual(lookup.matches, [{ title: '仅查笔记' }]);
+      const id = (await list()).items.find((item) => item.title === '开发同步')?.id;
+      assert.ok(id);
+      await call('memory.upsert', { id, title: '开发同步', pinned: false });
+      await workerHost.terminateAndWait(plugin);
+      assert.match(await turn('c', 'Plane'), /开发同步/);
+      assert.doesNotMatch(await turn('c', '开发同步 仅查笔记'), /仅查笔记|开发同步/);
+      assert.equal(await (await project('elsewhere')).turn('d', 'Plane'), '');
+      await call('memory.setAutoInject', { enabled: false });
+      assert.equal(await turn('c', 'Plane'), '');
+      await assert.rejects(save('bad', { mode: 'triggers', terms: ['   '] }));
+      await assert.rejects(save('bad', { mode: 'unavailable' }));
+    },
+  );
   await t.test(
     'rule advisor reads only project evidence; keeps conditional scope and rejects shadow writes',
     async () => {

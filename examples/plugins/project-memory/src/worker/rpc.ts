@@ -1,9 +1,10 @@
 /**
  * @file examples/plugins/project-memory/src/worker/rpc.ts
- * @implementation 串行处理记忆写入，规则预检取得有序快照后在队列外查项目来源，未确认偏好不进入工具与提示词。
- * @updated 2027-01-01T00:03:00+08:00
+ * @implementation 报告构建版本并串行处理记忆写入，规则预检取得有序快照后在队列外查项目来源，未确认偏好不进入工具与提示词。
+ * @updated 2027-01-01T00:55:00+08:00
  */
 
+import { pluginVersion } from '../manifest';
 import { parseRememberCommandArgs, renderMarkdownDocument } from './markdown';
 import { buildPromptContext, searchMemories } from './search';
 import { checkRule } from './rule-advisor';
@@ -58,7 +59,7 @@ async function dispatch(method: string, params: unknown): Promise<unknown> {
   switch (method) {
     case 'ping':
       await ensureLoaded();
-      return { ok: true, pluginId: PLUGIN_ID, ...buildStateSummary() };
+      return { ok: true, pluginId: PLUGIN_ID, version: pluginVersion, ...buildStateSummary() };
 
     case 'memory.list': {
       await ensureLoaded();

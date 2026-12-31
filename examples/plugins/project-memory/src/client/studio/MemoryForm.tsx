@@ -1,20 +1,24 @@
 /**
  * @file examples/plugins/project-memory/src/client/studio/MemoryForm.tsx
- * @implementation 新增与编辑规则时展示本地对照，确认或跳过后回到原保存入口，保留编辑焦点。
- * @updated 2027-01-01T00:04:00+08:00
+ * @implementation 独立编辑召回策略与置顶状态，校验触发词并保留规则复核流程。
+ * @updated 2027-01-01T00:32:00+08:00
  */
 
-import { useRef } from 'react';
-import type { AtelierHostSDK } from '@atelier/plugin-sdk';
-import { RuleAdvisor } from './RuleAdvisor';
-import { useRuleAdvisor } from './use-rule-advisor';
-import { X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { useRecallCopy } from '../recall-copy';
 import {
+  parseTriggerList,
+  recallSchema,
+  type Recall,
   FORM_CATEGORIES,
   type HostUiComponents,
   type MemoryCategory,
   type MemoryState,
 } from '../types';
+import type { AtelierHostSDK } from '@atelier/plugin-sdk';
+import { RuleAdvisor } from './RuleAdvisor';
+import { useRuleAdvisor } from './use-rule-advisor';
+import { X } from 'lucide-react';
 import { HostTooltip } from '../host-tooltip';
 
 export interface MemoryFormProps {
@@ -35,7 +39,8 @@ export interface MemoryFormProps {
   readonly setTagsInput: (value: string) => void;
   readonly setPinned: (value: boolean) => void;
   readonly onClose: () => void;
-  readonly onSubmit: () => void;
+  readonly initialRecall: Recall;
+  readonly onSubmit: (policy: Recall) => void;
 }
 
 export function MemoryForm({
@@ -57,8 +62,20 @@ export function MemoryForm({
   setPinned,
   onClose,
   onSubmit,
+  initialRecall,
 }: MemoryFormProps) {
   const { Button, Input, Checkbox, Textarea } = ui;
+  const copy = useRecallCopy();
+  const [mode, setMode] = useState(initialRecall.mode);
+  const [words, setWords] = useState(
+    initialRecall.mode === 'triggers' ? initialRecall.terms.join(', ') : '',
+  );
+  const policy = recallSchema.safeParse(
+    mode === 'triggers' ? { mode, terms: parseTriggerList(words) } : { mode },
+  ).data;
+  const save = () => {
+    if (policy) onSubmit(policy);
+  };
   const textarea = useRef<HTMLTextAreaElement>(null);
   const rule = category === 'rule';
   const advisor = useRuleAdvisor({ sdk, projectId, state }, editingId, title, content, rule);
@@ -68,7 +85,7 @@ export function MemoryForm({
       className="pm-card pm-form-card"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!saving) advisor.submit(onSubmit);
+        if (!saving && policy) advisor.submit(save);
       }}
     >
       <div className="pm-form-header">
@@ -128,6 +145,34 @@ export function MemoryForm({
         }
       />
 
+      <div role="group" aria-label={copy.label} className="pm-form-row">
+        <span>{copy.label}</span>
+        {(['always', 'relevant', 'triggers', 'manual'] as const).map((choice) => (
+          <Button
+            key={choice}
+            type="button"
+            aria-pressed={mode === choice}
+            size="xs"
+            variant={mode === choice ? 'secondary' : 'outline'}
+            disabled={saving || advisor.submitting}
+            onClick={() => setMode(choice)}
+          >
+            {copy[choice]}
+          </Button>
+        ))}
+      </div>
+      {mode === 'triggers' && (
+        <Input
+          value={words}
+          aria-label={copy.input}
+          placeholder={copy.example}
+          disabled={saving || advisor.submitting}
+          onChange={(event) => setWords(event.target.value)}
+        />
+      )}
+      <span role="status" className="pm-suggestion-detail">
+        {policy ? copy.hint[mode] : copy.invalid}
+      </span>
       {rule && <RuleAdvisor advisor={advisor} Button={Button} saving={saving} />}
 
       <div className="pm-form-footer">
@@ -147,7 +192,7 @@ export function MemoryForm({
               checked={pinned}
               onCheckedChange={setPinned}
             />
-            <span>Pin for auto-inject</span>
+            <span>{copy.pin}</span>
           </label>
         </div>
 
@@ -179,8 +224,8 @@ export function MemoryForm({
               <Button
                 type="button"
                 size="sm"
-                disabled={saving || advisor.checking}
-                onClick={() => advisor.submit(onSubmit, true)}
+                disabled={saving || advisor.checking || !policy}
+                onClick={() => advisor.submit(save, true)}
               >
                 {advisor.advice === null ? advisor.copy.skip : advisor.copy.keep}
               </Button>
@@ -191,7 +236,9 @@ export function MemoryForm({
               variant="default"
               size="sm"
               className="pm-btn-sm"
-              disabled={saving || advisor.submitting || (rule && Boolean(advisor.blocked))}
+              disabled={
+                saving || advisor.submitting || !policy || (rule && Boolean(advisor.blocked))
+              }
             >
               {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Save Memory'}
             </Button>

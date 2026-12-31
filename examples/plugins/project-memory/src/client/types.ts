@@ -1,9 +1,11 @@
 /**
  * @file 定义项目记忆工作台数据与控件契约。
- * @implementation 校验偏好候选，共享规则检查协议并声明编辑时的版本前置条件。
- * @updated 2027-01-01T00:04:00+08:00
+ * @implementation 校验偏好候选，复用共享召回和规则检查协议，声明编辑时的版本前置条件。
+ * @updated 2027-01-01T00:32:00+08:00
  */
 import type { ComponentType } from 'react';
+import type { Recall } from '../shared/recall';
+export { effectiveRecall, parseTriggerList, recallSchema, type Recall } from '../shared/recall';
 import * as z from 'zod/mini';
 import type {
   AtelierHostBadgeProps,
@@ -28,6 +30,7 @@ export interface MemoryItem {
   readonly content: string;
   readonly category: MemoryCategory;
   readonly pinned: boolean;
+  readonly recall?: Recall;
   readonly tags: readonly string[];
   readonly updatedAt: string;
 }
@@ -68,6 +71,7 @@ export interface MemoryUpsertPayload {
   readonly content: string;
   readonly category: MemoryCategory;
   readonly pinned: boolean;
+  readonly recall?: Recall;
   readonly tags: string | readonly string[];
 }
 

@@ -329,13 +329,13 @@ var require_directives = __commonJS({
               onError(0, "%YAML directive should contain exactly one part");
               return false;
             }
-            const [version2] = parts;
-            if (version2 === "1.1" || version2 === "1.2") {
-              this.yaml.version = version2;
+            const [version3] = parts;
+            if (version3 === "1.1" || version3 === "1.2") {
+              this.yaml.version = version3;
               return true;
             } else {
-              const isValid = /^\d+\.\d+$/.test(version2);
-              onError(6, `Unsupported YAML version ${version2}`, isValid);
+              const isValid = /^\d+\.\d+$/.test(version3);
+              onError(6, `Unsupported YAML version ${version3}`, isValid);
               return false;
             }
           }
@@ -1276,9 +1276,9 @@ ${indent}`) + "'";
         return quotedString(value, ctx);
       }
       const indent = ctx.indent || (ctx.forceBlockIndent || containsDocumentMarker(value) ? "  " : "");
-      const literal = blockQuote === "literal" ? true : blockQuote === "folded" || type === Scalar.Scalar.BLOCK_FOLDED ? false : type === Scalar.Scalar.BLOCK_LITERAL ? true : !lineLengthOverLimit(value, lineWidth, indent.length);
+      const literal2 = blockQuote === "literal" ? true : blockQuote === "folded" || type === Scalar.Scalar.BLOCK_FOLDED ? false : type === Scalar.Scalar.BLOCK_LITERAL ? true : !lineLengthOverLimit(value, lineWidth, indent.length);
       if (!value)
-        return literal ? "|\n" : ">\n";
+        return literal2 ? "|\n" : ">\n";
       let chomp;
       let endStart;
       for (endStart = value.length; endStart > 0; --endStart) {
@@ -1327,7 +1327,7 @@ ${indent}`) + "'";
         if (onComment)
           onComment();
       }
-      if (!literal) {
+      if (!literal2) {
         const foldedValue = value.replace(/\n+/g, "\n$&").replace(/(?:^|\n)([\t ].*)(?:([\n\t ]*)\n(?![\n\t ]))?/g, "$1$2").replace(/\n+/g, `$&${indent}`);
         let literalFallback = false;
         const foldOptions = getFoldOptions(ctx, true);
@@ -3430,14 +3430,14 @@ var require_Document = __commonJS({
           version: "1.2"
         }, options);
         this.options = opt;
-        let { version: version2 } = opt;
+        let { version: version3 } = opt;
         if (options?._directives) {
           this.directives = options._directives.atDocument();
           if (this.directives.yaml.explicit)
-            version2 = this.directives.yaml.version;
+            version3 = this.directives.yaml.version;
         } else
-          this.directives = new directives.Directives({ version: version2 });
-        this.setSchema(version2, options);
+          this.directives = new directives.Directives({ version: version3 });
+        this.setSchema(version3, options);
         this.contents = value === void 0 ? null : this.createNode(value, _replacer, options);
       }
       /**
@@ -3617,11 +3617,11 @@ var require_Document = __commonJS({
        *
        * Overrides all previously set schema options.
        */
-      setSchema(version2, options = {}) {
-        if (typeof version2 === "number")
-          version2 = String(version2);
+      setSchema(version3, options = {}) {
+        if (typeof version3 === "number")
+          version3 = String(version3);
         let opt;
-        switch (version2) {
+        switch (version3) {
           case "1.1":
             if (this.directives)
               this.directives.yaml.version = "1.1";
@@ -3632,9 +3632,9 @@ var require_Document = __commonJS({
           case "1.2":
           case "next":
             if (this.directives)
-              this.directives.yaml.version = version2;
+              this.directives.yaml.version = version3;
             else
-              this.directives = new directives.Directives({ version: version2 });
+              this.directives = new directives.Directives({ version: version3 });
             opt = { resolveKnownTags: true, schema: "core" };
             break;
           case null:
@@ -3643,7 +3643,7 @@ var require_Document = __commonJS({
             opt = null;
             break;
           default: {
-            const sv = JSON.stringify(version2);
+            const sv = JSON.stringify(version3);
             throw new Error(`Expected '1.1', '1.2' or null as first argument, but found: ${sv}`);
           }
         }
@@ -7477,593 +7477,11 @@ function createWorkerHostBridge(options) {
   return bridge2;
 }
 
-// examples/plugins/project-memory/src/worker/preferences.ts
-var choices = [
-  ["language", "\u56DE\u7B54\u8BED\u8A00", "\u9ED8\u8BA4\u7528\u4E2D\u6587\u56DE\u7B54\u3002", /^(?:请)?(?:使用|用)?中文(?:回复|回答|交流)$/u],
-  ["language", "\u56DE\u7B54\u8BED\u8A00", "\u9ED8\u8BA4\u7528\u82F1\u6587\u56DE\u7B54\u3002", /^(?:请)?(?:使用|用)?英[语文](?:回复|回答|交流)$/u],
-  [
-    "length",
-    "\u56DE\u7B54\u7BC7\u5E45",
-    "\u9ED8\u8BA4\u7B80\u6D01\u56DE\u7B54\u3002",
-    /^(?:请)?(?:回答|回复)?(?:简短|简洁|精简)(?:点|一些|一点|回答|回复)?$/u
-  ],
-  [
-    "length",
-    "\u56DE\u7B54\u7BC7\u5E45",
-    "\u9ED8\u8BA4\u8BE6\u7EC6\u56DE\u7B54\u3002",
-    /^(?:请)?(?:回答|回复)?详细(?:点|一些|一点|回答|回复)?$/u
-  ],
-  [
-    "structure",
-    "\u56DE\u7B54\u7ED3\u6784",
-    "\u5148\u7ED9\u7ED3\u8BBA\uFF0C\u518D\u89E3\u91CA\u539F\u56E0\u3002",
-    /^(?:请)?(?:回答时)?先(?:说|给|写)结论(?:,?再(?:解释|说明)(?:原因)?)?$/u
-  ],
-  [
-    "design",
-    "\u5F00\u53D1\u6D41\u7A0B",
-    "\u590D\u6742\u529F\u80FD\u5148\u7ED9\u65B9\u6848\uFF0C\u518D\u5199\u4EE3\u7801\u3002",
-    /^(?:开发)?(?:复杂|新)?功能(?:时)?先(?:出|给|做|提供)(?:设计)?方案,?再(?:写代码|实现|开发)$/u
-  ],
-  [
-    "research",
-    "\u6280\u672F\u9009\u578B",
-    "\u5F00\u53D1\u65B0\u529F\u80FD\u524D\u4F18\u5148\u8C03\u7814\u6210\u719F\u65B9\u6848\u3002",
-    /^(?:开发|实现)?(?:新)?功能(?:之前|前|时)?,?(?:先|优先)调研(?:成熟的?|已有的?)?(?:开源)?方案(?:,?不要(?:一上来就)?(?:自己|重复)?造轮子)?$/u
-  ],
-  [
-    "language",
-    "Response language",
-    "Reply in English by default.",
-    /^(?:please )?(?:reply|respond|answer) in english$/iu
-  ],
-  [
-    "language",
-    "Response language",
-    "Reply in Chinese by default.",
-    /^(?:please )?(?:reply|respond|answer) in chinese$/iu
-  ],
-  [
-    "length",
-    "Response length",
-    "Keep replies concise.",
-    /^(?:please )?(?:be concise|keep (?:your )?(?:answers|replies) (?:short|concise))$/iu
-  ],
-  [
-    "structure",
-    "Response structure",
-    "Start with the conclusion.",
-    /^(?:please )?(?:start|lead) with the conclusion$/iu
-  ]
-];
-function preference(text) {
-  if (text.length > 120 || /[\r\n]/u.test(text)) return;
-  const line = text.normalize("NFKC").trim().replace(/[。.!]$/u, "").trim();
-  const body = line.replace(
-    /^(?:(?:请)?记住(?:了)?[,: ]*|以后(?:都)?[, ]*|今后[, ]*|默认|从现在开始[, ]*|remember(?: that)?[,: ]+|always |from now on[, ]+)+/iu,
-    ""
-  );
-  const choice = choices.find(([, , , pattern]) => pattern.test(body));
-  if (!choice) return;
-  const [key, title, content] = choice;
-  return { key, title, content, explicit: body !== line };
-}
-function matchesKey(item, key) {
-  return item.id === `preference:${key}` || item.category === "rule" && choices.some(
-    ([dimension, title, content]) => dimension === key && title === item.title && content === item.content
-  );
-}
-function applicableMemories(items, inputText) {
-  const request = inputText.trim().normalize("NFKC");
-  const once = request.replace(/^(?:这次|本次|本轮|这回|仅这次|this time)\s*[,，]?\s*/iu, "");
-  const override = preference(once)?.key;
-  const skipResearch = once !== request && /^(?:请)?(?:不用|不必|不需要|不要|跳过|无需)(?:先)?调研(?:[,。!]|$)/u.test(once);
-  const key = skipResearch ? "research" : override;
-  return key ? items.filter((item) => !matchesKey(item, key)) : items;
-}
-function guardPreferenceWrite(items, id, title) {
-  const reserved = choices.find(([, label]) => label.toLowerCase() === title.toLowerCase());
-  if (id.startsWith("preference:") || items.some(
-    (item) => item.id.startsWith("preference:") && item.title.toLowerCase() === title.toLowerCase() || reserved && matchesKey(item, reserved[0])
-  )) {
-    throw new Error("Edit this preference in Project Memory. / \u8BF7\u5728\u9879\u76EE\u8BB0\u5FC6\u4E2D\u7F16\u8F91\u6B64\u504F\u597D\u3002");
-  }
-}
-var seen = /* @__PURE__ */ new Map();
-var dismissed = /* @__PURE__ */ new Set();
-var pending;
-function clearPreferences() {
-  pending = void 0;
-  seen.clear();
-  dismissed.clear();
-}
-function observePreference(input, items) {
-  if (input.mode !== "edit" || typeof input.sessionId !== "string" || !input.sessionId.trim() || typeof input.inputText !== "string")
-    return false;
-  const value = preference(input.inputText);
-  if (!value) return false;
-  const { key, title, content, explicit } = value;
-  const related = items.filter((item) => matchesKey(item, key));
-  if (related.length > 1) return false;
-  const previous = related[0];
-  const invalidate = pending?.key === key && pending.content !== content;
-  if (invalidate) pending = void 0;
-  if (previous?.content === content || pending?.content === content || !explicit && dismissed.has(content))
-    return invalidate;
-  const first = seen.get(key);
-  if (!explicit && (first?.content !== content || first.sessionId === input.sessionId)) {
-    seen.set(key, { sessionId: input.sessionId, content });
-    return invalidate;
-  }
-  seen.delete(key);
-  pending = { id: crypto.randomUUID(), key, title, content, previous };
-  return true;
-}
-function currentSuggestion(items) {
-  if (!pending) return;
-  const { id, key, title, content, previous } = pending;
-  const related = items.filter((item) => matchesKey(item, key));
-  if (related.length > 1 || related[0] !== previous) {
-    pending = void 0;
-    return;
-  }
-  return { id, title, content, previousContent: previous?.content };
-}
-function requireSuggestion(id, items) {
-  if (!pending || !currentSuggestion(items) || pending.id !== id)
-    throw new Error("Preference suggestion expired. Refresh the list. / \u5EFA\u8BAE\u5DF2\u5931\u6548\uFF0C\u8BF7\u5237\u65B0\u5217\u8868\u3002");
-  return {
-    id: pending.previous?.id ?? `preference:${pending.key}`,
-    title: pending.title,
-    content: pending.content,
-    category: "rule",
-    pinned: true
-  };
-}
-function finishSuggestion(dismiss) {
-  if (dismiss && pending) dismissed.add(pending.content);
-  pending = void 0;
-}
+// examples/plugins/project-memory/atelier-plugin.json
+var version = "2.2.1";
 
-// examples/plugins/project-memory/src/worker/types.ts
-var PLUGIN_ID = "community.project-memory";
-var STORE_DIR = ".atelier";
-var STORE_PATH = ".atelier/project-memory.json";
-var EXPORT_DIR = "docs";
-var EXPORT_PATH = "docs/PROJECT_MEMORY.md";
-var MAX_PROMPT_CONTEXT_CHARS = 1800;
-var VALID_CATEGORIES = [
-  "rule",
-  "adr",
-  "pitfall",
-  "command",
-  "note"
-];
-var CATEGORY_SET = new Set(VALID_CATEGORIES);
-var CATEGORY_PRIORITY = {
-  rule: 0,
-  adr: 1,
-  pitfall: 2,
-  command: 3,
-  note: 4
-};
-var CATEGORY_TITLES = {
-  rule: "Rules & Conventions",
-  adr: "Architecture Decision Records (ADRs)",
-  pitfall: "Pitfalls & Gotchas",
-  command: "Commands & Workflows",
-  note: "Notes"
-};
-var STOPWORDS = /* @__PURE__ */ new Set([
-  "the",
-  "and",
-  "for",
-  "with",
-  "that",
-  "this",
-  "from",
-  "have",
-  "are",
-  "was",
-  "were",
-  "will",
-  "can",
-  "not",
-  "but",
-  "you",
-  "your",
-  "our",
-  "all",
-  "any",
-  "how",
-  "why",
-  "what",
-  "when",
-  "where",
-  "which",
-  "into",
-  "onto",
-  "about",
-  "after",
-  "before",
-  "please",
-  "help",
-  "make",
-  "need",
-  "want",
-  "should",
-  "could",
-  "would"
-]);
-function isRecord(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-function getErrorMessage(error) {
-  if (error instanceof Error) return error.message;
-  return String(error);
-}
-
-// examples/plugins/project-memory/src/worker/store.ts
-var bridge = createWorkerHostBridge({ idPrefix: "pm-hc" });
-var storeLoaded = false;
-var storageMode = "fs";
-var store = {
-  version: 1,
-  autoInject: true,
-  items: []
-};
-function getStore() {
-  return store;
-}
-function getStorageMode() {
-  return storageMode;
-}
-function createId() {
-  return `mem_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-}
-function normalizeCategory(raw) {
-  const value = typeof raw === "string" ? raw.trim().toLowerCase() : "";
-  return CATEGORY_SET.has(value) ? value : "note";
-}
-function normalizeTags(raw) {
-  let parts = [];
-  if (Array.isArray(raw)) {
-    parts = raw.map((x) => String(x ?? ""));
-  } else if (typeof raw === "string") {
-    parts = raw.split(/[,\n]+/u);
-  }
-  const seen2 = /* @__PURE__ */ new Set();
-  const out = [];
-  for (const part of parts) {
-    const cleaned = part.trim().replace(/^#+/u, "").toLowerCase();
-    if (!cleaned || seen2.has(cleaned)) continue;
-    seen2.add(cleaned);
-    out.push(cleaned.slice(0, 40));
-    if (out.length >= 12) break;
-  }
-  return out;
-}
-function normalizeItem(raw) {
-  if (!isRecord(raw)) return null;
-  const title = typeof raw.title === "string" ? raw.title.trim() : "";
-  const content = typeof raw.content === "string" ? raw.content.trim() : "";
-  if (!title && !content) return null;
-  const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : createId();
-  const updatedAt = typeof raw.updatedAt === "string" && raw.updatedAt.trim() ? raw.updatedAt.trim() : (/* @__PURE__ */ new Date()).toISOString();
-  return {
-    id,
-    title: (title || content.slice(0, 64)).slice(0, 140),
-    content: content || title,
-    category: normalizeCategory(raw.category),
-    pinned: Boolean(raw.pinned),
-    tags: normalizeTags(raw.tags),
-    updatedAt
-  };
-}
-function sortItems(items) {
-  return [...items].sort((a, b) => {
-    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-    return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
-  });
-}
-async function readSource() {
-  try {
-    const raw = await bridge.hostCall("fs", "readFile", { path: STORE_PATH });
-    if (typeof raw !== "string") throw new Error("Invalid project memory response");
-    return raw;
-  } catch (error) {
-    if (!isRecord(error) || error.code !== "FILE_UNAVAILABLE") throw error;
-    const absent = async (path, name) => {
-      const entries = await bridge.hostCall("fs", "readdir", { path });
-      return Array.isArray(entries) && entries.every(
-        (entry) => isRecord(entry) && typeof entry.name === "string" && entry.name !== name
-      );
-    };
-    if (await absent("", STORE_DIR) || await absent(STORE_DIR, "project-memory.json"))
-      return null;
-    throw error;
-  }
-}
-var source = null;
-var committed = store;
-async function ensureLoaded() {
-  const next = await readSource();
-  if (storeLoaded && next === source) return store;
-  storeLoaded = false;
-  clearPreferences();
-  source = next;
-  if (source !== null) {
-    const parsed = JSON.parse(source);
-    if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.items) || typeof parsed.autoInject !== "boolean")
-      throw new Error("Invalid project memory file. / \u9879\u76EE\u8BB0\u5FC6\u6587\u4EF6\u683C\u5F0F\u9519\u8BEF\u3002");
-    const items = parsed.items.map((entry) => {
-      const item = normalizeItem(entry);
-      if (!item) throw new Error("Invalid memory entry. / \u8BB0\u5FC6\u6761\u76EE\u683C\u5F0F\u9519\u8BEF\u3002");
-      return item;
-    });
-    store = { version: 1, autoInject: parsed.autoInject, items: sortItems(items) };
-  } else store = { version: 1, autoInject: true, items: [] };
-  committed = { ...store, items: [...store.items] };
-  storeLoaded = true;
-  return store;
-}
-async function persistStore() {
-  store.items = sortItems(store.items);
-  const serialized = `${JSON.stringify(store, null, 2)}
-`;
-  try {
-    if (await readSource() !== source) {
-      storeLoaded = false;
-      throw new Error(
-        "Memory file changed. Refresh before saving. / \u8BB0\u5FC6\u6587\u4EF6\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u5237\u65B0\u540E\u4FDD\u5B58\u3002"
-      );
-    }
-    if (source === null) await bridge.hostCall("fs", "mkdir", { path: STORE_DIR });
-    await bridge.hostCall("fs", "writeFile", { path: STORE_PATH, content: serialized });
-  } catch (error) {
-    store = { ...committed, items: [...committed.items] };
-    throw error;
-  }
-  source = serialized;
-  committed = { ...store, items: [...store.items] };
-  const pinnedCount = store.items.filter((item) => item.pinned).length;
-  bridge.emitEvent("memory.updated", {
-    autoInject: store.autoInject,
-    count: store.items.length,
-    pinnedCount,
-    storageMode,
-    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
-  });
-}
-function buildStateSummary(items = store.items) {
-  const pinnedCount = store.items.filter((item) => item.pinned).length;
-  return {
-    autoInject: store.autoInject,
-    items,
-    total: store.items.length,
-    pinnedCount,
-    storageMode
-  };
-}
-function upsertMemory(input, origin = "manual") {
-  const now = (/* @__PURE__ */ new Date()).toISOString();
-  const requestedId = typeof input.id === "string" && input.id.trim() ? input.id.trim() : "";
-  const rawTitle = typeof input.title === "string" ? input.title.trim() : "";
-  const rawContent = typeof input.content === "string" ? input.content.trim() : "";
-  if (!rawTitle && !rawContent) {
-    throw new Error('Either "title" or "content" must be provided.');
-  }
-  let existingIndex = -1;
-  if (requestedId) {
-    existingIndex = store.items.findIndex((item) => item.id === requestedId);
-  } else if (rawTitle) {
-    const titleLower = rawTitle.toLowerCase();
-    existingIndex = store.items.findIndex((item) => item.title.toLowerCase() === titleLower);
-  }
-  const existing = existingIndex >= 0 ? store.items[existingIndex] ?? null : null;
-  if (origin === "studio" && input.expectedUpdatedAt !== void 0 && existing?.updatedAt !== input.expectedUpdatedAt) {
-    throw new Error(
-      "This memory changed. Copy your draft and reopen the entry. / \u8BB0\u5FC6\u5DF2\u53D8\u5316\uFF0C\u8BF7\u590D\u5236\u8349\u7A3F\u540E\u91CD\u65B0\u6253\u5F00\u6761\u76EE\u3002"
-    );
-  }
-  if (origin === "studio" && input.category === "rule" && store.items.some(
-    (item) => item.id !== requestedId && item.title.toLowerCase() === (rawTitle || rawContent).slice(0, 140).toLowerCase()
-  )) {
-    throw new Error("A memory with this title exists. / \u5DF2\u6709\u540C\u540D\u8BB0\u5FC6\uFF0C\u8BF7\u66F4\u6362\u6807\u9898\u6216\u7F16\u8F91\u539F\u6761\u76EE\u3002");
-  }
-  if (origin === "studio" && requestedId && !existing)
-    throw new Error("Entry removed. Refresh the list. / \u6761\u76EE\u5DF2\u5220\u9664\uFF0C\u8BF7\u5237\u65B0\u3002");
-  if (origin === "manual" || origin === "studio" && !requestedId)
-    guardPreferenceWrite(store.items, requestedId, rawTitle);
-  const nextItem = {
-    id: existing ? existing.id : requestedId || createId(),
-    title: (rawTitle || existing?.title || rawContent.slice(0, 64)).slice(0, 140),
-    content: rawContent || existing?.content || rawTitle,
-    category: input.category !== void 0 ? normalizeCategory(input.category) : existing ? existing.category : "note",
-    pinned: input.pinned !== void 0 ? Boolean(input.pinned) : existing ? existing.pinned : false,
-    tags: input.tags !== void 0 ? normalizeTags(input.tags) : existing ? existing.tags : [],
-    updatedAt: existing && Date.parse(existing.updatedAt) >= Date.parse(now) && Date.parse(existing.updatedAt) < 864e13 ? new Date(Date.parse(existing.updatedAt) + 1).toISOString() : now
-  };
-  if (existingIndex >= 0) {
-    store.items[existingIndex] = nextItem;
-  } else {
-    store.items.unshift(nextItem);
-  }
-  store.items = sortItems(store.items);
-  return { item: nextItem, updated: existingIndex >= 0 };
-}
-
-// examples/plugins/project-memory/src/worker/markdown.ts
-function renderMarkdownDocument() {
-  const lines = [
-    "# Project Memory",
-    "",
-    `> Auto-generated by Atelier Project Memory on ${(/* @__PURE__ */ new Date()).toISOString()}.`,
-    `> Total entries: ${getStore().items.length} \xB7 Pinned: ${getStore().items.filter((i) => i.pinned).length} \xB7 Auto-Inject: ${getStore().autoInject ? "Enabled" : "Disabled"}`,
-    ""
-  ];
-  if (getStore().items.length === 0) {
-    lines.push("_No project memories recorded yet._", "");
-    return lines.join("\n");
-  }
-  for (const category of VALID_CATEGORIES) {
-    const group = getStore().items.filter((item) => item.category === category);
-    if (group.length === 0) continue;
-    lines.push(`## ${CATEGORY_TITLES[category]}`, "");
-    for (const item of group) {
-      const pinBadge = item.pinned ? " *(pinned)*" : "";
-      const tagText = item.tags.length > 0 ? ` \u2014 ${item.tags.map((t) => `\`#${t}\``).join(" ")}` : "";
-      lines.push(`### ${item.title}${pinBadge}`, "");
-      if (category === "command") {
-        lines.push("```bash", item.content, "```", "");
-      } else {
-        lines.push(item.content, "");
-      }
-      lines.push(`- **ID:** \`${item.id}\` \xB7 **Updated:** ${item.updatedAt}${tagText}`, "");
-    }
-  }
-  return lines.join("\n");
-}
-function parseRememberCommandArgs(rawArgs) {
-  let text = String(rawArgs || "").trim();
-  if (!text) return null;
-  let category = "rule";
-  const pinned = true;
-  const bracketMatch = text.match(/^\[(rule|adr|pitfall|command|note)\]\s*/iu);
-  if (bracketMatch && bracketMatch[1]) {
-    category = normalizeCategory(bracketMatch[1]);
-    text = text.slice(bracketMatch[0].length).trim();
-  } else {
-    const colonMatch = text.match(/^(rule|adr|pitfall|command|note):\s*/iu);
-    if (colonMatch && colonMatch[1]) {
-      category = normalizeCategory(colonMatch[1]);
-      text = text.slice(colonMatch[0].length).trim();
-    }
-  }
-  const tags = [];
-  text = text.replace(/(?:^|\s)#([a-zA-Z0-9_-]{1,32})\b/gu, (_m, tag) => {
-    tags.push(tag.toLowerCase());
-    return "";
-  }).trim();
-  if (!text) return null;
-  let title = "";
-  let content = text;
-  const sepIdx = text.indexOf("::");
-  if (sepIdx > 0) {
-    title = text.slice(0, sepIdx).trim();
-    content = text.slice(sepIdx + 2).trim() || title;
-  } else {
-    const firstLine = (text.split("\n")[0] ?? "").trim();
-    title = firstLine.length > 64 ? `${firstLine.slice(0, 61).trimEnd()}...` : firstLine;
-  }
-  return { title, content, category, pinned, tags };
-}
-
-// examples/plugins/project-memory/src/worker/search.ts
-var segmenter = new Intl.Segmenter("zh", { granularity: "word" });
-var conversational = /* @__PURE__ */ new Set([
-  "\u8BF7\u95EE",
-  "\u5E2E\u6211",
-  "\u4E00\u4E0B",
-  "\u8FD9\u4E2A",
-  "\u90A3\u4E2A",
-  "\u6211\u4EEC",
-  "\u8FDB\u884C",
-  "\u600E\u4E48",
-  "\u5982\u4F55",
-  "\u53EF\u4EE5",
-  "\u9700\u8981",
-  "\u4E4B\u524D",
-  "\u73B0\u5728",
-  "\u8BF7\u5E2E",
-  "\u5E2E\u5FD9"
-]);
-function tokenizeQuery(text) {
-  const words = /* @__PURE__ */ new Set();
-  const chunks = text.normalize("NFC").toLowerCase().match(/[a-z0-9_./-]+|[^\x00-\x7f]+/gu) ?? [];
-  for (const chunk of chunks) {
-    if (/^[a-z0-9_./-]+$/u.test(chunk)) {
-      const token = chunk.replace(/\.+$/u, "");
-      if (token.length >= 2 && /[a-z0-9]/u.test(token)) words.add(token);
-    } else {
-      for (const word of segmenter.segment(chunk)) {
-        if (word.isWordLike && word.segment.length >= 2) words.add(word.segment);
-      }
-    }
-  }
-  return [...words];
-}
-function searchMemories(items, options = {}) {
-  const categoryFilter = typeof options.category === "string" && CATEGORY_SET.has(options.category.trim().toLowerCase()) ? options.category.trim().toLowerCase() : "";
-  const rawQuery = typeof options.query === "string" ? options.query.trim() : "";
-  const terms2 = tokenizeQuery(rawQuery);
-  const pool = categoryFilter ? items.filter((item) => item.category === categoryFilter) : [...items];
-  if (terms2.length === 0) {
-    return rawQuery ? [] : sortItems(pool);
-  }
-  const scored = [];
-  for (const item of pool) {
-    const titleLower = item.title.toLowerCase();
-    const contentLower = item.content.toLowerCase();
-    const tagsLower = item.tags.map((t) => t.toLowerCase());
-    let score = 0;
-    for (const term of terms2) {
-      if (titleLower.includes(term)) score += 5;
-      if (tagsLower.includes(term)) score += 4;
-      else if (tagsLower.some((t) => t.includes(term))) score += 2;
-      if (contentLower.includes(term)) score += 2;
-      if (item.category === term) score += 2;
-    }
-    if (score > 0) {
-      if (item.pinned) score += 1;
-      scored.push({ item, score });
-    }
-  }
-  scored.sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    return String(b.item.updatedAt || "").localeCompare(String(a.item.updatedAt || ""));
-  });
-  return scored.map((entry) => entry.item);
-}
-function formatPromptLine(item) {
-  const compactContent = item.content.replace(/\s+/gu, " ").trim();
-  const tagSuffix = item.tags.length > 0 ? ` [${item.tags.join(", ")}]` : "";
-  return `- [${item.category.toUpperCase()}] ${item.title}: ${compactContent}${tagSuffix}`;
-}
-function buildPromptContext(inputText) {
-  if (!getStore().autoInject || getStore().items.length === 0) {
-    return "";
-  }
-  const eligible = applicableMemories(getStore().items, inputText);
-  const pinned = eligible.filter((item) => item.pinned).sort((a, b) => {
-    const pa = CATEGORY_PRIORITY[a.category] ?? 9;
-    const pb = CATEGORY_PRIORITY[b.category] ?? 9;
-    if (pa !== pb) return pa - pb;
-    return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
-  });
-  const pinnedIds = new Set(pinned.map((item) => item.id));
-  const keywords = tokenizeQuery(inputText).filter(
-    (token) => (token.length >= 3 || new RegExp("\\p{Script=Han}", "u").test(token)) && !STOPWORDS.has(token) && !conversational.has(token)
-  );
-  let relevant = [];
-  if (keywords.length > 0) {
-    const unpinned = eligible.filter((item) => !pinnedIds.has(item.id));
-    relevant = searchMemories(unpinned, { query: keywords.slice(0, 12).join(" ") }).slice(0, 6);
-  }
-  const ordered = [...pinned, ...relevant];
-  if (ordered.length === 0) return "";
-  const header = "[Project Memory]";
-  const lines = [header];
-  let totalChars = header.length;
-  for (const item of ordered) {
-    const line = formatPromptLine(item);
-    const needed = line.length + 1;
-    if (totalChars + needed > MAX_PROMPT_CONTEXT_CHARS) continue;
-    lines.push(line);
-    totalChars += needed;
-  }
-  return lines.length > 1 ? lines.join("\n") : "";
-}
+// examples/plugins/project-memory/src/manifest.ts
+var pluginVersion = version;
 
 // node_modules/zod/v4/core/util.js
 function getEnumValues(entries) {
@@ -8245,6 +7663,18 @@ function getLengthableOrigin(input) {
   if (typeof input === "string")
     return "string";
   return "unknown";
+}
+function issue(...args) {
+  const [iss, input, inst] = args;
+  if (typeof iss === "string") {
+    return {
+      message: iss,
+      code: "custom",
+      input,
+      inst
+    };
+  }
+  return { ...iss };
 }
 function members(proto, table) {
   for (const key in table) {
@@ -8758,9 +8188,15 @@ var $ZodCheckRegex = /* @__PURE__ */ $constructor("$ZodCheckRegex", (inst, def) 
     });
   };
 });
+var $ZodCheckOverwrite = /* @__PURE__ */ $constructor("$ZodCheckOverwrite", (inst, def) => {
+  $ZodCheck.init(inst, def);
+  inst._zod.check = (payload) => {
+    payload.value = def.tx(payload.value);
+  };
+});
 
 // node_modules/zod/v4/core/versions.js
-var version = {
+var version2 = {
   major: 4,
   minor: 6,
   patch: 7
@@ -8772,7 +8208,7 @@ var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
   inst ?? (inst = {});
   inst._zod.def = def;
   inst._zod.bag = inst._zod.bag || {};
-  inst._zod.version = version;
+  inst._zod.version = version2;
   const defChecks = inst._zod.def.checks;
   const checks = inst._zod.traits.has("$ZodCheck") ? [inst, ...defChecks ?? []] : defChecks?.length ? [...defChecks] : [];
   for (const ch of checks) {
@@ -8961,6 +8397,18 @@ var $ZodBoolean = /* @__PURE__ */ $constructor("$ZodBoolean", (inst, def) => {
       expected: "boolean",
       code: "invalid_type",
       input,
+      inst
+    });
+    return payload;
+  };
+});
+var $ZodNever = /* @__PURE__ */ $constructor("$ZodNever", (inst, def) => {
+  $ZodType.init(inst, def);
+  inst._zod.parse = (payload, _ctx) => {
+    payload.issues.push({
+      expected: "never",
+      code: "invalid_type",
+      input: payload.value,
       inst
     });
     return payload;
@@ -9213,6 +8661,71 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
     return handleCatchall(proms, input, payload, ctx, _normalized.value, inst, abortEarly === true);
   };
 });
+function handleUnionResults(results, final, inst, ctx) {
+  for (const result of results) {
+    if (result.issues.length === 0) {
+      final.value = result.value;
+      return final;
+    }
+  }
+  const nonaborted = results.filter((r) => !aborted(r));
+  if (nonaborted.length === 1) {
+    final.value = nonaborted[0].value;
+    return nonaborted[0];
+  }
+  final.issues.push({
+    code: "invalid_union",
+    input: final.value,
+    inst,
+    errors: results.map((result) => result.issues.map((iss) => finalizeIssue(iss, ctx, config())))
+  });
+  return final;
+}
+var $ZodUnion = /* @__PURE__ */ $constructor("$ZodUnion", (inst, def) => {
+  $ZodType.init(inst, def);
+  defineLazyInternal(inst, "optin", (zod) => zod.def.options.some((o) => o._zod.optin === "defaulted") ? "defaulted" : zod.def.options.some((o) => o._zod.optin !== void 0) ? "optional" : void 0);
+  defineLazyInternal(inst, "optout", (zod) => zod.def.options.some((o) => o._zod.optout === "optional") ? "optional" : void 0);
+  defineLazyInternal(inst, "values", (zod) => {
+    if (zod.def.options.every((o) => o._zod.values)) {
+      return new Set(zod.def.options.flatMap((option) => Array.from(option._zod.values)));
+    }
+    return void 0;
+  });
+  defineLazyInternal(inst, "pattern", (zod) => {
+    if (zod.def.options.every((o) => o._zod.pattern)) {
+      const patterns = zod.def.options.map((o) => o._zod.pattern);
+      return new RegExp(`^(${patterns.map((p) => cleanRegex(p.source)).join("|")})$`);
+    }
+    return void 0;
+  });
+  const first = def.options.length === 1 ? def.options[0]._zod.run : null;
+  inst._zod.parse = (payload, ctx) => {
+    if (first) {
+      return first(payload, ctx);
+    }
+    let async = false;
+    const results = [];
+    for (const option of def.options) {
+      const result = option._zod.run({
+        value: payload.value,
+        issues: []
+      }, ctx);
+      if (result instanceof Promise) {
+        results.push(result);
+        async = true;
+      } else {
+        if (result.issues.length === 0)
+          return result;
+        results.push(result);
+      }
+    }
+    if (!async)
+      return handleUnionResults(results, payload, inst, ctx);
+    return Promise.all(results).then((results2) => {
+      return handleUnionResults(results2, payload, inst, ctx);
+    });
+  };
+});
 var $ZodEnum = /* @__PURE__ */ $constructor("$ZodEnum", (inst, def) => {
   $ZodType.init(inst, def);
   const values = getEnumValues(def.entries);
@@ -9230,6 +8743,28 @@ var $ZodEnum = /* @__PURE__ */ $constructor("$ZodEnum", (inst, def) => {
     payload.issues.push({
       code: "invalid_value",
       values,
+      input,
+      inst
+    });
+    return payload;
+  };
+});
+var $ZodLiteral = /* @__PURE__ */ $constructor("$ZodLiteral", (inst, def) => {
+  $ZodType.init(inst, def);
+  const values = new Set(def.values);
+  inst._zod.values = values;
+  defineLazyInternal(inst, "pattern", (zod) => {
+    const vals = zod.def.values;
+    return new RegExp(vals.length ? `^(${vals.map((o) => typeof o === "string" ? escapeRegex(o) : o ? escapeRegex(o.toString()) : String(o)).join("|")})$` : "^[^\\s\\S]$");
+  });
+  inst._zod.parse = (payload, _ctx) => {
+    const input = payload.value;
+    if (values.has(input)) {
+      return payload;
+    }
+    payload.issues.push({
+      code: "invalid_value",
+      values: def.values,
       input,
       inst
     });
@@ -9264,6 +8799,67 @@ var $ZodOptional = /* @__PURE__ */ $constructor("$ZodOptional", (inst, def) => {
     return def.innerType._zod.run(payload, ctx);
   };
 });
+var $ZodPipe = /* @__PURE__ */ $constructor("$ZodPipe", (inst, def) => {
+  $ZodType.init(inst, def);
+  defineLazyInternal(inst, "values", (zod) => zod.def.in._zod.values);
+  defineLazyInternal(inst, "optin", (zod) => zod.def.in._zod.optin);
+  defineLazyInternal(inst, "optout", (zod) => zod.def.out._zod.optout);
+  defineLazyInternal(inst, "propValues", (zod) => zod.def.in._zod.propValues);
+  inst._zod.parse = (payload, ctx) => {
+    if (ctx.direction === "backward") {
+      const right = def.out._zod.run(payload, ctx);
+      if (right instanceof Promise) {
+        return right.then((right2) => handlePipeResult(right2, def.in, ctx));
+      }
+      return handlePipeResult(right, def.in, ctx);
+    }
+    const left = def.in._zod.run(payload, ctx);
+    if (left instanceof Promise) {
+      return left.then((left2) => handlePipeResult(left2, def.out, ctx));
+    }
+    return handlePipeResult(left, def.out, ctx);
+  };
+});
+function handlePipeResult(left, next, ctx) {
+  if (left.issues.some((iss) => iss.code !== "unrecognized_keys")) {
+    left.aborted = true;
+    return left;
+  }
+  return next._zod.run({ value: left.value, issues: left.issues }, ctx);
+}
+var $ZodCustom = /* @__PURE__ */ $constructor("$ZodCustom", (inst, def) => {
+  $ZodCheck.init(inst, def);
+  $ZodType.init(inst, def);
+  inst._zod.parse = (payload, _) => {
+    return payload;
+  };
+  inst._zod.check = (payload) => {
+    const input = payload.value;
+    const r = def.fn(input);
+    if (r instanceof Promise) {
+      return r.then((r2) => handleRefineResult(r2, payload, input, inst));
+    }
+    handleRefineResult(r, payload, input, inst);
+    return;
+  };
+});
+function handleRefineResult(result, payload, input, inst) {
+  if (!result) {
+    const _iss = {
+      code: "custom",
+      input,
+      inst,
+      // incorporates params.error into issue reporting
+      path: [...inst._zod.def.path ?? []],
+      // incorporates params.error into issue reporting
+      continue: !inst._zod.def.abort
+      // params: inst._zod.def.params,
+    };
+    if (inst._zod.def.params)
+      _iss.params = inst._zod.def.params;
+    payload.issues.push(issue(_iss));
+  }
+}
 
 // node_modules/zod/v4/core/api.js
 function snapshotChecks(def) {
@@ -9289,6 +8885,13 @@ function _int(Class, params) {
 function _boolean(Class, params) {
   return new Class({
     type: "boolean",
+    ...normalizeParams(params)
+  });
+}
+// @__NO_SIDE_EFFECTS__
+function _never(Class, params) {
+  return new Class({
+    type: "never",
     ...normalizeParams(params)
   });
 }
@@ -9326,6 +8929,27 @@ function _regex(pattern, params) {
     ...normalizeParams(params),
     pattern
   });
+}
+// @__NO_SIDE_EFFECTS__
+function _overwrite(tx) {
+  return new $ZodCheckOverwrite({
+    check: "overwrite",
+    tx
+  });
+}
+// @__NO_SIDE_EFFECTS__
+function _trim() {
+  return /* @__PURE__ */ _overwrite((input) => input.trim());
+}
+// @__NO_SIDE_EFFECTS__
+function _refine(Class, fn, _params) {
+  const schema = new Class({
+    type: "custom",
+    check: "custom",
+    fn,
+    ...normalizeParams(_params)
+  });
+  return schema;
 }
 
 // node_modules/zod/v4/mini/schemas.js
@@ -9406,6 +9030,14 @@ var ZodMiniBoolean = /* @__PURE__ */ $constructor("ZodMiniBoolean", (inst, def) 
 function boolean2(params) {
   return _boolean(ZodMiniBoolean, params);
 }
+var ZodMiniNever = /* @__PURE__ */ $constructor("ZodMiniNever", (inst, def) => {
+  $ZodNever.init(inst, def);
+  ZodMiniType.init(inst, def);
+});
+// @__NO_SIDE_EFFECTS__
+function never(params) {
+  return _never(ZodMiniNever, params);
+}
 var ZodMiniArray = /* @__PURE__ */ $constructor("ZodMiniArray", (inst, def) => {
   $ZodArray.init(inst, def);
   ZodMiniType.init(inst, def);
@@ -9432,6 +9064,27 @@ function object(shape, params) {
   };
   return new ZodMiniObject(def);
 }
+// @__NO_SIDE_EFFECTS__
+function strictObject(shape, params) {
+  return new ZodMiniObject({
+    type: "object",
+    shape,
+    catchall: /* @__PURE__ */ never(),
+    ...normalizeParams(params)
+  });
+}
+var ZodMiniUnion = /* @__PURE__ */ $constructor("ZodMiniUnion", (inst, def) => {
+  $ZodUnion.init(inst, def);
+  ZodMiniType.init(inst, def);
+});
+// @__NO_SIDE_EFFECTS__
+function union(options, params) {
+  return new ZodMiniUnion({
+    type: "union",
+    options,
+    ...normalizeParams(params)
+  });
+}
 var ZodMiniEnum = /* @__PURE__ */ $constructor("ZodMiniEnum", (inst, def) => {
   $ZodEnum.init(inst, def);
   ZodMiniType.init(inst, def);
@@ -9446,6 +9099,18 @@ function _enum(values, params) {
     ...normalizeParams(params)
   });
 }
+var ZodMiniLiteral = /* @__PURE__ */ $constructor("ZodMiniLiteral", (inst, def) => {
+  $ZodLiteral.init(inst, def);
+  ZodMiniType.init(inst, def);
+});
+// @__NO_SIDE_EFFECTS__
+function literal(value, params) {
+  return new ZodMiniLiteral({
+    type: "literal",
+    values: Array.isArray(value) ? value : [value],
+    ...normalizeParams(params)
+  });
+}
 var ZodMiniOptional = /* @__PURE__ */ $constructor("ZodMiniOptional", (inst, def) => {
   $ZodOptional.init(inst, def);
   ZodMiniType.init(inst, def);
@@ -9456,6 +9121,661 @@ function optional(innerType) {
     type: "optional",
     innerType
   });
+}
+var ZodMiniPipe = /* @__PURE__ */ $constructor("ZodMiniPipe", (inst, def) => {
+  $ZodPipe.init(inst, def);
+  ZodMiniType.init(inst, def);
+});
+// @__NO_SIDE_EFFECTS__
+function pipe(in_, out) {
+  return new ZodMiniPipe({
+    type: "pipe",
+    in: in_,
+    out
+  });
+}
+var ZodMiniCustom = /* @__PURE__ */ $constructor("ZodMiniCustom", (inst, def) => {
+  $ZodCustom.init(inst, def);
+  ZodMiniType.init(inst, def);
+});
+// @__NO_SIDE_EFFECTS__
+function refine(fn, _params = {}) {
+  return _refine(ZodMiniCustom, fn, _params);
+}
+
+// examples/plugins/project-memory/src/shared/recall.ts
+var term = string2().check(
+  _minLength(2),
+  _maxLength(48),
+  _regex(/[\p{L}\p{N}]/u),
+  refine((value) => value === value.trim() && !/[,，\p{Cc}]/u.test(value))
+);
+var recallSchema = union([
+  strictObject({ mode: _enum(["always", "relevant", "manual"]) }),
+  strictObject({
+    mode: literal("triggers"),
+    terms: array(pipe(string2().check(_trim()), term)).check(_minLength(1), _maxLength(8))
+  })
+]);
+function effectiveRecall(item) {
+  return item.recall ?? { mode: item.pinned ? "always" : "relevant" };
+}
+
+// examples/plugins/project-memory/src/worker/preferences.ts
+var choices = [
+  ["language", "\u56DE\u7B54\u8BED\u8A00", "\u9ED8\u8BA4\u7528\u4E2D\u6587\u56DE\u7B54\u3002", /^(?:请)?(?:使用|用)?中文(?:回复|回答|交流)$/u],
+  ["language", "\u56DE\u7B54\u8BED\u8A00", "\u9ED8\u8BA4\u7528\u82F1\u6587\u56DE\u7B54\u3002", /^(?:请)?(?:使用|用)?英[语文](?:回复|回答|交流)$/u],
+  [
+    "length",
+    "\u56DE\u7B54\u7BC7\u5E45",
+    "\u9ED8\u8BA4\u7B80\u6D01\u56DE\u7B54\u3002",
+    /^(?:请)?(?:回答|回复)?(?:简短|简洁|精简)(?:点|一些|一点|回答|回复)?$/u
+  ],
+  [
+    "length",
+    "\u56DE\u7B54\u7BC7\u5E45",
+    "\u9ED8\u8BA4\u8BE6\u7EC6\u56DE\u7B54\u3002",
+    /^(?:请)?(?:回答|回复)?详细(?:点|一些|一点|回答|回复)?$/u
+  ],
+  [
+    "structure",
+    "\u56DE\u7B54\u7ED3\u6784",
+    "\u5148\u7ED9\u7ED3\u8BBA\uFF0C\u518D\u89E3\u91CA\u539F\u56E0\u3002",
+    /^(?:请)?(?:回答时)?先(?:说|给|写)结论(?:,?再(?:解释|说明)(?:原因)?)?$/u
+  ],
+  [
+    "design",
+    "\u5F00\u53D1\u6D41\u7A0B",
+    "\u590D\u6742\u529F\u80FD\u5148\u7ED9\u65B9\u6848\uFF0C\u518D\u5199\u4EE3\u7801\u3002",
+    /^(?:开发)?(?:复杂|新)?功能(?:时)?先(?:出|给|做|提供)(?:设计)?方案,?再(?:写代码|实现|开发)$/u
+  ],
+  [
+    "research",
+    "\u6280\u672F\u9009\u578B",
+    "\u5F00\u53D1\u65B0\u529F\u80FD\u524D\u4F18\u5148\u8C03\u7814\u6210\u719F\u65B9\u6848\u3002",
+    /^(?:开发|实现)?(?:新)?功能(?:之前|前|时)?,?(?:先|优先)调研(?:成熟的?|已有的?)?(?:开源)?方案(?:,?不要(?:一上来就)?(?:自己|重复)?造轮子)?$/u
+  ],
+  [
+    "language",
+    "Response language",
+    "Reply in English by default.",
+    /^(?:please )?(?:reply|respond|answer) in english$/iu
+  ],
+  [
+    "language",
+    "Response language",
+    "Reply in Chinese by default.",
+    /^(?:please )?(?:reply|respond|answer) in chinese$/iu
+  ],
+  [
+    "length",
+    "Response length",
+    "Keep replies concise.",
+    /^(?:please )?(?:be concise|keep (?:your )?(?:answers|replies) (?:short|concise))$/iu
+  ],
+  [
+    "structure",
+    "Response structure",
+    "Start with the conclusion.",
+    /^(?:please )?(?:start|lead) with the conclusion$/iu
+  ]
+];
+function preference(text) {
+  if (text.length > 120 || /[\r\n]/u.test(text)) return;
+  const line = text.normalize("NFKC").trim().replace(/[。.!]$/u, "").trim();
+  const body = line.replace(
+    /^(?:(?:请)?记住(?:了)?[,: ]*|以后(?:都)?[, ]*|今后[, ]*|默认|从现在开始[, ]*|remember(?: that)?[,: ]+|always |from now on[, ]+)+/iu,
+    ""
+  );
+  const choice = choices.find(([, , , pattern]) => pattern.test(body));
+  if (!choice) return;
+  const [key, title, content] = choice;
+  return { key, title, content, explicit: body !== line };
+}
+function matchesKey(item, key) {
+  return item.id === `preference:${key}` || item.category === "rule" && choices.some(
+    ([dimension, title, content]) => dimension === key && title === item.title && content === item.content
+  );
+}
+function applicableMemories(items, inputText) {
+  const request = inputText.trim().normalize("NFKC");
+  const once = request.replace(/^(?:这次|本次|本轮|这回|仅这次|this time)\s*[,，]?\s*/iu, "");
+  const override = preference(once)?.key;
+  const skipResearch = once !== request && /^(?:请)?(?:不用|不必|不需要|不要|跳过|无需)(?:先)?调研(?:[,。!]|$)/u.test(once);
+  const key = skipResearch ? "research" : override;
+  return key ? items.filter((item) => !matchesKey(item, key)) : items;
+}
+function guardPreferenceWrite(items, id, title) {
+  const reserved = choices.find(([, label]) => label.toLowerCase() === title.toLowerCase());
+  if (id.startsWith("preference:") || items.some(
+    (item) => item.id.startsWith("preference:") && item.title.toLowerCase() === title.toLowerCase() || reserved && matchesKey(item, reserved[0])
+  )) {
+    throw new Error("Edit this preference in Project Memory. / \u8BF7\u5728\u9879\u76EE\u8BB0\u5FC6\u4E2D\u7F16\u8F91\u6B64\u504F\u597D\u3002");
+  }
+}
+var seen = /* @__PURE__ */ new Map();
+var dismissed = /* @__PURE__ */ new Set();
+var pending;
+function clearPreferences() {
+  pending = void 0;
+  seen.clear();
+  dismissed.clear();
+}
+function observePreference(input, items) {
+  if (input.mode !== "edit" || typeof input.sessionId !== "string" || !input.sessionId.trim() || typeof input.inputText !== "string")
+    return false;
+  const value = preference(input.inputText);
+  if (!value) return false;
+  const { key, title, content, explicit } = value;
+  const related = items.filter((item) => matchesKey(item, key));
+  if (related.length > 1) return false;
+  const previous = related[0];
+  const invalidate = pending?.key === key && pending.content !== content;
+  if (invalidate) pending = void 0;
+  if (previous?.content === content || pending?.content === content || !explicit && dismissed.has(content))
+    return invalidate;
+  const first = seen.get(key);
+  if (!explicit && (first?.content !== content || first.sessionId === input.sessionId)) {
+    seen.set(key, { sessionId: input.sessionId, content });
+    return invalidate;
+  }
+  seen.delete(key);
+  pending = { id: crypto.randomUUID(), key, title, content, previous };
+  return true;
+}
+function currentSuggestion(items) {
+  if (!pending) return;
+  const { id, key, title, content, previous } = pending;
+  const related = items.filter((item) => matchesKey(item, key));
+  if (related.length > 1 || related[0] !== previous) {
+    pending = void 0;
+    return;
+  }
+  return { id, title, content, previousContent: previous?.content };
+}
+function requireSuggestion(id, items) {
+  if (!pending || !currentSuggestion(items) || pending.id !== id)
+    throw new Error("Preference suggestion expired. Refresh the list. / \u5EFA\u8BAE\u5DF2\u5931\u6548\uFF0C\u8BF7\u5237\u65B0\u5217\u8868\u3002");
+  return {
+    id: pending.previous?.id ?? `preference:${pending.key}`,
+    title: pending.title,
+    content: pending.content,
+    category: "rule",
+    pinned: pending.previous?.pinned ?? true,
+    recall: pending.previous ? pending.previous.recall : { mode: "always" }
+  };
+}
+function finishSuggestion(dismiss) {
+  if (dismiss && pending) dismissed.add(pending.content);
+  pending = void 0;
+}
+
+// examples/plugins/project-memory/src/worker/types.ts
+var PLUGIN_ID = "community.project-memory";
+var STORE_DIR = ".atelier";
+var STORE_PATH = ".atelier/project-memory.json";
+var EXPORT_DIR = "docs";
+var EXPORT_PATH = "docs/PROJECT_MEMORY.md";
+var MAX_PROMPT_CONTEXT_CHARS = 1800;
+var VALID_CATEGORIES = [
+  "rule",
+  "adr",
+  "pitfall",
+  "command",
+  "note"
+];
+var CATEGORY_SET = new Set(VALID_CATEGORIES);
+var CATEGORY_PRIORITY = {
+  rule: 0,
+  adr: 1,
+  pitfall: 2,
+  command: 3,
+  note: 4
+};
+var CATEGORY_TITLES = {
+  rule: "Rules & Conventions",
+  adr: "Architecture Decision Records (ADRs)",
+  pitfall: "Pitfalls & Gotchas",
+  command: "Commands & Workflows",
+  note: "Notes"
+};
+var STOPWORDS = /* @__PURE__ */ new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "that",
+  "this",
+  "from",
+  "have",
+  "are",
+  "was",
+  "were",
+  "will",
+  "can",
+  "not",
+  "but",
+  "you",
+  "your",
+  "our",
+  "all",
+  "any",
+  "how",
+  "why",
+  "what",
+  "when",
+  "where",
+  "which",
+  "into",
+  "onto",
+  "about",
+  "after",
+  "before",
+  "please",
+  "help",
+  "make",
+  "need",
+  "want",
+  "should",
+  "could",
+  "would"
+]);
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function getErrorMessage(error) {
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
+// examples/plugins/project-memory/src/worker/store.ts
+var bridge = createWorkerHostBridge({ idPrefix: "pm-hc" });
+var storeLoaded = false;
+var storageMode = "fs";
+var store = {
+  version: 1,
+  autoInject: true,
+  items: []
+};
+function getStore() {
+  return store;
+}
+function getStorageMode() {
+  return storageMode;
+}
+function createId() {
+  return `mem_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+function normalizeCategory(raw) {
+  const value = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  return CATEGORY_SET.has(value) ? value : "note";
+}
+function normalizeTags(raw) {
+  let parts = [];
+  if (Array.isArray(raw)) {
+    parts = raw.map((x) => String(x ?? ""));
+  } else if (typeof raw === "string") {
+    parts = raw.split(/[,\n]+/u);
+  }
+  const seen2 = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const part of parts) {
+    const cleaned = part.trim().replace(/^#+/u, "").toLowerCase();
+    if (!cleaned || seen2.has(cleaned)) continue;
+    seen2.add(cleaned);
+    out.push(cleaned.slice(0, 40));
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+function normalizeItem(raw) {
+  if (!isRecord(raw)) return null;
+  const title = typeof raw.title === "string" ? raw.title.trim() : "";
+  const content = typeof raw.content === "string" ? raw.content.trim() : "";
+  if (!title && !content) return null;
+  const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : createId();
+  const updatedAt = typeof raw.updatedAt === "string" && raw.updatedAt.trim() ? raw.updatedAt.trim() : (/* @__PURE__ */ new Date()).toISOString();
+  return {
+    id,
+    title: (title || content.slice(0, 64)).slice(0, 140),
+    content: content || title,
+    category: normalizeCategory(raw.category),
+    pinned: Boolean(raw.pinned),
+    recall: raw.recall === void 0 ? void 0 : recallSchema.parse(raw.recall),
+    tags: normalizeTags(raw.tags),
+    updatedAt
+  };
+}
+function sortItems(items) {
+  return [...items].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+  });
+}
+async function readSource() {
+  try {
+    const raw = await bridge.hostCall("fs", "readFile", { path: STORE_PATH });
+    if (typeof raw !== "string") throw new Error("Invalid project memory response");
+    return raw;
+  } catch (error) {
+    if (!isRecord(error) || error.code !== "FILE_UNAVAILABLE") throw error;
+    const absent = async (path, name) => {
+      const entries = await bridge.hostCall("fs", "readdir", { path });
+      return Array.isArray(entries) && entries.every(
+        (entry) => isRecord(entry) && typeof entry.name === "string" && entry.name !== name
+      );
+    };
+    if (await absent("", STORE_DIR) || await absent(STORE_DIR, "project-memory.json"))
+      return null;
+    throw error;
+  }
+}
+var source = null;
+var committed = store;
+async function ensureLoaded() {
+  const next = await readSource();
+  if (storeLoaded && next === source) return store;
+  storeLoaded = false;
+  clearPreferences();
+  source = next;
+  if (source !== null) {
+    const parsed = JSON.parse(source);
+    if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.items) || typeof parsed.autoInject !== "boolean")
+      throw new Error("Invalid project memory file. / \u9879\u76EE\u8BB0\u5FC6\u6587\u4EF6\u683C\u5F0F\u9519\u8BEF\u3002");
+    const items = parsed.items.map((entry) => {
+      const item = normalizeItem(entry);
+      if (!item) throw new Error("Invalid memory entry. / \u8BB0\u5FC6\u6761\u76EE\u683C\u5F0F\u9519\u8BEF\u3002");
+      return item;
+    });
+    store = { version: 1, autoInject: parsed.autoInject, items: sortItems(items) };
+  } else store = { version: 1, autoInject: true, items: [] };
+  committed = { ...store, items: [...store.items] };
+  storeLoaded = true;
+  return store;
+}
+async function persistStore() {
+  store.items = sortItems(store.items);
+  const serialized = `${JSON.stringify(store, null, 2)}
+`;
+  try {
+    if (await readSource() !== source) {
+      storeLoaded = false;
+      throw new Error(
+        "Memory file changed. Refresh before saving. / \u8BB0\u5FC6\u6587\u4EF6\u5DF2\u53D8\u66F4\uFF0C\u8BF7\u5237\u65B0\u540E\u4FDD\u5B58\u3002"
+      );
+    }
+    if (source === null) await bridge.hostCall("fs", "mkdir", { path: STORE_DIR });
+    await bridge.hostCall("fs", "writeFile", { path: STORE_PATH, content: serialized });
+  } catch (error) {
+    store = { ...committed, items: [...committed.items] };
+    throw error;
+  }
+  source = serialized;
+  committed = { ...store, items: [...store.items] };
+  const pinnedCount = store.items.filter((item) => item.pinned).length;
+  bridge.emitEvent("memory.updated", {
+    autoInject: store.autoInject,
+    count: store.items.length,
+    pinnedCount,
+    storageMode,
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+  });
+}
+function buildStateSummary(items = store.items) {
+  const pinnedCount = store.items.filter((item) => item.pinned).length;
+  return {
+    autoInject: store.autoInject,
+    items,
+    total: store.items.length,
+    pinnedCount,
+    storageMode
+  };
+}
+function upsertMemory(input, origin = "manual") {
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const requestedId = typeof input.id === "string" && input.id.trim() ? input.id.trim() : "";
+  const rawTitle = typeof input.title === "string" ? input.title.trim() : "";
+  const rawContent = typeof input.content === "string" ? input.content.trim() : "";
+  if (!rawTitle && !rawContent) {
+    throw new Error('Either "title" or "content" must be provided.');
+  }
+  let existingIndex = -1;
+  if (requestedId) {
+    existingIndex = store.items.findIndex((item) => item.id === requestedId);
+  } else if (rawTitle) {
+    const titleLower = rawTitle.toLowerCase();
+    existingIndex = store.items.findIndex((item) => item.title.toLowerCase() === titleLower);
+  }
+  const existing = existingIndex >= 0 ? store.items[existingIndex] ?? null : null;
+  if (origin === "studio" && input.expectedUpdatedAt !== void 0 && existing?.updatedAt !== input.expectedUpdatedAt) {
+    throw new Error(
+      "This memory changed. Copy your draft and reopen the entry. / \u8BB0\u5FC6\u5DF2\u53D8\u5316\uFF0C\u8BF7\u590D\u5236\u8349\u7A3F\u540E\u91CD\u65B0\u6253\u5F00\u6761\u76EE\u3002"
+    );
+  }
+  if (origin === "studio" && input.category === "rule" && store.items.some(
+    (item) => item.id !== requestedId && item.title.toLowerCase() === (rawTitle || rawContent).slice(0, 140).toLowerCase()
+  )) {
+    throw new Error("A memory with this title exists. / \u5DF2\u6709\u540C\u540D\u8BB0\u5FC6\uFF0C\u8BF7\u66F4\u6362\u6807\u9898\u6216\u7F16\u8F91\u539F\u6761\u76EE\u3002");
+  }
+  if (origin === "studio" && requestedId && !existing)
+    throw new Error("Entry removed. Refresh the list. / \u6761\u76EE\u5DF2\u5220\u9664\uFF0C\u8BF7\u5237\u65B0\u3002");
+  if (origin === "manual" || origin === "studio" && !requestedId)
+    guardPreferenceWrite(store.items, requestedId, rawTitle);
+  const preservePolicy = existing && origin === "studio" && input.pinned !== void 0 && Boolean(input.pinned) !== existing.pinned;
+  const recall = input.recall !== void 0 ? recallSchema.safeParse(input.recall).data : preservePolicy ? effectiveRecall(existing) : existing?.recall;
+  if (input.recall !== void 0 && !recall)
+    throw new Error("Invalid recall policy. / \u53EC\u56DE\u7B56\u7565\u65E0\u6548\u3002");
+  const nextItem = {
+    recall,
+    id: existing ? existing.id : requestedId || createId(),
+    title: (rawTitle || existing?.title || rawContent.slice(0, 64)).slice(0, 140),
+    content: rawContent || existing?.content || rawTitle,
+    category: input.category !== void 0 ? normalizeCategory(input.category) : existing ? existing.category : "note",
+    pinned: input.pinned !== void 0 ? Boolean(input.pinned) : existing ? existing.pinned : false,
+    tags: input.tags !== void 0 ? normalizeTags(input.tags) : existing ? existing.tags : [],
+    updatedAt: existing && Date.parse(existing.updatedAt) >= Date.parse(now) && Date.parse(existing.updatedAt) < 864e13 ? new Date(Date.parse(existing.updatedAt) + 1).toISOString() : now
+  };
+  if (existingIndex >= 0) {
+    store.items[existingIndex] = nextItem;
+  } else {
+    store.items.unshift(nextItem);
+  }
+  store.items = sortItems(store.items);
+  return { item: nextItem, updated: existingIndex >= 0 };
+}
+
+// examples/plugins/project-memory/src/worker/markdown.ts
+function renderMarkdownDocument() {
+  const lines = [
+    "# Project Memory",
+    "",
+    `> Auto-generated by Atelier Project Memory on ${(/* @__PURE__ */ new Date()).toISOString()}.`,
+    `> Total entries: ${getStore().items.length} \xB7 Pinned: ${getStore().items.filter((i) => i.pinned).length} \xB7 Auto-Inject: ${getStore().autoInject ? "Enabled" : "Disabled"}`,
+    ""
+  ];
+  if (getStore().items.length === 0) {
+    lines.push("_No project memories recorded yet._", "");
+    return lines.join("\n");
+  }
+  for (const category of VALID_CATEGORIES) {
+    const group = getStore().items.filter((item) => item.category === category);
+    if (group.length === 0) continue;
+    lines.push(`## ${CATEGORY_TITLES[category]}`, "");
+    for (const item of group) {
+      const pinBadge = item.pinned ? " *(pinned)*" : "";
+      const tagText = item.tags.length > 0 ? ` \u2014 ${item.tags.map((t) => `\`#${t}\``).join(" ")}` : "";
+      const policy = effectiveRecall(item);
+      lines.push(
+        `### ${item.title}${pinBadge}`,
+        "",
+        `- **Recall:** ${policy.mode === "triggers" ? policy.terms.join(", ") : policy.mode}`,
+        ""
+      );
+      if (category === "command") {
+        lines.push("```bash", item.content, "```", "");
+      } else {
+        lines.push(item.content, "");
+      }
+      lines.push(`- **ID:** \`${item.id}\` \xB7 **Updated:** ${item.updatedAt}${tagText}`, "");
+    }
+  }
+  return lines.join("\n");
+}
+function parseRememberCommandArgs(rawArgs) {
+  let text = String(rawArgs || "").trim();
+  if (!text) return null;
+  let category = "rule";
+  const pinned = true;
+  const bracketMatch = text.match(/^\[(rule|adr|pitfall|command|note)\]\s*/iu);
+  if (bracketMatch && bracketMatch[1]) {
+    category = normalizeCategory(bracketMatch[1]);
+    text = text.slice(bracketMatch[0].length).trim();
+  } else {
+    const colonMatch = text.match(/^(rule|adr|pitfall|command|note):\s*/iu);
+    if (colonMatch && colonMatch[1]) {
+      category = normalizeCategory(colonMatch[1]);
+      text = text.slice(colonMatch[0].length).trim();
+    }
+  }
+  const tags = [];
+  text = text.replace(/(?:^|\s)#([a-zA-Z0-9_-]{1,32})\b/gu, (_m, tag) => {
+    tags.push(tag.toLowerCase());
+    return "";
+  }).trim();
+  if (!text) return null;
+  let title = "";
+  let content = text;
+  const sepIdx = text.indexOf("::");
+  if (sepIdx > 0) {
+    title = text.slice(0, sepIdx).trim();
+    content = text.slice(sepIdx + 2).trim() || title;
+  } else {
+    const firstLine = (text.split("\n")[0] ?? "").trim();
+    title = firstLine.length > 64 ? `${firstLine.slice(0, 61).trimEnd()}...` : firstLine;
+  }
+  return { title, content, category, pinned, tags };
+}
+
+// examples/plugins/project-memory/src/worker/search.ts
+var segmenter = new Intl.Segmenter("zh", { granularity: "word" });
+var conversational = /* @__PURE__ */ new Set([
+  "\u8BF7\u95EE",
+  "\u5E2E\u6211",
+  "\u4E00\u4E0B",
+  "\u8FD9\u4E2A",
+  "\u90A3\u4E2A",
+  "\u6211\u4EEC",
+  "\u8FDB\u884C",
+  "\u600E\u4E48",
+  "\u5982\u4F55",
+  "\u53EF\u4EE5",
+  "\u9700\u8981",
+  "\u4E4B\u524D",
+  "\u73B0\u5728",
+  "\u8BF7\u5E2E",
+  "\u5E2E\u5FD9"
+]);
+function tokenizeQuery(text) {
+  const words = /* @__PURE__ */ new Set();
+  const chunks = text.normalize("NFC").toLowerCase().match(/[a-z0-9_./-]+|[^\x00-\x7f]+/gu) ?? [];
+  for (const chunk of chunks) {
+    if (/^[a-z0-9_./-]+$/u.test(chunk)) {
+      const token = chunk.replace(/\.+$/u, "");
+      if (token.length >= 2 && /[a-z0-9]/u.test(token)) words.add(token);
+    } else {
+      for (const word of segmenter.segment(chunk)) {
+        if (word.isWordLike && word.segment.length >= 2) words.add(word.segment);
+      }
+    }
+  }
+  return [...words];
+}
+function searchMemories(items, options = {}) {
+  const categoryFilter = typeof options.category === "string" && CATEGORY_SET.has(options.category.trim().toLowerCase()) ? options.category.trim().toLowerCase() : "";
+  const rawQuery = typeof options.query === "string" ? options.query.trim() : "";
+  const terms2 = tokenizeQuery(rawQuery);
+  const pool = categoryFilter ? items.filter((item) => item.category === categoryFilter) : [...items];
+  if (terms2.length === 0) {
+    return rawQuery ? [] : sortItems(pool);
+  }
+  const scored = [];
+  for (const item of pool) {
+    const titleLower = item.title.toLowerCase();
+    const contentLower = item.content.toLowerCase();
+    const tagsLower = item.tags.map((t) => t.toLowerCase());
+    let score = 0;
+    for (const term2 of terms2) {
+      if (titleLower.includes(term2)) score += 5;
+      if (tagsLower.includes(term2)) score += 4;
+      else if (tagsLower.some((t) => t.includes(term2))) score += 2;
+      if (contentLower.includes(term2)) score += 2;
+      if (item.category === term2) score += 2;
+    }
+    if (score > 0) {
+      if (item.pinned) score += 1;
+      scored.push({ item, score });
+    }
+  }
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return String(b.item.updatedAt || "").localeCompare(String(a.item.updatedAt || ""));
+  });
+  return scored.map((entry) => entry.item);
+}
+function formatPromptLine(item) {
+  const compactContent = item.content.replace(/\s+/gu, " ").trim();
+  const tagSuffix = item.tags.length > 0 ? ` [${item.tags.join(", ")}]` : "";
+  return `- [${item.category.toUpperCase()}] ${item.title}: ${compactContent}${tagSuffix}`;
+}
+function matchesTrigger(input, term2) {
+  const phrase = term2.normalize("NFKC").toLowerCase();
+  const word = /[a-z0-9_]/u;
+  for (let pos = input.indexOf(phrase); pos !== -1; pos = input.indexOf(phrase, pos + 1)) {
+    if (word.test(phrase.charAt(0)) && word.test(input.charAt(pos - 1))) continue;
+    if (word.test(phrase.slice(-1)) && word.test(input.charAt(pos + phrase.length))) continue;
+    return true;
+  }
+  return false;
+}
+function buildPromptContext(inputText) {
+  if (!getStore().autoInject || getStore().items.length === 0) {
+    return "";
+  }
+  const eligible = applicableMemories(getStore().items, inputText);
+  const normalized = inputText.normalize("NFKC").toLowerCase();
+  const contextual = [];
+  const selected = eligible.filter((item) => {
+    const policy = effectiveRecall(item);
+    if (policy.mode === "relevant") contextual.push(item);
+    if (policy.mode === "triggers")
+      return policy.terms.some((term2) => matchesTrigger(normalized, term2));
+    return policy.mode === "always";
+  }).sort((a, b) => {
+    const pa = CATEGORY_PRIORITY[a.category] ?? 9;
+    const pb = CATEGORY_PRIORITY[b.category] ?? 9;
+    if (pa !== pb) return pa - pb;
+    return String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+  });
+  const keywords = tokenizeQuery(inputText).filter(
+    (token) => (token.length >= 3 || new RegExp("\\p{Script=Han}", "u").test(token)) && !STOPWORDS.has(token) && !conversational.has(token)
+  );
+  let relevant = [];
+  if (keywords.length > 0) {
+    relevant = searchMemories(contextual, { query: keywords.slice(0, 12).join(" ") }).slice(0, 6);
+  }
+  const ordered = [...selected, ...relevant];
+  if (ordered.length === 0) return "";
+  const header = "[Project Memory]";
+  const lines = [header];
+  let totalChars = header.length;
+  for (const item of ordered) {
+    const line = formatPromptLine(item);
+    const needed = line.length + 1;
+    if (totalChars + needed > MAX_PROMPT_CONTEXT_CHARS) continue;
+    lines.push(line);
+    totalChars += needed;
+  }
+  return lines.length > 1 ? lines.join("\n") : "";
 }
 
 // examples/plugins/project-memory/src/shared/rule-advice.ts
@@ -9801,7 +10121,7 @@ async function dispatch(method, params) {
   switch (method) {
     case "ping":
       await ensureLoaded();
-      return { ok: true, pluginId: PLUGIN_ID, ...buildStateSummary() };
+      return { ok: true, pluginId: PLUGIN_ID, version: pluginVersion, ...buildStateSummary() };
     case "memory.list": {
       await ensureLoaded();
       const pinnedOnly = Boolean(input.pinnedOnly);
