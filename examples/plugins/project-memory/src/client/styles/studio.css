@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/project-memory/src/client/styles/studio.css
- * @implementation Project Memory 管理台布局、筛选搜索栏与内联表单样式。
- * @updated 2026-12-26
+ * @implementation Project Memory 管理台布局、偏好建议与替换预览、筛选搜索栏与内联表单样式。
+ * @updated 2026-12-31T23:41:00+08:00
  */
 
 /* ── Studio Surface Layout ── */
@@ -203,6 +203,23 @@
   border-left: 3px solid var(--pm-primary);
 }
 
+[data-plugin-id='community.project-memory'] .pm-suggestion {
+  flex: none;
+  border-color: var(--ui-info-border);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+[data-plugin-id='community.project-memory'] .pm-suggestion-text {
+  white-space: pre-wrap;
+}
+
+[data-plugin-id='community.project-memory'] .pm-suggestion-detail {
+  color: var(--pm-muted);
+  font-size: var(--text-xs);
+}
+
 [data-plugin-id='community.project-memory'] .pm-form-card {
   border-color: color-mix(in srgb, var(--pm-primary) 40%, var(--pm-border));
   background: color-mix(in srgb, var(--pm-primary) 3%, var(--pm-card));
@@ -291,6 +308,36 @@
 
 [data-plugin-id='community.project-memory'] .pm-form-actions {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+}
+
+[data-plugin-id='community.project-memory'] .pm-rule-advisor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-block: 8px;
+  border-block: 1px solid var(--ui-border);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+[data-plugin-id='community.project-memory'] .pm-rule-evidence {
+  display: grid;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-plugin-id='community.project-memory'] .pm-rule-match {
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--ui-info-border);
+}
+
+[data-plugin-id='community.project-memory'] .pm-rule-chat {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
 }

@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+/**
+ * @file 项目记忆工作台。
+ * @implementation 展示项目偏好与规则检查，打开编辑时冻结版本以防跨会话旧草稿覆盖，区分刷新与打开意图。
+ * @updated 2027-01-01T00:03:00+08:00
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PreferenceSuggestion } from './studio/PreferenceSuggestion';
 import type { AtelierHostSDK, PluginSurfaceRenderProps } from '@atelier/plugin-sdk';
 import { AlertCircle, Brain, Download, Plus, RefreshCw, Search, X } from 'lucide-react';
 import { MemoryCardList } from './studio/MemoryCardList';
@@ -12,6 +18,7 @@ import {
   type MemoryItem,
   type MemoryState,
   type MemoryUpsertPayload,
+  type SuggestionAction,
 } from './types';
 import { HostTooltip } from './host-tooltip';
 
@@ -19,6 +26,11 @@ export interface MemoryStudioSurfaceProps extends PluginSurfaceRenderProps {
   readonly sdk: AtelierHostSDK;
   readonly ui: HostUiComponents;
   readonly state: MemoryState;
+  readonly onResolveSuggestion: (
+    projectId: string,
+    action: SuggestionAction,
+    id: string,
+  ) => Promise<void>;
   readonly onRefresh: (projectId: string | null) => Promise<void>;
   readonly onToggleAutoInject: (projectId: string | null, nextValue: boolean) => Promise<void>;
   readonly onSaveMemory: (
@@ -41,8 +53,13 @@ export function MemoryStudioSurface({
   onToggleAutoInject,
   onSaveMemory,
   onDeleteMemory,
+  onResolveSuggestion,
 }: MemoryStudioSurfaceProps) {
   const { Button, Input, Switch } = ui;
+  const main = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (params?.review) main.current?.scrollTo({ top: 0 });
+  }, [params, refreshSeq]);
 
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<MemoryFilterCategory>('all');
@@ -52,6 +69,7 @@ export function MemoryStudioSurface({
   // Inline Add / Edit form state
   const [formOpen, setFormOpen] = useState(() => Boolean(params?.compose));
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingVersion, setEditingVersion] = useState<string>();
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [category, setCategory] = useState<MemoryCategory>('rule');
@@ -75,6 +93,7 @@ export function MemoryStudioSurface({
 
   const openEditForm = useCallback((item: MemoryItem) => {
     setEditingId(item.id);
+    setEditingVersion(item.updatedAt);
     setTitle(item.title || '');
     setContent(item.content || '');
     setCategory(item.category || 'note');
@@ -83,13 +102,23 @@ export function MemoryStudioSurface({
     setFormOpen(true);
   }, []);
 
+  // A list refresh is not a request to reopen or replace a draft.
+  const opened = useRef<string | null>(null);
   useEffect(() => {
+    const intent = params?.compose
+      ? 'new'
+      : typeof params?.editId === 'string'
+        ? `edit:${params.editId}`
+        : null;
+    if (opened.current === intent) return;
     if (params?.compose) {
       openNewForm();
-    } else if (typeof params?.editId === 'string' && state.items.length > 0) {
+    } else if (typeof params?.editId === 'string') {
       const target = state.items.find((item) => item.id === params.editId);
-      if (target) openEditForm(target);
+      if (!target) return;
+      openEditForm(target);
     }
+    opened.current = intent;
   }, [params?.compose, params?.editId, state.items, openNewForm, openEditForm]);
 
   useEffect(() => {
@@ -137,8 +166,7 @@ export function MemoryStudioSurface({
     }
   };
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const handleSubmit = async () => {
     if (!title.trim() || !content.trim()) {
       sdk.ui.toast({
         message: 'Title and content are required',
@@ -150,7 +178,7 @@ export function MemoryStudioSurface({
     setSaving(true);
     try {
       await onSaveMemory(projectId, {
-        ...(editingId ? { id: editingId } : {}),
+        ...(editingId ? { id: editingId, expectedUpdatedAt: editingVersion } : {}),
         title: title.trim(),
         content: content.trim(),
         category,
@@ -179,6 +207,7 @@ export function MemoryStudioSurface({
     try {
       await onSaveMemory(projectId, {
         id: item.id,
+        expectedUpdatedAt: item.updatedAt,
         title: item.title,
         content: item.content,
         category: item.category,
@@ -369,7 +398,16 @@ export function MemoryStudioSurface({
       </div>
 
       {/* Scrollable Main Area */}
-      <div className="pm-studio-main">
+      <div className="pm-studio-main" ref={main}>
+        {projectId && state.suggestion && (
+          <PreferenceSuggestion
+            key={state.suggestion.id}
+            projectId={projectId}
+            suggestion={state.suggestion}
+            ui={ui}
+            onResolve={onResolveSuggestion}
+          />
+        )}
         {state.error && (
           <div className="pm-error-banner" role="alert">
             <AlertCircle size={14} aria-hidden="true" />
@@ -378,8 +416,11 @@ export function MemoryStudioSurface({
         )}
 
         {/* Inline Add / Edit Form */}
-        {formOpen && (
+        {formOpen && projectId && (
           <MemoryForm
+            sdk={sdk}
+            projectId={projectId}
+            state={state}
             editingId={editingId}
             title={title}
             category={category}
@@ -397,7 +438,7 @@ export function MemoryStudioSurface({
               setFormOpen(false);
               resetForm();
             }}
-            onSubmit={(e) => void handleSubmit(e)}
+            onSubmit={() => void handleSubmit()}
           />
         )}
 

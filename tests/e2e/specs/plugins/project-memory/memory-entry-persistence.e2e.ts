@@ -1,55 +1,98 @@
 /**
  * @file 验证 community.project-memory 插件条目新建、Worker 持久化落盘与重载恢复全链路。
- * @implementation 通过同源预览/安装 API 装载本地 project-memory 插件，打开 memory-studio 创建条目并在页面刷新后确认数据真实持久保存。
- * @updated 2026-12-30T15:32:00+08:00
+ * @implementation 安装真实插件，在工作台确认 Worker 偏好建议，验证会话间召回、页面重载和手动新增。
+ * @updated 2026-12-31T22:46:00+08:00
  */
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect, test } from '#e2e/fixtures.js';
+import { pageApiRequest, readBootstrapCsrfToken } from '#e2e/seeding/page-api.js';
 
-test.describe('Project Memory plugin persistence', () => {
-  test('creates a memory entry and preserves it across page reload via worker storage', async ({
-    seedProject,
-    seedPlugin,
-    hostShell,
-    projectMemory,
-    step,
-    captureThemes,
-  }) => {
-    const uniqueTitle = `E2E Rule ${Date.now()}`;
-    const entryContent = 'Always validate ephemeral server ports via ATELIER_PORT=0 in E2E.';
-
-    const workspace = await step(
-      'seed isolated project and install project-memory plugin',
-      async () => {
-        const seeded = await seedProject();
-        const response = await seedPlugin('project-memory');
-        expect(response.installed.id).toBe('community.project-memory');
-        return seeded;
+test('installed worker: review a suggestion and recall the approved preference after reload', async ({
+  seedProject,
+  seedPlugin,
+  hostShell,
+  projectMemory,
+  appPage,
+  captureThemes,
+}) => {
+  const workspace = await seedProject();
+  const response = await seedPlugin('project-memory');
+  expect(response.installed.id).toBe('community.project-memory');
+  if (!workspace.sessionId) throw new Error('Missing seed session');
+  await hostShell.openSession(workspace.sessionId);
+  const pill = appPage.locator('button.pm-pill-main').first();
+  await expect(pill).toBeVisible();
+  async function prompt(sessionId: string, inputText: string) {
+    const response = await pageApiRequest<{ result: { context: string } }>(
+      appPage,
+      '/api/plugins/community.project-memory/worker/call',
+      {
+        method: 'POST',
+        csrfToken: await readBootstrapCsrfToken(appPage),
+        body: {
+          projectId: workspace.id,
+          method: 'hooks.beforePromptAssemble',
+          params: { sessionId, inputText, mode: 'edit' },
+        },
       },
     );
-
-    await step('open session and launch Memory Studio surface', async () => {
-      if (!workspace.sessionId) {
-        throw new Error('Expected seedProject() to create an initial sessionId.');
-      }
-      await hostShell.openSession(workspace.sessionId);
-      await projectMemory.openFromComposerToolbar();
+    expect(response.ok, response.text).toBeTruthy();
+    return response.json?.result.context;
+  }
+  expect(await prompt(workspace.sessionId, '以后请用中文回答')).toBe('');
+  await expect(pill).toContainText(/待确认|Review/);
+  await projectMemory.openFromComposerToolbar();
+  const card = projectMemory.surfaceRoot.locator('.pm-suggestion');
+  await expect(card).toContainText('默认用中文回答');
+  await captureThemes('project-memory-confirm');
+  await card.getByRole('button', { name: /保存偏好|Save preference/ }).click();
+  await expect(card).toHaveCount(0);
+  await projectMemory.expectEntryVisible('回答语言', '默认用中文回答');
+  await hostShell.reloadAndWait();
+  expect(await prompt('another-session', '解释这段代码')).toContain('默认用中文回答');
+  await projectMemory.openFromComposerToolbar();
+  const uniqueTitle = `E2E Rule ${Date.now()}`;
+  const entryContent = 'Always validate ephemeral server ports via ATELIER_PORT=0 in E2E.';
+  await test.step('create and save a new memory entry', async () => {
+    await projectMemory.createEntry({
+      title: uniqueTitle,
+      content: entryContent,
+      tags: 'e2e, persistence',
     });
+    await projectMemory.expectEntryVisible(uniqueTitle, entryContent);
+  });
 
-    await step('create and save a new memory entry', async () => {
-      await projectMemory.createEntry({
-        title: uniqueTitle,
-        content: entryContent,
-        tags: 'e2e, persistence',
-      });
-      await projectMemory.expectEntryVisible(uniqueTitle, entryContent);
-    });
+  await test.step('reload session and verify worker-persisted memory entry survives', async () => {
+    await hostShell.reloadAndWait();
+    await projectMemory.openFromComposerToolbar();
+    await projectMemory.expectEntryVisible(uniqueTitle, entryContent);
+  });
 
-    await step('reload session and verify worker-persisted memory entry survives', async () => {
-      await hostShell.reloadAndWait();
-      await projectMemory.openFromComposerToolbar();
-      await projectMemory.expectEntryVisible(uniqueTitle, entryContent);
-    });
-
-    await captureThemes('project-memory-studio');
+  await captureThemes('project-memory-studio');
+  await test.step('installed rule advisor checks changes again before saving', async () => {
+    const file = join(workspace.path, 'AGENTS.md');
+    await writeFile(file, 'Use npm.\n', { flag: 'wx' });
+    const panel = projectMemory.surfaceRoot;
+    await panel.getByRole('button', { name: 'Add Memory' }).first().click();
+    await panel.getByLabel('Memory title').fill('Package manager');
+    await panel.getByLabel('Memory content').fill('Use npm.');
+    await panel.getByRole('button', { name: 'Save Memory' }).click();
+    const evidence = panel.locator('.pm-rule-advisor');
+    await expect(evidence).toContainText('AGENTS.md:1');
+    const keep = panel.getByRole('button', { name: /保留原文并保存|Save as written/ });
+    await expect(keep).toBeVisible();
+    await writeFile(file, 'Use npm.\nNever use npm.\n');
+    await keep.click();
+    await expect(evidence).toContainText('AGENTS.md:2');
+    await expect(evidence).toContainText(/重新审阅|Review it again/);
+    await captureThemes('project-memory-advisor');
+    await evidence.getByRole('button', { name: /AI 复核|AI review/ }).click();
+    await expect(evidence).toContainText(/尚未发送|not sent/);
+    await expect(appPage.locator('.composer-editor').first()).toContainText('Never use npm.');
+    await expect(panel.getByLabel('Memory content')).toHaveValue('Use npm.');
+    await keep.click();
+    await expect(evidence).toHaveCount(0);
+    await projectMemory.expectEntryVisible('Package manager');
   });
 });
