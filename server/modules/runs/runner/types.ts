@@ -1,8 +1,9 @@
 /**
  * @file 定义智能体运行器契约与内部活跃运行句柄。
- * @implementation 单轮上下文只获得可选的偏好观察和经验读取端口。
- * @updated 2027-01-01T01:57:00+08:00
+ * @implementation 单轮上下文注入独立的会话工厂，偏好与经验端口由 Claude 路径消费。
+ * @updated 2027-01-01T02:45:00+08:00
  */
+import type { EngineFactories } from '../engines/router/types.js';
 import type { ExperienceService, MemoryLearning } from '#server/modules/memory/index.js';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '#shared/run/bash-execution.js';
@@ -62,6 +63,7 @@ export interface Runner extends RunnerMcpServices {
 }
 
 export interface AgentRunContext extends RunnerMcpServices {
+  engineFactories?: EngineFactories;
   experience?: Runner['experience'];
   learning?: Runner['learning'];
   store: Store;

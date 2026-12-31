@@ -5,7 +5,9 @@
 ## 进行中 · 多智能体接入与工作台能力共享（M08 · ATELIER-88）
 
 - [技术方案](../../../docs/agent-interop.md) · [声明与注册审计](../../../docs/agent-interop-audit.md) · [并行任务卡](../../../docs/agent-interop-tasks.md) · [导入草稿](../../../docs/agent-interop-waves.json)。Claude 保持兼容，原生 Codex 优先，随后验证 ACP 样本和同项目协作。
-- [ATELIER-89](http://127.0.0.1:8091/atelier/browse/ATELIER-89/) 工具契约、[90](http://127.0.0.1:8091/atelier/browse/ATELIER-90/) 引擎协议、[91](http://127.0.0.1:8091/atelier/browse/ATELIER-91/) 插件重名、[92](http://127.0.0.1:8091/atelier/browse/ATELIER-92/) 注册对账已合入 main，组合回归 52/52 通过。ATELIER-93～108 依 Plane 前置关系解锁。外部引擎尚未接入产品。
+- [ATELIER-89](http://127.0.0.1:8091/atelier/browse/ATELIER-89/) 工具契约、[90](http://127.0.0.1:8091/atelier/browse/ATELIER-90/) 引擎协议、[91](http://127.0.0.1:8091/atelier/browse/ATELIER-91/) 插件重名、[92](http://127.0.0.1:8091/atelier/browse/ATELIER-92/) 注册对账已合入 main，组合回归 52/52 通过。
+- [ATELIER-93～96](http://127.0.0.1:8091/atelier/browse/ATELIER-93/) 工具目录、授权派发、绑定与委派存储、Codex 驱动已合入 main。[组合验证与回退](task-logs/2027-01-01.md)已记录。
+- [ATELIER-97～100](http://127.0.0.1:8091/atelier/browse/ATELIER-97/) 已完成单次只读通道、引擎选择、LSP 证据和受控终端写入的分层验证。用户入口仍关闭。下一步接通真实引擎、协作与完整权限链。
 
 ## 本轮交付 · 已完成
 
