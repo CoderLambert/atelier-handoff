@@ -1,9 +1,37 @@
 /**
  * @file 定义对话流、消息、回溯与会话窗口双语词条。
- * @implementation 维护会话、记忆依据、知识整理、任务经验、Skill 提炼、项目学习、规则复核与消息操作双语词条。
- * @updated 2027-01-01T02:22:10+08:00
+ * @implementation 维护会话、记忆依据、知识整理、历史回忆、任务经验、Skill 提炼、项目学习、规则复核与消息操作双语词条。
+ * @updated 2027-01-01T02:25:00+08:00
  */
 export const chatConversation = {
+  'history.title': ['历史回忆', 'Recall history'],
+  'history.loading': ['正在搜索历史…', 'Searching history…'],
+  'history.description': [
+    '仅在本机搜索当前项目的有效对话。不调用模型，不注入任务，也不写入长期记忆。历史讨论、用户决定或需求不能作为现行规则。',
+    'Search eligible conversations in this project on this device. No model is called. Results are never added to tasks or long-term memory. Past discussions, decisions and requirements are not current rules.',
+  ],
+  'history.limits': [
+    '每批最多查 16 个对话、320 条消息，显示前 12 条匹配。手动查更早一批会替换本批结果。',
+    'Each batch searches up to 16 conversations and 320 messages and shows the top 12 matches. Searching an earlier batch replaces these results.',
+  ],
+  'history.input': ['搜索历史', 'Search history'],
+  'history.placeholder': ['输入 2–160 个字符', 'Enter 2–160 characters'],
+  'history.search': ['搜索', 'Search'],
+  'history.earlier': ['查更早一批', 'Search earlier conversations'],
+  'history.empty': ['本批未找到匹配消息。', 'No matches in this batch.'],
+  'history.partial': ['本批仅显示部分内容，结果可能不完整。', 'This batch shows partial results.'],
+  'history.failed': ['搜索失败，请重试。', 'Search failed. Please try again.'],
+  'history.invalid': [
+    '来源已失效或无法核验，请重新搜索。',
+    'Source unavailable or unverified. Search again.',
+  ],
+  'history.verifying': ['正在核验来源…', 'Verifying source…'],
+  'history.open': ['查看来源', 'Open source'],
+  'history.context': ['相关上下文', 'Related context'],
+  'history.message': ['消息 {{id}}', 'Message {{id}}'],
+  'history.discussion': ['历史讨论', 'Discussion'],
+  'history.decision': ['用户决定', 'User decision'],
+  'history.requirement': ['需求', 'Requirement'],
   'curator.title': ['知识整理', 'Knowledge review'],
   'curator.loading': ['正在核对知识来源…', 'Checking knowledge sources…'],
   'curator.description': [

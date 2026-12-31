@@ -1,8 +1,9 @@
 /**
  * @file 宿主个人偏好与项目规则复核路由。
- * @implementation 组合知识整理、Skill 提炼、个人偏好、项目学习、任务经验与规则复核，保存前复核作用域。
- * @updated 2027-01-01T02:17:00+08:00
+ * @implementation 组合历史回忆、知识整理、Skill 提炼、个人偏好、项目学习、任务经验与规则复核，保存前复核作用域。
+ * @updated 2027-01-01T02:25:00+08:00
  */
+import { historyQuerySchema, historySourceSchema } from '#shared/memory/history.js';
 import { curatorActionSchema } from '#shared/memory/curator.js';
 import { skillEvolutionActionSchema } from '#shared/memory/skill-evolution.js';
 import { learningActionSchema } from '#shared/memory/learning.js';
@@ -14,6 +15,7 @@ import { savePersonalMemorySchema } from '#shared/memory/personal.js';
 import {
   createSkillEvolution,
   createCurator,
+  createHistoryRecall,
   createPersonalMemoryService,
   createProjectPreview,
 } from '#server/modules/memory/index.js';
@@ -37,6 +39,7 @@ export function createMemoryRoutes(
 ): RouteHandler {
   const service = createPersonalMemoryService(deps.store);
   const preview = createProjectPreview(deps);
+  const history = createHistoryRecall(deps.store);
   const curator = createCurator(deps);
   const evolution = createSkillEvolution(deps);
   const reviews = createReviewRoutes(deps);
@@ -51,6 +54,7 @@ export function createMemoryRoutes(
         parts[3] !== 'memory-review' &&
         parts[3] !== 'memory-learning' &&
         parts[3] !== 'memory-experience' &&
+        parts[3] !== 'memory-history' &&
         parts[3] !== 'memory-curator' &&
         parts[3] !== 'memory-skills')
     )
@@ -60,6 +64,21 @@ export function createMemoryRoutes(
       if (!resolveProjectRoot(projectId)) throw new AppError('NOT_FOUND', '项目不存在。', 404);
     };
     check();
+    if (parts[3] === 'memory-history') {
+      if (
+        method !== 'POST' ||
+        (parts.length !== 4 && !(parts.length === 5 && parts[4] === 'source'))
+      )
+        return false;
+      const data = await body(req, 4096);
+      check();
+      return json(
+        res,
+        parts.length === 4
+          ? history.search(projectId, historyQuerySchema.parse(data))
+          : history.verify(projectId, historySourceSchema.parse(data)),
+      );
+    }
     if (parts[3] === 'memory-curator') {
       if (parts.length !== 4 || (method !== 'GET' && method !== 'PUT')) return false;
       const action =

@@ -1,7 +1,7 @@
 /**
- * @file 在输入工具栏选择自动记忆的停用范围、管理个人偏好、项目学习、任务经验和知识整理。
- * @implementation 复用宿主单选菜单，区分单轮草稿和创建时固定的会话策略，按需加载并按项目隔离偏好、学习与复盘窗口。
- * @updated 2027-01-01T02:16:00+08:00
+ * @file 在输入工具栏选择自动记忆的停用范围、管理个人偏好、项目学习、任务经验、知识整理和历史回忆。
+ * @implementation 复用宿主单选菜单，区分单轮草稿和创建时固定的会话策略，按需加载记忆工具窗口并在切换项目时清理。
+ * @updated 2027-01-01T02:25:00+08:00
  */
 import { lazy, Suspense, useRef, useState } from 'react';
 import { BookX, BrainCog } from 'lucide-react';
@@ -25,8 +25,9 @@ const dialogs = {
   learning: lazy(() => import('./learning-dialog')),
   experience: lazy(() => import('./experience-dialog')),
   curator: lazy(() => import('./curator-dialog')),
+  history: lazy(() => import('./memory-history-dialog')),
 };
-const entries = ['personal', 'learning', 'experience', 'curator'] as const;
+const entries = ['personal', 'learning', 'experience', 'curator', 'history'] as const;
 
 interface MemoryPauseMenuProps {
   projectId: string;

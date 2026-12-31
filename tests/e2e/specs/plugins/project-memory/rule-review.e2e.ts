@@ -1,7 +1,7 @@
 /**
  * @file 验收项目记忆工作台内单次授权的 AI 规则复核。
  * @implementation 隔离安装插件，以本机网关检查预览、一次性发送、证据失效与手动笔记落盘。
- * @updated 2027-01-01T01:34:00+08:00
+ * @updated 2027-01-01T02:31:00+08:00
  */
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -32,7 +32,7 @@ for (const scenario of ['stale evidence', 'stale save', 'manual note']) {
       await writeFile(file, rule + '\n', { flag: 'wx' });
       await seedPlugin('project-memory');
       await hostShell.openSession(workspace.sessionId);
-      await projectMemory.openFromComposerToolbar();
+      await projectMemory.openStudio();
 
       const records = async () => {
         const response = await pageApiRequest(

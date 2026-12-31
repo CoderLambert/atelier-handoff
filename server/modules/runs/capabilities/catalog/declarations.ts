@@ -1,7 +1,7 @@
 /**
  * @file 将各域的注册操作收集为中立工具声明。
- * @implementation 只绑定各域最终注册的声明，单独传递宿主解析的执行上下文，保持 Claude 的旧调用方式。
- * @updated 2027-01-01T02:43:47+08:00
+ * @implementation 与名称保留策略共享 LSP 只读名单，向最终注册的处理器传递宿主执行上下文，Claude 保留旧调用方式。
+ * @updated 2027-01-01T02:44:48+08:00
  */
 import { z } from 'zod';
 import { allWorkbenchActions } from '#shared/actions/index.js';
@@ -15,6 +15,10 @@ import type { ToolExecutionContext } from '../contract/types.js';
 import type { Declaration } from './types.js';
 
 export const readOnlyBuiltins: ReadonlySet<string> = new Set([
+  'lsp_definition',
+  'lsp_references',
+  'lsp_hover',
+  'lsp_document_symbols',
   'list_tickets',
   'list_scheduled_tasks',
   'get_scheduled_task_run',

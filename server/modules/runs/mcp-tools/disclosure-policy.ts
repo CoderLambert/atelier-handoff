@@ -1,7 +1,7 @@
 /**
  * @file 定义 Atelier MCP 工具的渐进式延迟加载、跨协议能力门控与外部工具检索提示策略。
- * @implementation 按常驻核心集与域关键词映射派生单工具 alwaysLoad/searchHint，为外部 MCP 生成 <=64 字符语义工具名、清洗后检索提示、限额目录、跨语言重试及多服务分搜指引，并统一放行内置协议桥、官方 Anthropic 与验明身份的托管 Shunt。
- * @updated 2026-12-31T20:56:00+08:00
+ * @implementation 补齐 LSP 悬停与文档符号检索词，按常驻核心集与域关键词映射派生单工具 alwaysLoad/searchHint，为外部 MCP 生成 <=64 字符语义工具名、清洗后检索提示、限额目录、跨语言重试及多服务分搜指引，并统一放行内置协议桥、官方 Anthropic 与验明身份的托管 Shunt。
+ * @updated 2027-01-01T02:36:07+08:00
  */
 import { isVerifiedManagedShuntGateway } from '#server/modules/providers/index.js';
 import type { CustomToolExtras, McpTools } from './types.js';
@@ -33,7 +33,7 @@ export const ATELIER_MCP_INSTRUCTIONS = [
   'Use ToolSearch when you need tools from these domains:',
   '- schedules (定时任务): list/create/update/delete/trigger scheduled tasks and inspect task runs',
   '- snippets (代码片段): list/get/validate/upsert/patch/delete snippet packs',
-  '- lsp (代码导航): lsp_definition, lsp_references',
+  '- lsp (代码导航): lsp_definition, lsp_references, lsp_hover, lsp_document_symbols',
   '- terminal (终端交互): terminal_list, terminal_input, terminal_wait_any',
   '- browser (桌面浏览器): navigate, inspect DOM/console/network, capture screenshots',
   '- tickets (工单): list/create project tickets',
@@ -48,6 +48,8 @@ const EXACT_SEARCH_HINTS: Readonly<Record<string, string>> = {
   weather_lookup: 'weather forecast temperature 查天气 气温',
   lsp_definition: 'lsp go to definition symbol jump 代码跳转 定义',
   lsp_references: 'lsp find references usages call sites 查找引用',
+  lsp_hover: 'lsp hover type information documentation 悬停 类型 文档',
+  lsp_document_symbols: 'lsp document symbols file outline 文档符号 文件大纲',
   terminal_list: 'terminal list pty sessions 列出终端 会话',
   terminal_input: 'terminal send input keystrokes command 终端输入 发送命令',
   terminal_wait_any: 'terminal wait output pattern completion 等待终端输出',

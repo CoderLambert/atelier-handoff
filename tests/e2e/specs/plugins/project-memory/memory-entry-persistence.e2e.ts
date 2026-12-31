@@ -1,7 +1,7 @@
 /**
  * @file 验证 community.project-memory 插件条目新建、Worker 持久化落盘与重载恢复全链路。
  * @implementation 安装真实插件，验证会话间召回、触发词与置顶独立、页面重载和规则复核。
- * @updated 2027-01-01T00:32:00+08:00
+ * @updated 2027-01-01T02:31:00+08:00
  */
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -21,7 +21,7 @@ test('installed worker: review a suggestion and recall the approved preference a
   expect(response.installed.id).toBe('community.project-memory');
   if (!workspace.sessionId) throw new Error('Missing seed session');
   await hostShell.openSession(workspace.sessionId);
-  const pill = appPage.locator('button.pm-pill-main').first();
+  const pill = await projectMemory.showIndicator();
   await expect(pill).toBeVisible();
   async function prompt(sessionId: string, inputText: string) {
     const response = await pageApiRequest<{ result: { context: string } }>(
@@ -42,7 +42,7 @@ test('installed worker: review a suggestion and recall the approved preference a
   }
   expect(await prompt(workspace.sessionId, '以后请用中文回答')).toBe('');
   await expect(pill).toContainText(/待确认|Review/);
-  await projectMemory.openFromComposerToolbar();
+  await projectMemory.openStudio();
   const card = projectMemory.surfaceRoot.locator('.pm-suggestion');
   await expect(card).toContainText('默认用中文回答');
   await captureThemes('project-memory-confirm');
@@ -51,7 +51,7 @@ test('installed worker: review a suggestion and recall the approved preference a
   await projectMemory.expectEntryVisible('回答语言', '默认用中文回答');
   await hostShell.reloadAndWait();
   expect(await prompt('another-session', '解释这段代码')).toContain('默认用中文回答');
-  await projectMemory.openFromComposerToolbar();
+  await projectMemory.openStudio();
   const uniqueTitle = `E2E Rule ${Date.now()}`;
   const entryContent = 'Always validate ephemeral server ports via ATELIER_PORT=0 in E2E.';
   await test.step('create and save a new memory entry', async () => {
@@ -65,7 +65,7 @@ test('installed worker: review a suggestion and recall the approved preference a
 
   await test.step('reload session and verify worker-persisted memory entry survives', async () => {
     await hostShell.reloadAndWait();
-    await projectMemory.openFromComposerToolbar();
+    await projectMemory.openStudio();
     await projectMemory.expectEntryVisible(uniqueTitle, entryContent);
   });
 
@@ -84,7 +84,7 @@ test('installed worker: review a suggestion and recall the approved preference a
     await hostShell.reloadAndWait();
     expect(await prompt('later', '解释 ATELIER_PORT')).not.toContain(entryContent);
     expect(await prompt('later', '进度同步')).toContain(entryContent);
-    await projectMemory.openFromComposerToolbar();
+    await projectMemory.openStudio();
   });
   await test.step('installed rule advisor checks changes again before saving', async () => {
     const file = join(workspace.path, 'AGENTS.md');

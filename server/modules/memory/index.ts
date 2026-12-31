@@ -1,8 +1,9 @@
 /**
  * @file 公开运行时记忆模块的宿主入口。
- * @implementation 公开知识治理、Skill 提炼、任务复盘、项目学习、个人偏好和顾问服务。
- * @updated 2027-01-01T02:17:00+08:00
+ * @implementation 公开历史回忆、知识治理、Skill 提炼、任务复盘、项目学习、个人偏好和顾问服务。
+ * @updated 2027-01-01T02:25:00+08:00
  */
+export { createHistoryRecall } from './history/service.js';
 export { createCurator } from './curator/service.js';
 export { bindRunMemory } from './runtime.js';
 export { createSkillEvolution } from './evolution/service.js';

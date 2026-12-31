@@ -1,7 +1,7 @@
 /**
  * @file 检查运行时代码中的 SQL 和 ORM 导入边界。
- * @implementation 用真超集词法快筛与共享只读 Babel AST 定位数据库访问；对 server/db/migrations/*.ts 实行目录级白名单（仍校验 Skill 账本等每个迁移文件存在对应测试），对其余非迁移例外按 database-exceptions.json 的路径、指纹和次数核对决策与测试文件，并报告失效条目与单文件语法错误。
- * @updated 2027-01-01T02:04:00+08:00
+ * @implementation 用真超集词法快筛与共享只读 Babel AST 定位数据库访问；对 server/db/migrations/*.ts 实行目录级白名单（仍校验原生引擎绑定、Skill 账本等每个迁移文件存在对应测试），对其余非迁移例外按 database-exceptions.json 的路径、指纹和次数核对决策与测试文件，并报告失效条目与单文件语法错误。
+ * @updated 2027-01-01T02:19:52+08:00
  */
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -40,6 +40,7 @@ const MIGRATION_TESTS: Readonly<Record<string, string>> = {
   'server/db/migrations/apply-memory-learning.ts': 'tests/memory-learning-storage.test.ts',
   'server/db/migrations/apply-memory-experience.ts': 'tests/memory-experience-storage.test.ts',
   'server/db/migrations/apply-memory-skills.ts': 'tests/memory-skills-storage.test.ts',
+  'server/db/migrations/apply-interop.ts': 'tests/interop/binding.test.ts',
   'server/db/migrations/apply-live-plan-reviews.ts': 'tests/server-layer-and-migrations.test.ts',
   'server/db/migrations/apply-project-session-refs.ts': 'tests/project-session-refs.test.ts',
   'server/db/migrations/apply-project-tickets.ts': 'tests/tickets-repository.test.ts',
