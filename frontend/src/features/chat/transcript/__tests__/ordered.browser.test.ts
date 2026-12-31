@@ -1,7 +1,7 @@
 /**
  * @file 验证权威对话顺序、运行状态和原消息操作的真实浏览器表现。
- * @implementation 通过 Playwright component project 与真实样式夹具，覆盖双语续接、反序完成、工具焦点、只读折叠与轮次间距。
- * @updated 2027-01-01T02:14:35+08:00
+ * @implementation 通过浏览器验证工具焦点、成功读搜批次按需挂载、双语续接与轮次间距。
+ * @updated 2027-01-01T02:37:54+08:00
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -512,19 +512,18 @@ test('ordered renderer preserves tool focus, full-message actions and live statu
       name: '2 reads',
       exact: true,
     });
-    await mouseRead.waitFor({ state: 'attached' });
-    await toggle.waitFor();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(mouseRead).toHaveCount(0);
     expect(await mouseRead.isVisible()).toBe(false);
     await toggle.click();
     expect(await mouseRead.isVisible()).toBe(true);
 
     await page.evaluate('window.fixture.reads("succeeded", "fresh-keyboard")');
     const keyboardRead = page.locator('[data-tool-id="fresh-keyboard-0"] > summary');
-    await keyboardRead.waitFor({ state: 'attached' });
-    await toggle.waitFor();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(keyboardRead).toHaveCount(0);
     await toggle.focus();
     expect(await keyboardRead.isVisible()).toBe(false);
-    expect(await toggle.getAttribute('aria-expanded')).toBe('false');
     await toggle.press('Enter');
     expect(await keyboardRead.isVisible()).toBe(true);
 
@@ -574,7 +573,7 @@ test('ordered renderer preserves tool focus, full-message actions and live statu
     await page.evaluate('window.fixture.activity()');
     const readBatch = page.getByRole('button', { name: '15 reads, 5 searches', exact: true });
     await expect(readBatch).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.locator('[data-tool-id="batch-0"]')).toBeHidden();
+    await expect(page.locator('[data-tool-id^="batch-"]')).toHaveCount(0);
     await expect(page.locator('[data-tool-id="approval-read"]')).toBeVisible();
     const failedSearch = page.locator('[data-tool-id="failed-search"]');
     await failedSearch.locator('summary').click();
