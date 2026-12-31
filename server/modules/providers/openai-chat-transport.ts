@@ -1,7 +1,7 @@
 /**
  * @file 提供 OpenAI Chat Completions 兼容传输层（支持 LiteLLM、DeepSeek Chat API 与 OpenAI）。
  * @implementation 将标准 LlmRequest 转换为 /v1/chat/completions 载荷，归一化 reasoning_content、tool_calls、finish_reason 与缓存用量。
- * @updated 2026-12-01T08:09:47+00:00
+ * @updated 2026-12-31T15:56:00+08:00
  */
 import { z } from 'zod';
 import type { ReasoningEffort, ModelVendor } from '#shared/types.js';
@@ -150,7 +150,7 @@ export function buildOpenAIChatBody(request: LlmRequest): Record<string, unknown
   if (disableThinking) {
     body.thinking = { type: 'disabled' };
   }
-  if (effort && effort !== 'off' && taskKind === 'reasoning') {
+  if (effort && effort !== 'off' && !disableThinking) {
     body.reasoning_effort = reasoningEffortForVendor(effort, profile.vendor);
   }
 

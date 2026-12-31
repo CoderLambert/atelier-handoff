@@ -1,7 +1,7 @@
 /**
  * @file providers 领域模块根出口。
- * @implementation 统一向其他服务端领域模块暴露公共契约与用例入口。
- * @updated 2026-12-26T12:20:00-06:00
+ * @implementation 统一向其他服务端领域模块暴露模型路由、协议桥、托管 Shunt 身份校验及延迟加载请求归一化公共契约。
+ * @updated 2026-12-31T15:35:00+08:00
  */
 export {
   createAiSdkModel,
@@ -22,9 +22,12 @@ export {
 } from './ai-sdk-transports.js';
 export {
   formatSanitizedAnthropicError,
+  MAX_REQUEST_BODY_BYTES,
   normalizeAnthropicBridgeRequest,
   openAnthropicBridge,
+  rewriteDeferredAnthropicPayload,
   SKIP_THOUGHT_SIGNATURE_VALIDATOR,
+  stripDeferredToolSearchBetas,
   type AnthropicBridgeHandle,
   type OpenAnthropicBridgeOptions,
 } from './anthropic-bridge.js';
@@ -73,6 +76,7 @@ export {
   parseOllamaShowContextWindow,
 } from './ollama-context.js';
 export {
+  isVerifiedManagedShuntGateway,
   resolveChatCompletionsEndpoint,
   resolveDiscoveryEndpoint,
   resolveEffectiveModelRoute,

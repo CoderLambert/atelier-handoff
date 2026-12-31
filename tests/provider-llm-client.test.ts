@@ -1,7 +1,7 @@
 /**
  * @file 验证自维护模型画像、统一模型目标解析器、LlmClient 协议适配及运行环境派生。
  * @implementation 使用本地回环 HTTP 替身覆盖默认思考模型、tool_choice 兼容、thinking 块容忍、结构化错误体、截断检查、SSE 流式聚合与大窗口压缩阈值。
- * @updated 2026-12-03T23:10:00+08:00
+ * @updated 2026-12-31T15:56:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -16,7 +16,10 @@ import {
   type AppConfig,
 } from '../shared/types.js';
 import { clearGatewaySearchCaches, searchGateway } from '../server/modules/gateway/search.js';
-import { suggestCommitMessage } from '../server/modules/git/commit-suggestion.js';
+import {
+  resolveCommitSuggestionBudget,
+  suggestCommitMessage,
+} from '../server/modules/git/commit-suggestion.js';
 import {
   buildAnthropicMessagesBody,
   defaultLlmClient,
@@ -401,6 +404,77 @@ test('AnthropicMessagesTransport aggregates SSE streams, reports activity, and f
   assert.equal(fallback.text, 'json reply');
 });
 
+test('AnthropicMessagesTransport handles SSE event-header ping/error without data.type and CRLF frames', async (t) => {
+  let mode: 'crlf-ping' | 'header-error' = 'crlf-ping';
+  const server = createServer(async (req, res) => {
+    for await (const _chunk of req) {
+      /* drain */
+    }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    if (mode === 'header-error') {
+      res.write(
+        'event: error\r\ndata: {"error":{"type":"invalid_request_error","message":"bad effort"}}\r\n\r\n',
+      );
+      res.end();
+      return;
+    }
+    res.write('event: ping\r\ndata: {}\r\n\r\n');
+    res.write('event: message_start\r\ndata: {"message":{"usage":{"input_tokens":12}}}\r\n\r\n');
+    res.write(
+      'event: content_block_start\r\ndata: {"index":0,"content_block":{"type":"text","text":""}}\r\n\r\n',
+    );
+    res.write(
+      'event: content_block_delta\r\ndata: {"index":0,"delta":{"type":"text_delta","text":"feat: ok"}}\r\n\r\n',
+    );
+    res.write('event: content_block_stop\r\ndata: {"index":0}\r\n\r\n');
+    res.write(
+      'event: message_delta\r\ndata: {"delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":5}}\r\n\r\n',
+    );
+    res.write('event: message_stop\r\ndata: {}\r\n\r\n');
+    res.end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+  const port = (server.address() as AddressInfo).port;
+  const target = resolveModelTarget({
+    gateway: `http://127.0.0.1:${port}`,
+    model: 'gpt-6.1-terra',
+  });
+
+  const ok = await defaultLlmClient.send({
+    target,
+    taskKind: 'utility',
+    maxTokens: 4096,
+    effort: 'low',
+    messages: [{ role: 'user', content: 'diff' }],
+    stream: true,
+    signal: AbortSignal.timeout(5000),
+  });
+  assert.equal(ok.stopReason, 'end_turn');
+  assert.equal(ok.text, 'feat: ok');
+
+  mode = 'header-error';
+  await assert.rejects(
+    () =>
+      defaultLlmClient.send({
+        target,
+        taskKind: 'utility',
+        maxTokens: 4096,
+        messages: [{ role: 'user', content: 'diff' }],
+        stream: true,
+        signal: AbortSignal.timeout(5000),
+      }),
+    (error: unknown) =>
+      error instanceof LlmError &&
+      error.kind === 'http' &&
+      error.details.upstreamType === 'invalid_request_error' &&
+      Boolean(error.details.upstreamMessage?.includes('bad effort')),
+  );
+});
+
 test('searchGateway disables thinking for default-thinking models, tolerates thinking blocks, and surfaces 400 reason', async (t) => {
   const seenBodies: Record<string, unknown>[] = [];
   let fail400 = false;
@@ -531,6 +605,104 @@ test('suggestCommitMessage disables thinking for deepseek-flash and drops trunca
     AbortSignal.timeout(5000),
   );
   assert.equal(truncated, null);
+});
+
+test('suggestCommitMessage adapts budgets and effort for always-on reasoning and non-reasoning models without tools', async (t) => {
+  const seenBodies: Record<string, unknown>[] = [];
+  let replyText =
+    '```text\nfeat(git): 适配推理模型提交生成\n\n- 按模型画像自动分配预算与 low 推理档位\n```';
+  const server = createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    seenBodies.push(JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>);
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(
+      JSON.stringify({
+        stop_reason: 'end_turn',
+        content: [
+          { type: 'thinking', thinking: 'analyzing staged diff' },
+          { type: 'text', text: replyText },
+        ],
+      }),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+  const port = (server.address() as AddressInfo).port;
+  const draft = {
+    version: '1',
+    branch: 'main',
+    suggestion: null,
+    fileCount: 2,
+    added: 300,
+    removed: 0,
+    partial: false,
+    files: [
+      { path: 'docs/decisions/test.md', added: 60, removed: 0 },
+      { path: 'server/modules/providers/bridge/deferred-tools.ts', added: 240, removed: 0 },
+    ],
+  };
+
+  // 1. Always-on reasoning model (gpt-6.1-terra): 4096 max_tokens + effort: low + no tools + unwraps fenced text
+  const gpt61 = await suggestCommitMessage(
+    {
+      gateway: `http://127.0.0.1:${port}`,
+      managedGateway: true,
+      model: 'gpt-6.1-terra',
+      maxTurns: 1,
+      timeoutMs: 30_000,
+    },
+    'zh-CN',
+    draft,
+    '+export const deferred = true;',
+    AbortSignal.timeout(5000),
+  );
+  assert.equal(seenBodies[0]?.max_tokens, 4096);
+  assert.deepEqual(seenBodies[0]?.output_config, { effort: 'low' });
+  assert.equal('thinking' in (seenBodies[0] ?? {}), false);
+  assert.equal('tools' in (seenBodies[0] ?? {}), false);
+  assert.deepEqual(gpt61, {
+    title: 'feat(git): 适配推理模型提交生成',
+    body: '- 按模型画像自动分配预算与 low 推理档位',
+  });
+
+  // 2. Non-reasoning model (gpt-4o): compact 900 max_tokens + no effort/thinking/tools
+  replyText = 'fix(git): handle plain model response';
+  const gpt4o = await suggestCommitMessage(
+    {
+      gateway: `http://127.0.0.1:${port}`,
+      model: 'gpt-4o',
+      maxTurns: 1,
+      timeoutMs: 30_000,
+    },
+    'en',
+    draft,
+    '+const ok = true;',
+    AbortSignal.timeout(5000),
+  );
+  assert.equal(seenBodies[1]?.max_tokens, 900);
+  assert.equal('output_config' in (seenBodies[1] ?? {}), false);
+  assert.equal('thinking' in (seenBodies[1] ?? {}), false);
+  assert.equal('tools' in (seenBodies[1] ?? {}), false);
+  assert.deepEqual(gpt4o, {
+    title: 'fix(git): handle plain model response',
+    body: '',
+  });
+
+  // 3. Budget matrix check for Gemini 3 (always-on reasoning) vs DeepSeek (toggleable)
+  const gemini3Budget = resolveCommitSuggestionBudget(
+    resolveModelTarget({ gateway: 'http://127.0.0.1:3001', model: 'gemini-3-pro' }),
+  );
+  assert.equal(gemini3Budget.maxTokens, 4096);
+  assert.equal(gemini3Budget.effort, 'low');
+
+  const deepseekBudget = resolveCommitSuggestionBudget(
+    resolveModelTarget({ gateway: 'http://127.0.0.1:3001', model: 'deepseek-flash' }),
+  );
+  assert.equal(deepseekBudget.maxTokens, 2048);
+  assert.equal(deepseekBudget.effort, undefined);
 });
 
 test('RunEnvironment derives CLAUDE_CODE_AUTO_COMPACT_WINDOW from resolvedContext and suffixes', async (t) => {

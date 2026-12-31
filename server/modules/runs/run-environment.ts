@@ -1,7 +1,7 @@
 /**
  * @file 准备一轮 SDK 的环境、附件视图、临时目录和提示。
- * @implementation 准备 SDK 临时环境、基于动态上下文窗口的显式自动压缩窗口和受控提示，为独立助手与手动压缩使用直通提示，运行结束后清理临时资源。
- * @updated 2026-12-30T21:44:00-08:00
+ * @implementation 准备 SDK 临时环境、基于动态上下文窗口的显式自动压缩窗口、跨协议桥接与托管 Shunt 延迟加载强制回环代理，运行结束后清理临时资源。
+ * @updated 2026-12-31T15:35:00+08:00
  */
 import type { Options } from '@anthropic-ai/claude-agent-sdk';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -15,6 +15,7 @@ import {
 } from '#shared/types.js';
 import { prepareDocumentView } from '#server/infra/attachments/document-reader.js';
 import {
+  isVerifiedManagedShuntGateway,
   openAnthropicBridge,
   type AnthropicBridgeHandle,
   resolveModelTarget,
@@ -141,6 +142,14 @@ export class RunEnvironment {
       this.anthropicBridge = await openAnthropicBridge(target, signal, {
         defaultEffort: config.effort,
       });
+    } else if (
+      deferredToolLoading &&
+      isVerifiedManagedShuntGateway(config.gateway, config.managedGateway, token)
+    ) {
+      this.requestIds = await openManagedShuntRequestIds(config, token, signal);
+      if (!this.requestIds) {
+        throw new Error('托管 Shunt 回环转发未就绪，已阻止延迟加载请求直连上游。');
+      }
     } else if (this.requestTraces) {
       try {
         this.requestIds = await openManagedShuntRequestIds(config, token, signal);

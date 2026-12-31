@@ -1,8 +1,10 @@
 /**
- * @file 定义 Atelier MCP 工具的渐进式延迟加载与检索提示策略。
- * @implementation 按常驻核心集与域关键词映射派生单工具 alwaysLoad/searchHint，并在大工具集时关闭 Server 级全量加载、附带域索引 instructions。
- * @updated 2026-12-30T21:44:00-08:00
+ * @file 定义 Atelier MCP 工具的渐进式延迟加载、跨协议能力门控与外部工具检索提示策略。
+ * @implementation 按常驻核心集与域关键词映射派生单工具 alwaysLoad/searchHint，为外部 MCP 生成 <=64 字符语义工具名、清洗后检索提示与动态服务摘要 instructions，并统一放行内置协议桥、官方 Anthropic 与验明身份的托管 Shunt。
+ * @updated 2026-12-31T15:35:00+08:00
  */
+import type { EnabledMcp } from '#server/infra/skills/extensions.js';
+import { isVerifiedManagedShuntGateway } from '#server/modules/providers/index.js';
 import type { CustomToolExtras, McpTools } from './types.js';
 
 /** Tool count above which the Atelier MCP server switches from eager to deferred loading. */
@@ -116,16 +118,94 @@ export function shouldAlwaysLoadMcpServer(tools: McpTools): boolean {
   return tools.length <= MCP_DEFERRED_LOADING_THRESHOLD;
 }
 
+const MCP_ATELIER_WIRE_PREFIX_LENGTH = 'mcp__atelier__'.length;
+const MAX_WIRE_TOOL_NAME_LENGTH = 64;
+const MAX_LOCAL_TOOL_NAME_LENGTH = MAX_WIRE_TOOL_NAME_LENGTH - MCP_ATELIER_WIRE_PREFIX_LENGTH;
+const SAFE_EXTENSION_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/u;
+const UNSAFE_HINT_CHARS_PATTERN =
+  /[\u0000-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069<>]/gu;
+const MAX_EXTERNAL_DESCRIPTION_HINT_CHARS = 120;
+const MAX_SEARCH_HINT_CHARS = 220;
+const MAX_MOUNTED_MCP_SUMMARY_SERVICES = 12;
+
+function sanitizeToolNameSlug(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, '_')
+    .replace(/^_+|_+$/gu, '');
+}
+
+export function buildExternalMcpToolName(
+  serverIndex: number,
+  toolIndex: number,
+  serverName: string,
+  toolName: string,
+): string {
+  const prefix = `external_${serverIndex}_${toolIndex}`;
+  const suffix = [sanitizeToolNameSlug(serverName), sanitizeToolNameSlug(toolName)]
+    .filter(Boolean)
+    .join('_');
+  if (!suffix) return prefix;
+  return `${prefix}_${suffix}`.slice(0, MAX_LOCAL_TOOL_NAME_LENGTH).replace(/_+$/u, '');
+}
+
+function cleanHintSegment(raw: string, maxChars: number): string {
+  return raw
+    .replace(UNSAFE_HINT_CHARS_PATTERN, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .slice(0, maxChars)
+    .trim();
+}
+
+export function sanitizeMcpSearchHint(
+  serverName: string,
+  toolName: string,
+  description?: string,
+): string {
+  const firstLine = (description ?? '').split(/\r?\n/u, 1)[0] ?? '';
+  const serverPart = cleanHintSegment(serverName, 64);
+  const toolPart = cleanHintSegment(toolName, 80);
+  const descPart = cleanHintSegment(firstLine, MAX_EXTERNAL_DESCRIPTION_HINT_CHARS);
+  return [serverPart, toolPart, descPart, 'external mcp']
+    .filter(Boolean)
+    .join(' ')
+    .slice(0, MAX_SEARCH_HINT_CHARS)
+    .trim();
+}
+
+export function buildAtelierMcpInstructions(
+  mcp: readonly Pick<EnabledMcp, 'name' | 'allowedTools' | 'tools'>[] = [],
+): string {
+  const mounted: string[] = [];
+  for (const server of mcp) {
+    if (mounted.length >= MAX_MOUNTED_MCP_SUMMARY_SERVICES) break;
+    if (!SAFE_EXTENSION_NAME_PATTERN.test(server.name)) continue;
+    const count = server.allowedTools.filter((selected) =>
+      server.tools.some((tool) => tool.name === selected.name),
+    ).length;
+    if (count <= 0) continue;
+    mounted.push(`${server.name} (${count} ${count === 1 ? 'tool' : 'tools'})`);
+  }
+  if (mounted.length === 0) return ATELIER_MCP_INSTRUCTIONS;
+  return `${ATELIER_MCP_INSTRUCTIONS}\n- mounted external MCP services: ${mounted.join(', ')} — search by service or tool keywords via ToolSearch`;
+}
+
 export interface DeferredMcpTarget {
   readonly protocol: string;
   readonly baseUrl: string;
+  readonly managedGateway?: boolean;
+  readonly token?: string;
+  readonly deferredToolLoading?: boolean;
 }
 
 /**
- * Determines whether the active model target supports Anthropic `advanced-tool-use` deferred loading
- * (`defer_loading` + `ToolSearch`). Defaults to enabled for official Anthropic API endpoints and
- * fail-closed for third-party/proxy/bridged gateways unless explicitly opted in via
- * `ATELIER_ENABLE_MCP_DEFERRED_LOADING=1`.
+ * Determines whether the active model target supports deferred MCP tool loading
+ * (`defer_loading` + `ToolSearch`). Enabled by default for official Anthropic API endpoints,
+ * all built-in `anthropic-bridge` protocols (Gemini, OpenAI Chat/Responses, DeepSeek), and
+ * verified local `managed-shunt` gateways (via Atelier's loopback payload normalizer), while
+ * remaining fail-closed for unverified third-party `anthropic-messages` proxies unless opted in
+ * via `ATELIER_ENABLE_MCP_DEFERRED_LOADING=1`.
  */
 export function supportsDeferredMcpToolLoading(
   target: DeferredMcpTarget,
@@ -138,10 +218,18 @@ export function supportsDeferredMcpToolLoading(
   ) {
     return false;
   }
-  if (target.protocol !== 'anthropic-messages') {
+  if (target.deferredToolLoading === false) {
     return false;
   }
-  if (env.ATELIER_ENABLE_MCP_DEFERRED_LOADING === '1') {
+  if (target.deferredToolLoading === true || env.ATELIER_ENABLE_MCP_DEFERRED_LOADING === '1') {
+    return true;
+  }
+  if (target.protocol !== 'anthropic-messages') {
+    return true;
+  }
+  if (
+    isVerifiedManagedShuntGateway(target.baseUrl, target.managedGateway, target.token ?? '', env)
+  ) {
     return true;
   }
   try {

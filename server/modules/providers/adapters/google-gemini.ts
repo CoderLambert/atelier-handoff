@@ -1,7 +1,7 @@
 /**
  * @file 提供 Google Gemini 协议的独立 AI SDK 适配器。
  * @implementation 封装 @ai-sdk/google 实例化、v1beta 地址归一化、Gemini JSON Schema 清洗、thinkingConfig 参数映射及 thoughtSignature 缓存与冷恢复兜底，与其他厂商完全解耦。
- * @updated 2026-12-01T19:38:00-08:00
+ * @updated 2026-12-31T15:56:00+08:00
  */
 import { createGoogleGenerativeAI, type GoogleGenerativeAIProvider } from '@ai-sdk/google';
 import type { JSONSchema7, JSONValue, LanguageModel, ProviderMetadata } from 'ai';
@@ -228,7 +228,7 @@ export const googleGeminiAdapter: ProviderAdapter = {
         : { thinkingBudget: 0 };
       return { google: { thinkingConfig } };
     }
-    if (request.taskKind !== 'reasoning' || !request.effort) {
+    if (!request.effort) {
       return undefined;
     }
     const mappedLevel =

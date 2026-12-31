@@ -1,7 +1,7 @@
 /**
- * @file 验证运行 MCP 工具装配、调用边界和审批语义。
+ * @file 验证运行 MCP 工具装配、语义化外部工具名、调用边界和审批语义。
  * @implementation 使用实际 SDK 工具定义、内存运行状态和派发替身，检查票据、参数上限、授权漂移及调用事件。
- * @updated 2026-12-04T10:49:00+08:00
+ * @updated 2026-12-31T15:35:00+08:00
  */
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -197,7 +197,7 @@ test('registration preserves ordering, descriptors and ticket rejection, and ski
     return branch.signal;
   };
   host.claimTool = (ticket, name, input) => {
-    assert.equal(name, 'mcp__atelier__external_0_1');
+    assert.equal(name, 'mcp__atelier__external_0_1_data_lookup');
     assert.deepEqual(input, { arguments: args });
     return ticket === 'ticket' ? { id: 'tool-call', subagentId: 'subagent' } : undefined;
   };
@@ -219,25 +219,25 @@ test('registration preserves ordering, descriptors and ticket rejection, and ski
       'web_fetch',
       'delete_file',
       'weather_lookup',
-      'external_0_1',
+      'external_0_1_data_lookup',
       'render_ui',
       'open_git_ai_commit',
       'open_workbench_panel',
       'open_snippet_studio',
     ],
   );
-  const external = tools.mcpTools.find(({ name }) => name === 'external_0_1');
+  const external = tools.mcpTools.find(({ name }) => name === 'external_0_1_data_lookup');
   assert.equal(
     external?.description,
     'data/lookup — Look up a value.\nInput JSON Schema: {"type":"object"}',
   );
-  assert.deepEqual(await invoke(tools, 'external_0_1', 'forged'), {
+  assert.deepEqual(await invoke(tools, 'external_0_1_data_lookup', 'forged'), {
     isError: true,
     content: [{ type: 'text', text: '工具调用与已验证参数不匹配，操作未执行。' }],
   });
   assert.deepEqual(finished, []);
   assert.deepEqual(insertionWorkSizes, []);
-  assert.deepEqual(await invoke(tools, 'external_0_1'), {
+  assert.deepEqual(await invoke(tools, 'external_0_1_data_lookup'), {
     content: [{ type: 'text', text: 'receipt' }],
   });
   assert.deepEqual(finished, [{ id: 'tool-call', ok: true, output: 'receipt' }]);
@@ -249,7 +249,7 @@ for (const withBinding of [false, true]) {
     test(`${withBinding ? 'bound' : 'external'} MCP rejects authorization drift ${phase}`, async () => {
       const server = service('approval');
       const { host, extensions, approvals, errors } = fixture(server, 'edit', withBinding);
-      const name = withBinding ? 'skill_tool_0_lookup' : 'external_0_0';
+      const name = withBinding ? 'skill_tool_0_lookup' : 'external_0_0_data_lookup';
       let dispatches = 0;
       let effects = 0;
       let workspaceChecks = 0;
@@ -302,7 +302,7 @@ for (const withBinding of [false, true]) {
 
 test('shared external MCP rejects readonly mode before approval, events or dispatch', async () => {
   const { host, approvals, events, errors } = fixture(service('read', true), 'readonly');
-  const result = await invoke(buildRunMcpTools(host, unexpected), 'external_0_0');
+  const result = await invoke(buildRunMcpTools(host, unexpected), 'external_0_0_data_lookup');
   assert.equal(result.isError, true);
   assert.ok(errors[0] instanceof AppError);
   assert.equal(errors[0].code, 'MCP_TOOL_NOT_ALLOWED');
@@ -336,7 +336,7 @@ for (const status of ['succeeded', 'failed', 'canceled'] as const) {
         return 'receipt';
       },
     );
-    const result = await invoke(tools, 'external_0_0');
+    const result = await invoke(tools, 'external_0_0_data_lookup');
     assert.equal(Boolean(result.isError), status !== 'succeeded');
     assert.deepEqual(approvals, [
       {

@@ -1,7 +1,7 @@
 /**
  * @file 统一解析模型调用目标、端点地址、认证令牌与能力画像。
- * @implementation 支持多 ProviderEndpoint（含 LiteLLM、Google Gemini、OpenAI、DeepSeek 等直连厂商）、Magpie 与 Shunt 统一路由解析与可用性校验，消除全仓散落的网关前缀分流。
- * @updated 2026-12-05T01:30:00+08:00
+ * @implementation 支持多 ProviderEndpoint（含 LiteLLM、Google Gemini、OpenAI、DeepSeek 等直连厂商）、Magpie 与托管 Shunt 身份校验及统一路由解析，透传端点级延迟加载配置并消除全仓散落的网关前缀分流。
+ * @updated 2026-12-31T15:35:00+08:00
  */
 import {
   gatewayModelSchema,
@@ -33,6 +33,7 @@ export interface ResolvedModelTarget {
   readonly profile: ModelProfile;
   readonly fastModel?: string;
   readonly subagentModel?: string;
+  readonly deferredToolLoading?: boolean;
 }
 
 export interface ResolveModelTargetOptions {
@@ -64,6 +65,22 @@ export function resolveGatewayToken(
     (config.managedGateway && config.gateway === process.env.ATELIER_MANAGED_GATEWAY
       ? process.env.ATELIER_MANAGED_GATEWAY_TOKEN
       : process.env.ATELIER_GATEWAY_TOKEN) || 'local-placeholder'
+  );
+}
+
+export function isVerifiedManagedShuntGateway(
+  gateway: string,
+  managedGateway: boolean | undefined,
+  token: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  return (
+    managedGateway === true &&
+    Boolean(gateway) &&
+    gateway === env.ATELIER_MANAGED_GATEWAY &&
+    /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/u.test(gateway) &&
+    Boolean(token) &&
+    token === env.ATELIER_MANAGED_GATEWAY_TOKEN
   );
 }
 
@@ -171,6 +188,9 @@ export function resolveModelTarget(
         profile: resolveModelProfile(ref.upstreamModelId, options.profileOverrides),
         ...(provider.fastModel ? { fastModel: provider.fastModel } : {}),
         ...(provider.subagentModel ? { subagentModel: provider.subagentModel } : {}),
+        ...(provider.deferredToolLoading !== undefined
+          ? { deferredToolLoading: provider.deferredToolLoading }
+          : {}),
       };
     }
   }

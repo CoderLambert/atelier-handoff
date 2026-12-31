@@ -1,7 +1,7 @@
 /**
- * @file 验证内置 Anthropic /v1/messages 回环协议桥、Gemini 模型发现与新协议 LlmTransport。
- * @implementation 覆盖流式 SSE 文本/思考/多轮 tool_use 与 thoughtSignature 缓存及冷恢复、Schema 清洗、私有字段过滤、非流式与 count_tokens、中断取消、错误脱敏与 Gemini 模型分页发现。
- * @updated 2026-12-01T08:03:00-06:00
+ * @file 验证内置 Anthropic /v1/messages 回环协议桥、延迟加载工具归一化、Gemini 模型发现与新协议 LlmTransport。
+ * @implementation 覆盖流式 SSE 文本/思考/多轮 tool_use、thoughtSignature 缓存、DeferredToolPlaceholder/defer_loading 过滤、tool_reference 展开、/compact 防重锁、实验性 Beta 块容错、DeepSeek 空思考回填及 count_tokens/错误脱敏。
+ * @updated 2026-12-31T15:35:00+08:00
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -10,6 +10,7 @@ import { APICallError, type LanguageModel, type ModelMessage } from 'ai';
 import { resolveModelProfile, type ProviderEndpoint } from '../shared/types.js';
 import { sanitizeJsonSchemaForGemini } from '../server/modules/providers/ai-sdk-transports.js';
 import {
+  normalizeAnthropicBridgeRequest,
   openAnthropicBridge,
   SKIP_THOUGHT_SIGNATURE_VALIDATOR,
 } from '../server/modules/providers/anthropic-bridge.js';
@@ -664,4 +665,268 @@ test('Anthropic bridge folds inline role=system messages from Claude Agent SDK i
   } finally {
     await bridge.close();
   }
+});
+
+test('Anthropic bridge filters deferred tools, expands tool_reference, preserves unlocked tools after /compact, tolerates experimental beta blocks, and backfills DeepSeek empty reasoning', async () => {
+  const capturedCalls: Array<{
+    tools?: Record<string, unknown>;
+    toolChoice?: unknown;
+    messages: ModelMessage[];
+  }> = [];
+
+  const bridge = await openAnthropicBridge(geminiTarget(), AbortSignal.timeout(10_000), {
+    modelFactory: () => dummyModel,
+    generateTextFn: (async (params: Record<string, unknown>) => {
+      capturedCalls.push({
+        tools: params.tools as Record<string, unknown> | undefined,
+        toolChoice: params.toolChoice,
+        messages: params.messages as ModelMessage[],
+      });
+      return {
+        content: [{ type: 'text', text: 'ok' }],
+        text: 'ok',
+        finishReason: 'stop',
+        usage: { inputTokens: 20, outputTokens: 4 },
+      };
+    }) as unknown as typeof import('ai').generateText,
+  });
+
+  try {
+    const heavySchema = {
+      type: 'object',
+      properties: {
+        projectId: { type: 'string', description: 'Plane project UUID'.repeat(20) },
+      },
+      required: ['projectId'],
+    };
+
+    // 1. Legacy full-list mode: unsearched defer_loading tools are omitted, count_tokens reflects filtering, and forced tool_choice on locked tool falls back to auto
+    const eagerCountRes = await fetch(`${bridge.origin}/v1/messages/count_tokens`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bridge.token}` },
+      body: JSON.stringify({
+        model: 'gemini:gemini-2.5-pro',
+        tools: [
+          { name: 'ToolSearch', input_schema: { type: 'object', properties: {} } },
+          {
+            name: 'mcp__atelier__external_0_0_plane_list',
+            description: 'plane/list_projects — List Plane projects',
+            input_schema: heavySchema,
+          },
+        ],
+        messages: [{ role: 'user', content: 'hi' }],
+      }),
+    });
+    const deferredCountRes = await fetch(`${bridge.origin}/v1/messages/count_tokens`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bridge.token}` },
+      body: JSON.stringify({
+        model: 'gemini:gemini-2.5-pro',
+        tools: [
+          { name: 'ToolSearch', input_schema: { type: 'object', properties: {} } },
+          {
+            name: 'mcp__atelier__external_0_0_plane_list',
+            description: 'plane/list_projects — List Plane projects',
+            input_schema: heavySchema,
+            defer_loading: true,
+          },
+        ],
+        messages: [{ role: 'user', content: 'hi' }],
+      }),
+    });
+    const eagerTokens = ((await eagerCountRes.json()) as { input_tokens: number }).input_tokens;
+    const deferredTokens = ((await deferredCountRes.json()) as { input_tokens: number })
+      .input_tokens;
+    assert.ok(
+      deferredTokens < eagerTokens,
+      `expected deferred count_tokens (${deferredTokens}) < eager (${eagerTokens})`,
+    );
+
+    const turn1Res = await fetch(`${bridge.origin}/v1/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bridge.token}` },
+      body: JSON.stringify({
+        model: 'gemini:gemini-2.5-pro',
+        stream: false,
+        tool_choice: { type: 'tool', name: 'mcp__atelier__external_0_0_plane_list' },
+        tools: [
+          { name: 'ToolSearch', input_schema: { type: 'object', properties: {} } },
+          {
+            name: 'mcp__atelier__external_0_0_plane_list',
+            description: 'plane/list_projects — List Plane projects',
+            input_schema: heavySchema,
+            defer_loading: true,
+          },
+        ],
+        messages: [{ role: 'user', content: 'List Plane projects' }],
+      }),
+    });
+    assert.equal(turn1Res.status, 200);
+    assert.deepEqual(Object.keys(capturedCalls[0]?.tools ?? {}), ['ToolSearch']);
+    assert.equal(capturedCalls[0]?.toolChoice, 'auto');
+
+    // 2. SDK 0.3.358 mode: DeferredToolPlaceholder is stripped, tool_reference expands to rich <function> text, and unlocked tool enters ToolSet
+    const turn2Res = await fetch(`${bridge.origin}/v1/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bridge.token}` },
+      body: JSON.stringify({
+        model: 'gemini:gemini-2.5-pro',
+        stream: false,
+        tools: [
+          { name: 'Read', input_schema: { type: 'object', properties: {} } },
+          { name: 'ToolSearch', input_schema: { type: 'object', properties: {} } },
+          {
+            name: 'DeferredToolPlaceholder',
+            description: 'Reserved placeholder',
+            input_schema: { type: 'object', properties: {} },
+            defer_loading: true,
+          },
+          {
+            name: 'mcp__atelier__external_0_0_plane_list',
+            description: 'plane/list_projects — List Plane projects',
+            input_schema: heavySchema,
+            defer_loading: true,
+          },
+        ],
+        messages: [
+          { role: 'user', content: 'List Plane projects' },
+          {
+            role: 'assistant',
+            content: [
+              {
+                type: 'tool_use',
+                id: 'toolu_ts_1',
+                name: 'ToolSearch',
+                input: { query: 'plane' },
+              },
+            ],
+          },
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'tool_result',
+                tool_use_id: 'toolu_ts_1',
+                content: [
+                  {
+                    type: 'tool_reference',
+                    tool_name: 'mcp__atelier__external_0_0_plane_list',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    assert.equal(turn2Res.status, 200);
+    assert.deepEqual(Object.keys(capturedCalls[1]?.tools ?? {}), [
+      'Read',
+      'ToolSearch',
+      'mcp__atelier__external_0_0_plane_list',
+    ]);
+    const toolMsg = capturedCalls[1]?.messages.find((m) => m.role === 'tool');
+    assert.ok(toolMsg && Array.isArray(toolMsg.content));
+    const toolOutput = (toolMsg.content[0] as { output?: { type?: string; value?: string } })
+      ?.output;
+    assert.equal(toolOutput?.type, 'text');
+    assert.match(toolOutput?.value ?? '', /mcp__atelier__external_0_0_plane_list/u);
+    assert.match(toolOutput?.value ?? '', /plane\/list_projects/u);
+    assert.match(toolOutput?.value ?? '', /projectId/u);
+
+    // 3. Post-/compact turn + experimental beta content blocks: unlocked tool stays available without tool_reference in messages and beta blocks do not trigger 400
+    const postCompactRes = await fetch(`${bridge.origin}/v1/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bridge.token}` },
+      body: JSON.stringify({
+        model: 'gemini:gemini-2.5-pro',
+        stream: false,
+        context_management: { edits: [{ type: 'clear_thinking_20251015', keep: 'all' }] },
+        tools: [
+          { name: 'Read', input_schema: { type: 'object', properties: {} } },
+          { name: 'ToolSearch', input_schema: { type: 'object', properties: {} } },
+          {
+            name: 'DeferredToolPlaceholder',
+            input_schema: { type: 'object', properties: {} },
+            defer_loading: true,
+          },
+          {
+            name: 'mcp__atelier__external_0_0_plane_list',
+            description: 'plane/list_projects — List Plane projects',
+            input_schema: heavySchema,
+            defer_loading: true,
+          },
+        ],
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: 'Compacted summary' },
+              { type: 'tool_addition', tools: ['mcp__atelier__external_0_0_plane_list'] },
+              { type: 'tool_removal', tools: [] },
+              { type: 'mid_conv_system', text: 'Mid-conversation reminder' },
+              { type: 'connector_text', text: 'Connector context' },
+              { type: 'compaction', summary: 'Compacted' },
+            ],
+          },
+          {
+            role: 'assistant',
+            content: [
+              { type: 'mcp_tool_use', id: 'mcpt_1', name: 'noop' },
+              { type: 'tool_search_tool_result', content: [] },
+              { type: 'compaction', summary: 'Assistant compaction metadata' },
+              { type: 'text', text: 'Ready to continue.' },
+            ],
+          },
+          { role: 'user', content: 'Now call the unlocked Plane tool.' },
+        ],
+      }),
+    });
+    assert.equal(postCompactRes.status, 200);
+    assert.deepEqual(Object.keys(capturedCalls[2]?.tools ?? {}), [
+      'Read',
+      'ToolSearch',
+      'mcp__atelier__external_0_0_plane_list',
+    ]);
+  } finally {
+    await bridge.close();
+  }
+
+  // 4. DeepSeek thinking mode backfills empty reasoning part on assistant tool-call turns after last user message
+  const deepseekTarget: ResolvedModelTarget = {
+    rawModelId: 'ds:deepseek-reasoner',
+    upstreamModelId: 'deepseek-reasoner',
+    providerKind: 'provider',
+    providerId: 'ds',
+    protocol: 'deepseek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    authScheme: 'bearer',
+    token: 'sk-deepseek-test',
+    managedGateway: false,
+    profile: resolveModelProfile('deepseek-reasoner'),
+  };
+  const dsNormalized = normalizeAnthropicBridgeRequest(
+    {
+      model: 'ds:deepseek-reasoner',
+      stream: true,
+      tools: [{ name: 'ToolSearch', input_schema: { type: 'object', properties: {} } }],
+      messages: [
+        { role: 'user', content: 'Search Plane tools' },
+        {
+          role: 'assistant',
+          content: [
+            { type: 'tool_use', id: 'call_ds_1', name: 'ToolSearch', input: { query: 'plane' } },
+          ],
+        },
+        {
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: 'call_ds_1', content: 'Loaded' }],
+        },
+      ],
+    },
+    deepseekTarget,
+  );
+  const dsAssistant = dsNormalized.messages.find((m) => m.role === 'assistant');
+  assert.ok(dsAssistant && Array.isArray(dsAssistant.content));
+  assert.equal(dsAssistant.content[0]?.type, 'reasoning');
 });

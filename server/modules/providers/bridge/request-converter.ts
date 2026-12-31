@@ -1,7 +1,7 @@
 /**
  * @file 将 Anthropic /v1/messages 请求体转换为 Vercel AI SDK 调用参数。
- * @implementation 负责 system/developer 合并、工具 Schema 归一化、server tool 过滤、tool_choice/tool_result 映射及多模态消息与适配器覆盖项构造。
- * @updated 2026-12-04T15:05:00+08:00
+ * @implementation 负责延迟加载工具与 tool_reference 归一化、system/developer 合并、实验性 Beta 元数据块兼容、工具 Schema 归一化、DeepSeek 思考回合空 reasoning 兜底及多模态消息与适配器覆盖项构造。
+ * @updated 2026-12-31T15:35:00+08:00
  */
 import {
   jsonSchema,
@@ -15,11 +15,44 @@ import {
 } from 'ai';
 import type { ReasoningEffort } from '#shared/types.js';
 import { getProviderAdapter } from '../adapters/registry.js';
-import type { BridgeAdapterSessionState } from '../adapters/types.js';
+import type { BridgeAdapterSessionState, ProviderOptionsMap } from '../adapters/types.js';
 import { normalizeToolSchema } from '../ai-sdk-transports.js';
 import type { ResolvedModelTarget } from '../resolver.js';
+import { rewriteDeferredAnthropicPayload } from './deferred-tools.js';
 import { isRecord } from './helpers.js';
 import { BridgeRequestError, SERVER_TOOL_PREFIXES, type NormalizedBridgeRequest } from './types.js';
+
+const IGNORED_EXPERIMENTAL_USER_BLOCKS = new Set([
+  'tool_reference',
+  'tool_addition',
+  'tool_removal',
+  'compaction',
+  'mcp_tool_listing',
+  'mcp_tool_result',
+  'tool_search_tool_result',
+  'web_fetch_tool_result',
+  'code_execution_tool_result',
+  'text_editor_code_execution_tool_result',
+  'search_result',
+  'container_upload',
+  'fallback',
+]);
+
+const IGNORED_EXPERIMENTAL_ASSISTANT_BLOCKS = new Set([
+  'redacted_thinking',
+  'server_tool_use',
+  'web_search_tool_result',
+  'mcp_tool_use',
+  'mcp_tool_result',
+  'compaction',
+  'tool_search_tool_result',
+  'web_fetch_tool_result',
+  'code_execution_tool_result',
+  'text_editor_code_execution_tool_result',
+  'tool_addition',
+  'tool_removal',
+  'fallback',
+]);
 
 function extractSystemPrompt(rawSystem: unknown): string | undefined {
   if (typeof rawSystem === 'string') return rawSystem;
@@ -230,7 +263,11 @@ function convertAnthropicMessages(
           } else if (block.source.type === 'text' && typeof block.source.data === 'string') {
             userParts.push({ type: 'text', text: block.source.data });
           }
-        } else if (block.type === 'tool_reference') {
+        } else if (block.type === 'connector_text' || block.type === 'mid_conv_system') {
+          if (typeof block.text === 'string' && block.text.length > 0) {
+            userParts.push({ type: 'text', text: block.text });
+          }
+        } else if (IGNORED_EXPERIMENTAL_USER_BLOCKS.has(block.type)) {
           continue;
         } else {
           throw new BridgeRequestError(
@@ -279,12 +316,8 @@ function convertAnthropicMessages(
           text: block.thinking,
           ...(providerOptions ? { providerOptions } : {}),
         });
-      } else if (
-        block.type === 'redacted_thinking' ||
-        block.type === 'server_tool_use' ||
-        block.type === 'web_search_tool_result'
-      ) {
-        // Anthropic-only server/redacted blocks cannot be replayed to non-Anthropic upstreams.
+      } else if (IGNORED_EXPERIMENTAL_ASSISTANT_BLOCKS.has(block.type)) {
+        // Anthropic-only server/experimental metadata blocks cannot be replayed to non-Anthropic upstreams.
         continue;
       } else if (
         block.type === 'tool_use' &&
@@ -315,12 +348,36 @@ function convertAnthropicMessages(
   return messages;
 }
 
+function isDeepSeekThinkingEnabled(providerOptions: ProviderOptionsMap | undefined): boolean {
+  const deepseek = providerOptions?.deepseek;
+  if (!isRecord(deepseek)) return false;
+  const thinking = deepseek.thinking;
+  return isRecord(thinking) && thinking.type === 'enabled';
+}
+
+function backfillDeepSeekAssistantReasoning(messages: ModelMessage[]): void {
+  let lastUserIndex = -1;
+  for (let i = 0; i < messages.length; i++) {
+    if (messages[i]?.role === 'user') lastUserIndex = i;
+  }
+  for (let i = lastUserIndex + 1; i < messages.length; i++) {
+    const msg = messages[i];
+    if (!msg || msg.role !== 'assistant' || !Array.isArray(msg.content)) continue;
+    const hasToolCall = msg.content.some((part) => part.type === 'tool-call');
+    const hasReasoning = msg.content.some((part) => part.type === 'reasoning');
+    if (hasToolCall && !hasReasoning) {
+      msg.content = [{ type: 'reasoning', text: '' }, ...msg.content];
+    }
+  }
+}
+
 export function normalizeAnthropicBridgeRequest(
-  rawBody: unknown,
+  inputBody: unknown,
   target: ResolvedModelTarget,
   sessionOrCache?: BridgeAdapterSessionState | ReadonlyMap<string, string>,
   defaultEffort?: ReasoningEffort,
 ): NormalizedBridgeRequest {
+  const rawBody = rewriteDeferredAnthropicPayload(inputBody);
   if (!isRecord(rawBody)) {
     throw new BridgeRequestError(
       400,
@@ -368,6 +425,9 @@ export function normalizeAnthropicBridgeRequest(
     overrides?.toolChoiceOverride === null
       ? undefined
       : (overrides?.toolChoiceOverride ?? baseToolChoice);
+  if (target.protocol === 'deepseek' && isDeepSeekThinkingEnabled(overrides?.providerOptions)) {
+    backfillDeepSeekAssistantReasoning(messages);
+  }
 
   return {
     modelId: typeof rawBody.model === 'string' && rawBody.model ? rawBody.model : target.rawModelId,

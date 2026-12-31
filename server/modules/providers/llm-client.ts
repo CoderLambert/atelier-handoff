@@ -1,7 +1,7 @@
 /**
  * @file 提供面向单轮模型请求的统一 LlmClient 与多协议传输路由。
  * @implementation 聚合 AnthropicMessagesTransport、DeepSeekTransport、OpenAIChatTransport、OpenAIResponsesTransport 与 GoogleGeminiTransport，依据 ResolvedModelTarget.protocol 自动派发并保持协议边界一致；Anthropic 传输支持 opt-in SSE 流式聚合与活动回调。
- * @updated 2026-12-03T23:10:00+08:00
+ * @updated 2026-12-31T15:56:00+08:00
  */
 import { z } from 'zod';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
@@ -87,7 +87,7 @@ export function buildAnthropicMessagesBody(request: LlmRequest): Record<string, 
   if (disableThinking) {
     body.thinking = { type: 'disabled' };
   }
-  if (effort && effort !== 'off' && taskKind === 'reasoning') {
+  if (effort && effort !== 'off' && !disableThinking) {
     body.output_config = { effort };
   }
   if (tools?.length) {

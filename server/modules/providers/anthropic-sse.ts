@@ -1,7 +1,7 @@
 /**
  * @file 将 Anthropic Messages 的 SSE 流聚合为与非流式响应同构的 LlmResponse。
  * @implementation 行缓冲解析事件并经 zod 从 unknown 校验，累计 text/thinking 块、停止原因与用量，沿用响应字节与块数上限，每个 chunk 上报活动信号。
- * @updated 2026-12-03T23:10:00+08:00
+ * @updated 2026-12-31T16:05:00+08:00
  */
 import { z } from 'zod';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
@@ -65,13 +65,15 @@ const messageDeltaSchema = z
 
 const streamErrorSchema = z
   .object({
-    type: z.literal('error'),
+    type: z.literal('error').optional(),
     error: z
       .object({
         type: z.string().max(120).optional(),
         message: z.string().max(2000).optional(),
       })
-      .passthrough(),
+      .passthrough()
+      .optional(),
+    message: z.string().max(2000).optional(),
   })
   .passthrough();
 
@@ -119,22 +121,44 @@ export async function aggregateAnthropicStream(
   };
 
   const handleEvent = (rawEvent: string) => {
+    let eventName: string | undefined;
     const dataLines: string[] = [];
     for (const line of rawEvent.split('\n')) {
-      if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+      if (line.startsWith('event:')) {
+        const value = line.slice(6).trim();
+        if (value) eventName = value;
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trimStart());
+      }
     }
+    if (eventName === 'ping') return;
     if (dataLines.length === 0) return;
-    const parsed: unknown = JSON.parse(dataLines.join('\n'));
-    const typed = z.object({ type: z.string() }).passthrough().safeParse(parsed);
-    if (!typed.success) throw new LlmError('invalid-response', '模型流事件格式不符合协议约定。');
-    switch (typed.data.type) {
+    const rawData = dataLines.join('\n');
+    if (rawData.trim() === '[DONE]') return;
+    const parsed: unknown = JSON.parse(rawData);
+    const parsedObj =
+      parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : undefined;
+    const eventType =
+      typeof parsedObj?.type === 'string' && parsedObj.type.trim() ? parsedObj.type : eventName;
+    if (!eventType) {
+      const keys = parsedObj ? Object.keys(parsedObj).slice(0, 8).join(',') : typeof parsed;
+      throw new LlmError(
+        'invalid-response',
+        `模型流事件格式不符合协议约定（event=${eventName ?? 'none'} keys=${keys}）。`,
+      );
+    }
+    const normalizedEvent =
+      parsedObj && typeof parsedObj.type !== 'string' ? { ...parsedObj, type: eventType } : parsed;
+    switch (eventType) {
       case 'message_start': {
-        const event = messageStartSchema.parse(parsed);
+        const event = messageStartSchema.parse(normalizedEvent);
         initialUsage = event.message.usage;
         return;
       }
       case 'content_block_start': {
-        const event = blockStartSchema.parse(parsed);
+        const event = blockStartSchema.parse(normalizedEvent);
         if (maxContentBlocks !== undefined && blocks.size >= maxContentBlocks) {
           throw new LlmError('response-too-large', '模型响应块数量超出上限。');
         }
@@ -142,7 +166,7 @@ export async function aggregateAnthropicStream(
         return;
       }
       case 'content_block_delta': {
-        const event = blockDeltaSchema.parse(parsed);
+        const event = blockDeltaSchema.parse(normalizedEvent);
         const block = ensureBlock(event.index, event.delta.type.replace(/_delta$/u, ''));
         if (event.delta.type === 'text_delta' && event.delta.text !== undefined) {
           block.text = (block.text ?? '') + event.delta.text;
@@ -160,7 +184,7 @@ export async function aggregateAnthropicStream(
       case 'ping':
         return;
       case 'message_delta': {
-        const event = messageDeltaSchema.parse(parsed);
+        const event = messageDeltaSchema.parse(normalizedEvent);
         if (event.delta.stop_reason !== undefined) stopReason = event.delta.stop_reason;
         if (event.usage?.output_tokens !== undefined) finalOutputTokens = event.usage.output_tokens;
         return;
@@ -169,13 +193,11 @@ export async function aggregateAnthropicStream(
         finished = true;
         return;
       case 'error': {
-        const event = streamErrorSchema.parse(parsed);
-        const message = redactSecrets(
-          event.error.message ?? '模型流返回错误。',
-          'diagnostic',
-        ).slice(0, 600);
+        const event = streamErrorSchema.parse(normalizedEvent);
+        const rawMessage = event.error?.message ?? event.message ?? '模型流返回错误。';
+        const message = redactSecrets(rawMessage, 'diagnostic').slice(0, 600);
         throw new LlmError('http', `模型请求失败：${message}`, {
-          upstreamType: event.error.type,
+          upstreamType: event.error?.type,
           upstreamMessage: message,
         });
       }
@@ -206,7 +228,7 @@ export async function aggregateAnthropicStream(
         await cancelQuietly(reader);
         throw new LlmError('response-too-large', '模型响应超出大小限制。');
       }
-      buffer += decoder.decode(read.value, { stream: true });
+      buffer = (buffer + decoder.decode(read.value, { stream: true })).replaceAll('\r\n', '\n');
       let separator: number;
       while ((separator = buffer.indexOf('\n\n')) >= 0) {
         const rawEvent = buffer.slice(0, separator);

@@ -1,7 +1,7 @@
 /**
  * @file 内置按需回环 Anthropic /v1/messages → Vercel AI SDK 轻量协议桥。
- * @implementation 仅对非 anthropic-messages 协议按需监听 127.0.0.1 随机端口，使用单次随机 Bearer Token 鉴权并拒绝 connect/upgrade，委托 bridge/ 子模块完成请求转换与 JSON/SSE 响应映射。
- * @updated 2026-12-04T15:05:00+08:00
+ * @implementation 仅对非 anthropic-messages 协议按需监听 127.0.0.1 随机端口，使用单次随机 Bearer Token 鉴权并拒绝 connect/upgrade，对消息与 count_tokens 统一应用延迟加载裁剪并委托 bridge/ 子模块完成 JSON/SSE 映射。
+ * @updated 2026-12-31T15:35:00+08:00
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -9,6 +9,10 @@ import { generateText, streamText } from 'ai';
 import { SKIP_THOUGHT_SIGNATURE_VALIDATOR } from './adapters/google-gemini.js';
 import { getProviderAdapter } from './adapters/registry.js';
 import { createAiSdkModel } from './ai-sdk-transports.js';
+import {
+  rewriteDeferredAnthropicPayload,
+  stripDeferredToolSearchBetas,
+} from './bridge/deferred-tools.js';
 import {
   estimateInputTokens,
   formatSanitizedAnthropicError,
@@ -19,13 +23,20 @@ import {
 } from './bridge/helpers.js';
 import { normalizeAnthropicBridgeRequest } from './bridge/request-converter.js';
 import { buildAnthropicJsonMessage, streamAnthropicSseResponse } from './bridge/response-mapper.js';
-import type { AnthropicBridgeHandle, OpenAnthropicBridgeOptions } from './bridge/types.js';
+import {
+  MAX_REQUEST_BODY_BYTES,
+  type AnthropicBridgeHandle,
+  type OpenAnthropicBridgeOptions,
+} from './bridge/types.js';
 import type { ResolvedModelTarget } from './resolver.js';
 
 export {
+  MAX_REQUEST_BODY_BYTES,
   SKIP_THOUGHT_SIGNATURE_VALIDATOR,
   formatSanitizedAnthropicError,
   normalizeAnthropicBridgeRequest,
+  rewriteDeferredAnthropicPayload,
+  stripDeferredToolSearchBetas,
 };
 export type { AnthropicBridgeHandle, OpenAnthropicBridgeOptions };
 
@@ -77,7 +88,7 @@ export async function openAnthropicBridge(
 
     if (incoming.method === 'POST' && pathname === '/v1/messages/count_tokens') {
       try {
-        const rawBody = await readJsonBody(incoming);
+        const rawBody = rewriteDeferredAnthropicPayload(await readJsonBody(incoming));
         writeJson(outgoing, 200, { input_tokens: estimateInputTokens(rawBody) }, requestId);
       } catch (error) {
         const formatted = formatSanitizedAnthropicError(error, target.token);

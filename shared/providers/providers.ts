@@ -1,7 +1,7 @@
 /**
  * @file 定义多 ProviderEndpoint 与独立联网搜索配置契约、协议枚举及端点安全校验。
- * @implementation 支持 Anthropic Messages、DeepSeek、OpenAI Chat/Responses 与 Google Gemini 协议、多鉴权方式、模型发现模式及独立搜索配置（SearXNG/Tavily/Brave/自动/模型托管，含显式托管搜索提供商选择），确保外网端点强制 HTTPS 且不含内嵌凭据。
- * @updated 2026-12-29T00:50:00-08:00
+ * @implementation 支持 Anthropic Messages、DeepSeek、OpenAI Chat/Responses 与 Google Gemini 协议、多鉴权方式、模型发现模式、端点级 MCP 延迟加载覆盖及独立搜索配置（SearXNG/Tavily/Brave/自动/模型托管，含显式托管搜索提供商选择），确保外网端点强制 HTTPS 且不含内嵌凭据。
+ * @updated 2026-12-31T15:35:00+08:00
  */
 import { z } from 'zod';
 import { modelPricingSchema } from './pricing.js';
@@ -151,6 +151,7 @@ export const providerEndpointSchema = z.object({
     .optional(),
   fastModel: z.string().trim().min(1).max(200).regex(/^\S+$/u).optional(),
   subagentModel: z.string().trim().min(1).max(200).regex(/^\S+$/u).optional(),
+  deferredToolLoading: z.boolean().optional(),
 });
 
 export type ProviderEndpoint = z.infer<typeof providerEndpointSchema>;
@@ -231,6 +232,7 @@ export const providerEndpointWireSchema: z.ZodType<ProviderEndpoint> = z.looseOb
   modelPricingOverrides: z.record(z.string(), modelPricingSchema).optional(),
   fastModel: z.string().optional(),
   subagentModel: z.string().optional(),
+  deferredToolLoading: z.boolean().optional(),
 });
 
 export const voiceSttConfigWireSchema: z.ZodType<VoiceSttConfig> = z.looseObject({

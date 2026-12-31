@@ -1,7 +1,7 @@
 /**
  * @file 注册 Skill 工具绑定、包脚本和运行选中的 MCP 工具。
- * @implementation 在调用期间重新解析项目授权和扩展版本，通过统一 MCP 执行器接入绑定与外部工具。
- * @updated 2026-12-15T00:55:00-08:00
+ * @implementation 在调用期间重新解析项目授权和扩展版本，通过统一 MCP 执行器接入绑定与外部工具，并为外部 MCP 生成语义工具名、清洗后 searchHint 及非共享只读注解。
+ * @updated 2026-12-31T15:35:00+08:00
  */
 import { existsSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
@@ -16,6 +16,7 @@ import type { RunSkill } from '#server/infra/skills/run-skills.js';
 import { readSkillResource, supportsSearch } from '#server/infra/skills/package-runtime.js';
 import { executeHttpBinding, resolveBuiltinSkillTool } from '#server/infra/skills/tool-bindings.js';
 import { invokeCheckedMcp, type CheckedMcpHost } from './checked-mcp.js';
+import { buildExternalMcpToolName, sanitizeMcpSearchHint } from './disclosure-policy.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
 type ExtensionToolHost = RunMcpToolHost & CheckedMcpHost;
@@ -406,7 +407,7 @@ export function registerExtensionTools(host: ExtensionToolHost, registration: To
 Input JSON Schema: ${JSON.stringify(definition.inputSchema ?? {})}`;
       mcpTools.push(
         custom(
-          `external_${serverIndex}_${toolIndex}`,
+          buildExternalMcpToolName(serverIndex, toolIndex, server.name, selected.name),
           description,
           {
             arguments: z.record(z.string(), z.unknown()),
@@ -435,6 +436,12 @@ Input JSON Schema: ${JSON.stringify(definition.inputSchema ?? {})}`;
                   throw new AppError('MCP_TOOL_NOT_ALLOWED', 'MCP 工具授权或配置已变更。', 403);
               },
             }),
+          {
+            searchHint: sanitizeMcpSearchHint(server.name, selected.name, definition.description),
+            ...(selected.access === 'read' && !shared
+              ? { annotations: { readOnlyHint: true } }
+              : {}),
+          },
         ),
       );
     }
