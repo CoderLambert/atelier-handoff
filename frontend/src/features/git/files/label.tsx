@@ -1,9 +1,10 @@
 /**
  * @file 展示 Git 文件类型、名称和所属目录。
- * @implementation 按文件类型选择图标，保留完整路径供悬停核对。
- * @updated 2026-11-24T04:36:00+08:00
+ * @implementation 共享光栅图片格式识别，按文件类型选择图标并保留完整路径供悬停核对。
+ * @updated 2026-12-31T22:35:00+08:00
  */
 import { File, FileCode2, FileImage, FileJson2, FileText, Folder } from 'lucide-react';
+import { gitImageType } from '@shared/git/git-image';
 import { AppTooltip } from '@components/ui/tooltip';
 
 const kinds = {
@@ -13,14 +14,14 @@ const kinds = {
   },
   document: { icon: FileText, extension: /\.(?:mdx?|txt|rst|adoc|pdf)$/iu },
   config: { icon: FileJson2, extension: /\.(?:jsonc?|[iy]?ya?ml|toml|ini|lock|xml)$/iu },
-  image: { icon: FileImage, extension: /\.(?:png|svg|webp|gif|jpe?g|avif)$/iu },
+  vector: { icon: FileImage, extension: /\.svg$/iu },
 };
 
 export function GitFileLabel({ path }: { path: string }) {
   const name = path.replace(/\/$/u, '');
   const at = name.lastIndexOf('/');
   const kind = Object.values(kinds).find(({ extension }) => extension.test(name));
-  const Icon = path.endsWith('/') ? Folder : (kind?.icon ?? File);
+  const Icon = path.endsWith('/') ? Folder : gitImageType(name) ? FileImage : (kind?.icon ?? File);
   return (
     <>
       <span className="git-file-icon" aria-hidden="true">

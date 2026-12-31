@@ -1,7 +1,7 @@
 /**
  * @file 专业图片预览缩放与居中计算单测。
- * @implementation 验证光标锚点缩放、缩放边界钳制、适应视口计算与旋转/翻转状态归一化。
- * @updated 2026-12-22T18:45:00-08:00
+ * @implementation 验证普通图片缩放范围、紧凑对比自适应、旋转、光标锚点与像素化渲染。
+ * @updated 2026-12-31T22:35:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -51,6 +51,19 @@ test('computeFitZoom fits rotated and unrotated images inside viewport with padd
     rotation: 0,
   });
   assert.equal(smallFit, 1);
+});
+
+test('compact comparison fits a large image even below the normal 10% zoom floor', () => {
+  const zoom = computeFitZoom({
+    naturalWidth: 3360,
+    naturalHeight: 2100,
+    viewportWidth: 128,
+    viewportHeight: 300,
+    rotation: 0,
+    padding: 48,
+    minimumZoom: 0,
+  });
+  assert.ok(zoom > 0 && zoom * 3360 + 48 <= 128);
 });
 
 test('computeCursorAnchoredScroll keeps the content point under cursor stationary on zoom', () => {

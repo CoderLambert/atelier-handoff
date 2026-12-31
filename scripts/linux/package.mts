@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * @file 构建 Linux x64 应用发布包（薄 CLI 编排入口）。
- * @implementation 按流水线阶段编排输入校验、运行时装配、内置 ast-rules 资产校验、探针验证、清单归档与原子发布。
- * @updated 2026-12-29T18:46:00-08:00
+ * @implementation 编排 Linux 运行时装配与依赖闭包验证，纳入图片尺寸识别和共享异步工具依赖，生成清单并原子发布。
+ * @updated 2026-12-31T22:35:00+08:00
  */
 // Linux x64/glibc only: build the production frontend, then run with tsx.
 // Uses installed runtimes; no dependency installs, root, or git.
@@ -93,8 +93,10 @@ const runtimeRoots = [
   'drizzle-orm',
   'grammy',
   'i18next',
+  'image-size',
   'mammoth',
   'markdown-it',
+  'p-catch-if',
   'pdfjs-dist',
   'playwright-core',
   'tar-stream',

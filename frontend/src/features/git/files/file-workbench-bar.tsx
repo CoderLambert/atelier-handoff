@@ -1,7 +1,7 @@
 /**
  * @file 提供工作树文件详情面板的工作台工具栏（Blame / 文件历史 / Monaco Diff）与 Monaco Diff 扩展容器。
- * @implementation 复用 Button、Badge、FileHistoryList 与 CodeDiffEditor，按需展开单文件 --follow 提交历史抽屉，并挂载 Hunk 操作、冲突 CodeLens、Blame 边栏与 Ask AI 扩展。
- * @updated 2026-12-29T21:50:00-06:00
+ * @implementation 显示文件历史与适用于文本的 Blame、Monaco Diff 操作，复用变动层版本选择并按需挂载编辑器。
+ * @updated 2026-12-31T22:35:00+08:00
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Code2, GitCommitHorizontal, History } from 'lucide-react';
@@ -23,6 +23,7 @@ import type {
   GitFileBlameBlock,
   GitWorkingFileSource,
 } from '@shared/git/git-workbench';
+import { resolveFilePair } from './view-helpers';
 import { FileHistoryList } from '../widgets/file-history-list';
 
 import { parseConflictDocument } from '@shared/git/conflict-parser';
@@ -38,6 +39,7 @@ export interface FileWorkbenchBarProps {
   readonly projectId: string;
   readonly worktreeId: string;
   readonly filePath: string;
+  readonly image?: boolean;
   readonly showBlame: boolean;
   readonly onToggleBlame: () => void;
   readonly blameLoading?: boolean;
@@ -53,6 +55,7 @@ export function FileWorkbenchBar({
   projectId,
   worktreeId,
   filePath,
+  image,
   showBlame,
   onToggleBlame,
   blameLoading = false,
@@ -68,17 +71,19 @@ export function FileWorkbenchBar({
   return (
     <div className="flex flex-col border-b border-border bg-card">
       <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5">
-        <Button
-          type="button"
-          size="xs"
-          variant={showBlame ? 'secondary' : 'ghost'}
-          aria-pressed={showBlame}
-          data-hint-weight="110"
-          onClick={onToggleBlame}
-        >
-          <GitCommitHorizontal aria-hidden="true" />
-          <span>{blameLoading ? t('board.loading') : t('workbench.blame')}</span>
-        </Button>
+        {!image && (
+          <Button
+            type="button"
+            size="xs"
+            variant={showBlame ? 'secondary' : 'ghost'}
+            aria-pressed={showBlame}
+            data-hint-weight="110"
+            onClick={onToggleBlame}
+          >
+            <GitCommitHorizontal aria-hidden="true" />
+            <span>{blameLoading ? t('board.loading') : t('workbench.blame')}</span>
+          </Button>
+        )}
 
         <Button
           type="button"
@@ -92,16 +97,18 @@ export function FileWorkbenchBar({
           <span>{t('fileHistory.title')}</span>
         </Button>
 
-        <Button
-          type="button"
-          size="xs"
-          variant={showMonacoDiff ? 'secondary' : 'ghost'}
-          aria-pressed={showMonacoDiff}
-          onClick={onToggleMonacoDiff}
-        >
-          <Code2 aria-hidden="true" />
-          <span>{t('workbench.monacoDiff')}</span>
-        </Button>
+        {!image && (
+          <Button
+            type="button"
+            size="xs"
+            variant={showMonacoDiff ? 'secondary' : 'ghost'}
+            aria-pressed={showMonacoDiff}
+            onClick={onToggleMonacoDiff}
+          >
+            <Code2 aria-hidden="true" />
+            <span>{t('workbench.monacoDiff')}</span>
+          </Button>
+        )}
 
         {isConflicted ? <Badge variant="warning">{t('file.conflict')}</Badge> : null}
       </div>
@@ -144,21 +151,6 @@ function WorktreeSourceLoader({
       {children({ text: query.data?.text, error: query.error, retry: () => void query.refetch() })}
     </>
   );
-}
-
-function resolveMonacoPairSources(
-  layer: GitDiffLayer,
-  activeFile?: GitFile,
-): { original: GitWorkingFileSource | null; modified: GitWorkingFileSource | null } {
-  if (layer === 'untracked') return { original: null, modified: 'worktree' };
-  if (layer === 'conflict') return { original: 'head', modified: 'worktree' };
-  if (layer === 'staged') {
-    return {
-      original: activeFile?.index === 'A' ? null : 'head',
-      modified: activeFile?.index === 'D' ? null : 'index',
-    };
-  }
-  return { original: 'index', modified: activeFile?.worktree === 'D' ? null : 'worktree' };
 }
 
 function MonacoDiffBody({
@@ -336,7 +328,7 @@ export function MonacoFileDiff({
   showToast,
   renderFeedback,
 }: MonacoFileDiffProps) {
-  const sources = resolveMonacoPairSources(layer, activeFile);
+  const sources = resolveFilePair(layer, activeFile);
 
   const renderModified = (originalText: string) => {
     if (!sources.modified) {

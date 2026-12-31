@@ -1,7 +1,7 @@
 /**
  * @file Git 变更文件列表、差异层级控制与空态样式。
- * @implementation 从 board-and-files.css 按单一职责拆分，保留 @layer components 与原有级联顺序。
- * @updated 2026-12-26T18:35:00-08:00
+ * @implementation 布局 Git 文件列表、文本对比与图片版本预览，约束各自滚动区域。
+ * @updated 2026-12-31T22:35:00+08:00
  */
 @layer components {
   .git-files-view {
@@ -166,6 +166,46 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
+  }
+  .git-files-split > .git-detail {
+    container-type: inline-size;
+  }
+  .git-image-diff {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    flex: 1;
+    min-height: 0;
+  }
+  .git-image-diff > section + section {
+    border-inline-start: 1px solid var(--ui-border);
+  }
+  @container (max-width: 560px) {
+    .git-image-diff {
+      grid-auto-flow: row;
+      grid-template-columns: minmax(0, 1fr);
+      grid-auto-rows: minmax(0, 1fr);
+    }
+    .git-image-diff > section + section {
+      border-inline-start: 0;
+      border-block-start: 1px solid var(--ui-border);
+    }
+  }
+  .git-image-diff .git-feedback {
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+  .git-image-diff .atelier-pro-image__toolbar {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .git-image-diff .atelier-pro-image__dims {
+    margin-inline-start: 0;
+  }
+  .git-image-diff .atelier-pro-image {
+    flex: 1;
+    height: auto;
   }
   .git-diff-comparison {
     display: grid;

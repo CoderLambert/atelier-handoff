@@ -1,16 +1,16 @@
 /**
  * @file 专业图片查看器的缩放、旋转、光标锚点定位与视口自适应计算。
- * @implementation 提供纯函数几何计算，供 ProImagePreview 在滚轮缩放、拖拽平移和适应窗口时复用。
- * @updated 2026-12-22T18:45:00-08:00
+ * @implementation 计算普通与紧凑图片的自适应比例、旋转和光标锚点，允许窄栏降低自动缩放下限。
+ * @updated 2026-12-31T22:35:00+08:00
  */
 
 export const MIN_IMAGE_ZOOM = 0.1;
 export const MAX_IMAGE_ZOOM = 16;
 export const PIXELATED_ZOOM_THRESHOLD = 3;
 
-export function clampImageZoom(zoom: number): number {
+export function clampImageZoom(zoom: number, minimumZoom = MIN_IMAGE_ZOOM): number {
   if (!Number.isFinite(zoom)) return 1;
-  return Math.min(MAX_IMAGE_ZOOM, Math.max(MIN_IMAGE_ZOOM, zoom));
+  return Math.min(MAX_IMAGE_ZOOM, Math.max(minimumZoom, zoom));
 }
 
 export function normalizeRotation(degrees: number): 0 | 90 | 180 | 270 {
@@ -28,6 +28,7 @@ export function computeFitZoom(params: {
   readonly viewportHeight: number;
   readonly rotation: number;
   readonly padding?: number;
+  readonly minimumZoom?: number;
 }): number {
   const { naturalWidth, naturalHeight, viewportWidth, viewportHeight } = params;
   const padding = params.padding ?? 32;
@@ -46,7 +47,7 @@ export function computeFitZoom(params: {
   const availW = Math.max(1, viewportWidth - padding);
   const availH = Math.max(1, viewportHeight - padding);
   const fit = Math.min(availW / contentW, availH / contentH, 1);
-  return clampImageZoom(fit);
+  return Math.max(params.minimumZoom ?? MIN_IMAGE_ZOOM, fit);
 }
 
 export function computeCursorAnchoredScroll(params: {
