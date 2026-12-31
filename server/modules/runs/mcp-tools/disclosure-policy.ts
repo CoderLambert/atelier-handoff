@@ -1,0 +1,111 @@
+/**
+ * @file 定义 Atelier MCP 工具的渐进式延迟加载与检索提示策略。
+ * @implementation 按常驻核心集与域关键词映射派生单工具 alwaysLoad/searchHint，并在大工具集时关闭 Server 级全量加载、附带域索引 instructions。
+ * @updated 2026-12-30T22:28:00-06:00
+ */
+import type { CustomToolExtras, McpTools } from './types.js';
+
+/** Tool count above which the Atelier MCP server switches from eager to deferred loading. */
+export const MCP_DEFERRED_LOADING_THRESHOLD = 10;
+
+/**
+ * Curated core tools kept always-loaded in full runs (<= 10 tools).
+ * Includes subagent-referenced tools (`read_tool_output`, `web_search`, `web_fetch`, `delete_file`)
+ * and highest-frequency interactive/code-health primitives so routine turns avoid an extra ToolSearch hop.
+ */
+export const ALWAYS_LOAD_MCP_TOOLS: ReadonlySet<string> = new Set([
+  'request_clarification',
+  'update_plan',
+  'read_tool_output',
+  'publish_artifact',
+  'delete_file',
+  'web_search',
+  'web_fetch',
+  'render_ui',
+  'lsp_diagnostics',
+  'terminal_snapshot',
+]);
+
+/** Concise domain index surfaced via MCP `instructions` when deferred loading is active. */
+export const ATELIER_MCP_INSTRUCTIONS = [
+  'Atelier MCP exposes core tools upfront and defers specialized workbench/plugin tools behind ToolSearch.',
+  'Use ToolSearch when you need tools from these domains:',
+  '- schedules (定时任务): list/create/update/delete/trigger scheduled tasks and inspect task runs',
+  '- snippets (代码片段): list/get/validate/upsert/patch/delete snippet packs',
+  '- lsp (代码导航): lsp_definition, lsp_references',
+  '- terminal (终端交互): terminal_list, terminal_input, terminal_wait_any',
+  '- browser (桌面浏览器): navigate, inspect DOM/console/network, capture screenshots',
+  '- tickets (工单): list/create project tickets',
+  '- branch_wave (并行分支编排): inspect and control active parallel branch waves',
+  '- quick_command (快捷命令): list and run project quick commands',
+  '- workbench actions (工作台面板/提交): open_git_ai_commit, open_workbench_panel, open_snippet_studio',
+  '- skills/extensions/plugins (技能与插件): skill_search, read_skill_resource, run_skill_script, external MCP & plugin storage/worker tools',
+].join('\n');
+
+const EXACT_SEARCH_HINTS: Readonly<Record<string, string>> = {
+  weather_lookup: 'weather forecast temperature 查天气 气温',
+  lsp_definition: 'lsp go to definition symbol jump 代码跳转 定义',
+  lsp_references: 'lsp find references usages call sites 查找引用',
+  terminal_list: 'terminal list pty sessions 列出终端 会话',
+  terminal_input: 'terminal send input keystrokes command 终端输入 发送命令',
+  terminal_wait_any: 'terminal wait output pattern completion 等待终端输出',
+  list_tickets: 'tickets list issues tasks backlog 工单 列表',
+  create_ticket: 'ticket create issue task 新建工单 任务',
+  branch_wave_status: 'branch wave orchestration status parallel branches 并行分支 编排状态',
+  branch_wave_act: 'branch wave verify follow up close reopen 并行分支 验收 操作',
+  quick_command_list: 'quick command list custom scripts 快捷命令 列表',
+  quick_command_run: 'quick command run execute script 运行快捷命令',
+  read_skill_resource: 'skill resource file reference template 读取技能资源',
+  run_skill_script: 'skill script execute run 运行技能脚本',
+  skill_search: 'skill search discover workflow 查找技能',
+  open_git_ai_commit: 'git commit modal panel ai commit message 打开提交 面板',
+  open_workbench_panel: 'workbench panel view sidebar open switch 打开工作台面板',
+  open_snippet_studio: 'snippet studio editor open 代码片段 工作室',
+};
+
+const PREFIX_SEARCH_HINTS: readonly (readonly [prefix: string, hint: string])[] = [
+  ['snippet_', 'snippet pack template code snippets 代码片段 模板'],
+  [
+    'browser_',
+    'desktop browser navigate click dom console network screenshot 浏览器 网页调试 截图',
+  ],
+  ['open_', 'workbench ui action open panel modal 工作台 面板'],
+  ['external_', 'external extension mcp tool 外部扩展 插件工具'],
+  ['plugin_', 'plugin storage worker capability 插件 存储 能力'],
+];
+
+const SUBSTRING_SEARCH_HINTS: readonly (readonly [needle: string, hint: string])[] = [
+  ['scheduled_task', 'schedule cron recurring automation task run 定时任务 调度'],
+];
+
+export function resolveToolSearchHint(name: string): string | undefined {
+  const exact = EXACT_SEARCH_HINTS[name];
+  if (exact) return exact;
+  for (const [prefix, hint] of PREFIX_SEARCH_HINTS) {
+    if (name.startsWith(prefix)) return hint;
+  }
+  for (const [needle, hint] of SUBSTRING_SEARCH_HINTS) {
+    if (name.includes(needle)) return hint;
+  }
+  return 'atelier workbench capability tool 工作台 扩展能力';
+}
+
+export function resolveToolDisclosureExtras(
+  name: string,
+  extras?: CustomToolExtras,
+): CustomToolExtras | undefined {
+  const alwaysLoad = extras?.alwaysLoad ?? (ALWAYS_LOAD_MCP_TOOLS.has(name) ? true : undefined);
+  if (alwaysLoad) {
+    return { ...extras, alwaysLoad: true };
+  }
+  const searchHint = extras?.searchHint ?? resolveToolSearchHint(name);
+  if (!extras && !searchHint) return undefined;
+  return {
+    ...extras,
+    ...(searchHint ? { searchHint } : {}),
+  };
+}
+
+export function shouldAlwaysLoadMcpServer(tools: McpTools): boolean {
+  return tools.length <= MCP_DEFERRED_LOADING_THRESHOLD;
+}
