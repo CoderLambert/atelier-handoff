@@ -1,7 +1,7 @@
 /**
  * @file 为受控运行将原生 Write/Edit/Bash 审批统一收口到 SDK canUseTool + PermissionService。
  * @implementation 在 PreToolUse 完成路径守卫与 ToolCall 落库后，于 canUseTool 生成 diff 预览、挂起等待桌面/Web/Telegram 审批并复核文件基线。
- * @updated 2026-12-06T04:08:00-06:00
+ * @updated 2026-12-30T21:44:00-08:00
  */
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { relative } from 'node:path';
@@ -165,6 +165,10 @@ export function createControlledCanUseTool(deps: ControlledCanUseToolDeps): CanU
           combinedSignal,
         );
         await verifyDispatch();
+        return { behavior: 'allow', updatedInput: input };
+      }
+
+      if (toolName === 'ToolSearch') {
         return { behavior: 'allow', updatedInput: input };
       }
 

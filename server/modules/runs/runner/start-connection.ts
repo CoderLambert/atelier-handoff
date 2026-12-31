@@ -1,7 +1,7 @@
 /**
  * @file 构造单次运行所需的运行时工具权限、系统提示词与 SDK 连接启动参数，并入队首轮提示词。
  * @implementation 从 execute-run.ts 抽离 runtimeAdapter.start 与 initialPrompt 组装逻辑，保持行为与错误处理完全一致。
- * @updated 2026-12-29T03:18:00-08:00
+ * @updated 2026-12-30T21:44:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -45,6 +45,7 @@ export async function startRunRuntimeSession(params: {
   skillCandidates: string[];
   plugins: Parameters<typeof buildRunSdkToolOptions>[0]['plugins'];
   mcpServers: Parameters<typeof buildRunSdkToolOptions>[0]['mcpServers'];
+  deferredMcpTools?: boolean;
   planning: RunPlanning;
   controlledCanUseTool?: Parameters<typeof buildRunSdkToolOptions>[0]['canUseTool'];
   proposal?: PlanProposalSdk;
@@ -99,6 +100,7 @@ export async function startRunRuntimeSession(params: {
     skillCandidates,
     plugins,
     mcpServers,
+    deferredMcpTools,
     planning,
     controlledCanUseTool,
     proposal,
@@ -151,6 +153,7 @@ export async function startRunRuntimeSession(params: {
       skills: skillCandidates,
       plugins,
       mcpServers,
+      deferredMcpTools,
       planning,
       canUseTool: controlledCanUseTool,
       proposalPermission: proposal?.canUseTool({

@@ -1,7 +1,7 @@
 /**
  * @file 验证外部插件声明式 storageTools 与 workerTools 的四档权限裁剪、审批门禁、TOCTOU 复检、Hook 联动与子代理隔离。
  * @implementation 覆盖 Phase 2A ADR 全量矩阵：manifest access 默认值与 8 个官方插件静态契约、readonly 注册/执行兜底、approval/auto_edits 人工审批、trusted 自动放行、64 KiB 参数上限、TOCTOU 二次复检、toolSignal 取消语义、beforeToolCall 不可绕过宿主审批及 buildSubagentToolLists 白名单隔离。
- * @updated 2026-12-20T07:36:00-08:00
+ * @updated 2026-12-30T21:45:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -1431,15 +1431,20 @@ test('Phase 2B-1: readOnlyHint propagates only to pure-read storageTools and acc
     registerExternalPluginStorageTools({ ...baseHost, run: { mode: 'edit' } }, editReg.registrar);
     registerExternalPluginWorkerTools({ ...baseHost, run: { mode: 'edit' } }, editReg.registrar);
     assert.equal(requireTool(editReg.tools, 'gov_list').extras?.annotations?.readOnlyHint, true);
-    assert.equal(requireTool(editReg.tools, 'gov_upsert').extras, undefined);
-    assert.equal(requireTool(editReg.tools, 'gov_delete').extras, undefined);
-    assert.equal(requireTool(editReg.tools, 'gov_move').extras, undefined);
+    assert.equal(requireTool(editReg.tools, 'gov_upsert').extras?.annotations, undefined);
+    assert.match(requireTool(editReg.tools, 'gov_upsert').extras?.searchHint ?? '', /gov_upsert/);
+    assert.equal(requireTool(editReg.tools, 'gov_delete').extras?.annotations, undefined);
+    assert.equal(requireTool(editReg.tools, 'gov_move').extras?.annotations, undefined);
     assert.equal(
       requireTool(editReg.tools, 'gov_worker_read').extras?.annotations?.readOnlyHint,
       true,
     );
-    assert.equal(requireTool(editReg.tools, 'gov_worker_exec').extras, undefined);
-    assert.equal(requireTool(editReg.tools, 'gov_worker_default').extras, undefined);
+    assert.equal(requireTool(editReg.tools, 'gov_worker_exec').extras?.annotations, undefined);
+    assert.match(
+      requireTool(editReg.tools, 'gov_worker_exec').extras?.searchHint ?? '',
+      /gov_worker_exec/,
+    );
+    assert.equal(requireTool(editReg.tools, 'gov_worker_default').extras?.annotations, undefined);
 
     const hugeResult = (await requireTool(roReg.tools, 'gov_worker_huge').call(
       {},

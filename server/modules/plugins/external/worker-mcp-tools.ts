@@ -1,7 +1,7 @@
 /**
  * @file 将已安装并启用的外部插件声明式 workerTools 自动映射为当前会话的受控 MCP 工具。
  * @implementation 注册期按 run.mode 与 access（默认 approval）裁剪并为 read 工具透传 readOnlyHint；执行期统一 64 KiB 入参校验与返回值封顶、host.approve 审批、TOCTOU 二次复检（启用态/权限/packageDigest）、toolSignal 取消绑定与 mcp.call_started/finished 审计事件。
- * @updated 2026-12-20T07:12:00-08:00
+ * @updated 2026-12-30T21:44:00-08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -158,7 +158,10 @@ export function registerExternalPluginWorkerTools(
 
       seenNames.add(tool.name);
 
-      const extras = access === 'read' ? READ_ONLY_PLUGIN_MCP_TOOL_EXTRAS : undefined;
+      const extras = {
+        ...(access === 'read' ? READ_ONLY_PLUGIN_MCP_TOOL_EXTRAS : {}),
+        searchHint: `plugin ${plugin.id} ${tool.name} worker 插件能力`,
+      };
       const inputShape = buildToolInputShape(tool.parameters);
       registration.mcpTools.push(
         registration.custom(

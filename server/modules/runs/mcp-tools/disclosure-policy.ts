@@ -1,7 +1,7 @@
 /**
  * @file 定义 Atelier MCP 工具的渐进式延迟加载与检索提示策略。
  * @implementation 按常驻核心集与域关键词映射派生单工具 alwaysLoad/searchHint，并在大工具集时关闭 Server 级全量加载、附带域索引 instructions。
- * @updated 2026-12-30T22:28:00-06:00
+ * @updated 2026-12-30T21:44:00-08:00
  */
 import type { CustomToolExtras, McpTools } from './types.js';
 
@@ -92,6 +92,11 @@ export function resolveToolSearchHint(name: string): string {
   return 'atelier workbench capability tool 工作台 扩展能力';
 }
 
+/**
+ * Resolves per-tool disclosure metadata. Note: `@anthropic-ai/claude-agent-sdk` `tool()` only
+ * stamps `_meta['anthropic/alwaysLoad'] = true` when `alwaysLoad` is truthy; on eager small
+ * servers (`server.alwaysLoad: true`), server-level eager loading takes precedence.
+ */
 export function resolveToolDisclosureExtras(
   name: string,
   extras?: CustomToolExtras,
@@ -109,4 +114,39 @@ export function resolveToolDisclosureExtras(
 
 export function shouldAlwaysLoadMcpServer(tools: McpTools): boolean {
   return tools.length <= MCP_DEFERRED_LOADING_THRESHOLD;
+}
+
+export interface DeferredMcpTarget {
+  readonly protocol: string;
+  readonly baseUrl: string;
+}
+
+/**
+ * Determines whether the active model target supports Anthropic `advanced-tool-use` deferred loading
+ * (`defer_loading` + `ToolSearch`). Defaults to enabled for official Anthropic API endpoints and
+ * fail-closed for third-party/proxy/bridged gateways unless explicitly opted in via
+ * `ATELIER_ENABLE_MCP_DEFERRED_LOADING=1`.
+ */
+export function supportsDeferredMcpToolLoading(
+  target: DeferredMcpTarget,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  if (
+    env.ENABLE_TOOL_SEARCH === 'false' ||
+    env.ENABLE_TOOL_SEARCH === '0' ||
+    env.ATELIER_ENABLE_MCP_DEFERRED_LOADING === '0'
+  ) {
+    return false;
+  }
+  if (target.protocol !== 'anthropic-messages') {
+    return false;
+  }
+  if (env.ATELIER_ENABLE_MCP_DEFERRED_LOADING === '1') {
+    return true;
+  }
+  try {
+    return new URL(target.baseUrl).hostname === 'api.anthropic.com';
+  } catch {
+    return false;
+  }
 }

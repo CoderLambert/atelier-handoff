@@ -1,7 +1,7 @@
 /**
  * @file 构造 Claude SDK 工具调用和回执钩子。
  * @implementation 校验工具权限，签发关联 SDK 提示的工具票据，并处理计划写入和工具结果。
- * @updated 2026-12-30T22:33:00-06:00
+ * @updated 2026-12-30T21:44:00-08:00
  */
 import { taskPlanSteps } from '../plan/guidance.js';
 import { isSdkTaskGraphTool, type RunTaskGraph } from '../plan/task-graph.js';
@@ -203,7 +203,8 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         pluginAgentHooks &&
         effectivePluginHookContext &&
         !event.agent_id &&
-        event.tool_name !== 'Agent'
+        event.tool_name !== 'Agent' &&
+        event.tool_name !== 'ToolSearch'
       ) {
         const pluginDecision = await pluginAgentHooks.runBeforeToolCall(
           effectivePluginHookContext,
