@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * @file 构建 Linux x64 应用发布包（薄 CLI 编排入口）。
- * @implementation 编排 Linux 运行时装配与依赖闭包验证，纳入图片尺寸识别和共享异步工具依赖，生成清单并原子发布。
- * @updated 2026-12-31T22:35:00+08:00
+ * @implementation 编排 Linux 运行时装配与依赖闭包验证，纳入 ACP、图片尺寸识别和共享异步工具依赖，生成清单并原子发布。
+ * @updated 2027-01-01T02:55:16+08:00
  */
 // Linux x64/glibc only: build the production frontend, then run with tsx.
 // Uses installed runtimes; no dependency installs, root, or git.
@@ -72,6 +72,7 @@ const environment: NodeJS.ProcessEnv = {
 };
 
 const runtimeRoots = [
+  '@agentclientprotocol/sdk',
   '@ai-sdk/deepseek',
   '@ai-sdk/google',
   '@ai-sdk/openai',
