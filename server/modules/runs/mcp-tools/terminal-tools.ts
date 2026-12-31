@@ -1,16 +1,18 @@
 /**
  * @file 共享人工终端 MCP 工具薄门面：统一校验权限与插件开关并装配只读观测与交互式输入工具。
- * @implementation 委托给 terminal/read-tools.ts 与 terminal/input-tool.ts，保持对 mcp-tools/index.ts 及测试的 100% 导出兼容。
- * @updated 2026-12-26T07:52:00-06:00
+ * @implementation 每个运行目录独立复用附着检查，装配列表、快照、多终端等待与受控输入，提供审批目标基线。
+ * @updated 2027-01-01T02:43:47+08:00
  */
 import { AppError } from '#shared/errors.js';
 import type { ToolRegistration } from './types.js';
+import { createTerminalAccess } from './terminal/access.js';
 import { registerTerminalInputTool } from './terminal/input-tool.js';
 import { registerTerminalReadTools } from './terminal/read-tools.js';
 import { registerTerminalWaitAnyTool } from './terminal/wait-any-tool.js';
 import type { TerminalToolHost } from './terminal/schemas.js';
 
 export type { TerminalToolHost };
+export { terminalTargetBaseline } from './terminal/access.js';
 
 export function registerTerminalTools(
   host: TerminalToolHost,
@@ -31,7 +33,9 @@ export function registerTerminalTools(
     }
   };
 
+  const access = createTerminalAccess(host);
   const readCtx = {
+    access,
     terminals,
     sessionId,
     toolSignal,
@@ -47,6 +51,7 @@ export function registerTerminalTools(
   }
 
   registerTerminalInputTool({
+    access,
     host,
     terminals,
     sessionId,

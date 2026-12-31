@@ -1,7 +1,7 @@
 /**
  * @file 将各域的注册操作收集为中立工具声明。
- * @implementation 收集各域最终选中的处理器，结合注解和内置只读名单确定访问类型。LSP 导航名称与插件保留名共用名单。
- * @updated 2027-01-01T02:40:18+08:00
+ * @implementation 与名称保留策略共享 LSP 只读名单，向最终注册的处理器传递宿主执行上下文，Claude 保留旧调用方式。
+ * @updated 2027-01-01T02:44:48+08:00
  */
 import { z } from 'zod';
 import { allWorkbenchActions } from '#shared/actions/index.js';
@@ -11,6 +11,7 @@ import type {
   McpTools,
   ToolRegistration,
 } from '#server/modules/runs/mcp-tools/types.js';
+import type { ToolExecutionContext } from '../contract/types.js';
 import type { Declaration } from './types.js';
 
 export const readOnlyBuiltins: ReadonlySet<string> = new Set([
@@ -66,6 +67,7 @@ export function createCollector() {
         args: z.infer<z.ZodObject<S>>,
         id: string,
         sdkPromptId?: string,
+        context?: ToolExecutionContext,
       ) => Promise<unknown>,
       extras?: CustomToolExtras,
       metadata?: Parameters<CustomToolRegistrar>[5],
@@ -79,8 +81,8 @@ export function createCollector() {
         extras,
         ...(metadata ?? builtin(ownerId, name, extras)),
         // Both transports parse this same shape before entering the domain handler.
-        handler: (args, id, sdkPromptId) =>
-          handler(args as z.infer<z.ZodObject<S>>, id, sdkPromptId),
+        handler: (args, id, sdkPromptId, context) =>
+          handler(args as z.infer<z.ZodObject<S>>, id, sdkPromptId, context),
       });
       return handle;
     };

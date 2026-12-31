@@ -293,7 +293,7 @@
     "server/modules/sessions/index.ts": 6,
     "server/modules/sessions/owned-files.ts": 1,
     "server/modules/terminal/agent/input-driver.ts": 10,
-    "server/modules/terminal/index.ts": 32,
+    "server/modules/terminal/index.ts": 31,
     "server/modules/terminal/manager/io-lifecycle.ts": 4,
     "server/modules/terminal/manager/scope-shutdown.ts": 1,
     "server/modules/terminal/plugin-host/plugin-terminal-manager.ts": 3,
