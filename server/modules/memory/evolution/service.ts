@@ -1,7 +1,7 @@
 /**
  * @file 审批重复工作流的纯文本 Skill 草案与版本撤销。
- * @implementation 对最新有效经验和全局目录重建快照，版本校验后在同一事务写入既有手动库及项目账本。
- * @updated 2027-01-01T02:06:00+08:00
+ * @implementation 对最新有效经验和全局目录重建快照，保护与版本校验后在同一事务写入既有手动库及项目账本。
+ * @updated 2027-01-01T02:16:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -64,6 +64,7 @@ export function createSkillEvolution(deps: Deps) {
       locale,
       (item) =>
         !ledger.ignored.includes(item.key) &&
+        !(item.kind === 'create' && ledger.records.some((r) => r.name === item.name)) &&
         !ledger.records.some((r) => r.proof === proof(item.runs)),
     );
     const history = ledger.records.map((r) => {
@@ -72,7 +73,7 @@ export function createSkillEvolution(deps: Deps) {
         id: r.id,
         name: r.name,
         version: r.version,
-        editable: Boolean(item && !r.archived),
+        editable: Boolean(item && !r.archived && !r.pinned),
         archived: r.archived,
         versions: [...r.history.map((h) => h.version), r.version],
         before: item ? (r.history.at(-1)?.body ?? '') : '',
@@ -130,7 +131,7 @@ export function createSkillEvolution(deps: Deps) {
       if (action.snapshot !== view.snapshot || action.revision !== view.revision) stale();
       if (action.action === 'undo') {
         const record = ledger.records.find((r) => r.id === action.id);
-        if (!record || record.archived) stale();
+        if (!record || record.pinned || record.archived) stale();
         const current = managedSkill(record, global.get(record.id));
         if (!current) stale();
         const old = record.history.pop();
@@ -168,6 +169,7 @@ export function createSkillEvolution(deps: Deps) {
           } else {
             if (
               !record ||
+              record.pinned ||
               record.archived ||
               record.version !== item.version ||
               record.history.length >= 6 ||

@@ -1,8 +1,9 @@
 /**
  * @file 宿主个人偏好与项目规则复核路由。
- * @implementation 组合 Skill 提炼、个人偏好、项目学习、任务经验与规则复核，保存前复核作用域。
- * @updated 2027-01-01T02:06:00+08:00
+ * @implementation 组合知识整理、Skill 提炼、个人偏好、项目学习、任务经验与规则复核，保存前复核作用域。
+ * @updated 2027-01-01T02:17:00+08:00
  */
+import { curatorActionSchema } from '#shared/memory/curator.js';
 import { skillEvolutionActionSchema } from '#shared/memory/skill-evolution.js';
 import { learningActionSchema } from '#shared/memory/learning.js';
 import { experienceActionSchema } from '#shared/memory/experience.js';
@@ -12,6 +13,7 @@ import { AppError } from '#shared/errors.js';
 import { savePersonalMemorySchema } from '#shared/memory/personal.js';
 import {
   createSkillEvolution,
+  createCurator,
   createPersonalMemoryService,
   createProjectPreview,
 } from '#server/modules/memory/index.js';
@@ -35,6 +37,7 @@ export function createMemoryRoutes(
 ): RouteHandler {
   const service = createPersonalMemoryService(deps.store);
   const preview = createProjectPreview(deps);
+  const curator = createCurator(deps);
   const evolution = createSkillEvolution(deps);
   const reviews = createReviewRoutes(deps);
   return async (context) => {
@@ -48,6 +51,7 @@ export function createMemoryRoutes(
         parts[3] !== 'memory-review' &&
         parts[3] !== 'memory-learning' &&
         parts[3] !== 'memory-experience' &&
+        parts[3] !== 'memory-curator' &&
         parts[3] !== 'memory-skills')
     )
       return false;
@@ -56,6 +60,19 @@ export function createMemoryRoutes(
       if (!resolveProjectRoot(projectId)) throw new AppError('NOT_FOUND', '项目不存在。', 404);
     };
     check();
+    if (parts[3] === 'memory-curator') {
+      if (parts.length !== 4 || (method !== 'GET' && method !== 'PUT')) return false;
+      const action =
+        method === 'PUT' ? curatorActionSchema.parse(await body(req, 4096)) : undefined;
+      check();
+      return withClientDisconnect(res, async (signal) => {
+        const report = action
+          ? await curator.apply(projectId, action, signal)
+          : await curator.read(projectId, signal);
+        check();
+        return json(res, report);
+      });
+    }
     if (parts[3] === 'memory-skills') {
       if (parts.length !== 4) return false;
       const locale = z.enum(['zh', 'en']).parse(context.url.searchParams.get('locale'));

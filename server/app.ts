@@ -1,9 +1,9 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
- * @implementation 任务经验按运行时订阅完成事件，关停时释放复盘监听器和项目学习请求。
- * @updated 2027-01-01T01:57:00+08:00
+ * @implementation Skill 使用与任务经验按运行时订阅完成事件，关停时释放复盘监听器和项目学习请求。
+ * @updated 2027-01-01T02:17:00+08:00
  */
-import { createExperienceService, bindMemoryLearning } from '#server/modules/memory/index.js';
+import { bindRunMemory } from '#server/modules/memory/index.js';
 import { randomBytes } from 'node:crypto';
 import { createPluginWsUpgradeRoute } from './http/plugins/ws-transport.js';
 import { createProjectRoutes } from './http/projects/routes.js';
@@ -77,10 +77,9 @@ export async function createApp(options: CreateAppOptions) {
     isShuttingDown,
     getScheduler: () => scheduler,
   });
-  const learning = bindMemoryLearning(store, gateway);
-  const experience = createExperienceService(store, (run) => worktrees.verifyRun(run));
-  runner.learning = learning;
-  runner.experience = experience;
+  const memory = bindRunMemory(store, gateway, (run) => worktrees.verifyRun(run));
+  runner.learning = memory.learning;
+  runner.experience = memory.experience;
   const csrfToken = randomBytes(32).toString('hex');
   const { createRun, queue, queueScheduler, readQueue } = createMessageRuntime({
     store,
@@ -169,7 +168,7 @@ export async function createApp(options: CreateAppOptions) {
       automationToken: options.automationToken,
       isShuttingDown,
       routes: buildRuntimeRoutes({
-        memory: { learning, experience },
+        memory,
         store,
         projects,
         projectRoute: projectRoutes.route,
@@ -232,8 +231,7 @@ export async function createApp(options: CreateAppOptions) {
     stopListening,
     drainConnections,
     onBeforeClose: () => {
-      experience.close();
-      learning.shutdown();
+      memory.close();
       projectRoutes.cancelPicker();
       commitAnalyses.close();
       queueScheduler.detachRunnerEvents();
