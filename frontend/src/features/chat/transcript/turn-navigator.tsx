@@ -1,7 +1,7 @@
 /**
  * @file 提供长会话用户提问目录浮层与上一条/下一条快捷跳转控制。
- * @implementation 仅在会话包含两条及以上用户提问时渲染，支持点击目录或 Alt+↑/↓ 平滑定位到对应用户消息并短暂高亮。
- * @updated 2026-12-10T08:52:00-08:00
+ * @implementation 单遍索引当前会话的提问节点，按消息顺序同步滚动计数，支持目录与 Alt+↑/↓ 定位。
+ * @updated 2027-01-01T02:37:30+08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { ArrowDown, ChevronDown, ChevronUp, ListTree } from 'lucide-react';
@@ -34,23 +34,27 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return Boolean(target.closest('[contenteditable="true"]'));
 }
 
-function findUserMessageElement(container: HTMLElement, messageId: string): HTMLElement | null {
-  const nodes = container.querySelectorAll<HTMLElement>('.user-message[data-message-id]');
-  for (const node of nodes) {
-    if (node.dataset.messageId === messageId) return node;
+function userMessageElements(container: HTMLElement) {
+  const nodes = new Map<string, HTMLElement>();
+  // Only index this viewport, and read its current nodes even after a transcript refresh.
+  for (const node of container.getElementsByClassName('user-message')) {
+    if (!(node instanceof HTMLElement)) continue;
+    const id = node.dataset.messageId;
+    if (id && !nodes.has(id)) nodes.set(id, node);
   }
-  return null;
+  return nodes;
 }
 
 function findVisibleTurnIndex(container: HTMLElement, ids: readonly string[]): number {
   const viewportRect = container.getBoundingClientRect();
   const threshold = viewportRect.top + Math.min(140, viewportRect.height * 0.25);
   const atBottom = container.scrollHeight - container.scrollTop - container.clientHeight <= 2;
+  const nodes = userMessageElements(container);
   let active = 0;
   for (let index = 0; index < ids.length; index += 1) {
     const id = ids[index];
     if (!id) continue;
-    const node = findUserMessageElement(container, id);
+    const node = nodes.get(id);
     if (!node) continue;
     const top = node.getBoundingClientRect().top;
     if (top <= threshold || (atBottom && top < viewportRect.bottom)) {
@@ -92,7 +96,7 @@ export function TurnNavigator({
       const container = viewport.current;
       const targetItem = items[index];
       if (!container || !targetItem) return;
-      const node = findUserMessageElement(container, targetItem.id);
+      const node = userMessageElements(container).get(targetItem.id);
       if (!node) return;
       onBeforeJump();
       const targetTop =

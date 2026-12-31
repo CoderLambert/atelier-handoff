@@ -1,7 +1,7 @@
 /**
  * @file 按运行时到达顺序展示思考过程、正文、工具和可见通知。
- * @implementation 组合有序工具、正文和通知，记忆证据只关联本轮初始输入，实时插话不重复展示。
- * @updated 2027-01-01T02:14:35+08:00
+ * @implementation 按顺序组合正文和工具，隔离未变回执与流式正文更新，按需挂载折叠的读取和搜索批次。
+ * @updated 2027-01-01T02:43:24+08:00
  */
 import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { BookOpen, ChevronRight, Sparkles } from 'lucide-react';
@@ -29,7 +29,12 @@ import {
 } from '@features/schedules';
 import { CompactRunRow } from './compact-run';
 import { ChatApproval, MessageFooter, RunEndSummary, UserMessageBubble } from './turn-parts';
-import { areOrderedTurnPropsEqual, isActive, type OrderedTurnProps } from './turns';
+import {
+  areArrayElementsEqual,
+  areOrderedTurnPropsEqual,
+  isActive,
+  type OrderedTurnProps,
+} from './turns';
 import { RenderUiCard } from '../genui';
 import { Markdown } from '../markdown';
 import { orderedTranscriptRows, readActivityKind, type TranscriptRow } from './ordered-model';
@@ -115,7 +120,7 @@ function TranscriptNoticeRow({
   );
 }
 
-function TranscriptTools({
+function TranscriptToolsView({
   tools,
   permissions,
   onPermission,
@@ -126,20 +131,17 @@ function TranscriptTools({
   permissions: Permission[];
   onPermission: (permission: Permission) => ReactNode;
   onOutput: (tool: ToolCall) => void;
-  children: (tool: ToolCall) => ReactNode;
+  children?: (tool: ToolCall) => ReactNode;
 }) {
   const { t, locale } = useUiTranslation('chat');
   const id = useId();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState<boolean>();
   const [pinned, setPinned] = useState(false);
   const foldable =
     tools.length > 1 &&
     tools.every((tool) => toolDisplayStatus(tool, toolOutputView(tool)) === 'succeeded') &&
-    !permissions.some(
-      (permission) =>
-        permission.status === 'pending' && tools.some((tool) => tool.id === permission.toolCallId),
-    );
-  const open = !foldable || expanded || pinned;
+    !permissions.some((permission) => permission.status === 'pending');
+  const open = !foldable || Boolean(expanded) || pinned;
   let reads = 0;
   let searches = 0;
   let from = Infinity;
@@ -200,37 +202,50 @@ function TranscriptTools({
         className="transcript-tool-list"
         onFocusCapture={() => setPinned(true)}
       >
-        {tools.map((tool) => (
-          <div
-            key={tool.id}
-            data-transcript-kind="tool"
-            data-transcript-order={tool.transcriptOrder}
-            data-run-id={tool.runId}
-          >
-            <ToolDetail
-              tool={tool}
-              variant="compact"
-              automaticallyApproved={permissions.some(
-                (permission) =>
-                  permission.toolCallId === tool.id && permission.decisionSource === 'automatic',
-              )}
-              onOutput={() => onOutput(tool)}
-            />
-            {permissions
-              .filter(
-                (permission) =>
-                  permission.toolCallId === tool.id && permission.decisionSource !== 'automatic',
-              )
-              .map((permission) => (
-                <div key={permission.id}>{onPermission(permission)}</div>
-              ))}
-            {children(tool)}
-          </div>
-        ))}
+        {/* Retain nested disclosures once the user has visited this batch. */}
+        {(open || expanded !== undefined) &&
+          tools.map((tool) => (
+            <div
+              key={tool.id}
+              data-transcript-kind="tool"
+              data-transcript-order={tool.transcriptOrder}
+              data-run-id={tool.runId}
+            >
+              <ToolDetail
+                tool={tool}
+                variant="compact"
+                automaticallyApproved={permissions.some(
+                  (permission) =>
+                    permission.toolCallId === tool.id && permission.decisionSource === 'automatic',
+                )}
+                onOutput={() => onOutput(tool)}
+              />
+              {permissions
+                .filter(
+                  (permission) =>
+                    permission.toolCallId === tool.id && permission.decisionSource !== 'automatic',
+                )
+                .map((permission) => (
+                  <div key={permission.id}>{onPermission(permission)}</div>
+                ))}
+              {children?.(tool)}
+            </div>
+          ))}
       </div>
     </div>
   );
 }
+
+// Streaming text rebuilds row arrays, but TanStack Query preserves unchanged entities.
+const TranscriptTools = memo(
+  TranscriptToolsView,
+  (prev, next) =>
+    prev.onPermission === next.onPermission &&
+    prev.onOutput === next.onOutput &&
+    prev.children === next.children &&
+    areArrayElementsEqual(prev.tools, next.tools) &&
+    areArrayElementsEqual(prev.permissions, next.permissions),
+);
 
 export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
   const { t } = useUiTranslation('chat');
@@ -239,8 +254,9 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
   const { run, messages, tools, permissions, subagents, attachments, contextRestarted } = slice;
   const { onPermission, onOutput, onOpenSchedule, onLinkClick } = actions;
   const onTrace = () => actions.onTrace(run.id);
-  const renderPermission = (item: Permission) => (
-    <ChatApproval permission={item} onPermission={onPermission} />
+  const renderPermission = useCallback(
+    (item: Permission) => <ChatApproval permission={item} onPermission={onPermission} />,
+    [onPermission],
   );
   const rows = useMemo(
     () => orderedTranscriptRows(run, messages, tools, permissions),
@@ -250,6 +266,13 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
     () => groupRunWork({ session: { id: sessionId }, tools, permissions, subagents }, run),
     [sessionId, tools, permissions, subagents, run],
   );
+  const permissionsByTool = new Map<string, Permission[]>();
+  for (const item of work.permissions) {
+    const list = permissionsByTool.get(item.toolCallId);
+    if (list) list.push(item);
+    else permissionsByTool.set(item.toolCallId, [item]);
+  }
+  const childByTool = new Map(work.subagents.map((group) => [group.id, group]));
   const childProgress = (groups: typeof work.subagents) => (
     <SubagentProgress
       groups={groups}
@@ -317,11 +340,16 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
           ) : row.kind === 'tool' ? (
             <TranscriptTools
               tools={row.tools}
-              permissions={work.permissions}
+              permissions={row.tools.flatMap((tool) => permissionsByTool.get(tool.id) ?? [])}
               onPermission={renderPermission}
               onOutput={onOutput}
             >
-              {(tool) => childProgress(work.subagents.filter((group) => group.id === tool.id))}
+              {row.tools.some((tool) => childByTool.has(tool.id))
+                ? (tool) => {
+                    const group = childByTool.get(tool.id);
+                    return group ? childProgress([group]) : null;
+                  }
+                : undefined}
             </TranscriptTools>
           ) : row.kind === 'notice' ? (
             row.notice.kind === 'tool_preparing' && row.notice.toolName === RENDER_UI_TOOL_NAME ? (

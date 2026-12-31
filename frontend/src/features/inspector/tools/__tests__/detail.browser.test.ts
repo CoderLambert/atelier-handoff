@@ -1,7 +1,7 @@
 /**
  * @file 验证共享工具详情的命令、回执、原始文本回退及可访问交互的浏览器行为。
- * @implementation 通过 Playwright component project 与本地合成 ToolCall 验证对比度、键盘展开、实时回执、安全文本与不同容器宽度。
- * @updated 2026-12-30T23:59:00+08:00
+ * @implementation 通过浏览器验证初始折叠不挂载正文、键盘展开、实时回执、安全文本与不同容器宽度。
+ * @updated 2027-01-01T02:37:54+08:00
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -148,6 +148,7 @@ test('tool renderer keeps command and status discoverable, supports keyboard dis
       /Bash[\s\S]*printf fixture[\s\S]*自动批准[\s\S]*成功/u,
     );
     expect(await page.locator('details').getAttribute('open')).toBeNull();
+    await expect(page.locator('.tool-detail__body')).toHaveCount(0);
     expect(await page.getByLabel('命令', { exact: true }).isVisible()).toBe(false);
     await summary.focus();
     await page.keyboard.press('Enter');
