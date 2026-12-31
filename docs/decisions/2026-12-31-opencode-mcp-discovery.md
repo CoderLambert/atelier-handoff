@@ -1,6 +1,22 @@
 # 外部 MCP 发现：对齐 OpenCode，执行仍走原生 SDK
 
-基线 cededc76；入口 server/modules/runs/mcp-tools。当前外部服务提示只列前 12 个；原生 ToolSearch 没有结构化 namespace、offset。目标是零服务词典、同输入同排序，非翻译引擎。
+ATELIER-2 · 基线 cededc76；入口 `server/modules/runs/mcp-tools`。旧版只提示前 12 个服务，现按 4096 字节摘要预算并提供分页。原生 ToolSearch 没有结构化 namespace、offset。目标是零服务词典、同输入同排序，非翻译引擎。
+
+## 从用户问题到工具调用
+
+用户说“对比 Plane 工单和 GitHub Issues”，无需手选扩展。先看当前授权目录；已加载的工具直接使用。服务未知先查目录，不对所有服务逐一搜索。已知单个服务时限定 `namespace`。只有延迟加载且挂载多个有效服务时，`disclosure-policy.ts` 才追加分搜提示：任务确实需要多个来源时，同轮发出独立的只读发现调用，各写自己的 query，共享约 5 个候选名额，仅补搜缺失范围。提示不是强制调度器。
+
+1. `mcp_discover({namespace:"plane", query:"workitem", limit:2})` 和 `mcp_discover({namespace:"github", query:"list issues", limit:3})` 分别排序，不混排服务。
+2. 核实描述与操作意图，用返回的 `toolName` 批量 `ToolSearch(select:…)`。不要执行逻辑 path；出现删除工具不代表可以写入。歧义先确认，执行前仍要过授权与审批。
+3. 如果查询无结果，按目录语言换词或在同一服务内枚举。真实 Plane 的 `work item` 主工具排名第六，`workitem` 第一。404 不等于零条记录；计数不可用时可读最少字段的分页列表，报告覆盖范围。长回执按 continuation 续读；sourceTruncated 表示保存前已截断，需缩小源请求，不能把回执读完当作业务分页读完。
+
+## 怎么看评测与成本
+
+`tests/mcp-discovery-relevance.test.ts`：11 个合成服务，同语言中英文各 10 条，每条标注 2–5 个目标。每条 Recall@5 = 前五名中命中的不同目标数 / 目标总数，逐条取平均，分语言门槛 95%。首查中文 100%、英文 96.67%、总体 98.33%。无匹配、换词、枚举与分搜均另测。
+
+保留混搜 `plane workitem github issues` 漏掉 `github.list_issues` 的样本。相同 5 个位置下，混搜 2/3，预设分搜 3/3；关键词也改写了，不能归因于范围过滤这一项。该次模拟回执 567 → 607 字节，不是计费 Token。单服务不追加指引；多服务多一段指引和可能的工具参数、授权复核及回执。没有单独路由模型。不保证模型同轮发起，若串行可能增加往返。
+
+验收时固定模型、推理等级、网关、权限和目录，用独立新会话对照有无指引，分别看跨服务覆盖、额外搜索轮次、每成功任务成本、首次有效调用与总耗时 P95。建议成本增幅 ≤5%、总耗时 P95 增幅 ≤10%，错误写入为零；这些是建议线，非实测结论。若收益不稳，撤除 `splitHint` 即可，不必回退检索器。
 
 ## 来源与取舍
 
@@ -25,7 +41,7 @@
 ref=$(mktemp -d .cache/oc-reference-XXXXXXXX)
 npm pack --ignore-scripts --pack-destination "$ref" @opencode/codemode@2.7.0
 tar xOf "$ref"/opencode-codemode-2.7.0.tgz package/dist/codemode/tool-runtime.js | node --import tsx scripts/checks/opencode-discovery.mts /dev/stdin
-node --import tsx --test tests/{mcp-discovery,run-mcp-tools,mcp-deferred-disclosure,anthropic-bridge,managed-shunt-request-ids}.test.ts
+node --import tsx --test tests/{mcp-discovery*,run-mcp-tools,mcp-deferred-disclosure,mcp-adapters,anthropic-bridge,managed-shunt-request-ids}.test.ts
 ```
 
 3. 脚本只接受已核对的 SHA-256；VM 不是安全沙箱。升级前先静态审查新包、MIT 声明、分词与索引、路径规范、参数抽取、排序/平局、分页、目录提示及权限边界；再更新脚本摘要、版本、片段锚点与本文，禁止自动接受未知版本。先跑旧版再对比新版，按差异补固定回归，不用候选结果覆盖期望。当前 49 个合成工具，11 个范围 × 27 个查询 × 3 个偏移 = 891 次差分（非上游测试条数），比较有序路径、描述、remaining、next；用纯数据代替 Effect、参数解析和签名渲染。不是完整 OpenCode CLI 测试。

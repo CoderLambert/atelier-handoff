@@ -1,7 +1,7 @@
 /**
  * @file 定义 Atelier MCP 工具的渐进式延迟加载、跨协议能力门控与外部工具检索提示策略。
- * @implementation 按常驻核心集与域关键词映射派生单工具 alwaysLoad/searchHint，为外部 MCP 生成 <=64 字符语义工具名、清洗后检索提示、限额目录和跨语言重试指引，并统一放行内置协议桥、官方 Anthropic 与验明身份的托管 Shunt。
- * @updated 2026-12-31T19:16:00+08:00
+ * @implementation 按常驻核心集与域关键词映射派生单工具 alwaysLoad/searchHint，为外部 MCP 生成 <=64 字符语义工具名、清洗后检索提示、限额目录、跨语言重试及多服务分搜指引，并统一放行内置协议桥、官方 Anthropic 与验明身份的托管 Shunt。
+ * @updated 2026-12-31T20:56:00+08:00
  */
 import { isVerifiedManagedShuntGateway } from '#server/modules/providers/index.js';
 import type { CustomToolExtras, McpTools } from './types.js';
@@ -187,7 +187,11 @@ export function buildAtelierMcpInstructions(
     mounted.push(line);
   }
   const more = mcp.length - mounted.length;
-  return `${ATELIER_MCP_INSTRUCTIONS}\n- mounted external MCP services: ${mounted.join(', ')}${more ? ` (+${more} unlisted)` : ''}. Prefer mcp_discover for external tools. Restrict namespace when a service is named. List all services with listNamespaces:true and next.offset. If results are empty or only related tools match, retry in the catalog language with a synonym or joined compound, or browse without query in the same namespace. Verify the description before ToolSearch select: with the returned toolName. Never guess tool names.`;
+  const splitHint =
+    mcp.length > 1
+      ? ' When multiple known services need discovery, issue independent parallel mcp_discover calls, one per namespace with its own query. Aim for 5 results total across limits; retry only missing scopes.'
+      : '';
+  return `${ATELIER_MCP_INSTRUCTIONS}\n- mounted external MCP services: ${mounted.join(', ')}${more ? ` (+${more} unlisted)` : ''}. Prefer mcp_discover for external tools. Restrict namespace when a service is named.${splitHint} List all services with listNamespaces:true and next.offset. If results are empty or only related tools match, retry in the catalog language with a synonym or joined compound, or browse without query in the same namespace. Verify the description before ToolSearch select: with the returned toolName. Never guess tool names.`;
 }
 
 export interface DeferredMcpTarget {

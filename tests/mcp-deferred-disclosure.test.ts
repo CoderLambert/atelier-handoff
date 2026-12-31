@@ -1,7 +1,7 @@
 /**
  * @file 验证 Atelier MCP 工具的渐进式延迟加载策略、跨协议能力门控、外部工具语义命名与安全边界。
- * @implementation 覆盖披露策略与门控矩阵单测、外部 MCP <=64 字符语义工具名、searchHint 控制字符/标签清洗、非共享只读注解、常驻发现入口与跨语言重试提示及子代理 ToolSearch 拒绝。
- * @updated 2026-12-31T19:16:00+08:00
+ * @implementation 覆盖披露策略与门控矩阵单测、外部 MCP <=64 字符语义工具名、searchHint 控制字符/标签清洗、非共享只读注解、多服务分搜与跨语言重试提示及子代理 ToolSearch 拒绝。
+ * @updated 2026-12-31T20:56:00+08:00
  */
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -213,6 +213,25 @@ test('buildRunMcpTools defers non-core tools in full runs and attaches domain in
 
   assert.equal(registered.open_workbench_panel?._meta?.['anthropic/alwaysLoad'], undefined);
   assert.ok(registered.open_workbench_panel?._meta?.['anthropic/searchHint']);
+});
+
+test('only deferred runs with multiple mounted services advise parallel scoped discovery', () => {
+  const first = createMinimalHost().mcp[0];
+  assert.ok(first);
+  const second = { ...first, id: 'second', name: 'other' };
+  function instructions(mcp: EnabledMcp[], deferredToolLoading = true) {
+    const { mcpServers } = buildRunMcpTools(createMinimalHost({ mcp, deferredToolLoading }));
+    const config = mcpServers.atelier as { instance?: SdkServerInternalInstance };
+    return config.instance?.server?._instructions ?? '';
+  }
+  const rule = /parallel mcp_discover calls/iu;
+  assert.doesNotMatch(instructions([]), rule);
+  assert.doesNotMatch(instructions([first]), rule);
+  assert.equal(instructions([first, { ...second, allowedTools: [] }]), instructions([first]));
+  assert.doesNotMatch(instructions([first, second], false), rule);
+  const multi = instructions([first, second]);
+  assert.match(multi, rule);
+  assert.match(multi, /per namespace.*5 results total.*retry only missing/iu);
 });
 
 test('small MCP toolsets (plan-proposal and plan-edit) stay alwaysLoad without extra search hop', () => {
