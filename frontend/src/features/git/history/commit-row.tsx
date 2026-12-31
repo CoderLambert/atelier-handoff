@@ -1,10 +1,10 @@
 /**
  * @file 呈现 Git 提交时间线列表中的单个提交行。
- * @implementation 渲染无缝衔接的泳道图、行内分支/标签胶囊、高亮匹配信息、右键菜单与一键复制短 Hash 按钮。
- * @updated 2026-12-30T04:40:00-08:00
+ * @implementation 按单行排列泳道、引用、主题、作者和本地时间，同级按钮隔离选择与复制，仅对截断主题和引用显示提示。
+ * @updated 2027-01-01T00:53:00+08:00
  */
 import { memo } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 import { AppTooltip } from '@components/ui/tooltip';
 import { useUiTranslation } from '@/i18n';
 import type { GitCommit } from '@shared/git/git-workbench';
@@ -18,14 +18,14 @@ export interface GitCommitRowProps {
   isSelected: boolean;
   isCopied: boolean;
   dateFormat: Intl.DateTimeFormat;
+  timeFormat: Intl.DateTimeFormat;
+  today: string;
   searchHighlightQuery: string;
   graphRow?: CommitGraphRowLayout;
   graphMaxLanes?: number;
   onSelect: (oid: string) => void;
-  onCopyHash: (e: React.MouseEvent, oid: string) => void;
+  onCopyHash: (oid: string) => Promise<void>;
   onContextMenu?: (commit: GitCommit, e: React.MouseEvent) => void;
-  onMouseEnter?: (commit: GitCommit, el: HTMLElement) => void;
-  onMouseLeave?: () => void;
 }
 
 export const GitCommitRow = memo(function GitCommitRow({
@@ -33,78 +33,73 @@ export const GitCommitRow = memo(function GitCommitRow({
   isSelected,
   isCopied,
   dateFormat,
+  timeFormat,
+  today,
   searchHighlightQuery,
   graphRow,
   graphMaxLanes,
   onSelect,
   onCopyHash,
   onContextMenu,
-  onMouseEnter,
-  onMouseLeave,
 }: GitCommitRowProps) {
   const { t } = useUiTranslation('git');
 
+  const subject = commit.subject || t('history.untitled');
+  const date = new Date(commit.date);
+  const formatter = date.toDateString() === today ? timeFormat : dateFormat;
+  const shortHash = commit.oid.slice(0, 8);
+  const CopyIcon = isCopied ? Check : Copy;
+
   return (
-    <li>
-      <div
-        className="git-commit-row"
-        role="button"
-        tabIndex={0}
+    <li
+      className="git-commit-row"
+      data-selected={isSelected}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onContextMenu?.(commit, e);
+      }}
+    >
+      <button
+        type="button"
+        className="git-commit-main"
         aria-pressed={isSelected}
         onClick={() => onSelect(commit.oid)}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          onContextMenu?.(commit, e);
-        }}
-        onMouseEnter={(e) => onMouseEnter?.(commit, e.currentTarget)}
-        onMouseLeave={onMouseLeave}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onSelect(commit.oid);
-          }
-        }}
       >
-        <div className="git-commit-main">
-          {graphRow && graphMaxLanes !== undefined && graphMaxLanes > 0 ? (
-            <CommitGraphCell row={graphRow} maxLanes={graphMaxLanes} />
-          ) : (
-            <span className="git-commit-dot" aria-hidden="true" />
-          )}
-          <div className="git-commit-info">
-            <div className="git-commit-title-row">
-              <CommitRefBadges refs={commit.refs} />
-              <AppTooltip content={commit.subject || t('history.untitled')} side="top">
-                <div className="git-commit-title">
-                  {highlightMatch(commit.subject || t('history.untitled'), searchHighlightQuery)}
-                </div>
-              </AppTooltip>
-            </div>
-            <div className="git-commit-meta">
-              <span>{highlightMatch(commit.author, searchHighlightQuery)}</span>
-              <span>·</span>
-              <span>{dateFormat.format(new Date(commit.date))}</span>
-            </div>
-          </div>
-        </div>
-
-        <AppTooltip content={isCopied ? t('history.hashCopied') : t('history.copyHash')} side="top">
-          <button
-            type="button"
-            className={`git-commit-hash-btn ${isCopied ? 'copied' : ''}`}
-            onClick={(e) => onCopyHash(e, commit.oid)}
+        {graphRow && graphMaxLanes !== undefined && graphMaxLanes > 0 ? (
+          <CommitGraphCell row={graphRow} maxLanes={graphMaxLanes} />
+        ) : (
+          <span className="git-commit-dot" aria-hidden="true" />
+        )}
+        <span className="git-commit-title-row">
+          <CommitRefBadges refs={commit.refs} />
+          <AppTooltip
+            content={subject}
+            onPointerMove={(event) => {
+              const title = event.currentTarget;
+              if (title.scrollWidth <= title.clientWidth) event.preventDefault();
+            }}
           >
-            {isCopied ? (
-              <>
-                <Check className="git-copy-icon" aria-hidden="true" />
-                <span>{commit.oid.slice(0, 8)}</span>
-              </>
-            ) : (
-              <span>{highlightMatch(commit.oid.slice(0, 8), searchHighlightQuery)}</span>
-            )}
-          </button>
-        </AppTooltip>
-      </div>
+            <span className="git-commit-title">
+              {highlightMatch(subject, searchHighlightQuery)}
+            </span>
+          </AppTooltip>
+        </span>
+        <span className="git-commit-author">
+          {highlightMatch(commit.author, searchHighlightQuery)}
+        </span>
+        <time className="git-commit-time" dateTime={commit.date}>
+          {formatter.format(date)}
+        </time>
+      </button>
+      <button
+        type="button"
+        aria-label={`${t(isCopied ? 'history.hashCopied' : 'history.copyHash')} ${shortHash}`}
+        className={`git-commit-hash-btn ${isCopied ? 'copied' : ''}`}
+        onClick={() => void onCopyHash(commit.oid)}
+      >
+        <CopyIcon className="git-copy-icon" aria-hidden="true" />
+        <span>{highlightMatch(shortHash, searchHighlightQuery)}</span>
+      </button>
     </li>
   );
 });

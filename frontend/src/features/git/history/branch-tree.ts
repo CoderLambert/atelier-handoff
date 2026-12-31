@@ -1,7 +1,7 @@
 /**
  * @file 按 `/` 分隔符将 Git 分支列表构建为可折叠的目录树结构。
- * @implementation 复用排序模式（时间倒序按子树最新提交时间，名称排序将顶层分支置于目录之前），记录目录内所有分支名与分段区间以支持跨 `/` 搜索高亮。
- * @updated 2026-12-17T00:07:00-08:00
+ * @implementation 复用列表排序，树形按路径分段并聚合分支名称，支持跨分隔符搜索高亮。
+ * @updated 2027-01-01T00:52:00+08:00
  */
 import type { GitBranch } from '@shared/git/git-workbench';
 import type { BranchSortMode } from './branch-sort';
@@ -115,7 +115,18 @@ export function buildBranchTree(
   branches: readonly GitBranch[],
   sortMode: BranchSortMode,
   scope: 'local' | 'remote',
+  view: 'list' | 'tree' = 'tree',
 ): BranchTreeNode[] {
+  if (view === 'list')
+    return branches.map((branch) => ({
+      kind: 'branch',
+      key: scope + ':branch:' + branch.name,
+      label: branch.name,
+      segStart: 0,
+      segEnd: branch.name.length,
+      branch,
+      latestTimestamp: parseTimestamp(branch.committedAt),
+    }));
   const root: FolderBuilder = {
     key: scope,
     name: '',

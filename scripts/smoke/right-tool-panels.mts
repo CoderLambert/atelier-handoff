@@ -1,7 +1,7 @@
 /**
  * @file 验收真实 Electron 工作区的右侧工具布局。
- * @implementation 隔离项目、数据和 profile，使用真实 Git、PTY 与 WebContentsView 验证拖拽、全屏、收起和恢复，不调用模型。
- * @updated 2026-11-27T12:00:00+08:00
+ * @implementation 隔离项目、数据和 profile，经提交摘要进入流式差异，使用真实 Git、PTY 与 WebContentsView 验证拖拽、全屏、收起和恢复，不调用模型。
+ * @updated 2027-01-01T00:58:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -153,7 +153,9 @@ try {
         await panel
           .getByText(language ? 'Branches and commits' : '分支与提交', { exact: true })
           .click();
-        await panel.locator('.git-commit-row').first().click();
+        await panel.locator('.git-commit-main').first().click();
+        await panel.locator('.git-commit-open-review').click();
+        await panel.locator('.git-commit-detail-mode-btn').last().click();
         const diff = panel.getByRole('region', { name: language ? 'Diff preview' : '差异预览' });
         await diff.locator('table').nth(2).waitFor();
         assert.equal(
@@ -175,6 +177,7 @@ try {
         });
         await page.mouse.wheel(0, 10_000);
         await page.waitForFunction(() => window.scrollY === 0);
+        await panel.locator('.git-commit-review-header button').first().click();
         await panel.getByRole('button', { name: language ? 'Close detail' : '关闭详情' }).click();
         await panel.getByText(language ? 'File changes' : '文件变动', { exact: true }).click();
         console.log(

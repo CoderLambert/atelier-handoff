@@ -1,10 +1,11 @@
 /**
  * @file 渲染提交行内的分支与标签胶囊徽章（参考 VS Code GitLens Commit Graph 风格）。
- * @implementation 按 HEAD > Tag > 本地分支 > 远端分支排序，自动折叠同提交上与本地同名的 origin/ 远端引用，并限制展示数量防止挤压提交标题。
- * @updated 2026-12-30T04:38:00-08:00
+ * @implementation 按 HEAD > Tag > 本地分支 > 远端分支排序，自动折叠同提交上与本地同名的 origin/ 远端引用，在单一提示中给出全部名称。
+ * @updated 2027-01-01T00:53:00+08:00
  */
 import { memo } from 'react';
 import { GitBranch, Tag } from 'lucide-react';
+import { useUiTranslation } from '@/i18n';
 import { AppTooltip } from '@components/ui/tooltip';
 import type { GitCommitRef } from '@shared/git/git-workbench';
 
@@ -62,28 +63,28 @@ export const CommitRefBadges = memo(function CommitRefBadges({
 }: {
   refs?: readonly GitCommitRef[];
 }) {
-  const { visible, overflowCount } = selectVisibleCommitRefs(refs);
-  if (visible.length === 0) return null;
+  const { t } = useUiTranslation('git');
+  const { visible, overflowCount } = selectVisibleCommitRefs(refs, 1);
+  const [ref] = visible;
+  if (!ref) return null;
+  const Icon = ref.kind === 'tag' ? Tag : GitBranch;
+  const names = refs?.map((item) => item.name).join(' · ');
 
   return (
-    <span className="git-commit-ref-badges">
-      {visible.map((ref) => (
-        <AppTooltip key={`${ref.kind}:${ref.name}`} content={ref.name} side="top">
-          <span className={`git-commit-ref-badge git-commit-ref-badge--${ref.kind}`}>
-            {ref.kind === 'tag' ? (
-              <Tag className="git-commit-ref-icon" aria-hidden="true" />
-            ) : (
-              <GitBranch className="git-commit-ref-icon" aria-hidden="true" />
-            )}
-            <span className="git-commit-ref-text">{ref.name}</span>
+    <AppTooltip content={names}>
+      <span className="git-commit-ref-badges">
+        <span className={`git-commit-ref-badge git-commit-ref-badge--${ref.kind}`}>
+          {ref.kind !== 'head' && <Icon className="git-commit-ref-icon" aria-hidden="true" />}
+          <span className="git-commit-ref-text">
+            {ref.kind === 'head' ? t('branch.headTag') : ref.name}
           </span>
-        </AppTooltip>
-      ))}
-      {overflowCount > 0 && (
-        <span className="git-commit-ref-badge git-commit-ref-badge--overflow">
-          +{overflowCount}
         </span>
-      )}
-    </span>
+        {overflowCount > 0 && (
+          <span className="git-commit-ref-badge git-commit-ref-badge--overflow">
+            +{overflowCount}
+          </span>
+        )}
+      </span>
+    </AppTooltip>
   );
 });

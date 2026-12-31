@@ -1,136 +1,168 @@
 /**
- * @file 渲染提交详情顶部标题行、全屏/关闭操作按钮与提交元信息轨。
- * @implementation 从 GitCommitDetailPane 拆分出的单一职责头部组件，提供 Hash 复制、作者/日期与增删统计展示。
- * @updated 2026-12-29T03:50:00-08:00
+ * @file 渲染提交摘要信息与全宽审查中的返回入口。
+ * @implementation 摘要完整展示标题与作者，审查时压缩为单行。两种模式共用复制完整 Hash 与询问提交操作。
+ * @updated 2027-01-01T00:48:00+08:00
  */
-import { Check, Copy, Maximize2, Minimize2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  GitCommitHorizontal,
+  GitCompareArrows,
+  Maximize2,
+  MessagesSquare,
+  X,
+} from 'lucide-react';
 import { Button } from '@components/ui/button';
+import { AppTooltip } from '@components/ui/tooltip';
 import { useUiTranslation } from '@/i18n';
 import type { GitCommit } from '@shared/git/git-workbench';
-import { AppTooltip } from '@components/ui/tooltip';
+import { formatCommitDate } from './use-compare-viewed-state';
 
-export interface CommitDetailHeaderProps {
+interface CommitDetailHeaderProps {
   commitOid: string;
   commitInfo?: GitCommit;
-  formattedDate: string;
-  copied: boolean;
-  onCopyHash: () => void;
-  hasSummary: boolean;
-  fileCount: number;
-  totalAdded: number;
-  totalRemoved: number;
-  formatNumber: (value: number) => string;
   isFullscreen: boolean;
-  onToggleFullscreen?: () => void;
+  onOpenReview?: () => void;
+  onBack?: () => void;
+  onAskCommit?: () => void;
   onClose: () => void;
+  showToast?: (message: string, type?: 'success' | 'error') => void;
 }
 
 export function CommitDetailHeader({
   commitOid,
   commitInfo,
-  formattedDate,
-  copied,
-  onCopyHash,
-  hasSummary,
-  fileCount,
-  totalAdded,
-  totalRemoved,
-  formatNumber,
   isFullscreen,
-  onToggleFullscreen,
+  onOpenReview,
+  onBack,
+  onAskCommit,
   onClose,
+  showToast,
 }: CommitDetailHeaderProps) {
-  const { t } = useUiTranslation('git');
+  const { t, locale } = useUiTranslation('git');
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | null>(null);
+  const subject = commitInfo ? commitInfo.subject || t('history.untitled') : commitOid.slice(0, 10);
+  const date = formatCommitDate(commitInfo?.date, locale);
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  async function copyHash() {
+    try {
+      await navigator.clipboard.writeText(commitOid);
+      setCopied(true);
+      showToast?.(t('diff.hashCopied'), 'success');
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      showToast?.(t('history.copyHashFailed'), 'error');
+    }
+  }
+
+  const hash = (
+    <AppTooltip content={commitOid}>
+      <button
+        type="button"
+        className="git-commit-detail-hash-btn"
+        onClick={() => void copyHash()}
+        aria-label={t('diff.copyHash')}
+      >
+        {!isFullscreen && <GitCommitHorizontal size={16} aria-hidden="true" />}
+        <code>{commitOid.slice(0, 8)}</code>
+        {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+      </button>
+    </AppTooltip>
+  );
+  const ask = onAskCommit && (
+    <Button variant="secondary" className="git-commit-ask shrink-0" size="sm" onClick={onAskCommit}>
+      <MessagesSquare data-icon="inline-start" aria-hidden="true" />
+      {t('history.askCommit')}
+    </Button>
+  );
+
+  if (isFullscreen) {
+    return (
+      <header className="git-commit-review-header">
+        <Button variant="outline" size="sm" className="shrink-0" onClick={onBack ?? onClose}>
+          <ArrowLeft data-icon="inline-start" aria-hidden="true" />
+          {t('history.backToSummary')}
+        </Button>
+        {hash}
+        <AppTooltip content={subject}>
+          <h2 className="m-0 min-w-0 flex-1 truncate text-sm font-semibold">{subject}</h2>
+        </AppTooltip>
+        {ask}
+      </header>
+    );
+  }
 
   return (
-    <div className="git-commit-detail-header">
+    <header className="git-commit-detail-header">
       <div className="git-commit-detail-top-row">
-        <AppTooltip content={commitInfo?.subject ?? commitOid} side="top">
-          <h2 className="git-commit-subject m-0">
-            {commitInfo?.subject ?? commitOid.slice(0, 10)}
-          </h2>
-        </AppTooltip>
-
-        <div className="flex items-center gap-1 shrink-0">
-          {onToggleFullscreen && (
-            <AppTooltip
-              content={t(isFullscreen ? 'diff.fullscreenExit' : 'diff.fullscreenEnter')}
-              side="top"
-            >
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
-                aria-pressed={isFullscreen}
-                aria-label={t(isFullscreen ? 'diff.fullscreenExit' : 'diff.fullscreenEnter')}
-
-                onClick={onToggleFullscreen}
-              >
-                {isFullscreen ? (
-                  <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                ) : (
-                  <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-              </Button>
-            </AppTooltip>
-          )}
-          <AppTooltip content={t('diff.closeDetail')} side="top">
+        <span className="flex-1">{t('history.commitDetail')}</span>
+        {onOpenReview && (
+          <AppTooltip content={t('diff.fullscreenEnter')}>
             <Button
-              type="button"
               variant="ghost"
-              size="icon-xs"
-              className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
-              onClick={onClose}
-              aria-label={t('diff.closeDetail')}
+              size="icon-sm"
+              data-review-entry="expand"
+              aria-label={t('diff.fullscreenEnter')}
+              onClick={onOpenReview}
             >
-              <X className="w-4 h-4" aria-hidden="true" />
+              <Maximize2 aria-hidden="true" />
             </Button>
           </AppTooltip>
-        </div>
+        )}
+        <AppTooltip content={t('diff.closeDetail')}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onClose}
+            aria-label={t('diff.closeDetail')}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </AppTooltip>
       </div>
-
       <div className="git-commit-detail-meta">
+        {hash}
+        <h2 className="git-commit-subject m-0">{subject}</h2>
         <div className="git-commit-meta-identity">
-          <AppTooltip content={`${t('diff.copyHash')} (${commitOid})`} side="top">
-            <button
-              type="button"
-              className="git-commit-detail-hash-btn"
-              onClick={onCopyHash}
-              aria-label={t('diff.copyHash')}
-            >
-              <code>{commitOid.slice(0, 10)}</code>
-              {copied ? (
-                <Check className="w-3 h-3 text-primary" aria-hidden="true" />
-              ) : (
-                <Copy className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
-              )}
-            </button>
-          </AppTooltip>
-
-          {commitInfo?.author && <span className="truncate">{commitInfo.author}</span>}
-          {formattedDate && (
+          {commitInfo?.author && (
             <>
-              <span className="git-commit-meta-sep" aria-hidden="true">
-                ·
+              <span className="git-commit-author-initial" aria-hidden="true">
+                {Array.from(commitInfo.author)[0]}
               </span>
-              <span className="whitespace-nowrap">{formattedDate}</span>
+              <AppTooltip content={commitInfo.author}>
+                <span className="truncate">{commitInfo.author}</span>
+              </AppTooltip>
             </>
           )}
+          {date && (
+            <time dateTime={commitInfo?.date} className="ms-auto shrink-0 tabular-nums">
+              {date}
+            </time>
+          )}
         </div>
-
-        {hasSummary && (
-          <div className="git-commit-meta-stats">
-            <span>{t('diff.filesCount', { count: fileCount })}</span>
-            {totalAdded > 0 && (
-              <span className="git-diff-added font-mono">+{formatNumber(totalAdded)}</span>
-            )}
-            {totalRemoved > 0 && (
-              <span className="git-diff-removed font-mono">−{formatNumber(totalRemoved)}</span>
+        {ask || (onOpenReview && commitInfo?.parents?.length) ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {ask}
+            {onOpenReview && Boolean(commitInfo?.parents?.length) && (
+              <Button variant="outline" size="sm" data-review-entry="parent" onClick={onOpenReview}>
+                <GitCompareArrows data-icon="inline-start" aria-hidden="true" />
+                {t('history.compareParent')}
+              </Button>
             )}
           </div>
-        )}
+        ) : null}
       </div>
-    </div>
+    </header>
   );
 }

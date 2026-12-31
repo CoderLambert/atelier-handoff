@@ -1,9 +1,26 @@
 /**
  * @file 定义 Git 提交与差异视图双语词条。
- * @implementation 提供提交、文件差异、图片预览失败与容量提示的中英文词条。
- * @updated 2026-12-31T22:35:00+08:00
+ * @implementation 提供提交、文件差异、提交引用、图片预览失败与容量提示的中英文词条。
+ * @updated 2027-01-01T00:51:21+08:00
  */
 export const gitCommit = {
+  'commit.askDescription': [
+    '将所选提交的摘要引用到当前项目的会话草稿',
+    'Quote the selected commit summary in the current project draft',
+  ],
+  'commit.quote': [
+    '提交 {{oid}} · {{project}}\n{{subject}}\n{{files}} 个文件 · +{{added}} −{{removed}}',
+    'Commit {{oid}} · {{project}}\n{{subject}}\nFiles changed: {{files}} · +{{added}} −{{removed}}',
+  ],
+  'commit.quoteUnavailable': [
+    '请先打开或新建此仓库的可编辑会话，再询问提交。',
+    'Open or start an editable conversation for this repository first.',
+  ],
+  'commit.quoteTooLong': [
+    '草稿和提交摘要超出长度限制，请先缩短草稿。',
+    'Shorten the draft before adding this commit summary.',
+  ],
+  'commit.quoteDuplicate': ['此提交已在草稿中。', 'This commit is already in the draft.'],
   'commit.ai': ['AI 提交', 'AI commit'],
   'commit.aiTooltip': [
     '快速提交改动，留空可由 AI 后台自动生成提交信息',

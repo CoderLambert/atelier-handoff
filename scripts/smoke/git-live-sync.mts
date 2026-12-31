@@ -1,7 +1,7 @@
 /**
  * @file 验收 Git 面板跟随外部文件和运行中对话的变动。
- * @implementation 在隔离 Electron 中先发送对话，再打开 Git 面板并分别释放暂存与提交步骤，核对两种语言的自动刷新。
- * @updated 2026-11-27T00:10:00+08:00
+ * @implementation 在隔离 Electron 中先发送对话，再打开 Git 面板经自适应分支入口核对历史，并分别释放暂存与提交步骤，核对两种语言的自动刷新。
+ * @updated 2027-01-01T00:58:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -129,11 +129,19 @@ try {
   assert.equal(await page.getByText(reply, { exact: true }).count(), 0);
   console.log('file count and history refreshed before the conversation finished');
 
-  const historyBranch = board.getByRole('button', { name: 'history-only', exact: true });
-  await historyBranch.click();
-  await board.getByRole('button', { name: 'history-only', exact: true, pressed: true }).waitFor();
+  const picker = board.locator('.git-compact-branch-bar button');
+  const branches = async () => {
+    if (!(await picker.isVisible())) return board;
+    await picker.click();
+    return board.page().locator('.git-compact-branches');
+  };
+  await (await branches()).getByRole('button', { name: 'history-only', exact: true }).click();
+  const selected = await branches();
+  await selected
+    .getByRole('button', { name: 'history-only', exact: true, pressed: true })
+    .waitFor();
   await mainBranch.waitFor();
-  await board.locator('.git-head-card').click();
+  await selected.locator('.git-head-card').click();
 
   await board.getByText('initial', { exact: true }).first().click();
   const detail = board.locator('.git-commit-detail-header');

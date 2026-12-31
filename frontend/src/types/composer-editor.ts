@@ -1,7 +1,7 @@
 /**
  * @file 定义会话编辑器的纯文本快照与句柄契约。
- * @implementation 供 chat 与 extensions 选择器共享，避免跨特性反向依赖 chat 内部编辑器模块。
- * @updated 2026-12-04T08:58:00Z
+ * @implementation 供 chat 与 extensions 选择器共享，避免跨特性反向依赖 chat 内部编辑器模块，允许调用方请求恢复编辑选区。
+ * @updated 2027-01-01T01:07:00+08:00
  */
 import type { ComposerReference } from '@shared/sessions/composer-references';
 
@@ -23,7 +23,7 @@ export interface ComposerEditorReference
 
 export interface ComposerEditorHandle {
   readonly element: HTMLDivElement | null;
-  focus(caretToEnd?: boolean): void;
+  focus(caret?: boolean | 'restore'): void;
   /** Commits pending native edits without rewriting the active IME composition. */
   flush(): void;
   getSnapshot(): ComposerEditorSnapshot;

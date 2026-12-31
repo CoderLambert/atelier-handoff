@@ -1,11 +1,13 @@
 /**
  * @file 组织所选仓库的文件变动、历史、工作树和文件标签。
- * @implementation 管理工作树、视图、文件标签和滚动位置，支持同仓按序号无损切换子视图，协调同步反馈并接入忙碌保护。
- * @updated 2026-12-29T21:53:00-08:00
+ * @implementation 将工作树与同步操作挂到仓库标题行，复用面板命令和文件状态，保留标签键盘导航及开发会话创建流程。
+ * @updated 2027-01-01T00:54:00+08:00
  */
 import './git.css';
 import { useEffect, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
-import { FolderGit2, GitCompareArrows, History } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Files, GitBranch, Layers, Plus } from 'lucide-react';
+import { useGitFiles } from '@/use-query/git/use-git-files';
 import { Button } from '@components/ui/button';
 import { usePanelActionHandlers } from '@/app/quick-actions/panel-action-runtime';
 import { useUiTranslation } from '@/i18n';
@@ -31,10 +33,11 @@ import {
 import { AppTooltip } from '@components/ui/tooltip';
 
 const tabs = ['files', 'history', 'worktrees'] as const;
-const tabIcons = { files: GitCompareArrows, history: History, worktrees: FolderGit2 };
+const tabIcons = { files: Files, history: GitBranch, worktrees: Layers };
 type GitTab = (typeof tabs)[number];
 
 export function GitBoard({
+  toolbarHost,
   projectId,
   initialTree,
   initialTab,
@@ -47,6 +50,7 @@ export function GitBoard({
   onQuoteCode,
   chooseRepository,
 }: {
+  toolbarHost: HTMLDivElement | null;
   projectId: string;
   initialTree?: string;
   initialTab?: GitTab;
@@ -197,6 +201,11 @@ export function GitBoard({
     data?.worktrees.find(({ id }) => id === selectedTree) ??
     data?.worktrees.find(({ id }) => id === projectId);
 
+  const fileStatus = useGitFiles(
+    projectId,
+    tree?.state === 'ready' && tree.scope !== 'external' ? tree.id : undefined,
+  );
+  const changedFiles = fileStatus.data?.files.length;
   const repoStatus = useGitRepoStatus(projectId, tree?.path);
   const { showToast } = useGitToast();
   const visibleFile = fileTabs.items.find(({ key }) => key === fileTabs.active);
@@ -248,6 +257,7 @@ export function GitBoard({
           push: notifyNotRepository,
           'ai-commit': notifyNotRepository,
           'latest-commit': notifyNotRepository,
+          'ask-commit': notifyNotRepository,
         }
       : {
           refresh: handleRefreshAll,
@@ -302,6 +312,7 @@ export function GitBoard({
             {tabs.map((view) => {
               const Icon = tabIcons[view];
               const label = t(`board.${view}`);
+              const selected = !fileTabs.active && view === tab;
               return (
                 <AppTooltip key={view} content={label} side="top">
                   <Button
@@ -311,14 +322,25 @@ export function GitBoard({
                     id={baseId + '-' + view}
                     aria-controls={baseId + '-panel'}
                     aria-label={label}
-
-                    aria-selected={!fileTabs.active && view === tab}
-                    tabIndex={!fileTabs.active && view === tab ? 0 : -1}
+                    className={
+                      selected
+                        ? 'rounded-none px-2 font-semibold text-primary'
+                        : 'rounded-none px-2 text-muted-foreground'
+                    }
+                    aria-selected={selected}
+                    tabIndex={selected ? 0 : -1}
                     disabled={busy}
                     onClick={() => selectView(view)}
                   >
-                    <Icon className="git-workbench-tab-icon" aria-hidden="true" />
+                    <Icon
+                      data-icon="inline-start"
+                      className="git-workbench-tab-icon"
+                      aria-hidden="true"
+                    />
                     <span className="git-workbench-tab-label">{label}</span>
+                    {view === 'files' && changedFiles ? (
+                      <span className="git-workbench-tab-count">{changedFiles}</span>
+                    ) : null}
                   </Button>
                 </AppTooltip>
               );
@@ -343,23 +365,39 @@ export function GitBoard({
           fileVersion={fileVersion}
           selectFile={selectFile}
         />
+        {toolbarHost &&
+          createPortal(
+            <GitBoardActionsToolbar
+              projectId={projectId}
+              data={data}
+              tree={tree}
+              tab={tab}
+              repoStatus={repoStatus}
+              busy={busy}
+              isFetching={overview.isFetching}
+              selectTree={selectTree}
+              onRefreshAll={handleRefreshAll}
+              onTriggerRefresh={() => runBoardAction('refresh')}
+              showToast={showToast}
+            />,
+            toolbarHost,
+          )}
         {!fileTabs.active && (
-          <GitBoardActionsToolbar
-            projectId={projectId}
-            data={data}
-            tree={tree}
-            tab={tab}
-            repoStatus={repoStatus}
-            busy={busy}
-            isFetching={overview.isFetching}
-            hasOverviewError={Boolean(overview.error)}
-            createTrigger={createTrigger}
-            selectTree={selectTree}
-            onRefreshAll={handleRefreshAll}
-            onTriggerRefresh={() => runBoardAction('refresh')}
-            onOpenCreate={() => setCreating(true)}
-            showToast={showToast}
-          />
+          <AppTooltip content={t('create.title')}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="git-board-create px-2"
+              aria-label={t('create.title')}
+              ref={createTrigger}
+              disabled={!data || Boolean(overview.error) || busy}
+              onClick={() => setCreating(true)}
+            >
+              <Plus data-icon="inline-start" aria-hidden="true" />
+              <span>{t('create.title')}</span>
+            </Button>
+          </AppTooltip>
         )}
       </div>
       {!fileTabs.active && (
@@ -404,6 +442,7 @@ export function GitBoard({
           />
         ) : (
           <GitHistoryView
+            onQuoteCode={onQuoteCode}
             onOpenFile={openFile}
             key={tree.id}
             projectId={projectId}

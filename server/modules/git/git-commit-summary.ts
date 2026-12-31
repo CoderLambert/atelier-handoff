@@ -1,7 +1,7 @@
 /**
  * @file 读取提交的文件变更摘要元数据与按需单文件 Diff。
- * @implementation 使用两阶段 parseRawNumstatZ 解析 --raw --numstat -z 协议，结合短命 cat-file --batch-check 补充 blobSize，并按需拉取单文件 patch。
- * @updated 2026-12-28T23:45:00-08:00
+ * @implementation 使用两阶段 parseRawNumstatZ 解析 --raw --numstat -z 协议，结合短命 cat-file --batch-check 补充 blobSize，并按需拉取单文件 patch，忽略空白时复用 Git 原生 -w。
+ * @updated 2027-01-01T01:00:00+08:00
  */
 import {
   gitCommitDetailSummarySchema,
@@ -298,6 +298,7 @@ export async function readCommitFileDiff(
   path: string,
   previousPath?: string,
   signal?: AbortSignal,
+  ignoreWhitespace = false,
 ): Promise<GitDiff> {
   if ((await git.oid(oid, signal)) !== oid) throw gitError('BASE_MISSING', '本机提交不可用。', 404);
   const useAttrSource = await supportsAttrSource(git);
@@ -308,6 +309,7 @@ export async function readCommitFileDiff(
       '--format=',
       '--diff-merges=first-parent',
       ...gitDiffDisplayOptions,
+      ...(ignoreWhitespace ? ['-w'] : []),
       '-M',
       oid,
       '--',

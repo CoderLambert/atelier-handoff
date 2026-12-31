@@ -1,7 +1,7 @@
 /**
  * @file 按需查询提交中单个文件的差异补丁。
- * @implementation 内置最多 4 并发的客户端请求池并响应 AbortSignal 取消，按提交 SHA 与路径长效缓存不可变单文件 Diff。
- * @updated 2026-12-28T23:52:00-08:00
+ * @implementation 内置最多 4 并发的客户端请求池并响应 AbortSignal 取消，按提交 SHA 与路径长效缓存不可变单文件 Diff，传递忽略空白选项。
+ * @updated 2027-01-01T01:00:00+08:00
  */
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
@@ -83,13 +83,15 @@ export function useGitCommitFileDiff(
   path: string | undefined,
   previousPath: string | undefined,
   enabled: boolean,
+  ignoreWhitespace = false,
 ) {
   return useQuery({
-    queryKey: gitKeys.commitFileDiff(projectId, oid, path, previousPath),
+    queryKey: gitKeys.commitFileDiff(projectId, oid, path, previousPath, ignoreWhitespace),
     queryFn:
       oid && path && enabled
         ? ({ signal }) => {
             const params = new URLSearchParams({ path });
+            if (ignoreWhitespace) params.set('ignoreWhitespace', 'true');
             if (previousPath) params.set('previousPath', previousPath);
             return runLimited(signal, () =>
               api(

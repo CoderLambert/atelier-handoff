@@ -1,17 +1,16 @@
 /**
  * @file 展示 Git 提交记录时间线列表与无限滚动加载状态。
- * @implementation 使用 IntersectionObserver 哨兵元素实现自动分页，提供短 Hash 复制、右键菜单与骨架屏反馈。
- * @updated 2026-12-29T21:50:00-06:00
+ * @implementation 复用日期和时间格式化器与泳道布局，IntersectionObserver 自动分页遇错后保留已有提交，等待用户重试。
+ * @updated 2027-01-01T00:53:00+08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RotateCcw, Search } from 'lucide-react';
+import { TooltipProvider } from '@components/ui/tooltip';
 import { useUiTranslation } from '@/i18n';
 import type { GitCommit } from '@shared/git/git-workbench';
 import { computeCommitGraphLayout } from './commit-graph-layout';
 import { GitCommitRow } from './commit-row';
 import { GitCommitSkeleton } from './commit-skeleton';
-import { useHoverCard } from './use-hover-card';
-import { GitCommitHoverCard } from './commit-hover-card';
 
 export interface GitCommitListProps {
   commits: GitCommit[];
@@ -20,7 +19,6 @@ export interface GitCommitListProps {
   searchHighlightQuery: string;
   hasActiveFilters: boolean;
   dateFormat: Intl.DateTimeFormat;
-  cwd?: string;
   hasNextPage?: boolean;
   isFetchingNextPage: boolean;
   isFetchNextPageError: boolean;
@@ -35,7 +33,6 @@ export function GitCommitList({
   searchHighlightQuery,
   hasActiveFilters,
   dateFormat,
-  cwd,
   hasNextPage,
   isFetchingNextPage,
   isFetchNextPageError,
@@ -48,27 +45,41 @@ export function GitCommitList({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const isLoadingMoreRef = useRef(false);
+  const canLoadMore =
+    commits.length > 0 && hasNextPage && !isFetchNextPageError && !isFetchingNextPage;
 
-  const { activeItem, handleMouseEnter, handleMouseLeave, handleScroll } =
-    useHoverCard<GitCommit>(400);
+  const [today, setToday] = useState(() => new Date().toDateString());
+  useEffect(() => {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    const timer = setTimeout(
+      () => setToday(new Date().toDateString()),
+      midnight.getTime() - Date.now(),
+    );
+    return () => clearTimeout(timer);
+  }, [today]);
 
+  const timeFormat = useMemo(
+    () =>
+      new Intl.DateTimeFormat(dateFormat.resolvedOptions().locale, {
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      }),
+    [dateFormat],
+  );
   const graphLayout = useMemo(() => computeCommitGraphLayout(commits), [commits]);
 
   // 监听底部 1px 哨兵，在距底部 240px 时触发下一页加载
   useEffect(() => {
     const container = scrollContainerRef.current;
     const sentinel = sentinelRef.current;
-    if (!container || !sentinel) return;
+    if (!container || !sentinel || !canLoadMore) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
-        if (
-          entry?.isIntersecting &&
-          hasNextPage &&
-          !isFetchingNextPage &&
-          !isLoadingMoreRef.current
-        ) {
+        if (entry?.isIntersecting && !isLoadingMoreRef.current) {
           isLoadingMoreRef.current = true;
           onFetchNextPage();
         }
@@ -82,7 +93,7 @@ export function GitCommitList({
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, onFetchNextPage]);
+  }, [canLoadMore, onFetchNextPage]);
 
   // 当加载完成时释放状态锁
   useEffect(() => {
@@ -91,8 +102,7 @@ export function GitCommitList({
     }
   }, [isFetchingNextPage]);
 
-  const handleCopyHash = useCallback(async (e: React.MouseEvent, oid: string) => {
-    e.stopPropagation();
+  const handleCopyHash = useCallback(async (oid: string) => {
     try {
       await navigator.clipboard.writeText(oid);
       setCopiedHash(oid);
@@ -121,43 +131,34 @@ export function GitCommitList({
   }
 
   return (
-    <div className="git-history-list" ref={scrollContainerRef} onScroll={handleScroll}>
-      <ul>
-        {commits.map((item, index) => (
-          <GitCommitRow
-            key={item.oid}
-            commit={item}
-            isSelected={item.oid === selectedCommitOid}
-            isCopied={copiedHash === item.oid}
-            dateFormat={dateFormat}
-            searchHighlightQuery={searchHighlightQuery}
-            graphRow={graphLayout.rows[index]}
-            graphMaxLanes={graphLayout.maxLanes}
-            onSelect={onSelectCommit}
-            onCopyHash={(e, hash) => {
-              void handleCopyHash(e, hash);
-            }}
-            onContextMenu={onContextMenuCommit}
-            onMouseEnter={handleMouseEnter}
-            onMouseLeave={handleMouseLeave}
-          />
-        ))}
-      </ul>
-
-      {activeItem && (
-        <GitCommitHoverCard
-          commit={activeItem.item}
-          rect={activeItem.rect}
-          cwd={cwd}
-          dateFormat={dateFormat}
-        />
-      )}
+    <div className="git-history-list" ref={scrollContainerRef}>
+      <TooltipProvider disableHoverableContent>
+        <ul>
+          {commits.map((item, index) => (
+            <GitCommitRow
+              key={item.oid}
+              commit={item}
+              isSelected={item.oid === selectedCommitOid}
+              isCopied={copiedHash === item.oid}
+              dateFormat={dateFormat}
+              timeFormat={timeFormat}
+              today={today}
+              searchHighlightQuery={searchHighlightQuery}
+              graphRow={graphLayout.rows[index]}
+              graphMaxLanes={graphLayout.maxLanes}
+              onSelect={onSelectCommit}
+              onCopyHash={handleCopyHash}
+              onContextMenu={onContextMenuCommit}
+            />
+          ))}
+        </ul>
+      </TooltipProvider>
 
       {/* 底部骨架屏加载中状态 */}
       {isFetchingNextPage && <GitCommitSkeleton />}
 
       {/* 底部已加载全部状态 */}
-      {!hasNextPage && (
+      {!hasNextPage && !isFetchNextPageError && (
         <div className="git-end-of-list">
           <span className="git-end-line" aria-hidden="true" />
           <span className="git-end-text">{t('history.initialCommit')}</span>
