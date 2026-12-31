@@ -1,7 +1,7 @@
 /**
  * @file 检验宿主规则复核的授权、快照一致性与非执行边界。
- * @implementation 使用本地结构化替身验证六种关系、来源绑定、失效、取消与敏感信息拒绝。
- * @updated 2027-01-01T01:42:00+08:00
+ * @implementation 使用本地结构化替身验证六种关系、来源绑定、占位符与请求回显、失效、取消与敏感信息拒绝。
+ * @updated 2027-01-01T02:49:00+08:00
  */
 import { EventEmitter, once } from 'node:events';
 import assert from 'node:assert/strict';
@@ -110,6 +110,7 @@ test('all six relations require real evidence and never execute the proposed cha
     });
     const result = await f.analyze(revision);
     assert.equal(result.findings[0]?.relation, relation);
+    assert.equal(result.suggestion, relation === 'insufficient' ? draft.content : valid.suggestion);
   }
   assert.equal(f.calls(), 6);
 });
@@ -121,6 +122,15 @@ test('unknown citations, tool instructions, duplicate citations and secret outpu
     { ...valid, findings: [{ ...valid.findings[0], evidenceId: 'other' }] },
     { ...valid, findings: [...valid.findings, ...valid.findings] },
     { ...valid, suggestion: 'password=test' },
+    { ...valid, suggestion: 'standalone editable revision of the draft' },
+    {
+      ...valid,
+      findings: valid.findings.map((finding) => ({
+        ...finding,
+        explanation: 'brief evidence-based rationale',
+      })),
+    },
+    { ...valid, suggestion: JSON.stringify({ ...draft, evidence: [evidence] }) },
     'prefix ' + JSON.stringify(valid),
   ]) {
     f.config.answer = async () => answer;

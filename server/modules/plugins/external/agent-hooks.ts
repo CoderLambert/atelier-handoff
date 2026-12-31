@@ -1,7 +1,7 @@
 /**
  * @file 协调双引擎（Controlled SDK / native-v1）的 Tier 2 插件 Agent 运行时钩子。
- * @implementation 过滤记忆、按整条分配预算并单独返回所选项目指令，显式排除 compact、plan-proposal、workspaceFree、sideChat.discussion 与 subagent，按共享墙钟总预算调度 beforePromptAssemble、beforeToolCall、afterToolCall 与 onRunCompleted，严守 allow 永不绕过宿主审批门禁与 fail-open / fail-closed 隔离语义。
- * @updated 2027-01-01T01:21:00+08:00
+ * @implementation 按本轮任务复核标准偏好、按整条分配预算并单独返回所选项目指令，显式排除 compact、plan-proposal、workspaceFree、sideChat.discussion 与 subagent，按共享墙钟总预算调度 beforePromptAssemble、beforeToolCall、afterToolCall 与 onRunCompleted，严守 allow 永不绕过宿主审批门禁与 fail-open / fail-closed 隔离语义。
+ * @updated 2027-01-01T02:40:00+08:00
  */
 import { projectMemoryPluginId, type MemoryTrace } from '#shared/run/memory.js';
 import { callWorkerWithinBudget, PluginHookBudgetTimeoutError } from './hook-budget.js';
@@ -267,6 +267,7 @@ export function createPluginAgentHooksDispatcher(
           extractPromptContext(pending.raw),
           Math.max(0, limit),
           input.projectInstructions ?? '',
+          input.taskText ?? input.inputText,
         );
         if (trace) input.onMemory?.(trace, body);
         if (body) parts.splice(pending.index, 0, header + body);

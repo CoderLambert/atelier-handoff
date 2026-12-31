@@ -1,7 +1,7 @@
 /**
  * @file 汇集规则顾问预览的项目证据和宿主可用目录。
  * @implementation 包含项目学习版本。固定受信 Worker 并复核项目会话，按运行授权快照筛选片段，以目录版本及作用域绑定预览。
- * @updated 2027-01-01T01:49:00+08:00
+ * @updated 2027-01-01T02:41:00+08:00
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -20,7 +20,7 @@ import {
 import { projectMemoryPluginId } from '#shared/run/memory.js';
 import { approvedProjectMemoryDigest } from '../project-preview.js';
 import { createPersonalMemoryService } from '../personal-store.js';
-import { personalInstruction } from '../personal-catalog.js';
+import { personalInstruction } from '#shared/memory/personal-catalog.js';
 import { createRanking } from './rank.js';
 
 const workerMatch = ruleEvidenceSchema

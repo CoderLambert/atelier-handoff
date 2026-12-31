@@ -1,9 +1,9 @@
 /**
- * @file 宿主可跨项目复用的通用行为。
+ * @file 跨模块共享的本机偏好标准文本目录。
  * @implementation 以固定文本生成输入，旧版项目选择只按完整的通用偏好匹配，不接受任意插值。
- * @updated 2027-01-01T01:20:00+08:00
+ * @updated 2027-01-01T02:41:00+08:00
  */
-import { personalChoiceSchema, type PersonalChoice } from '#shared/memory/personal.js';
+import { personalChoiceSchema, type PersonalChoice } from './personal.js';
 
 const texts: Record<PersonalChoice, readonly [string, string]> = {
   chinese: ['默认用中文回答。', 'Reply in Chinese by default.'],
