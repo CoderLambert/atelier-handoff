@@ -2,6 +2,11 @@
 
 实施取舍见 [整体设计](design.md)，命令、工件、结果和回退记录见 [执行日志](task-log.md)。完整路线见 [路线图](roadmap.md)。
 
+## 进行中 · 多智能体接入与工作台能力共享（M08 · ATELIER-88）
+
+- [技术方案](../../../docs/agent-interop.md) · [声明与注册审计](../../../docs/agent-interop-audit.md) · [并行任务卡](../../../docs/agent-interop-tasks.md) · [导入草稿](../../../docs/agent-interop-waves.json)。Claude 保持兼容，原生 Codex 优先，随后验证 ACP 样本和同项目协作。
+- [ATELIER-89](http://127.0.0.1:8091/atelier/browse/ATELIER-89/) 工具契约、[90](http://127.0.0.1:8091/atelier/browse/ATELIER-90/) 引擎协议、[91](http://127.0.0.1:8091/atelier/browse/ATELIER-91/) 插件重名、[92](http://127.0.0.1:8091/atelier/browse/ATELIER-92/) 注册对账已合入 main，组合回归 52/52 通过。ATELIER-93～108 依 Plane 前置关系解锁。外部引擎尚未接入产品。
+
 ## 本轮交付 · 已完成
 
 本轮范围为 Linux 功能与本地安装态验收、Windows x64 和 macOS arm64 各一轮候选构建。后续功能开发优先 Linux。

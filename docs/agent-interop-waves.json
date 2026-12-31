@@ -1,0 +1,473 @@
+{
+  "defaultParentBranch": "main",
+  "designDocPath": "docs/agent-interop.md",
+  "devStandards": [
+    "先认领 Plane，记录最新 origin/main 的实际 Base、SHA、工作树和已有冲突。仅在前置已合入并验收后人工启动。",
+    "严格 TDD，先复红再最小实现。成熟方案优先，遵守 AGENTS.md、领域规则、路径别名、零循环依赖、400 行软护栏和文件维护头。禁止 any、非空断言、越界编辑与更改原生权限语义。",
+    "涉及 UI 遵守 DESIGN.md、组件、前端与 shadcn 规则，验证双语、键盘、无头 Chromium 明暗主题及适用的真实 Electron 流程。",
+    "定向单测和格式、静态检查优先。跨层与权限改动和 Wave 收尾依仓库规则跑 npm run check、npm run check:headers -- --base origin/main 和相关测试，复用有效证据。",
+    "提交前独立审查，协调者按序合并 sharedAppendPaths。仅获授权后提交并推送到目标分支，回填 PR、SHA、证据与回退。禁止自行付费、发布或启动其他分支。"
+  ],
+  "waves": [
+    {
+      "title": "M08 · W1 · 契约与能力查漏",
+      "tasks": [
+        {
+          "id": "m08-ia01",
+          "title": "IA01 · W1｜统一工具身份、参数、来源和可见性契约",
+          "branchName": "interop/agent-bridge/feat/tool-contract",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "shared/tools/interop/**",
+            "server/modules/runs/capabilities/contract/**",
+            "tests/interop/tool-contract.test.ts"
+          ],
+          "sharedAppendPaths": [],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/tool-contract.test.ts",
+            "npm run check:architecture",
+            "npx tsc --noEmit"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-89 [atelier:interop-agent-bridge-tool-contract]\n主单 ATELIER-88 · 前置 无，可并行认领。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/feat/tool-contract。\n从 CustomToolRegistrar、ToolInvocationGate 和两类插件反推最小 Zod 契约。分离可序列化描述、服务端 handler 和授权上下文，明确身份、短名、隐藏原因与版本。交内置、插件、UI 三个合法样本和消费接口。\n独占 shared/tools/interop/**、server/modules/runs/capabilities/contract/**、tests/interop/tool-contract.test.ts。协调追加 无。\n验收要求　描述可往返且不含 handler、票据或凭据。来源变更生成不同身份，拒绝未知字段和伪造执行上下文。旧名映射不依赖遍历顺序。\n验证命令　node --import tsx --test tests/interop/tool-contract.test.ts  &&  npm run check:architecture  &&  npx tsc --noEmit\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA01。"
+        },
+        {
+          "id": "m08-ia02",
+          "title": "IA02 · W1｜定义会话引擎与跨引擎事件协议",
+          "branchName": "interop/agent-bridge/feat/engine-contract",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "shared/sessions/interop/**",
+            "server/modules/runs/engines/contract/**",
+            "tests/interop/engine-contract.test.ts"
+          ],
+          "sharedAppendPaths": [],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/engine-contract.test.ts tests/agent-runtime-adapter.test.ts",
+            "npm run check:architecture",
+            "npx tsc --noEmit"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-90 [atelier:interop-agent-bridge-engine-contract]\n主单 ATELIER-88 · 前置 无，可并行认领。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/feat/engine-contract。\n定义 engine、原生会话绑定、能力协商、输入与事件、审批和委派信封。预先发布可取消的假引擎与事件夹具。模型路由与执行引擎分开，禁止把 Claude Query 作为公共返回类型。\n独占 shared/sessions/interop/**、server/modules/runs/engines/contract/**、tests/interop/engine-contract.test.ts。协调追加 无。\n验收要求　旧记录缺字段时沿用 Claude，未知显式引擎报不可用。交错回放两个同名 turn，按会话和运行代次归属，重复结束不反转。\n验证命令　node --import tsx --test tests/interop/engine-contract.test.ts tests/agent-runtime-adapter.test.ts  &&  npm run check:architecture  &&  npx tsc --noEmit\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA02。"
+        },
+        {
+          "id": "m08-ia03",
+          "title": "IA03 · W1｜消除插件工具重名静默丢失",
+          "branchName": "interop/agent-bridge/fix/name-conflicts",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "shared/plugins/external-manifest.ts",
+            "server/modules/plugins/external/package-validator.ts",
+            "server/modules/plugins/external/tool-conflicts/**",
+            "tests/interop/name-conflicts.test.ts"
+          ],
+          "sharedAppendPaths": ["server/modules/plugins/index.ts"],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/name-conflicts.test.ts tests/workbench-plugins-t10.test.ts tests/workbench-plugins-external-mcp-permissions.test.ts",
+            "npm run check:architecture",
+            "npx tsc --noEmit"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-91 [atelier:interop-agent-bridge-name-conflicts]\n主单 ATELIER-88 · 前置 无，可并行认领。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/fix/name-conflicts。\n用调研的两个冲突样本先复红。新安装包检查同类、跨类及保留名称，存量包可加载并提供冲突诊断。交只读冲突分析器供 IA05 消费，不重写原包或抢占内置名。\n独占 shared/plugins/external-manifest.ts、server/modules/plugins/external/package-validator.ts、server/modules/plugins/external/tool-conflicts/**、tests/interop/name-conflicts.test.ts。协调追加 server/modules/plugins/index.ts。\n验收要求　同包跨类型、跨插件和内置碰撞各有用例。调换安装顺序，冲突集合不变。无冲突旧包名称和行为保持，权限不足不泄露其他插件。\n验证命令　node --import tsx --test tests/interop/name-conflicts.test.ts tests/workbench-plugins-t10.test.ts tests/workbench-plugins-external-mcp-permissions.test.ts  &&  npm run check:architecture  &&  npx tsc --noEmit\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA03。"
+        },
+        {
+          "id": "m08-ia04",
+          "title": "IA04 · W1｜建立声明到执行的能力对账与回归门禁",
+          "branchName": "interop/agent-bridge/test/reachability",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "scripts/checks/agent-interop/**",
+            "tests/interop/fixtures/inventory/**",
+            "tests/interop/reachability.test.ts"
+          ],
+          "sharedAppendPaths": ["scripts/checks/knip-ratchet.json"],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/reachability.test.ts tests/workbench-actions-mcp.test.ts tests/lsp-mcp-tools.test.ts",
+            "npm run check:architecture"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-92 [atelier:interop-agent-bridge-reachability]\n主单 ATELIER-88 · 前置 无，可并行认领。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/test/reachability。\n以审计快照建可执行清单。读取真实 manifest、工作台动作、SDK 矩阵及注册函数，区分已声明、已注册、授权过滤、未接桥、仅 UI、冲突和未验证。输出按来源可复核的差异，不拿固定总数当门禁。\n独占 scripts/checks/agent-interop/**、tests/interop/fixtures/inventory/**、tests/interop/reachability.test.ts。协调追加 scripts/checks/knip-ratchet.json（仅收紧插件入口的未使用类型基线）。\n验收要求　删除一个应注册 handler 或制造同名即失败。只读、停用、UI 专属和未安装不误报。首轮锁定已知重名样本，IA05 修复后收紧；复用 #63，不另造搜索目录。\n验证命令　node --import tsx --test tests/interop/reachability.test.ts tests/workbench-actions-mcp.test.ts tests/lsp-mcp-tools.test.ts  &&  npm run check:architecture\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA04。"
+        }
+      ]
+    },
+    {
+      "title": "M08 · W2 · 工具、授权、存储和原生驱动",
+      "tasks": [
+        {
+          "id": "m08-ia05",
+          "title": "IA05 · W2｜按来源装配工具目录并保持 Claude 兼容",
+          "branchName": "interop/agent-bridge/refactor/catalog",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "server/modules/runs/capabilities/catalog/**",
+            "server/modules/runs/mcp-tools/index.ts",
+            "server/modules/runs/mcp-tools/types.ts",
+            "server/modules/plugins/external/worker-mcp-tools.ts",
+            "server/modules/plugins/external/storage-mcp-tools.ts",
+            "tests/interop/catalog.test.ts",
+            "scripts/checks/agent-interop/**",
+            "server/modules/runs/capabilities/claude/**"
+          ],
+          "sharedAppendPaths": [],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/catalog.test.ts tests/run-mcp-tools.test.ts tests/mcp-deferred-disclosure.test.ts tests/workbench-plugins-t10.test.ts",
+            "npm run check:architecture",
+            "npx tsc --noEmit"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-93 [atelier:interop-agent-bridge-catalog]\n主单 ATELIER-88 · 前置 IA01（ATELIER-89）、IA03（ATELIER-91）、IA04（ATELIER-92）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/refactor/catalog。\n以 LSP 作样板，再接入终端、工作台、插件和其余既有注册族。一次声明生成按运行过滤的描述及 handler，并保留 Claude SDK 投影。接入 IA03 诊断，允许有唯一身份的跨插件长名消歧，停止静默跳过。\n独占 server/modules/runs/capabilities/catalog/**、server/modules/runs/mcp-tools/index.ts、server/modules/runs/mcp-tools/types.ts、server/modules/plugins/external/worker-mcp-tools.ts、server/modules/plugins/external/storage-mcp-tools.ts、tests/interop/catalog.test.ts、scripts/checks/agent-interop/**、server/modules/runs/capabilities/claude/**。协调追加 无。\n验收要求　IA04 对账通过。25 个样本与只读差集逐名一致；冲突长名稳定、旧名歧义拒绝。compact、计划、侧聊、无项目、撤权与延期发现无扩大。和 #63 协调注册入口。\n验证命令　node --import tsx --test tests/interop/catalog.test.ts tests/run-mcp-tools.test.ts tests/mcp-deferred-disclosure.test.ts tests/workbench-plugins-t10.test.ts  &&  npm run check:architecture  &&  npx tsc --noEmit\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA05。"
+        },
+        {
+          "id": "m08-ia06",
+          "title": "IA06 · W2｜统一工具调用授权、票据、取消和回执",
+          "branchName": "interop/agent-bridge/feat/dispatch",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "server/modules/runs/capabilities/dispatch/**",
+            "server/modules/runs/tools/invocation-gate.ts",
+            "server/modules/runs/tools/call-recorder.ts",
+            "tests/interop/dispatch.test.ts",
+            "server/modules/runs/capabilities/authorization/**"
+          ],
+          "sharedAppendPaths": [],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/dispatch.test.ts tests/controlled-write-bash-approval.test.ts tests/permission-tiers-phase3.test.ts",
+            "npm run check:architecture",
+            "npx tsc --noEmit"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-94 [atelier:interop-agent-bridge-dispatch]\n主单 ATELIER-88 · 前置 IA01（ATELIER-89）、IA02（ATELIER-90）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/feat/dispatch。\n复用 PermissionService 和现有票据门禁。由可信连接解析调用方和运行代次，校验参数、授权、审批后基线、一次性执行、输出脱敏分页与审计。为 Claude hooks 和标准 MCP 提供同一窄接口。\n独占 server/modules/runs/capabilities/dispatch/**、server/modules/runs/tools/invocation-gate.ts、server/modules/runs/tools/call-recorder.ts、tests/interop/dispatch.test.ts、server/modules/runs/capabilities/authorization/**。协调追加 无。\n验收要求　调换参数、伪造 actor、撤权、插件升级、超时、断线、取消竞态、重复请求均不能多执行。拒绝后工具零副作用，允许后只落一次终态。\n验证命令　node --import tsx --test tests/interop/dispatch.test.ts tests/controlled-write-bash-approval.test.ts tests/permission-tiers-phase3.test.ts  &&  npm run check:architecture  &&  npx tsc --noEmit\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA06。"
+        },
+        {
+          "id": "m08-ia07",
+          "title": "IA07 · W2｜持久化原生会话绑定与委派记录",
+          "branchName": "interop/agent-bridge/feat/binding",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "server/db/schema/interop/**",
+            "server/db/repositories/interop/**",
+            "server/db/migrations/*interop*",
+            "server/modules/sessions/interop/**",
+            "tests/interop/binding.test.ts",
+            "server/db/mappers/interop/**"
+          ],
+          "sharedAppendPaths": ["server/db/connection.ts", "server/store.ts"],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/binding.test.ts tests/session-evidence-resume.test.ts",
+            "npm run check:architecture",
+            "npx tsc --noEmit"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-95 [atelier:interop-agent-bridge-binding]\n主单 ATELIER-88 · 前置 IA02（ATELIER-90）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/feat/binding。\n按最新迁移序号新增绑定、委派和消息去重记录，运行时单写。保存引擎、作用域、原生 ID 和非敏感配置引用；提供原子认领、删除、恢复及旧库读取接口，和 #87 核对序号。\n独占 server/db/schema/interop/**、server/db/repositories/interop/**、server/db/migrations/*interop*、server/modules/sessions/interop/**、tests/interop/binding.test.ts、server/db/mappers/interop/**。协调追加 server/db/connection.ts、server/store.ts。\n验收要求　旧库升级、备份恢复、重复导入、同一原生会话冲突、过期代次、删除和崩溃重开均有隔离 SQLite 测试。未知状态不重派，库和日志无令牌。\n验证命令　node --import tsx --test tests/interop/binding.test.ts tests/session-evidence-resume.test.ts  &&  npm run check:architecture  &&  npx tsc --noEmit\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA07。"
+        },
+        {
+          "id": "m08-ia08",
+          "title": "IA08 · W2｜实现 Codex App Server 会话驱动",
+          "branchName": "interop/agent-bridge/feat/codex",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "server/modules/runs/engines/codex/**",
+            "server/modules/gateway/codex-model-catalog.ts",
+            "server/infra/agent/codex/**",
+            "tests/interop/codex.test.ts"
+          ],
+          "sharedAppendPaths": [],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/codex.test.ts tests/gateway-models.test.ts",
+            "npm run check:architecture",
+            "npx tsc --noEmit"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-96 [atelier:interop-agent-bridge-codex]\n主单 ATELIER-88 · 前置 IA02（ATELIER-90）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/feat/codex。\n复用现有模型目录握手经验。实现长连接、分帧校验、恢复分页、增量、插话、原生审批、MCP 交互、取消及退出。隔离测试只用临时 HOME 和模拟 Responses。\n独占 server/modules/runs/engines/codex/**、server/modules/gateway/codex-model-catalog.ts、server/infra/agent/codex/**、tests/interop/codex.test.ts。协调追加 无。\n验收要求　在已测 CLI 0.180.0 上恢复同一线程、交错通知、审批拒绝、截断帧、断线、进程回收和 interrupted 终态均可复现。缺失 CLI 和不支持版本有明确降级。\n验证命令　node --import tsx --test tests/interop/codex.test.ts tests/gateway-models.test.ts  &&  npm run check:architecture  &&  npx tsc --noEmit\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA08。"
+        }
+      ]
+    },
+    {
+      "title": "M08 · W3 · 受控传输、运行调度与原子能力",
+      "tasks": [
+        {
+          "id": "m08-ia09",
+          "title": "IA09 · W3｜用标准 MCP 提供单会话受控工具",
+          "branchName": "interop/agent-bridge/feat/mcp-stdio",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "server/modules/runs/capabilities/stdio/**",
+            "server/infra/agent/interop-channel/**",
+            "tests/interop/mcp-stdio.test.ts"
+          ],
+          "sharedAppendPaths": [],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/mcp-stdio.test.ts tests/workbench-plugins-external-mcp-permissions.test.ts",
+            "npm run check:architecture",
+            "npx tsc --noEmit"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-97 [atelier:interop-agent-bridge-mcp-stdio]\n主单 ATELIER-88 · 前置 IA05（ATELIER-93）、IA06（ATELIER-94）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/feat/mcp-stdio。\n用现有 SDK 实现 stdio 子进程代理与 Linux 私有本地通道。服务端持有唯一工具实例，按连接绑定运行，支持 tools/list、tools/call、取消、输出上限和撤销。仅开放已验收能力。\n独占 server/modules/runs/capabilities/stdio/**、server/infra/agent/interop-channel/**、tests/interop/mcp-stdio.test.ts。协调追加 无。\n验收要求　标准 MCP 客户端可列、调、取消。过期、重放、其他会话、重连旧连接和未识别委派者不能写入。拒绝请求无副作用，断开后无锁、孤儿进程或明文凭据。\n验证命令　node --import tsx --test tests/interop/mcp-stdio.test.ts tests/workbench-plugins-external-mcp-permissions.test.ts  &&  npm run check:architecture  &&  npx tsc --noEmit\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA09。"
+        },
+        {
+          "id": "m08-ia10",
+          "title": "IA10 · W3｜在 Claude 专属装配前选择执行引擎",
+          "branchName": "interop/agent-bridge/refactor/runner",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "server/modules/runs/runner/**",
+            "server/modules/runs/engines/claude/**",
+            "server/modules/runs/sdk/runtime-adapter.ts",
+            "server/modules/runs/tools/hooks.ts",
+            "server/modules/runs/engines/router/**",
+            "tests/interop/runner.test.ts"
+          ],
+          "sharedAppendPaths": [],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/runner.test.ts tests/agent-runtime-adapter.test.ts tests/run-mcp-tools.test.ts",
+            "npm run check:architecture",
+            "npx tsc --noEmit"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-98 [atelier:interop-agent-bridge-runner]\n主单 ATELIER-88 · 前置 IA02（ATELIER-90）、IA05（ATELIER-93）、IA06（ATELIER-94）、IA07（ATELIER-95）、IA08（ATELIER-96）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/refactor/runner。\n将引擎选择放在 resume、原生子代理和 Bash 特有逻辑之前，保留 Claude 原路径。将事件映射到已有轨迹和取消处理，提供会话级工厂，不在 Runner 持有共享活动连接。与 #1、#64、#87 核对交界。\n独占 server/modules/runs/runner/**、server/modules/runs/engines/claude/**、server/modules/runs/sdk/runtime-adapter.ts、server/modules/runs/tools/hooks.ts、server/modules/runs/engines/router/**、tests/interop/runner.test.ts。协调追加 无。\n验收要求　同项目 Claude/Codex 并行无串流或抢占审批；切换模型不改引擎。重启、取消、计费未知、旧分叉及不支持操作各有断言。未接完整权限时生产入口保持关闭。\n验证命令　node --import tsx --test tests/interop/runner.test.ts tests/agent-runtime-adapter.test.ts tests/run-mcp-tools.test.ts  &&  npm run check:architecture  &&  npx tsc --noEmit\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA10。"
+        },
+        {
+          "id": "m08-ia11",
+          "title": "IA11 · W3｜补齐悬停、文档符号与诊断版本反馈",
+          "branchName": "interop/agent-bridge/feat/lsp",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "server/modules/runs/mcp-tools/lsp-tools.ts",
+            "server/modules/runs/mcp-tools/lsp/**",
+            "server/modules/lsp/manager/interop/**",
+            "tests/interop/lsp.test.ts",
+            "tests/interop/fixtures/lsp/**"
+          ],
+          "sharedAppendPaths": ["server/modules/runs/mcp-tools/disclosure-policy.ts"],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/lsp.test.ts tests/lsp-mcp-tools.test.ts tests/lsp-navigation-and-highlights.test.ts",
+            "npm run check:architecture",
+            "npx tsc --noEmit"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-99 [atelier:interop-agent-bridge-lsp]\n主单 ATELIER-88 · 前置 IA01（ATELIER-89）、IA05（ATELIER-93）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/feat/lsp。\n将已有 getHover 和 getDocumentSymbols 显式声明为受控只读工具。给诊断附带来源、新鲜度和可核对版本；缓存不等价于全项目。沿用 LspManager、工作区解析和取消。\n独占 server/modules/runs/mcp-tools/lsp-tools.ts、server/modules/runs/mcp-tools/lsp/**、server/modules/lsp/manager/interop/**、tests/interop/lsp.test.ts、tests/interop/fixtures/lsp/**。协调追加 server/modules/runs/mcp-tools/disclosure-policy.ts。\n验收要求　真实临时 TS 项目返回 TS2322，修复后刷新。悬停和符号可达，空、超时、缓存、工作树错配、越界路径和过期文档可区分，Markdown 不作指令执行。\n验证命令　node --import tsx --test tests/interop/lsp.test.ts tests/lsp-mcp-tools.test.ts tests/lsp-navigation-and-highlights.test.ts  &&  npm run check:architecture  &&  npx tsc --noEmit\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA11。"
+        },
+        {
+          "id": "m08-ia12",
+          "title": "IA12 · W3｜将现有共享终端保护扩展到外部引擎",
+          "branchName": "interop/agent-bridge/fix/terminal",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "server/modules/runs/mcp-tools/terminal/**",
+            "server/modules/runs/mcp-tools/terminal-tools.ts",
+            "server/modules/terminal/agent/**",
+            "tests/interop/terminal.test.ts"
+          ],
+          "sharedAppendPaths": [],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/terminal.test.ts tests/terminal-agent-input.test.ts tests/terminal-agent-observer.test.ts",
+            "npm run check:architecture",
+            "npx tsc --noEmit"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-100 [atelier:interop-agent-bridge-terminal]\n主单 ATELIER-88 · 前置 IA05（ATELIER-93）、IA06（ATELIER-94）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/fix/terminal。\n把终端快照和输入绑定会话与终端代次，明确子代理和来源不明时拒写。保留插件开关、忙碌、密码、人工接管与审批后复核。不要把 runInTab 当任意 shell 接口。\n独占 server/modules/runs/mcp-tools/terminal/**、server/modules/runs/mcp-tools/terminal-tools.ts、server/modules/terminal/agent/**、tests/interop/terminal.test.ts。协调追加 无。\n验收要求　隔离真实 PTY 完成附着、固定算术命令、快照和多终端等待。未附着、错会话、重试、只读、子代理、审批后切换和密码提示都零写入；终止等待不杀用户终端。\n验证命令　node --import tsx --test tests/interop/terminal.test.ts tests/terminal-agent-input.test.ts tests/terminal-agent-observer.test.ts  &&  npm run check:architecture  &&  npx tsc --noEmit\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA12。"
+        }
+      ]
+    },
+    {
+      "title": "M08 · W4 · 原生接入与跨引擎协作",
+      "tasks": [
+        {
+          "id": "m08-ia13",
+          "title": "IA13 · W4｜接通 Codex、MCP 和安装态进程生命周期",
+          "branchName": "interop/agent-bridge/feat/codex-host",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "server/runtime/interop/**",
+            "server/modules/runs/engines/codex/**",
+            "server/runtime/core-services.ts",
+            "server/modules/runs/engines/router/**",
+            "desktop/host/lifecycle/interop/**",
+            "scripts/linux/interop/**",
+            "tests/interop/codex-host.test.ts",
+            "server/http/interop/**",
+            "scripts/desktop/interop/**"
+          ],
+          "sharedAppendPaths": [
+            "server/app.ts",
+            "server/http/runtime-routes.ts",
+            "desktop/host/lifecycle/runtime.mts"
+          ],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/codex-host.test.ts tests/controlled-readonly-native.test.ts",
+            "npm run check:architecture",
+            "npx tsc --noEmit"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-101 [atelier:interop-agent-bridge-codex-host]\n主单 ATELIER-88 · 前置 IA09（ATELIER-97）、IA10（ATELIER-98）、IA11（ATELIER-99）、IA12（ATELIER-100）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/feat/codex-host。\n把受控代理注入当次 Codex，复用宿主数据锁和进程监督，提供受控新会话与能力查询 API。显式区分 Codex 原生工具和共享工具的实际审批覆盖，验证通过前限制开放档位。禁止写全局配置。 以 IA02 的完整路由契约给 IA17/18 提供测试夹具；稳定后交 IA16 串行接线。\n独占 server/runtime/interop/**、server/modules/runs/engines/codex/**、server/runtime/core-services.ts、server/modules/runs/engines/router/**、desktop/host/lifecycle/interop/**、scripts/linux/interop/**、tests/interop/codex-host.test.ts、server/http/interop/**、scripts/desktop/interop/**。协调追加 server/app.ts、server/http/runtime-routes.ts、desktop/host/lifecycle/runtime.mts。\n验收要求　无用户凭据临时根完成 CLI 建连、一次只读工具、拒绝及受控 PTY、断线和重启。同名 MCP 配置拒绝覆盖，缺二进制不阻塞旧会话。安装件定位代理且退出无孤儿进程。\n验证命令　node --import tsx --test tests/interop/codex-host.test.ts tests/controlled-readonly-native.test.ts  &&  npm run check:architecture  &&  npx tsc --noEmit\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA13。"
+        },
+        {
+          "id": "m08-ia14",
+          "title": "IA14 · W4｜接入一个可协商能力的 ACP 引擎",
+          "branchName": "interop/agent-bridge/feat/acp",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "server/modules/runs/engines/acp/**",
+            "server/infra/agent/acp/**",
+            "tests/interop/acp.test.ts"
+          ],
+          "sharedAppendPaths": ["package.json", "package-lock.json"],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/acp.test.ts",
+            "npm run check:architecture",
+            "npx tsc --noEmit"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-102 [atelier:interop-agent-bridge-acp]\n主单 ATELIER-88 · 前置 IA02（ATELIER-90）、IA09（ATELIER-97）、IA10（ATELIER-98）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/feat/acp。\n选定并锁定官方 TypeScript SDK 与一个明确版本的真实 CLI 样本。初始化协商后传入受控 MCP，处理 prompt、update、权限、取消、加载和缺失能力。默认不另开文件或终端旁路。\n独占 server/modules/runs/engines/acp/**、server/infra/agent/acp/**、tests/interop/acp.test.ts。协调追加 package.json、package-lock.json。\n验收要求　协议替身覆盖有无恢复、MCP 拒绝、未知请求、取消和权限撤销；记录真实 CLI 握手与工具可见性。无对应能力时界面能解释，不声称所有品牌兼容。\n验证命令　node --import tsx --test tests/interop/acp.test.ts  &&  npm run check:architecture  &&  npx tsc --noEmit\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA14。"
+        },
+        {
+          "id": "m08-ia15",
+          "title": "IA15 · W4｜实现同项目任务委派、回信和取消",
+          "branchName": "interop/agent-bridge/feat/collaboration",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "server/modules/runs/collaboration/**",
+            "server/modules/message-queue/interop/**",
+            "tests/interop/collaboration.test.ts"
+          ],
+          "sharedAppendPaths": [],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/collaboration.test.ts tests/session-evidence-resume.test.ts",
+            "npm run check:architecture",
+            "npx tsc --noEmit"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-103 [atelier:interop-agent-bridge-collaboration]\n主单 ATELIER-88 · 前置 IA02（ATELIER-90）、IA06（ATELIER-94）、IA07（ATELIER-95）、IA10（ATELIER-98）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/feat/collaboration。\n基于 IA07 原子认领，复用队列和执行槽。实现可授权的列表、派发、发送、等待、结果、状态、取消，区分接收与完成。仅分享显式摘要、文件引用和成果，独立处理子任务授权。\n独占 server/modules/runs/collaboration/**、server/modules/message-queue/interop/**、tests/interop/collaboration.test.ts。协调追加 无。\n验收要求　双向回信不重复执行。循环委派、跨项目、超预算、父取消、子失败、收件人忙、目录占用、重复消息和重启未知副作用都有确定结果。\n验证命令　node --import tsx --test tests/interop/collaboration.test.ts tests/session-evidence-resume.test.ts  &&  npm run check:architecture  &&  npx tsc --noEmit\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA15。"
+        }
+      ]
+    },
+    {
+      "title": "M08 · W5 · 组合与交互",
+      "tasks": [
+        {
+          "id": "m08-ia16",
+          "title": "IA16 · W5｜组合多引擎入口与受控协作工具",
+          "branchName": "interop/agent-bridge/feat/composition",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "server/runtime/interop/**",
+            "server/runtime/core-services.ts",
+            "server/modules/runs/mcp-tools/collaboration/**",
+            "server/modules/runs/mcp-tools/index.ts",
+            "server/modules/runs/engines/router/**",
+            "server/modules/runs/capabilities/catalog/**",
+            "server/http/interop/**",
+            "tests/interop/composition.test.ts",
+            "server/modules/message-queue/interop/**"
+          ],
+          "sharedAppendPaths": ["server/http/runtime-routes.ts", "scripts/checks/architecture.mts"],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/composition.test.ts tests/mcp-discovery.test.ts tests/run-mcp-tools.test.ts",
+            "npm run check:architecture",
+            "npx tsc --noEmit"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-104 [atelier:interop-agent-bridge-composition]\n主单 ATELIER-88 · 前置 IA13（ATELIER-101）、IA14（ATELIER-102）、IA15（ATELIER-103）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/feat/composition。\n协调接入 ACP、会话目标、诊断信封及协作服务。委派工具逐项注册和校验，不允许递归扩权。提供按范围过滤后的可见性与不可用原因，接通能力对账门禁。\n独占 server/runtime/interop/**、server/runtime/core-services.ts、server/modules/runs/mcp-tools/collaboration/**、server/modules/runs/mcp-tools/index.ts、server/modules/runs/engines/router/**、server/modules/runs/capabilities/catalog/**、server/http/interop/**、tests/interop/composition.test.ts、server/modules/message-queue/interop/**。协调追加 server/http/runtime-routes.ts、scripts/checks/architecture.mts。\n验收要求　Claude 与 Codex 双向交接并回传结果；ACP 不支持项不暴露。关闭各开关后恢复既有行为，授权主体不明则拒绝敏感入口。原生子代理和跨引擎任务没有互相冒用。\n验证命令　node --import tsx --test tests/interop/composition.test.ts tests/mcp-discovery.test.ts tests/run-mcp-tools.test.ts  &&  npm run check:architecture  &&  npx tsc --noEmit\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA16。"
+        },
+        {
+          "id": "m08-ia17",
+          "title": "IA17 · W5｜新建会话选择引擎并展示权限与工具状态",
+          "branchName": "interop/agent-bridge/feat/selector",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "frontend/src/features/chat/interop/**",
+            "frontend/src/use-query/interop/**",
+            "frontend/src/api/interop/**",
+            "frontend/src/features/chat/composer/engine-picker/**",
+            "shared/i18n/catalogs/interop/**",
+            "tests/interop/selector.test.ts"
+          ],
+          "sharedAppendPaths": [
+            "frontend/src/features/chat/composer/toolbar.tsx",
+            "shared/i18n/index.ts"
+          ],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/selector.test.ts",
+            "npm run check:architecture",
+            "npx tsc -p frontend/tsconfig.json",
+            "npm run check:ui",
+            "npm run check:i18n"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-105 [atelier:interop-agent-bridge-selector]\n主单 ATELIER-88 · 前置 IA07（ATELIER-95）、IA10（ATELIER-98）、IA13（ATELIER-101）、IA14（ATELIER-102）、IA15（ATELIER-103）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/feat/selector。\n按 IA02 API 样例开发引擎选择、模型联动、能力状态、审批来源、任务进度和取消。对已有会话提供带审阅摘要的新会话入口。复用 #80 会话归属，未集成时只依赖目标 ID。 提供经授权的新建/选择协作目标、发送、结果回看及不可用原因，消费 IA13 夹具，实际联调等 IA16。\n独占 frontend/src/features/chat/interop/**、frontend/src/use-query/interop/**、frontend/src/api/interop/**、frontend/src/features/chat/composer/engine-picker/**、shared/i18n/catalogs/interop/**、tests/interop/selector.test.ts。协调追加 frontend/src/features/chat/composer/toolbar.tsx、shared/i18n/index.ts。\n验收要求　隔离双会话草稿、流式、审批与取消。键盘和明暗双主题中英文下验证不可用、登录缺失、只读及隐藏能力。UI 不显示其他会话的工具或隐私数据。\n验证命令　node --import tsx --test tests/interop/selector.test.ts  &&  npm run check:architecture  &&  npx tsc -p frontend/tsconfig.json  &&  npm run check:ui  &&  npm run check:i18n\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA17。"
+        },
+        {
+          "id": "m08-ia18",
+          "title": "IA18 · W5｜把编辑器诊断精确投递到目标会话",
+          "branchName": "interop/agent-bridge/feat/editor-handoff",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "frontend/src/components/code/monaco-lsp/commands.ts",
+            "frontend/src/components/code/monaco-lsp/handoff/**",
+            "frontend/src/components/code/monaco-lsp/__tests__/handoff.test.ts",
+            "frontend/src/app/plugins/host-sdk/diagnostic-handoff/**",
+            "shared/i18n/catalogs/diagnostic-handoff/**",
+            "tests/interop/editor-handoff.test.ts"
+          ],
+          "sharedAppendPaths": ["shared/i18n/index.ts"],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/editor-handoff.test.ts frontend/src/components/code/monaco-lsp/__tests__/ai-fix-prompt.test.ts",
+            "npm run check:architecture",
+            "npx tsc -p frontend/tsconfig.json",
+            "npm run check:ui",
+            "npm run check:i18n"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-106 [atelier:interop-agent-bridge-editor-handoff]\n主单 ATELIER-88 · 前置 IA02（ATELIER-90）、IA11（ATELIER-99）、IA13（ATELIER-101）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/feat/editor-handoff。\n从现有直接发给 AI 路径捕获目标会话、工作树、模型版本和选中诊断。提供当前或新会话目标、预览和过期提示；只带批准片段。适配空闲、运行中与需排队三种状态。 与 IA17 只共享 IA02 的目标类型，禁止依赖其未合并代码。\n独占 frontend/src/components/code/monaco-lsp/commands.ts、frontend/src/components/code/monaco-lsp/handoff/**、frontend/src/components/code/monaco-lsp/__tests__/handoff.test.ts、frontend/src/app/plugins/host-sdk/diagnostic-handoff/**、shared/i18n/catalogs/diagnostic-handoff/**、tests/interop/editor-handoff.test.ts。协调追加 shared/i18n/index.ts。\n验收要求　切换焦点、目标删除、未保存内容、旧版本、重复点击和非 LSP marker 不串发、不抹草稿。成功后可按路径重新查询并区分陈旧缓存。双语双主题验证。\n验证命令　node --import tsx --test tests/interop/editor-handoff.test.ts frontend/src/components/code/monaco-lsp/__tests__/ai-fix-prompt.test.ts  &&  npm run check:architecture  &&  npx tsc -p frontend/tsconfig.json  &&  npm run check:ui  &&  npm run check:i18n\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA18。"
+        }
+      ]
+    },
+    {
+      "title": "M08 · W6 · 桌面与故障验收",
+      "tasks": [
+        {
+          "id": "m08-ia19",
+          "title": "IA19 · W6｜验证 Linux 安装态跨引擎完整用户流程",
+          "branchName": "interop/agent-bridge/test/acceptance",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "tests/e2e/interop/**",
+            "scripts/e2e/interop/**",
+            "docs/evidence/agent-interop/acceptance/**",
+            "tests/interop/acceptance.test.ts"
+          ],
+          "sharedAppendPaths": [],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/acceptance.test.ts",
+            "npm run check:architecture",
+            "npm run check",
+            "npm test",
+            "npm run desktop:build",
+            "npm run check:bundle"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-107 [atelier:interop-agent-bridge-acceptance]\n主单 ATELIER-88 · 前置 IA16（ATELIER-104）、IA17（ATELIER-105）、IA18（ATELIER-106）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/test/acceptance。\n真实 Electron 窗口验证引擎选择、编辑器报错、授权终端、插件工具、跨引擎协作、撤权及重启。记录进程、延迟、内存和输入负载。复用有效门禁，协调 Wave 收尾。只提交测试和证据，缺陷退回归属卡。\n独占 tests/e2e/interop/**、scripts/e2e/interop/**、docs/evidence/agent-interop/acceptance/**、tests/interop/acceptance.test.ts。协调追加 无。\n验收要求　分别标注模拟传输、真实 CLI、实际模型、安装件。错误→修复→复查，拒绝或停止后无二次执行。全链路零错投、零越权、零孤儿；未获授权的真实模型验证列为未验。\n验证命令　node --import tsx --test tests/interop/acceptance.test.ts  &&  npm run check:architecture  &&  npm run check  &&  npm test  &&  npm run desktop:build  &&  npm run check:bundle\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA19。"
+        },
+        {
+          "id": "m08-ia20",
+          "title": "IA20 · W6｜验证能力缺口、权限隔离、故障清理与回退",
+          "branchName": "interop/agent-bridge/test/resilience",
+          "executor": "local-worktree",
+          "exclusivePaths": [
+            "tests/interop/faults/**",
+            "docs/evidence/agent-interop/resilience/**",
+            "docs/guides/agent-interop-recovery.md",
+            "tests/interop/resilience.test.ts"
+          ],
+          "sharedAppendPaths": [],
+          "verificationCommands": [
+            "node --import tsx --test tests/interop/resilience.test.ts tests/workbench-plugins-external-mcp-permissions.test.ts tests/terminal-agent-input.test.ts",
+            "npm run check:architecture"
+          ],
+          "dependsOnTaskIds": [],
+          "promptText": "ATELIER-108 [atelier:interop-agent-bridge-resilience]\n主单 ATELIER-88 · 前置 IA16（ATELIER-104）、IA17（ATELIER-105）、IA18（ATELIER-106）。先核对 Plane 状态和负责人，未合入验收的前置不解锁。分支 interop/agent-bridge/test/resilience。\n独立审查权限和取消，注入连接断开、迟到回执、插件更新、权限降低、磁盘恢复和工具碰撞。复核目录差异及受影响项目；演练按引擎停用和备份恢复。\n独占 tests/interop/faults/**、docs/evidence/agent-interop/resilience/**、docs/guides/agent-interop-recovery.md、tests/interop/resilience.test.ts。协调追加 无。\n验收要求　同命令换参数、跨会话复用、审批后撤权、未知执行结果、无响应进程和版本不匹配全部可复现。旧 Claude 会话可继续，未确认副作用无自动重放；保留原始日志和处置手册。\n验证命令　node --import tsx --test tests/interop/resilience.test.ts tests/workbench-plugins-external-mcp-permissions.test.ts tests/terminal-agent-input.test.ts  &&  npm run check:architecture\n按仓库规则先写红测，交付可复现证据、回退办法、实际 Base/SHA、工作树与 PR。未授权不得推送、调用付费模型或发布。 见 docs/agent-interop.md、docs/agent-interop-tasks.md §IA20。"
+        }
+      ]
+    }
+  ]
+}

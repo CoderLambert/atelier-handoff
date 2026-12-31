@@ -1,0 +1,183 @@
+{
+  "base": "35d04dc57b3c77c871eba73706fce12b9745cce2",
+  "scope": "仅直接注册函数，生命周期/安装记录为替身。项目启用并授予清单权限，不执行业务方法。",
+  "hostPermissions": [
+    "workbench.terminal.isAvailable",
+    "workbench.terminal.runInTab",
+    "workbench.files.openPreview",
+    "workbench.files.readContent",
+    "workbench.files.saveContent",
+    "workbench.files.getRawUrl",
+    "workbench.editorExtensions.read",
+    "workbench.editorExtensions.write",
+    "workbench.setEditorKeymapMode",
+    "workbench.git.isAvailable",
+    "workbench.git.openPanel",
+    "workbench.git.openDiff",
+    "workbench.browser.isAvailable",
+    "workbench.browser.openUrl"
+  ],
+  "actions": [
+    ["git.pull", null],
+    ["git.aiCommit", "open_git_ai_commit"],
+    ["git.push", null],
+    ["git.latestCommit", null],
+    ["git.askCommit", null],
+    ["git.refresh", null],
+    ["terminal.new", null],
+    ["terminal.clear", null],
+    ["browser.newTab", null],
+    ["browser.reload", null],
+    ["schedule.new", null],
+    ["schedule.refresh", null],
+    ["sideChat.new", null],
+    ["plugins.updateAllLocal", null],
+    ["workbench.openPanel", "open_workbench_panel"],
+    ["workbench.openSnippetStudio", "open_snippet_studio"]
+  ],
+  "manifests": [
+    {
+      "id": "community.agent-guard",
+      "version": "2.0.0",
+      "storage": [],
+      "worker": [
+        ["agent_guard_policy", "tools.getPolicy", "read"],
+        ["agent_guard_audit_log", "tools.listAudit", "read"]
+      ]
+    },
+    {
+      "id": "community.api-studio",
+      "version": "1.0.0",
+      "storage": [],
+      "worker": [
+        ["api_list_endpoints", "tools.listEndpoints", "read"],
+        ["api_get_endpoint", "tools.getEndpoint", "read"],
+        ["api_send_request", "tools.sendRequest", "approval"],
+        ["api_run_collection", "tools.runCollection", "approval"],
+        ["api_list_schemas", "tools.listSchemas", "read"],
+        ["api_get_schema", "tools.getSchema", "read"],
+        ["api_schema_usages", "tools.schemaUsages", "read"]
+      ]
+    },
+    {
+      "id": "community.code-explorer-ide",
+      "version": "2.1.0",
+      "storage": [],
+      "worker": [
+        ["code_explorer_list_files", "tools.listFiles", "read"],
+        ["code_explorer_search", "tools.searchCode", "read"]
+      ]
+    },
+    {
+      "id": "community.git-release-pilot",
+      "version": "2.0.0",
+      "storage": [],
+      "worker": [
+        ["git_release_summary", "tools.releaseSummary", "read"],
+        ["git_release_preview_changelog", "release.previewChangelog", "read"],
+        ["git_release_write_changelog", "release.writeChangelog", "approval"]
+      ]
+    },
+    {
+      "id": "community.notify-hub",
+      "version": "2.0.0",
+      "storage": [],
+      "worker": []
+    },
+    {
+      "id": "community.project-memory",
+      "version": "2.2.2",
+      "storage": [],
+      "worker": [
+        ["memory_remember", "tools.remember", "approval"],
+        ["memory_recall", "tools.recall", "read"],
+        ["memory_list", "tools.list", "read"],
+        ["memory_forget", "tools.forget", "approval"]
+      ]
+    },
+    {
+      "id": "community.task-runner",
+      "version": "2.1.0",
+      "storage": [],
+      "worker": [
+        ["list_project_tasks", "tools.listTasks", "read"],
+        ["run_project_script", "tools.runScript", "approval"],
+        ["get_last_task_output", "tools.getLastOutput", "read"]
+      ]
+    },
+    {
+      "id": "community.todo-kanban",
+      "version": "1.1.0",
+      "storage": [
+        ["todo_list", ["list"]],
+        ["todo_upsert", ["upsert"]],
+        ["todo_move", ["get", "upsert"]],
+        ["todo_delete", ["delete"]]
+      ],
+      "worker": []
+    }
+  ],
+  "registered": {
+    "edit": [
+      "todo_list",
+      "todo_upsert",
+      "todo_move",
+      "todo_delete",
+      "agent_guard_policy",
+      "agent_guard_audit_log",
+      "api_list_endpoints",
+      "api_get_endpoint",
+      "api_send_request",
+      "api_run_collection",
+      "api_list_schemas",
+      "api_get_schema",
+      "api_schema_usages",
+      "code_explorer_list_files",
+      "code_explorer_search",
+      "git_release_summary",
+      "git_release_preview_changelog",
+      "git_release_write_changelog",
+      "memory_remember",
+      "memory_recall",
+      "memory_list",
+      "memory_forget",
+      "list_project_tasks",
+      "run_project_script",
+      "get_last_task_output"
+    ],
+    "readonly": [
+      "todo_list",
+      "todo_move",
+      "agent_guard_policy",
+      "agent_guard_audit_log",
+      "api_list_endpoints",
+      "api_get_endpoint",
+      "api_list_schemas",
+      "api_get_schema",
+      "api_schema_usages",
+      "code_explorer_list_files",
+      "code_explorer_search",
+      "git_release_summary",
+      "git_release_preview_changelog",
+      "memory_recall",
+      "memory_list",
+      "list_project_tasks",
+      "get_last_task_output"
+    ],
+    "disabled": []
+  },
+  "fixtures": {
+    "crossType": {
+      "duplicated": "memory_remember",
+      "storage": 1,
+      "worker": 4,
+      "registered": ["memory_remember", "memory_recall", "memory_list", "memory_forget"]
+    },
+    "twoPlugins": {
+      "declared": 8,
+      "registered": 4,
+      "firstOwner": "Save or update a project memory entry (rule, ADR, pitfall, command, or note) in Project Memory.",
+      "reversedFirstOwner": "Second owner of this tool"
+    }
+  }
+}
