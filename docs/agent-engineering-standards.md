@@ -82,36 +82,21 @@
 ### 6. 并行分支拆分、TDD、UI 实测与独立代码审查闭环
 
 - **严格 TDD（`test-driven-development`）**：行为变更与新功能必须先写失败单测（红灯），再写最小实现（绿灯），最后重构。
-- **UI 三层 Skill 与无头 Chrome 双主题验收**：凡涉及 UI 改动，遵循 `DESIGN.md`、`product-ui-architecture`、`ui-selection-controls`、`ui-ux-interaction-audit`，并在无头 Chromium 下完成明暗双主题真实 DOM 渲染与截图验证（Console 0 报错）。
-- **独立代码审查（`agy-review` / `independent-code-review`）**：推送前须对完整修改文件执行独立只读审查（含公共契约/默认注册表全仓反查与三维度红队对抗挑刺），清零 Critical / Important 问题后再提交推送。
+- **UI 三层 Skill 与无头 Chrome 双主题验收**：凡涉及 UI 改动，遵循 `DESIGN.md`、`product-ui-architecture`、`ui-selection-controls`、`ui-ux-interaction-audit`，按 [AGENTS.md](../AGENTS.md) 判断视觉影响。布局、主题或交互呈现变化时，在 Chromium 下完成明暗双主题真实 DOM 渲染与截图验证（Console 0 报错）。
+- **独立代码审查（`agy-review` / `independent-code-review`）**：按 [AGENTS.md](../AGENTS.md) 确定需要独立审查的变更，推送前对其执行独立只读审查（含公共契约/默认注册表全仓反查与三维度红队对抗挑刺），清零 Critical / Important 问题后再提交推送。
 - **并行波次拆分防偏移与先样板后并行**：使用并行分支编排工作台批量拆分与导入任务时，遵循 [并行分支编排任务拆分与防偏移规范](./branch-wave-task-splitting-guide.md)（3 段分支分组命名、正交 `exclusivePaths`、`devStandards` 自动注入与草稿人工启动）；对 `>= 3` 个同类模块重构/拆分任务，先跑 1 个样板验收并修正模板再批量并行。
 - **规则机械化下沉**：凡可静态拦截的重复规范优先沉入 `scripts/checks/`、`oxlint` 或 `ast-rules`，并定期精简冗余文字说明。
 
 ---
 
-## 三、Agent 提交前强制自检清单（Pre-Push Checklist）
+## 三、提交与合并自检
 
-每次提交推送前，必须按顺序在本地跑通以下检查，全部通过后再 `git push`：
+遵循 [AGENTS.md](../AGENTS.md) 的按需验证原则。先核对已有证据，再补缺项。
 
-```bash
-# 0. 并发合入场景的 origin/main 漂移预检（若主干在共享区前进，先同步基线再验）
-git fetch origin main && git merge-tree --write-tree origin/main HEAD > /dev/null
-
-# 1. 格式对齐与检查（CI 第一道门禁）
-npm run format && npm run format:check
-
-# 2. 全量架构、Oxlint（含循环依赖与 React/A11y/Node 规则）、查询边界、i18n、UI 语义与 5 份 tsconfig（含 noUnusedLocals）
-npm run check
-
-# 3. 文件维护头检查（对比目标基线分支）
-npm run check:headers -- --base origin/main
-
-# 4. 桌面主进程 + 预加载 + 前端生产构建（核对无 [INEFFECTIVE_DYNAMIC_IMPORT] 且分包体积正常）
-npm run desktop:build
-
-# 5. 相关后端与前端单元测试（CI 会跑完整 npm test 与 Electron Terminal 冒烟）
-npx tsx --test tests/architecture-boundaries.test.ts tests/database-boundaries.test.ts tests/attachment-document-reader.test.ts tests/session-fork-sdk.test.ts
-npm run test:frontend
-```
+1. **确定影响范围**。检查实际差异、直接调用方和对应测试。纯说明改动核对格式、链接及规则一致性。钩子、脚本、配置等可执行行为改变时，验证受影响的执行路径。
+2. **局部验证**。只对改动文件运行 Oxfmt 和适用的 Oxlint，按需运行对应领域类型检查与单测。仅在影响构建产物或验收明确要求时构建对应目标。避免全仓写格式、无关测试和例行桌面构建。
+3. **复用证据**。保留命令、覆盖范围、对应版本或差异、退出码与输出。相关代码、依赖、配置和运行输入一致才复用。缺失、失败、跳过或环境不匹配的项不能计为通过。已有全量结果覆盖的单项无需再跑，静态门禁不能代替行为测试。
+4. **提交与推送**。检查待提交范围及 `git diff --cached --check`。让已启用的 [pre-commit](../.githooks/pre-commit) 和 [pre-push](../.githooks/pre-push) 执行各自门禁。钩子未启用时按同一范围补齐缺失的验证，禁止跳过强制检查。
+5. **合并前**。核对 PR 的目标、源提交和最新基线。并发合入时用 `git fetch origin main` 和 `git merge-tree --write-tree origin/main HEAD` 检查漂移与冲突，并核对基线增量是否影响本次调用链、共享契约、依赖或配置。无相关变化时复用分支结果，不另建工作树、重装依赖或重跑整批测试。存在交叉影响、实际冲突或证据不足时验证受影响的合并结果，无法界定影响范围时扩大回归。
 
 > 若本地沙盒存在明确的环境限制（如无法启动 Chromium 或沙盒文件系统权限限制），不得放宽生产安全校验；须将全量测试结果与已知沙盒限制做差集比对——任何清单外的新增失败一律视为真实回归并阻断合入。多分支 Wave 全部合入 `main` 后，补跑一次全量后端单测 + `npm run desktop:build` + `npm run check:bundle` 兜底。

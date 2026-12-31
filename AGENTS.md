@@ -9,16 +9,17 @@
   - `npm run format:check`：Oxfmt 格式检查（仅改少数文件时可用 `npx oxfmt --check <files>`）。
   - `npm run check:lint`：Oxlint 全仓静态检查与循环依赖门禁（编辑后优先运行 `npx oxlint <变更文件>` 做亚秒级写后自愈）。
   - `npm run check`：全量门禁（`check:architecture`、`check:deps`、`check:query`、`check:type-safety`、`check:i18n`、`check:ui`、`check:lint:type-aware`、`check:knip`、`tsc`、`check:desktop`、`check:tools`、`check:plugins`；债务下降时用 `npm run check:knip:update` 收紧基线）。
-  - **小功能 / 小修复精简快车道（默认）**：仅涉及单个模块、插件或局部交互的小改动，不必每次跑全仓全量门禁或重型审查流程。直接跑定向检查即可：`npx oxfmt --write/--check <变更文件>` + `npx oxlint <变更文件>` + 对应域单项门禁（如插件改动跑 `npm run check:ui && npm run build:plugins && npm run check:plugins`；前端改动跑 `tsc -p frontend/tsconfig.json && npm run check:ui && npm run check:architecture`；后端改动跑 `tsc --noEmit && npm run check:architecture`）+ `npm run check:headers -- --base main` + 受影响的单测文件（`node --import tsx --test <test-files>`）。复用现有样式且无布局变动时，可跳过独立审查子代理与双主题浏览器截图；仅在大型功能、跨层架构重构、安全/权限边界变更或明显布局改版时跑全量 `npm run check`、独立审查与真实浏览器双主题验收。
-  - `npm run check:headers -- --base <基线提交>`：文件维护头检查（无参数时仅检 `git diff --cached`）。
-  - `npm run hooks:install`：启用仓内只读 `.githooks/pre-commit`（提交前校验 `check:headers`、`check:ui`、`check:architecture`）与 `.githooks/pre-push`（推送前运行全量 `npm run check` 与 `npm run check:headers -- --base origin/main`）。GitHub `dependency-checks.yml` 已改为仅 `workflow_dispatch` 手动触发，合并 PR 前以本地全量门禁通过为准。
+  - **默认按影响范围验证**。纯文档或规则说明只核对差异、格式和相关引用。局部代码变更只做变更文件格式、静态检查、对应领域门禁和受影响测试。大型功能、跨层重构、安全或权限边界变化、明显布局改版保留全量门禁与独立审查。界面验收按实际视觉影响安排，复用原样式且无布局变化可省略双主题截图。
+  - **复用有效结果**。相关代码及依赖、配置、运行环境和输入未变，且有可核对的通过记录时，直接复用。修复后只重跑失败项和受影响项。换会话、提交、推送、建 PR 和合并本身不触发手动重跑。按[提交与合并自检](docs/agent-engineering-standards.md#三提交与合并自检)核对基线变化和证据缺口。
+  - `npm run check:headers` 默认检查暂存区，未提交文件用 `-- --files <文件...>`，已提交范围用 `-- --base <基线提交>`。按实际范围选一种，避免把零文件当作通过。
+  - `npm run hooks:install` 启用仓内只读钩子。提交前自动检查维护头、UI、i18n 和架构，推送前按钩子规则执行全量门禁和维护头检查或文档快车道。已启用的钩子负责对应检查，不提前手动重复执行，不绕过钩子。合并前核对实际通过记录，缺项才补。
   - `npm test`：后端与前端单测；`npm run build`：前端生产构建。
   - `npm run desktop`：开发桌面（随 Git 检出自动重建）；`npm run desktop:build`：桌面全量构建；`npm run desktop:update-local`：本机菜单版一键更新。
 - **Git 概览输出**：若环境已安装 `rtk`（或 `"$HOME/.local/bin/rtk"`），查状态/日志/统计可优先用 `rtk git …`；未安装或需完整/机器可读输出时直接用 `git`。不启用改写命令的 Hook。
 
 ## 编辑前
 
-1. **重要技术决策先调研后记录**：遵循[调研与决策规则](.claude/rules/technical-decisions.md)，查官方文档与成熟开源源码，将取舍、依据、回退路径与验证计划写入 `docs/decisions/` 再动手。
+1. **按需调研**。同一任务沿用已读且未变化的规则、任务快照和技术决策，只补查与当前操作有关的变化。已有方案能覆盖时直接复用。**重要技术决策先调研后记录**：遵循[调研与决策规则](.claude/rules/technical-decisions.md)，查官方文档与成熟开源源码，将取舍、依据、回退路径与验证计划写入 `docs/decisions/` 再动手。
 2. **明确本轮范围与验收**：动工前说明用户可执行操作、涉及进程与验收方式；仅提交已验证且属于本任务的改动。
 3. **按改动范围读取领域规则**（支持 `paths` 的 Agent 会按路径自动加载，其他 Agent 与子代理按表手动读取；跨层改动同时遵循所有命中规则）：
 
@@ -67,9 +68,10 @@
 
 ## 验收收尾（过程 review 与文件维护）
 
+- **Plane 进度同步**。沿用已确认可用的 Plane 入口和任务编号，身份、状态或权限有变化时重新核对。相邻节点可合并回写，只补充新增结果、阻塞或下一步，避免重复粘贴整份记录。
 - **开发过程 review**：每个完整功能验收后，按[开发过程 review](docs/development-process-review.md)在执行日志记录简短反思，交付流程中发现的重复操作、多余等待或状态误报一并记录证据与改进项。
 - **公共契约反查与波次兜底**：改动公共契约、默认注册表（LSP / builtin skills / MCP 白名单）或核心运行时，合并前须全仓反查既有调用方与测试基线，并按[Agent 工程开发与防回归规范](docs/agent-engineering-standards.md)做 `origin/main` 漂移预检与 Wave 结束全量回归（已知沙盒限制按差集核对，清单外 0 容忍）。
-- **文件维护头**：每个完整功能验收后，对职责或关键实现变化的文件更新维护头（`@file`、`@implementation`、`@updated`），再跑 `npm run check:headers -- --base <变更前提交>`。支持后台只读子代理的环境可派发单批整理建议由主会话核对写入，不支持时由主会话直接更新，不绑定特定模型或外部 CLI。细则见[文件维护规则](docs/file-maintenance.md)。
+- **文件维护头**：每个完整功能验收后，对职责或关键实现变化的文件更新维护头（`@file`、`@implementation`、`@updated`），按上文选取覆盖实际变更的维护头检查。支持后台只读子代理的环境可派发单批整理建议由主会话核对写入，不支持时由主会话直接更新，不绑定特定模型或外部 CLI。细则见[文件维护规则](docs/file-maintenance.md)。
 
 ## 归属、权限和交接
 
