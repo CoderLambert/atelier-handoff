@@ -1,7 +1,7 @@
 /**
  * @file 组合会话输入编辑器、补全、草稿上下文与发送操作。
- * @implementation 连接 useComposerController 与各聚焦子组件（header、extensions、toolbar、footer），保证单一职责与清晰边界。
- * @updated 2026-12-29T00:28:00-08:00
+ * @implementation 连接编辑器与工具栏，以草稿保存本轮或新会话的记忆选择。
+ * @updated 2027-01-01T01:07:00+08:00
  */
 import { composerTextLimit } from '@shared/sessions/message-quotes';
 import { cn } from '@components/ui/utils';
@@ -190,6 +190,11 @@ export function Composer(props: ComposerProps) {
           }}
           enhancement={enhancement}
           advisorTrigger={ctrl.advisorSlot.trigger}
+          memory={{
+            newSession,
+            sessionDisabled: snapshot.session.memoryDisabled,
+            onChange: (memoryPause) => onDraftChange((prev) => ({ ...prev, memoryPause })),
+          }}
           advisoryLocked={ctrl.advisorSlot.advisoryLocked}
           nativeConflict={ctrl.advisorSlot.nativeConflict}
           mode={caps.mode}

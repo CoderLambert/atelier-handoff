@@ -1,7 +1,7 @@
 /**
  * @file 验证输入策略、草稿引用和键盘分派。
- * @implementation 用内存快照、固定引用标识与确定的键盘事件覆盖边界，不访问浏览器和运行时。
- * @updated 2026-11-27T18:34:46+08:00
+ * @implementation 用内存快照、引用标识与键盘事件验证输入规则和记忆停用时的插话边界。
+ * @updated 2027-01-01T01:06:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -133,6 +133,20 @@ test('readonly completion removes incompatible retained tools without rewriting 
     text: '',
     extensionSelections: [{ id: 'mcp', version: 1, tools: ['read'] }],
   });
+});
+
+test('insertion requires the same automatic memory setting as the running turn', () => {
+  const active = run('running');
+  const paused = { ...active, memoryDisabled: true } as const;
+  const pause = { ...draft, memoryPause: 'turn' } as const;
+  assert.equal(selectComposerPolicy({ ...snapshot, runs: [active] }, pause).insertRunId, undefined);
+  assert.equal(selectComposerPolicy({ ...snapshot, runs: [paused] }, draft).insertRunId, undefined);
+  assert.equal(selectComposerPolicy({ ...snapshot, runs: [paused] }, pause).insertRunId, active.id);
+  const fixed = { ...session, memoryDisabled: true } as const;
+  assert.equal(
+    selectComposerPolicy({ ...snapshot, session: fixed, runs: [paused] }, draft).insertRunId,
+    active.id,
+  );
 });
 
 test('composer and queue choose their respective active run and share insertability rules', () => {

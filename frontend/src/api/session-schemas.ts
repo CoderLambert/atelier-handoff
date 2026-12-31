@@ -1,7 +1,7 @@
 /**
  * @file 提供前端 API 响应中会话、工作区、消息队列与快照的结构化校验 Schema。
- * @implementation 面向服务端 JSON 线协议做前向兼容校验（z.looseObject），避免对历史持久化会话施加输入表单约束。
- * @updated 2026-12-14T21:10:00-08:00
+ * @implementation 校验会话自动记忆停用、单轮草稿偏好与工作区快照，兼容无停用记录的旧会话。
+ * @updated 2027-01-01T01:04:00+08:00
  */
 import { z } from 'zod';
 import { installedExternalPluginSchema, pluginPreferencesSchema } from '@shared/plugins';
@@ -71,6 +71,7 @@ const composerReferenceWireSchema: z.ZodType<ComposerReference> = z.looseObject(
 });
 
 const draftWireSchema: z.ZodType<Draft> = z.looseObject({
+  memoryPause: z.literal('turn').optional(),
   text: z.string(),
   composerReferences: z.array(composerReferenceWireSchema).optional(),
   messageQuotes: z.array(messageQuoteWireSchema).optional(),
@@ -113,6 +114,7 @@ export const sessionSchema: z.ZodType<Session> = z.looseObject({
   inheritedMessages: z.array(inheritedMessageSchema).optional(),
   creatingFork: z.literal(true).optional(),
   createdFromDraft: z.literal(true).optional(),
+  memoryDisabled: z.literal(true).optional(),
   origin: z.literal('schedule').optional(),
   planMode: sessionPlanModeWireSchema.optional(),
   title: z.string(),

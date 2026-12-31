@@ -1,12 +1,13 @@
 /**
  * @file examples/plugins/project-memory/src/worker/rpc.ts
- * @implementation 报告构建版本并串行处理记忆写入，规则预检取得有序快照后在队列外查项目来源，未确认偏好不进入工具与提示词。
- * @updated 2027-01-01T00:55:00+08:00
+ * @implementation 串行读写与版本回查，区分学习与召回，向宿主返回有界明细和兼容文本。
+ * @updated 2027-01-01T01:03:00+08:00
  */
 
 import { pluginVersion } from '../manifest';
 import { parseRememberCommandArgs, renderMarkdownDocument } from './markdown';
 import { buildPromptContext, searchMemories } from './search';
+import { inspectRevisions } from './recall-report';
 import { checkRule } from './rule-advisor';
 import {
   bridge,
@@ -60,6 +61,9 @@ async function dispatch(method: string, params: unknown): Promise<unknown> {
     case 'ping':
       await ensureLoaded();
       return { ok: true, pluginId: PLUGIN_ID, version: pluginVersion, ...buildStateSummary() };
+
+    case 'memory.inspect':
+      return inspectRevisions((await ensureLoaded()).items, params);
 
     case 'memory.list': {
       await ensureLoaded();
@@ -265,12 +269,15 @@ async function dispatch(method: string, params: unknown): Promise<unknown> {
       try {
         await ensureLoaded();
         const inputText = typeof input.inputText === 'string' ? input.inputText : '';
-        if (getStore().autoInject && observePreference(input, getStore().items))
+        if (
+          getStore().autoInject &&
+          (input.learn === undefined || input.learn === true) &&
+          observePreference(input, getStore().items)
+        )
           bridge.emitEvent('memory.updated', {});
-        const context = buildPromptContext(inputText);
-        return { context };
+        return buildPromptContext(inputText);
       } catch {
-        return { context: '' };
+        return { context: '', memory: null };
       }
     }
 

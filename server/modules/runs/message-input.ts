@@ -1,7 +1,7 @@
 /**
  * @file 定义提交会话消息和持久队列意图的校验契约。
- * @implementation 共用请求 schema，记录排队时的授权指纹，并兼容旧队列记录中可选的执行器、Skill 范围和 Skill ID。
- * @updated 2026-11-30T14:25:00+08:00
+ * @implementation 共用消息和排队请求校验，保留本轮停用记忆与授权指纹，兼容旧记录缺省字段。
+ * @updated 2027-01-01T01:02:30+08:00
  */
 import { z } from 'zod';
 import { channelQueueRouteSchema } from '#shared/channels/channels.js';
@@ -16,6 +16,7 @@ import { gatewayModelId } from '#server/modules/gateway/index.js';
 export const executorSchema = z.enum(['native-v1', 'project-v1']);
 export const sessionMessageInput = z.object({
   text: z.string().trim().min(1).max(composerTextLimit),
+  memoryDisabled: z.literal(true).optional(),
   purpose: z.enum(['plan-proposal', 'compact']).optional(),
   mode: z.enum(['readonly', 'edit']).default('readonly'),
   model: gatewayModelId.optional(),

@@ -1,8 +1,9 @@
 /**
  * @file 有序对话与旧历史共用的气泡、消息页脚、审批及运行结果。
- * @implementation 保留消息操作与时间格式，校验最近用户消息对应的验收回执，按成果 ID 和指纹展示已核对的版本。
- * @updated 2026-12-25T09:10:00-08:00
+ * @implementation 在本轮首条消息上下文展示记忆依据，保留消息操作、时间格式与验收回执验证。
+ * @updated 2027-01-01T01:06:00+08:00
  */
+import { MemoryTraceButton } from './memory-trace';
 import { useMemo } from 'react';
 import { Activity, File, FileCode2, Folder, RotateCcw, Shield } from 'lucide-react';
 import type { Message, Permission, Run, ToolCall } from '@shared/types';
@@ -231,7 +232,15 @@ function FormattedUserMessage({ text }: { text: string }) {
   return <>{parts}</>;
 }
 
-function MessageContext({ run, attachments }: { run: Run; attachments: RunSlice['attachments'] }) {
+function MessageContext({
+  run,
+  attachments,
+  initial,
+}: {
+  initial: boolean;
+  run: Run;
+  attachments: RunSlice['attachments'];
+}) {
   const { t } = useUiTranslation('chat');
   const extensionRefs = (run.extensions || []).map((extension) => ({
     key: `extension:${extension.id}`,
@@ -240,11 +249,18 @@ function MessageContext({ run, attachments }: { run: Run; attachments: RunSlice[
       name: extension.name,
     }),
   }));
-  return run.contextPaths.length ||
+  const trace = initial && run.projectId && run.memoryTrace;
+  return trace ||
+    run.contextPaths.length ||
     extensionRefs.length ||
     run.attachmentIds.length ||
     run.advisor ? (
     <ul className="message-context" aria-label={t('conversation.context')}>
+      {trace && run.projectId ? (
+        <li>
+          <MemoryTraceButton key={run.id} projectId={run.projectId} runId={run.id} trace={trace} />
+        </li>
+      ) : null}
       {run.advisor ? (
         <li key={`advisor:${run.advisor.id}:${run.advisor.hash}`}>
           <AdvisorSnapshotPill advisor={run.advisor} />
@@ -338,18 +354,22 @@ export function ChatApproval({
 }
 
 export function UserMessageBubble({
+  initial = true,
   text,
   run,
   attachments,
   contextRestarted,
-}: Pick<RunSlice, 'run' | 'attachments' | 'contextRestarted'> & { text: string }) {
+}: Pick<RunSlice, 'run' | 'attachments' | 'contextRestarted'> & {
+  text: string;
+  initial?: boolean;
+}) {
   const { t } = useUiTranslation('chat');
   return (
     <div className="user-message-bubble">
       <div className="message-text">
         <FormattedUserMessage text={text} />
       </div>
-      {run ? <MessageContext run={run} attachments={attachments} /> : null}
+      {run ? <MessageContext initial={initial} run={run} attachments={attachments} /> : null}
       {contextRestarted ? (
         <p className="message-placeholder">{t('conversation.branchRestored')}</p>
       ) : null}

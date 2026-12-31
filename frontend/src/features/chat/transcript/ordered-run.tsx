@@ -1,7 +1,7 @@
 /**
  * @file 按运行时到达顺序展示思考过程、正文、工具和可见通知。
- * @implementation 从单轮切片投影思考块、正文、工具和通知，复用对话页脚与摘要，并比较实体引用以隔离历史渲染。
- * @updated 2026-12-15T13:20:00+08:00
+ * @implementation 组合有序工具、正文和通知，记忆证据只关联本轮初始输入，实时插话不重复展示。
+ * @updated 2027-01-01T01:06:00+08:00
  */
 import { memo, useCallback, useId, useMemo, useState, type ReactNode } from 'react';
 import { ChevronRight, Sparkles } from 'lucide-react';
@@ -229,6 +229,7 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
   const latestContentOrder = rows.findLast(
     (row) => row.kind === 'text' || row.kind === 'user',
   )?.order;
+  const firstUser = rows.find((row) => row.kind === 'user');
   const latestRowKey = rows.at(-1)?.key;
   const scheduleCards = useMemo(
     () =>
@@ -342,6 +343,7 @@ export const OrderedRun = memo(function OrderedRun(props: OrderedTurnProps) {
                   />
                 ) : (
                   <UserMessageBubble
+                    initial={firstUser === row}
                     text={row.text}
                     run={run}
                     attachments={attachments}

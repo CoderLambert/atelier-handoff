@@ -1,7 +1,7 @@
 /**
  * @file 调用外部插件隔离后端 Worker 的 JSON-RPC 方法。
- * @implementation 封装 POST /api/plugins/:pluginId/worker/call 传输与响应校验，供沙箱 Bridge 与页面按需调用。
- * @updated 2026-12-17T17:15:00+08:00
+ * @implementation 封装插件 Worker 调用与响应校验，支持取消按需回查。
+ * @updated 2027-01-01T01:06:00+08:00
  */
 import { useMutation } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -16,9 +16,11 @@ export async function callExternalPluginWorker(
   method: string,
   params?: unknown,
   projectId?: string | null,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const res = await api(`/api/plugins/${encodeURIComponent(pluginId)}/worker/call`, {
     method: 'POST',
+    signal,
     body: {
       method,
       params: params ?? null,

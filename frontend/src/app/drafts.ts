@@ -1,7 +1,7 @@
 /**
  * @file 管理会话草稿、运行偏好与消息提交。
- * @implementation 引入按会话单调递增的 revision 收敛 store/pendingLocal/localStorage/服务端四副本写入竞争，防止旧版本覆盖新草稿，并统一从 storage-keys 读取存储键。
- * @updated 2026-12-26T02:22:00-06:00
+ * @implementation 按会话版本协调本地与服务端草稿，自动记忆停用随提交参与幂等判断，收到回执后消费单轮选择。
+ * @updated 2027-01-01T01:04:00+08:00
  */
 import {
   composerTextLimit,
@@ -166,6 +166,9 @@ function localDraft(id: string): Partial<Draft> {
 function persistedDraft(draft: Draft): Draft {
   return {
     text: draft.text,
+    ...(draft.memoryPause === 'turn' || draft.memoryPause === 'session'
+      ? { memoryPause: draft.memoryPause }
+      : {}),
     ...(draft.composerReferences?.length ? { composerReferences: draft.composerReferences } : {}),
     ...(draft.messageQuotes?.length ? { messageQuotes: draft.messageQuotes } : {}),
     contextPaths: draft.contextPaths,
@@ -195,6 +198,7 @@ export function readDraft(id: string, server?: Draft): Draft {
     // A complete local draft can explicitly clear either saved preference.
     ...(local.mode
       ? {
+          memoryPause: local.memoryPause,
           approvalMode: local.approvalMode,
           executionPreference: local.executionPreference,
           model: local.model,
@@ -361,7 +365,8 @@ export async function submitDraft(
     (draft.executionPreference === 'native-v1' && (!nativeExecution || readonlyProfile))
       ? 'project-v1'
       : draft.executionPreference;
-  const { messageQuotes, composerReferences, ...input } = draft;
+  const { messageQuotes, composerReferences, memoryPause, ...input } = draft;
+  const disableSessionMemory = !workspaceFree && isNewSessionDraft(id) && memoryPause === 'session';
   const slashSelection = leadingSlashSelection(input.text, composerReferences);
   const extensionSelections = slashSelection
     ? [
@@ -393,6 +398,7 @@ export async function submitDraft(
       }
     : {
         ...input,
+        ...(memoryPause ? { memoryDisabled: true } : {}),
         text,
         extensionSelections,
         ...(slashSelection && sideChatMode !== 'discussion'
@@ -409,7 +415,7 @@ export async function submitDraft(
           ? { maxSearchChargeFen: parseSearchChargeLimit(searchChargeLimit ?? '0') }
           : {}),
       };
-  const fingerprint = JSON.stringify(payload);
+  const fingerprint = JSON.stringify({ payload, disableSessionMemory });
   if (save.attempt?.fingerprint !== fingerprint)
     save.attempt = { fingerprint, key: crypto.randomUUID() };
   const attempt = save.attempt;
@@ -420,6 +426,7 @@ export async function submitDraft(
     await save.write;
     const result = await send({
       sessionId: id,
+      ...(disableSessionMemory ? { disableSessionMemory: true } : {}),
       body: {
         ...payload,
         ...(plan ? { expectedPlanModeVersion: plan.expectedVersion } : {}),
@@ -447,6 +454,9 @@ export async function submitDraft(
                   draft.extensionSelections?.some((selection) => selection.id === id),
               ),
       });
+    } else if (memoryPause === 'turn' && readDraft(id, server).memoryPause === 'turn') {
+      // Typing may have advanced the revision while this turn was in flight.
+      updateDraft(id, (current) => ({ ...current, memoryPause: undefined }), server);
     }
     save.attempt = undefined;
     return result;

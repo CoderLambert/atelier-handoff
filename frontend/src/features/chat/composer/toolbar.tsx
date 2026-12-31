@@ -1,9 +1,9 @@
 /**
  * @file 组合会话输入编辑器底部工具栏（左侧命令/增强/顾问入口与右侧模式/模型/语音/发送控件）。
- * @implementation 从 composer.tsx 抽离的纯视图工具栏组件，复用现有 Button、ModelPicker、VoiceInputButton 等控件。
- * @updated 2026-12-29T00:28:00-08:00
+ * @implementation 组合命令、增强、自动记忆与顾问入口，并复用宿主模式、模型和发送控件。
+ * @updated 2027-01-01T01:07:00+08:00
  */
-import type { ReactNode, RefObject } from 'react';
+import type { ComponentProps, ReactNode, RefObject } from 'react';
 import { ArrowUp, Plus } from 'lucide-react';
 import type { Draft, ReasoningEffort, Run } from '@shared/types';
 import type { SideChatMode } from '@shared/sessions/side-chat';
@@ -14,6 +14,7 @@ import { ComposerModeSelector } from '../mode-selector';
 import { ModelPicker } from '../model-picker/model-picker';
 import { canLiveSwitchRunPermissionMode, type ComposerMode } from '../run/mode';
 import { SideChatToggle, type SideChatToggleProps } from '../side-chat-toggle';
+import { MemoryPauseMenu } from './memory-pause-menu';
 import { ComposerStopButton } from './stop-button';
 import { VoiceInputButton } from '../voice-input-button';
 import { AppTooltip } from '@components/ui/tooltip';
@@ -31,6 +32,7 @@ export interface ComposerToolbarProps {
   onToggleCommandMenu: () => void;
   enhancement: ReturnType<typeof useTextEnhancement>;
   advisorTrigger: ReactNode;
+  memory: Omit<ComponentProps<typeof MemoryPauseMenu>, 'disabled' | 'value'>;
   advisoryLocked: boolean;
   nativeConflict: boolean;
   mode: ComposerMode;
@@ -72,6 +74,7 @@ export function ComposerToolbar({
   onToggleCommandMenu,
   enhancement,
   advisorTrigger,
+  memory,
   advisoryLocked,
   nativeConflict,
   mode,
@@ -134,6 +137,13 @@ export function ComposerToolbar({
           <TextEnhanceAction action={enhancement} compact />
         ) : null}
         {sideChatToggle ? <SideChatToggle {...sideChatToggle} /> : null}
+        {!workspaceFree && !discussion && !transientCommand && (
+          <MemoryPauseMenu
+            {...memory}
+            value={draft.memoryPause}
+            disabled={archived || submitting}
+          />
+        )}
         {advisorTrigger}
       </div>
       <div className="composer-toolbar-right">

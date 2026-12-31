@@ -1,7 +1,7 @@
 /**
  * @file 定义运行实例、工具调用、审批权限、交付物与运行事件的领域类型与 Schema。
- * @implementation 描述运行生命周期状态、计划步骤、用量统计、工具调用与审批记录，并导出 artifactSchema 与 runEventSchema。
- * @updated 2026-12-29T00:50:00-08:00
+ * @implementation 描述运行的记忆选择、生命周期状态、计划步骤、用量统计、工具调用与审批记录，并导出 artifactSchema 与 runEventSchema。
+ * @updated 2027-01-01T01:03:00+08:00
  */
 import { z } from 'zod';
 import type { RunAdvisorSnapshot } from '../advisors/index.js';
@@ -12,6 +12,7 @@ import type { RunScheduleMeta } from '../schedules.js';
 import type { RunTranscript } from '../sessions/ordered-transcript.js';
 import type { LivePlan, PlanProposal } from '../sessions/session-commands.js';
 import type { QueuedSessionMessage } from '../sessions/types.js';
+import type { MemoryTrace } from './memory.js';
 import type { BashExecution } from './bash-execution.js';
 import type { ContextUsage } from './context-usage.js';
 import type { ApprovalMode } from './permission-tier.js';
@@ -55,6 +56,8 @@ export interface Usage {
 }
 
 export interface Run {
+  memoryDisabled?: true;
+  memoryTrace?: MemoryTrace;
   purpose?: 'plan-proposal' | 'compact';
   sideChat?: { mode: 'discussion' | 'project' | 'promoted'; routeKey: string };
   literalInitialPrompt?: true;
