@@ -1,8 +1,10 @@
 /**
  * @file 构造单次运行所需的运行时工具权限、系统提示词与 SDK 连接启动参数，并入队首轮提示词。
- * @implementation 在首轮提示中区分原始任务与宿主指令，记录记忆组装与输入流读取两个时点。
- * @updated 2027-01-01T01:06:00+08:00
+ * @implementation 项目记忆选定后独立选择个人默认值，记录记忆组装与输入流读取两个时点。
+ * @updated 2027-01-01T01:21:00+08:00
  */
+import type { PersonalMemory } from '#shared/memory/personal.js';
+import { selectPersonalMemory, createPersonalMemoryService } from '#server/modules/memory/index.js';
 import { matchReasonSchema } from '#shared/run/memory.js';
 import { randomUUID } from 'node:crypto';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -27,6 +29,18 @@ import type { AgentRunContext, LiveRun } from './types.js';
 type RunToolsAssembly = ReturnType<typeof assembleRunTools>;
 type RunPlanning = ReturnType<typeof createRunPlanning>;
 type PluginRunHooks = ReturnType<typeof createPluginRunHooks>;
+
+export function bindRunMemory(
+  store: AgentRunContext['store'],
+  runId: string,
+  projectId: string | null,
+) {
+  return {
+    readPersonal: projectId ? () => createPersonalMemoryService(store).read(projectId) : undefined,
+    recordMemory: (memoryTrace: NonNullable<Run['memoryTrace']>) =>
+      store.update('runs', runId, { memoryTrace }),
+  };
+}
 
 export async function startRunRuntimeSession(params: {
   runtimeAdapter: AgentRuntimeAdapter;
@@ -69,6 +83,7 @@ export async function startRunRuntimeSession(params: {
   turn: LiveTurnCoordinator;
   onTimeout: () => void;
   pluginHooks?: PluginRunHooks;
+  readPersonal?: () => PersonalMemory;
   recordMemory?: (trace: NonNullable<Run['memoryTrace']>) => void;
   signal: AbortSignal;
   inputText: string;
@@ -203,6 +218,7 @@ export async function startRunRuntimeSession(params: {
   const loadRules = !resumeExisting && !workspaceFree && !proposal && !run.sideChat;
   const projectInstructions = loadRules ? projectInstructionContext(workingDirectory) : '';
   let trace: Run['memoryTrace'];
+  let projectMemory = '';
   const pluginPromptContext = await pluginHooks?.beforePromptAssemble(
     {
       inputText,
@@ -223,12 +239,30 @@ export async function startRunRuntimeSession(params: {
         !run.extensions?.length &&
         !hasSelectedSkill &&
         run.prompt === inputText,
-      onMemory: (value) => {
+      onMemory: (value, included) => {
+        projectMemory = included ?? '';
         trace = value;
       },
     },
     signal,
   );
+  const personal =
+    params.readPersonal && !signal.aborted && !workspaceFree && !proposal
+      ? selectPersonalMemory({
+          read: params.readPersonal,
+          run,
+          task: run.prompt,
+          projectMemory,
+          projectRules: () =>
+            loadRules ? projectInstructions : projectInstructionContext(workingDirectory),
+        })
+      : undefined;
+  if (personal) {
+    trace = {
+      ...(trace ?? { status: 'checked', entries: [], omitted: 0, sdkRead: false }),
+      personal: personal.trace,
+    };
+  }
   const record = (sdkRead: boolean) => {
     if (trace && !signal.aborted) {
       try {
@@ -240,6 +274,7 @@ export async function startRunRuntimeSession(params: {
   };
   turn.enqueueInitialPrompt(
     buildInitialPrompt({
+      personalContext: personal?.body,
       pluginPromptContext,
       native,
       mode: run.mode,
@@ -263,7 +298,8 @@ export async function startRunRuntimeSession(params: {
     images,
     promptMessageId,
     run.literalInitialPrompt,
-    trace?.status === 'legacy' ||
+    personal?.body ||
+      trace?.status === 'legacy' ||
       trace?.entries.some(({ reason }) => matchReasonSchema.safeParse(reason).success)
       ? () => record(true)
       : undefined,

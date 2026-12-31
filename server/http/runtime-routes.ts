@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
- * @implementation 聚合核心领域路由并保持匹配顺序，避免顶层 app.ts 超过热点行数上限。
- * @updated 2026-12-27T10:52:00-08:00
+ * @implementation 按领域绑定宿主端口，个人偏好先于通用项目路由匹配。
+ * @updated 2027-01-01T01:20:00+08:00
  */
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
 import type {
@@ -22,7 +22,7 @@ import type { CommitAnalysisSessions, DevelopmentWorktrees } from '#server/modul
 import type { EditorExtensionsHostServices } from '#server/modules/editor-extensions/index.js';
 import type { LspManager } from '#server/modules/lsp/index.js';
 import type { ProjectService } from '#server/modules/projects/index.js';
-import type { RunControls, StartRun } from '#server/modules/runs/index.js';
+import { createRunQueries, type RunControls, type StartRun } from '#server/modules/runs/index.js';
 import { createSideChats } from '#server/modules/sessions/index.js';
 import type { ScheduleScheduler, ScheduleService } from '#server/modules/schedules/index.js';
 import type { AdvisorService } from '#server/modules/advisors/index.js';
@@ -55,7 +55,7 @@ import { createPermissionRoutes } from './permissions/routes.js';
 import { createExternalPluginAssetRoute } from './plugins/asset-route.js';
 import { createPluginRoutes } from './plugins/routes.js';
 import { listHiddenSessionIds } from '#server/infra/store/scope-providers.js';
-import { createRunQueries } from '#server/modules/runs/index.js';
+import { createPersonalMemoryRoutes } from './memory/routes.js';
 import { createRunRoutes } from './runs/routes.js';
 import { AppError } from '#shared/errors.js';
 import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
@@ -294,6 +294,7 @@ export function buildRuntimeRoutes(deps: {
       isShuttingDown: deps.isShuttingDown,
       ...(deps.lsp.editorExtensions ? { editorExtensions: deps.lsp.editorExtensions } : {}),
     }),
+    createPersonalMemoryRoutes(deps, resolveProjectRoot),
     deps.projectRoute,
     createSessionDeletionRoutes(deps.deletion, desktopNative),
     ...(desktopNative ? [createSideChatRoutes(createSideChats(deps))] : []),

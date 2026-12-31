@@ -1,7 +1,7 @@
 /**
  * @file 验证核心前端响应契约 Schema 对服务端真实载荷与兼容边界的解析行为。
- * @implementation 覆盖 Extension、AgentCard 与 ConfigInfo 结构化响应校验，确保历史存储或非表单约束载荷不被误拒。
- * @updated 2026-12-26T12:42:00+08:00
+ * @implementation 覆盖个人偏好、Extension、AgentCard 与 ConfigInfo 结构化响应校验，确保历史存储或非表单约束载荷不被误拒。
+ * @updated 2027-01-01T01:19:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -17,6 +17,7 @@ import { extensionMutationItemResponseSchema } from '@/use-query/extensions/use-
 import { lspDocumentHighlightSchema } from '@shared/lsp';
 import { PLUGIN_WS_SUBPROTOCOL, pluginWsTicketResponseSchema } from '@shared/plugins';
 import { lspDocumentHighlightsResponseSchema } from '../lsp';
+import { personalMemoryResponseSchema, personalPreviewResponseSchema } from '../personal-memory';
 import { configInfoSchema } from '../types';
 import {
   attachmentResponseSchema,
@@ -651,4 +652,25 @@ test('logStreamMetaSchema and logStreamOutputPageSchema preserve forward-compati
     extra: 'kept',
   });
   assert.equal((page as Record<string, unknown>).extra, 'kept');
+});
+
+test('personal preferences preserve response extensions and reject unknown behaviors', () => {
+  const profile = {
+    revision: 1,
+    projectRevision: 0,
+    enabled: true,
+    choices: ['research'],
+    future: 1,
+  };
+  const preview = { available: true, choices: ['english'], future: 2 };
+  assert.deepEqual(personalMemoryResponseSchema.parse(profile), profile);
+  assert.deepEqual(personalPreviewResponseSchema.parse(preview), preview);
+  assert.equal(
+    personalMemoryResponseSchema.safeParse({ ...profile, choices: ['raw text'] }).success,
+    false,
+  );
+  assert.equal(
+    personalPreviewResponseSchema.safeParse({ ...preview, available: 0 }).success,
+    false,
+  );
 });

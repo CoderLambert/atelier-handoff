@@ -1,6 +1,6 @@
 /**
  * @file 定义对话流、消息、回溯与会话窗口双语词条。
- * @implementation 维护会话、记忆依据与消息操作双语词条。
+ * @implementation 维护会话、项目及个人记忆依据与消息操作双语词条。
  * @updated 2027-01-01T01:06:00+08:00
  */
 export const chatConversation = {
@@ -15,7 +15,16 @@ export const chatConversation = {
   ],
   'memory.sdk': ['SDK 已读取本轮输入', 'SDK read the turn input'],
   'memory.assembled': ['已组装，尚未确认 SDK 读取', 'Assembled, SDK read unconfirmed'],
-  'memory.none': ['未加入项目记忆', 'No project memories added'],
+  'memory.none': ['未加入记忆', 'No memories added'],
+  'memory.personalSource': [
+    '本机个人偏好 · 版本 {{version}}',
+    'Personal preferences on this device · Version {{version}}',
+  ],
+  'memory.personalIncluded': ['已加入 · 个人默认值', 'Included · Personal default'],
+  'memory.personalCovered': [
+    '未加入 · 项目已有相关要求',
+    'Skipped · Project guidance takes priority',
+  ],
   'memory.disabled': ['本轮已停用自动记忆', 'Automatic memory disabled for this turn'],
   'memory.excluded': ['当前运行模式不使用项目记忆', 'Project memory is unavailable in this mode'],
   'memory.paused': ['项目已暂停自动提供', 'Automatic recall paused for this project'],
