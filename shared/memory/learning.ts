@@ -1,7 +1,7 @@
 /**
  * @file 定义项目学习状态、授权和候选反馈协议。
  * @implementation 只存固定行为、信号、会话与请求摘要及时间窗，不接受模型生成的自由指令。
- * @updated 2027-01-01T01:44:00+08:00
+ * @updated 2027-01-01T01:51:00+08:00
  */
 import { z } from 'zod';
 import { personalChoiceSchema as choice, personalChoicesSchema } from './personal.js';
@@ -15,7 +15,6 @@ export const learningConclusionSchema = z.strictObject({
   explicit: z.boolean(),
   confidence: z.number().min(0).max(1),
 });
-export type LearningConclusion = z.infer<typeof learningConclusionSchema>;
 const evidence = learningConclusionSchema
   .omit({ confidence: true })
   .extend({ session: hash, at: epoch });
