@@ -1,7 +1,7 @@
 /**
  * @file 对话轮次导航锚点、高亮跳转与划词引用样式。
  * @implementation 从 turn-nav-and-queue.css 按单一职责拆分，保持原有级联顺序，并避让代码块顶栏操作区。
- * @updated 2026-12-27T21:08:00-08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 .chat-turn-nav-anchor {
   position: sticky;
@@ -15,7 +15,7 @@
 }
 
 .chat-conversation:has(.chat-turn-nav-anchor) .message-thread {
-  padding-top: 36px;
+  padding-top: 32px;
 }
 
 .chat-turn-nav {

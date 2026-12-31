@@ -1,10 +1,11 @@
 /**
  * @file 侧边栏容器、搜索区与基础壳层样式。
- * @implementation 从 shell-and-toolbar.css 按单一职责拆分，保持原有级联顺序。
- * @updated 2026-12-26T18:35:00-08:00
+ * @implementation 项目条与会话标题对齐，导航列容器宽度驱动会话行的元信息收纳。
+ * @updated 2027-01-01T02:14:35+08:00
  */
 .atelier-sidebar {
   --sidebar-surface: var(--ui-sidebar);
+  --sidebar-gutter: 8px;
   --sidebar-row-hover: color-mix(in srgb, var(--ui-accent) 72%, transparent);
   --sidebar-row-selected: var(--ui-selected);
   display: flex;
@@ -12,32 +13,55 @@
   gap: 0;
   width: 100%;
   height: 100%;
-  padding: 0 8px 4px;
+  padding: 0 var(--sidebar-gutter) 4px;
   overflow: hidden;
   background: var(--sidebar-surface);
   color: var(--ui-sidebar-foreground);
-  border-inline-end: 0;
+  container: session-sidebar / inline-size;
 }
 
-.atelier-sidebar .sidebar-toolbar {
+.sidebar-project-bar,
+.sidebar-toolbar {
   display: flex;
   flex: none;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  height: 48px;
-  padding-inline: 2px;
-  border-block-end: 0;
-}
-
-.atelier-sidebar .sidebar-toolbar[data-search-open='true'] {
-  padding-inline: 0;
-}
-
-.sidebar-toolbar-actions {
-  display: flex;
-  align-items: center;
   gap: 4px;
+}
+
+.sidebar-project-bar {
+  height: 52px;
+  margin-inline: calc(-1 * var(--sidebar-gutter));
+  padding-inline: var(--sidebar-gutter);
+  border-block-end: 1px solid var(--ui-border-subtle);
+}
+
+.sidebar-project-picker {
+  flex: 1;
+  justify-content: flex-start;
+  color: var(--ui-sidebar-foreground);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.sidebar-project-picker > [data-icon='inline-start'] {
+  color: var(--ui-primary);
+}
+
+.sidebar-project-picker > [data-icon='inline-end'] {
+  color: var(--ui-muted-foreground);
+  inline-size: 12px;
+}
+
+.sidebar-toolbar {
+  height: 56px;
+  padding-inline: 4px;
+}
+
+@media (max-height: 850px) {
+  .sidebar-project-bar {
+    height: 44px;
+  }
 }
 
 .atelier-sidebar .sidebar-search {

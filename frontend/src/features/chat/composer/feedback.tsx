@@ -1,19 +1,27 @@
 /**
- * @file 渲染输入框底部的状态栏、右下角对话额度条、插件扩展工具槽位、快捷键说明、错误提示与隐藏文件选择器。
- * @implementation 聚合输入框下方辅助区域，左侧展示运行状态与插件槽位，右侧挂载 ContextUsagePopover 对话额度条。
- * @updated 2026-12-29T00:28:00-08:00
+ * @file 提供输入反馈与文件选择，连接对话额度和插件扩展槽位。
+ * @implementation 将运行与错误反馈置于输入框上方，并通过会话槽位渲染用量与插件。
+ * @updated 2027-01-01T02:14:35+08:00
  */
-import type { RefObject } from 'react';
+import type { ComponentProps, RefObject } from 'react';
+import { SessionControlSlot } from '@components/session-controls/session-control-slot';
 import type { Run } from '@shared/types';
 import { LazyPluginSlotHost } from '@/app/plugins';
 import { useUiTranslation } from '@/i18n';
-import type { SessionUsageSummary } from '../context/session-quota';
-import { ContextUsagePopover, type ContextUsageSample } from '../context/usage-popover';
+import { ContextUsagePopover } from '../context/usage-popover';
 import type { ComposerMode } from '../run/mode';
 import { ComposerInputHelp } from './help';
 import { ComposerRunStatus } from './run-status';
 
-export function ComposerFooter({
+export function ComposerUsage(props: ComponentProps<typeof ContextUsagePopover>) {
+  return (
+    <SessionControlSlot name="usage">
+      <ContextUsagePopover {...props} />
+    </SessionControlSlot>
+  );
+}
+
+export function ComposerFeedback({
   scopedId,
   dragging,
   dropAllowed,
@@ -33,10 +41,6 @@ export function ComposerFooter({
   errorText,
   archived,
   projectUnavailable,
-  sessionId,
-  contextSample,
-  sessionUsage,
-  compactDisabled = false,
   fileInput,
   fileAccept,
   onFilesSelected,
@@ -60,10 +64,6 @@ export function ComposerFooter({
   errorText?: string;
   archived: boolean;
   projectUnavailable: boolean;
-  sessionId?: string;
-  contextSample?: ContextUsageSample;
-  sessionUsage?: SessionUsageSummary;
-  compactDisabled?: boolean;
   fileInput: RefObject<HTMLInputElement | null>;
   fileAccept: string;
   onFilesSelected: (files: FileList | null) => void;
@@ -83,26 +83,18 @@ export function ComposerFooter({
 
   return (
     <>
-      <div className="composer-status-dock">
-        <div className="composer-status-dock-left">
-          <ComposerRunStatus
-            dragging={dragging}
-            dropAllowed={dropAllowed}
-            submitting={submitting}
-            busy={busy}
-            stopping={stopping}
-            status={runStatus}
-          />
+      <div className="composer-feedback">
+        <ComposerRunStatus
+          dragging={dragging}
+          dropAllowed={dropAllowed}
+          submitting={submitting}
+          busy={busy}
+          stopping={stopping}
+          status={runStatus}
+        />
+        <SessionControlSlot name="plugins">
           <LazyPluginSlotHost slotId="composer-toolbar" />
-        </div>
-        {contextSample || sessionUsage ? (
-          <ContextUsagePopover
-            sample={contextSample}
-            sessionUsage={sessionUsage}
-            sessionId={sessionId}
-            compactDisabled={compactDisabled}
-          />
-        ) : null}
+        </SessionControlSlot>
       </div>
       <ComposerInputHelp
         id={scopedId('input-help')}
@@ -112,7 +104,7 @@ export function ComposerFooter({
         insertRunId={insertRunId}
       />
       {modeNotice ? (
-        <p className="mt-1 px-1 text-xs text-muted-foreground" role="status">
+        <p className="composer-mode-notice" role="status">
           {modeNotice}
         </p>
       ) : null}

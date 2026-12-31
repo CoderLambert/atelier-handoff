@@ -1,8 +1,9 @@
 /**
  * @file 渲染会话页右上角顶栏的 session-topbar 插件槽位与全屏代码工作台快切胶囊入口。
- * @implementation 采用紧凑零换行胶囊展示「</> 代码工作台 · N [Alt+\]」，实时汇总 ide-main 已打开标签与槽位贡献数（tabular-nums），并并排托管外部插件注册的 session-topbar 贡献项。
- * @updated 2026-12-29T22:40:00-08:00
+ * @implementation 保留代码工作台快捷入口与标签数，将 session-topbar 扩展贡献托管到会话更多操作区。
+ * @updated 2027-01-01T02:14:35+08:00
  */
+import { SessionControlSlot } from '@components/session-controls/session-control-slot';
 import { useSyncExternalStore } from 'react';
 import { Code2 } from 'lucide-react';
 import { Button } from '@components/ui/button';
@@ -36,11 +37,13 @@ export function SessionTopbarEntry({ projectId, onOpenWorkbench }: SessionTopbar
 
   return (
     <div className="wb-topbar-entry" data-workbench-topbar-entry="true">
-      <LazyPluginSlotHost
-        slotId="session-topbar"
-        projectId={projectId}
-        className="wb-topbar-slot-items"
-      />
+      <SessionControlSlot name="plugins">
+        <LazyPluginSlotHost
+          slotId="session-topbar"
+          projectId={projectId}
+          className="wb-topbar-slot-items"
+        />
+      </SessionControlSlot>
       <AppTooltip content={t('workbench.openButtonAria')}>
         <Button
           type="button"

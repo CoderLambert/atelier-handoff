@@ -1,7 +1,7 @@
 /**
  * @file 展示当前运行及历史消息中的任务清单。
  * @implementation 根据传入步骤展示完成数量和任务状态。输入区用按钮展开清单，历史清单随运行摘要展开。
- * @updated 2026-11-27T19:30:00+08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { useId, useState } from 'react';
 import { Check, ChevronDown, Circle, CircleDot, ListChecks } from 'lucide-react';
@@ -19,21 +19,23 @@ export function TaskPlan({
   steps,
   defaultOpen = false,
   embedded = false,
+  compact = false,
 }: {
   steps: readonly Step[];
   defaultOpen?: boolean;
   embedded?: boolean;
+  compact?: boolean;
 }) {
   const { t } = useUiTranslation('chat');
   const id = useId();
   const [manualOpen, setManualOpen] = useState<boolean>();
-  const open = embedded || (manualOpen ?? defaultOpen);
+  const open = compact || embedded || (manualOpen ?? defaultOpen);
   const completed = steps.filter((step) => step.status === 'completed').length;
   const counts = { completed, count: steps.length };
 
   return (
     <div className="chat-task-plan">
-      {embedded ? (
+      {compact ? null : embedded ? (
         <p className="run-history-section-label">
           {t('plan.label')}
           <span className="chat-task-plan-count">{t('plan.count', counts)}</span>

@@ -1,7 +1,7 @@
 /**
  * @file 提供会话运行模式选择。
- * @implementation 根据桌面本机能力、智能体约束与只读顾问接管状态显示可用选项或锁定态提示。
- * @updated 2026-12-15T00:55:00-08:00
+ * @implementation 根据本机能力与会话约束展示可用选项，并在紧凑输入栏用工具提示说明当前模式。
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { BookOpen, FilePenLine, Lock, Monitor, Shield, Sparkles } from 'lucide-react';
@@ -82,7 +82,6 @@ export function ComposerModeSelector({
             data-mode="advisory-locked"
             aria-label={`${t('mode.advisoryLocked')} · ${lockedTooltip}`}
             aria-describedby={helpId}
-
             onClick={(event) => event.preventDefault()}
           >
             <Lock className="size-3.5 shrink-0" aria-hidden="true" />
@@ -108,18 +107,20 @@ export function ComposerModeSelector({
             onModeChange(value);
         }}
       >
-        <SelectTrigger
-          size="sm"
-          className="composer-mode-trigger"
-          data-mode={mode}
-          aria-label={t('mode.label')}
-          aria-describedby={helpId}
-        >
-          <SelectValue>
-            <Icon data-icon="inline-start" aria-hidden="true" />
-            {t(selected.labelKey)}
-          </SelectValue>
-        </SelectTrigger>
+        <AppTooltip content={t(selected.labelKey)} side="top">
+          <SelectTrigger
+            size="sm"
+            className="composer-mode-trigger"
+            data-mode={mode}
+            aria-label={t('mode.label')}
+            aria-describedby={helpId}
+          >
+            <SelectValue>
+              <Icon data-icon="inline-start" aria-hidden="true" />
+              {t(selected.labelKey)}
+            </SelectValue>
+          </SelectTrigger>
+        </AppTooltip>
         <SelectContent position="popper" align="end" sideOffset={4}>
           <SelectGroup>
             <SelectLabel>{t('mode.saved')}</SelectLabel>

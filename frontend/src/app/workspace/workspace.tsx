@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
- * @implementation 组合导航、查询缓存、表驱动工作区面板与统一快捷键宿主，将中心区视图、对话主体、快捷键组装、输入框焦点和面板插槽委托给独立子模块。
- * @updated 2026-12-29T23:14:00+08:00
+ * @implementation 组合单一会话顶栏插槽与消息区，复用工作台面板切换和快捷键宿主，保持右侧工具在插槽作用域之外。
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { channelAssistantProjectId } from '@shared/channels/channels';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -12,7 +12,8 @@ import { useUpgradeSessionAgent } from '@/use-query/sessions/use-upgrade-session
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
 import { useWorkspaceEvents } from '@/use-query/workspace/use-workspace-events';
-import { HOST_PLUGIN_IDS } from '../panels/registry';
+import { SessionControlsProvider } from '@components/session-controls/session-control-slot';
+import { BUILTIN_PANEL_IDS, HOST_PLUGIN_IDS } from '../panels/registry';
 import { WorkspaceRightPanel } from '../panels/workspace-right-panel';
 import { useWorkspacePanel } from '../panels/use-workspace-panel';
 import { WorkbenchHostFrame, WorkspacePluginChrome, useIsWorkbenchAgentDocked } from '../plugins';
@@ -45,7 +46,6 @@ export default function Workspace() {
       {t('loading')}
     </p>
   );
-
   const dispatch = useAppDispatch();
   const cache = useWorkspaceCache();
   const drawer = useWorkspace((state) => state.workspace.drawer);
@@ -54,14 +54,12 @@ export default function Workspace() {
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const openBrowserRef = useRef<(() => void) | undefined>(undefined);
-
   const openProjectsOnEmpty = useCallback(() => setProjectsOpen(true), []);
   const nav = useWorkspaceNavigation({
     ready: ready.data,
     onNoProjects: openProjectsOnEmpty,
   });
   const { pathname, sessionId, routePanel, trace, messageId, view, tab, section, canGoBack } = nav;
-
   const {
     standaloneDraft,
     draftProject,
@@ -87,11 +85,11 @@ export default function Workspace() {
     openBrowserRef,
     browserDisabledMessage: t('browser.disabled'),
   });
-
   const width = useWorkspaceViewport();
   const planEnabled = isPluginEnabled(HOST_PLUGIN_IDS.plan);
   const gitEnabledForProject = (projectId: string) =>
     isPluginEnabled(HOST_PLUGIN_IDS.git, projectId);
+  const gitEnabled = isPluginEnabled(HOST_PLUGIN_IDS.git, project?.id);
   const panel = useWorkspacePanel({
     sessionId,
     snapshot,
@@ -112,12 +110,10 @@ export default function Workspace() {
   const { gitBoard, gitBusy, openGit, schedulePanel, openSchedule, openBrowser } = panel;
   const browserActive = panel.activePanel === 'browser';
   const terminalActive = panel.activePanel === 'terminal';
-
   const upgradeAgent = useUpgradeSessionAgent();
   useLayoutEffect(() => {
     openBrowserRef.current = openBrowser;
   });
-
   const { mainRef, openSessionAction, sessionManagement } = useSessionManagement(nav);
   const { setNotice, drawerTrigger, showSessionError, openDrawer, sideProps } =
     useWorkspaceShellActions({
@@ -135,7 +131,6 @@ export default function Workspace() {
     });
   const { layout, changeLayout, updateLayout } = useWorkspaceLayoutSync(setNotice);
   const showLeft = width >= 768;
-
   useWorkspaceEvents(ready.data?.cursor, view === 'chat' ? sessionId : undefined);
 
   usePluginFallbackGuard({
@@ -158,7 +153,6 @@ export default function Workspace() {
     clearPlan: panel.clearPlan,
     clearExternalPlugin: panel.clearExternalPlugin,
   });
-
   const { canQuoteGit, quoteGitCode, canFocusComposer, focusComposer, openShortcutSession } =
     useWorkspaceComposerFocus({
       bootstrap: ready.data,
@@ -181,20 +175,17 @@ export default function Workspace() {
       currentContentPath: nav.currentContentPath,
       openSession: nav.openSession,
     });
-
   const pendingPermissions =
     snapshot?.permissions.filter((item) => item.status === 'pending').length ?? 0;
   const changesLabel = pendingPermissions
     ? t('changes.pending', { count: pendingPermissions })
     : t('changes.title');
-
   const panelActions = {
     expanded: panel.fullWindow,
     expandable: panel.canDock,
     onRequestExpand: panel.toggleExpanded,
     onRequestHide: () => panel.collapseRight(),
   };
-
   const { browserPanel, terminalPanel } = buildWorkspacePanelSlots({
     previewProject,
     browserEnabled: isPluginEnabled(HOST_PLUGIN_IDS.browser),
@@ -211,7 +202,6 @@ export default function Workspace() {
     terminalLaunch: panel.terminalLaunch,
     panelActions,
   });
-
   const sideChatAvailable = Boolean(
     isPluginEnabled(HOST_PLUGIN_IDS.sideChat) &&
     snapshot?.project &&
@@ -247,7 +237,6 @@ export default function Workspace() {
     openExternalPlugin: panel.openExternalPlugin,
     toggleExternalPlugin: panel.toggleExternalPlugin,
   });
-
   const { shortcutHostProps, railKeyTipsById } = useWorkspaceShortcutHost({
     sessions: ready.data?.sessions ?? [],
     projects: ready.data?.projects ?? [],
@@ -304,7 +293,6 @@ export default function Workspace() {
       panel.openPanel(id, { ...opts, fallbackProject: project, projects: ready.data?.projects }),
     openBrowserUrl: desktop ? handleOpenDesktopLink : undefined,
   });
-
   const isWorkbenchAgentDocked = useIsWorkbenchAgentDocked();
   const renderAgentConversation = buildWorkspaceConversationSlot({
     loading,
@@ -388,7 +376,13 @@ export default function Workspace() {
         }}
         loading={loading}
       >
-        <div className={cn('app react-workspace', desktop && 'desktop-workspace')}>
+        <div
+          className={cn(
+            'app react-workspace',
+            view === 'chat' && 'session-workspace',
+            desktop && 'desktop-workspace',
+          )}
+        >
           <ShortcutHost {...shortcutHostProps} />
           <WorkspacePanels
             layout={layout}
@@ -430,86 +424,94 @@ export default function Workspace() {
             }
             center={
               <main ref={mainRef} className="main" tabIndex={-1}>
-                <WorkspaceHeaderToolbar
-                  project={project}
-                  projects={ready.data?.projects ?? []}
-                  activeProjectId={activeProjectId}
-                  view={view}
-                  sessionId={sessionId}
-                  snapshot={snapshot}
-                  sessionTitle={sessionTitle}
-                  sessionContentId={sessionContentId}
-                  tab={tab}
-                  numberFormat={numberFormat}
-                  connected={connected}
-                  canGoBack={canGoBack}
-                  gitBusy={gitBusy}
-                  gitEnabled={isPluginEnabled(HOST_PLUGIN_IDS.git)}
-                  terminalLoading={panel.terminalLoading}
-                  quickActionsOpen={panel.quickActionsOpen}
-                  onQuickActionsOpenChange={panel.setQuickActionsOpen}
-                  isPluginEnabled={isPluginEnabled}
-                  openGit={openGit}
-                  openView={nav.openView}
-                  openPanel={panel.openPanel}
-                  onOpenProjects={sideProps.onProjects}
-                  onSelectTab={nav.selectTab}
-                  onBack={nav.goBack}
-                  onForward={nav.goForward}
-                  onOpenNavigation={view === 'chat' ? () => openDrawer('navigation') : undefined}
-                  leftDrawer={showLeft && view === 'chat' ? leftDrawer : undefined}
-                />
-                <WorkspacePluginChrome projectId={activeProjectId ?? null}>
-                  <WorkspaceCenterContent
-                    readyError={ready.error}
-                    isReadyError={ready.isError}
-                    onRetryReady={() => void ready.refetch()}
-                    loading={loading}
-                    view={view}
-                    section={section}
-                    onSectionChange={nav.openSettingsSection}
-                    onOpenView={nav.openView}
-                    layout={layout}
-                    layoutPending={updateLayout.isPending}
-                    layoutError={updateLayout.error?.message}
-                    onApplyLayout={changeLayout}
-                    projects={ready.data?.projects ?? []}
-                    sessions={ready.data?.sessions ?? []}
+                <SessionControlsProvider
+                  enabled={view === 'chat'}
+                  docked={rightDockedOpen}
+                  gitProjectId={gitEnabled ? project?.id : undefined}
+                >
+                  <WorkspaceHeaderToolbar
+                    gitOpen={rightDockedOpen && panel.activePanel === 'git'}
+                    onToggleGit={() => handleToggleRailRightPanel(BUILTIN_PANEL_IDS.git)}
                     project={project}
+                    projects={ready.data?.projects ?? []}
+                    activeProjectId={activeProjectId}
+                    view={view}
                     sessionId={sessionId}
                     snapshot={snapshot}
-                    draftActive={Boolean(draftProject || standaloneDraft)}
-                    tab={tab}
+                    sessionTitle={sessionTitle}
                     sessionContentId={sessionContentId}
-                    selectedRunId={selectedRun?.id}
-                    pendingPermissions={pendingPermissions}
-                    changesLabel={changesLabel}
-                    schedulesEnabled={isPluginEnabled(HOST_PLUGIN_IDS.schedules)}
-                    gitEnabled={isPluginEnabled(HOST_PLUGIN_IDS.git)}
-                    isWorkbenchAgentDocked={isWorkbenchAgentDocked}
-                    upgradePending={upgradeAgent.isPending}
-                    onUpgradeAgent={(targetSessionId, revisionId) =>
-                      upgradeAgent.mutate(
-                        { sessionId: targetSessionId, revisionId },
-                        { onError: showSessionError },
-                      )
-                    }
-                    onOpenSession={nav.openSession}
-                    onStartSkill={nav.startSkillDraft}
-                    onShowWorktree={() =>
-                      snapshot?.project && openGit(snapshot.project, 'worktrees')
-                    }
-                    onRefreshWorktree={async () => {
-                      if (!snapshot) return;
-                      await cache.revalidateSession(snapshot.session.id);
-                      void cache.invalidateBootstrap();
-                    }}
-                    onOpenOriginMessage={nav.openMessage}
-                    onOpenDetails={() => openDrawer('details')}
-                    onOpenTrace={nav.openTrace}
-                    renderAgentConversation={renderAgentConversation}
+                    tab={tab}
+                    numberFormat={numberFormat}
+                    connected={connected}
+                    canGoBack={canGoBack}
+                    gitBusy={gitBusy}
+                    gitEnabled={gitEnabled}
+                    terminalLoading={panel.terminalLoading}
+                    quickActionsOpen={panel.quickActionsOpen}
+                    onQuickActionsOpenChange={panel.setQuickActionsOpen}
+                    isPluginEnabled={isPluginEnabled}
+                    openGit={openGit}
+                    openView={nav.openView}
+                    openPanel={panel.openPanel}
+                    onOpenProjects={sideProps.onProjects}
+                    onSelectTab={nav.selectTab}
+                    onBack={nav.goBack}
+                    onForward={nav.goForward}
+                    onOpenNavigation={view === 'chat' ? () => openDrawer('navigation') : undefined}
+                    leftDrawer={showLeft && view === 'chat' ? leftDrawer : undefined}
                   />
-                </WorkspacePluginChrome>
+                  <WorkspacePluginChrome projectId={activeProjectId ?? null}>
+                    <WorkspaceCenterContent
+                      readyError={ready.error}
+                      isReadyError={ready.isError}
+                      onRetryReady={() => void ready.refetch()}
+                      loading={loading}
+                      view={view}
+                      section={section}
+                      onSectionChange={nav.openSettingsSection}
+                      onOpenView={nav.openView}
+                      layout={layout}
+                      layoutPending={updateLayout.isPending}
+                      layoutError={updateLayout.error?.message}
+                      onApplyLayout={changeLayout}
+                      projects={ready.data?.projects ?? []}
+                      sessions={ready.data?.sessions ?? []}
+                      project={project}
+                      sessionId={sessionId}
+                      snapshot={snapshot}
+                      draftActive={Boolean(draftProject || standaloneDraft)}
+                      tab={tab}
+                      sessionContentId={sessionContentId}
+                      selectedRunId={selectedRun?.id}
+                      pendingPermissions={pendingPermissions}
+                      changesLabel={changesLabel}
+                      schedulesEnabled={isPluginEnabled(HOST_PLUGIN_IDS.schedules)}
+                      gitEnabled={gitEnabled}
+                      isWorkbenchAgentDocked={isWorkbenchAgentDocked}
+                      upgradePending={upgradeAgent.isPending}
+                      onUpgradeAgent={(targetSessionId, revisionId) =>
+                        upgradeAgent.mutate(
+                          { sessionId: targetSessionId, revisionId },
+                          { onError: showSessionError },
+                        )
+                      }
+                      onOpenSession={nav.openSession}
+                      onStartSkill={nav.startSkillDraft}
+                      onShowWorktree={() =>
+                        snapshot?.project && openGit(snapshot.project, 'worktrees')
+                      }
+                      onRefreshWorktree={async () => {
+                        if (!snapshot) return;
+                        await cache.revalidateSession(snapshot.session.id);
+                        void cache.invalidateBootstrap();
+                      }}
+                      onOpenOriginMessage={nav.openMessage}
+                      onOpenDetails={() => openDrawer('details')}
+                      onOpenTrace={nav.openTrace}
+                      renderAgentConversation={renderAgentConversation}
+                    />
+                  </WorkspacePluginChrome>
+                </SessionControlsProvider>
               </main>
             }
           />

@@ -1,7 +1,7 @@
 /**
  * @file 对话运行记录、定时任务卡片、工具调用与思考态样式。
  * @implementation 从 transcript-and-attachments.css 按单一职责拆分，保持原有级联顺序。
- * @updated 2026-12-26T18:35:00-08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 .chat-conversation .message-thread > .ordered-run + :is(.ordered-run, .message) {
   margin-block-start: 24px;
@@ -11,7 +11,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .schedule-chat-cards {
@@ -92,8 +92,33 @@
   gap: 8px;
 }
 
-.transcript-tools > button {
+.transcript-tools > .transcript-batch-toggle {
   align-self: flex-start;
+  gap: 5px;
+  min-height: var(--ui-size-xs);
+  padding-inline: 4px;
+  color: var(--ui-muted-foreground);
+}
+
+.transcript-tool-list {
+  gap: 2px;
+}
+
+.transcript-tool-list details.tool-detail {
+  border-color: transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
+}
+
+.transcript-tool-list details.tool-detail > summary {
+  min-height: var(--ui-size-xs);
+  padding-block: 3px;
+  border-radius: var(--radius-sm);
+}
+
+.transcript-tool-list details.tool-detail[open] {
+  border-color: var(--ui-border-subtle);
 }
 
 .transcript-tool-list[hidden] {

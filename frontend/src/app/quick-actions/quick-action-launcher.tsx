@@ -1,8 +1,9 @@
 /**
  * @file 渲染工作台顶栏的统一快捷入口浮层、分组 Tab、钉选按钮、高危二次确认弹窗与居中执行反馈。
- * @implementation 接入 ShortcutHost 托管开合，支持上下方向键、Tab 切组与 IME 安全回车执行，通过分组卡片布局与已暂停任务折叠提升高频动作直达效率。
- * @updated 2026-12-29T22:40:00-08:00
+ * @implementation 按上下文筛选快捷动作与确认状态，紧凑会话将固定动作放入顶栏更多操作，快捷键保持同一命令路径。
+ * @updated 2027-01-01T02:14:35+08:00
  */
+import { SessionControlSlot } from '@components/session-controls/session-control-slot';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, Search, X, Zap } from 'lucide-react';
 import type { Project } from '@shared/types';
@@ -203,58 +204,63 @@ export function QuickActionLauncher({
     typeof navigator !== 'undefined' && /mac|iphone|ipad/iu.test(navigator.platform ?? '');
 
   return (
-    <div className="flex items-center gap-1">
-      {pinnedActions.length > 0 ? (
-        <div
-          className="flex items-center gap-1"
-          role="group"
-          aria-label={t('quickActions.pinnedGroup')}
-        >
-          {pinnedActions.map((action) => {
-            const check = canRun(action);
-            const isRunning =
-              action.target.kind === 'schedule-run' && runningTaskIds.has(action.target.taskId);
-            const Icon = action.icon;
-            return (
-              <AppTooltip
-                key={action.id}
-                content={
-                  check.ok
-                    ? action.title
-                    : `${action.title} · ${check.reasonKey ? translateDynamic('workbench', check.reasonKey) : ''}`
-                }
-              >
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className={cn(
-                    'h-7 max-w-40 gap-1.5 rounded-md border border-border/70 bg-card/80 px-2 text-xs font-medium hover:bg-accent',
-                    isRunning && 'border-primary/50 bg-primary/10 text-primary',
-                  )}
-                  disabled={!check.ok || isRunning}
-                  onClick={() => void triggerAction(action, false)}
+    <div className="workspace-quick-actions flex items-center gap-1">
+      <SessionControlSlot name="plugins">
+        {pinnedActions.length > 0 ? (
+          <div
+            className="flex items-center gap-1"
+            role="group"
+            aria-label={t('quickActions.pinnedGroup')}
+          >
+            {pinnedActions.map((action) => {
+              const check = canRun(action);
+              const isRunning =
+                action.target.kind === 'schedule-run' && runningTaskIds.has(action.target.taskId);
+              const Icon = action.icon;
+              return (
+                <AppTooltip
+                  key={action.id}
+                  content={
+                    check.ok
+                      ? action.title
+                      : `${action.title} · ${check.reasonKey ? translateDynamic('workbench', check.reasonKey) : ''}`
+                  }
                 >
-                  {isRunning ? (
-                    <Loader2
-                      className="size-3.5 shrink-0 animate-spin text-primary"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  )}
-                  <span className="truncate">{action.shortTitle ?? action.title}</span>
-                  {action.badge ? (
-                    <span className="rounded bg-primary/12 px-1 py-0.5 text-2xs font-semibold leading-none text-primary">
-                      {action.badge}
-                    </span>
-                  ) : null}
-                </Button>
-              </AppTooltip>
-            );
-          })}
-        </div>
-      ) : null}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className={cn(
+                      'h-7 max-w-40 gap-1.5 rounded-md border border-border/70 bg-card/80 px-2 text-xs font-medium hover:bg-accent',
+                      isRunning && 'border-primary/50 bg-primary/10 text-primary',
+                    )}
+                    disabled={!check.ok || isRunning}
+                    onClick={() => void triggerAction(action, false)}
+                  >
+                    {isRunning ? (
+                      <Loader2
+                        className="size-3.5 shrink-0 animate-spin text-primary"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Icon
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="truncate">{action.shortTitle ?? action.title}</span>
+                    {action.badge ? (
+                      <span className="rounded bg-primary/12 px-1 py-0.5 text-2xs font-semibold leading-none text-primary">
+                        {action.badge}
+                      </span>
+                    ) : null}
+                  </Button>
+                </AppTooltip>
+              );
+            })}
+          </div>
+        ) : null}
+      </SessionControlSlot>
 
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>

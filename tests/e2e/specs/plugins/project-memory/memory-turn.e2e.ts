@@ -1,7 +1,7 @@
 /**
  * @file 运行时组装项目记忆与本轮停用的浏览器验收。
  * @implementation 隔离安装 Worker，经真实 SDK 向本地替身网关发送两轮，校验实际请求、证据回查与编辑入口。
- * @updated 2027-01-01T01:09:00+08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '#e2e/fixtures.js';
@@ -81,6 +81,9 @@ test('turn memory is inspectable and opt-out prevents any new injection', async 
   });
   if (!next.json?.session.id) throw new Error('Missing second session');
   await hostShell.openSession(next.json.session.id);
+  const more = appPage.getByRole('button', { name: /更多输入操作|More composer actions/ });
+  await expect(more).toBeVisible();
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
   await appPage.getByRole('button', { name: /^自动记忆$|^Automatic memory$/ }).click();
   await captureThemes('turn-memory-toggle');
   await appPage.getByRole('menuitemradio', { name: /仅本轮停用|Pause for this turn/ }).click();

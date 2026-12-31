@@ -1,7 +1,7 @@
 /**
  * @file 组合工作区顶部工具栏、会话标签切换与快捷动作启动器。
- * @implementation 将 WorkspaceToolbar 的属性装配从 workspace.tsx 拆出，保持顶栏组合独立可维护。
- * @updated 2026-12-27T02:40:00-06:00
+ * @implementation 投影会话标签、Git 面板状态及项目级权限，向顶栏传递共享面板与快捷动作入口。
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import type { Project } from '@shared/types';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
@@ -29,6 +29,8 @@ export interface WorkspaceHeaderToolbarProps {
   connected: boolean;
   canGoBack: boolean;
   gitBusy: boolean;
+  gitOpen: boolean;
+  onToggleGit: () => void;
   gitEnabled: boolean;
   terminalLoading: boolean;
   quickActionsOpen: boolean;
@@ -73,6 +75,8 @@ export function WorkspaceHeaderToolbar({
   connected,
   canGoBack,
   gitBusy,
+  gitOpen,
+  onToggleGit,
   gitEnabled,
   terminalLoading,
   quickActionsOpen,
@@ -91,6 +95,9 @@ export function WorkspaceHeaderToolbar({
   const { t } = useUiTranslation('workbench');
   return (
     <WorkspaceToolbar
+      chat={view === 'chat'}
+      gitOpen={gitOpen}
+      onToggleGit={project && gitEnabled ? onToggleGit : undefined}
       projectName={project?.name}
       projectPath={project?.path}
       sessionContext={view === 'chat' && sessionId ? snapshot : undefined}
