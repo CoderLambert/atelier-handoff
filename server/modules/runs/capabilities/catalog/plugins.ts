@@ -1,7 +1,7 @@
 /**
  * @file 为本次运行解析插件工具来源与冲突。
- * @implementation 按同一安装快照收集已授权声明，隔离存量重复和保留名，跨包按来源限定名称并复检二次碰撞。
- * @updated 2027-01-01T02:29:01+08:00
+ * @implementation 按同一安装快照收集已授权声明，保留只读内置名称（含未启用的 LSP 工具），隔离存量重复并复检跨包限定名。
+ * @updated 2027-01-01T02:40:18+08:00
  */
 import {
   analyzePluginToolConflicts,
@@ -33,8 +33,6 @@ const hostNames = new Set([
   'create_ticket',
   'branch_wave_status',
   'branch_wave_act',
-  'lsp_definition',
-  'lsp_references',
   'terminal_list',
   'terminal_wait_any',
   'terminal_input',

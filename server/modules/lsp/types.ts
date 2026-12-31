@@ -1,7 +1,7 @@
 /**
  * @file 定义 LSP 服务端适配器、启动规格与 LspManager 领域核心类型。
- * @implementation 客户端接口拆分至 types-client.ts 并通过显式命名重导出（零 export *），保持对外类型 100% 兼容。
- * @updated 2026-12-28T13:54:00-08:00
+ * @implementation 聚合服务端与客户端接口，提供运行工具可选工作树校验和按需诊断版本核对选项。
+ * @updated 2027-01-01T02:40:18+08:00
  */
 import type { MessageConnection } from 'vscode-jsonrpc';
 import type {
@@ -131,11 +131,14 @@ export interface LspManagerOptions {
 }
 
 export interface LspManager {
+  verifyWorktree?(projectId: string, workingDirectory: string): void;
   getStatus(projectId: string): LspStatusSummary;
   getDiagnostics(
     projectId: string,
     options?: {
       readonly path?: string;
+      readonly includeFreshness?: boolean;
+      readonly expectedContentVersion?: string;
       readonly severity?: LspSeverity | 'all';
       readonly limit?: number;
       readonly waitMs?: number;

@@ -1,7 +1,7 @@
 /**
  * @file 核对工作台动作、LSP 工具与宿主 SDK 权限。
- * @implementation 复用离线审计宿主，真实注册器配合空执行器检查装配及裁剪，权限矩阵独立验证，避免将 SDK 能力误认为 Agent 工具。
- * @updated 2027-01-01T02:22:00+08:00
+ * @implementation 真实注册器配合离线宿主检查五项必需 LSP 工具和工作台动作的装配及裁剪，独立验证 SDK 权限矩阵。
+ * @updated 2027-01-01T02:40:18+08:00
  */
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -94,16 +94,12 @@ function workbench(enabled: boolean, projectId: string | null) {
 }
 
 const diagnosticTools = [
-  ['list', 'lsp_diagnostics', true],
-  ['getDefinition', 'lsp_definition', true],
-  ['getReferences', 'lsp_references', true],
-  ['getHover', 'lsp_hover', false],
-  ['getDocumentSymbols', 'lsp_document_symbols', false],
-] as const satisfies readonly (readonly [
-  keyof AtelierHostWorkbenchDiagnosticsApi,
-  string,
-  boolean,
-])[];
+  ['list', 'lsp_diagnostics'],
+  ['getDefinition', 'lsp_definition'],
+  ['getReferences', 'lsp_references'],
+  ['getHover', 'lsp_hover'],
+  ['getDocumentSymbols', 'lsp_document_symbols'],
+] as const satisfies readonly (readonly [keyof AtelierHostWorkbenchDiagnosticsApi, string])[];
 
 export function auditWorkbench() {
   const failures: { owner: string; name: string; reason: string }[] = [];
@@ -116,7 +112,15 @@ export function auditWorkbench() {
         projectId: 'inventory',
         verifyCurrent: unexpected,
         toolSignal: unexpected,
-        lsp: { getDiagnostics: unexpected, getDefinition: unexpected, getReferences: unexpected },
+        workingDirectory: '/inventory',
+        lsp: {
+          verifyWorktree: unexpected,
+          getDiagnostics: unexpected,
+          getDefinition: unexpected,
+          getReferences: unexpected,
+          getHover: unexpected,
+          getDocumentSymbols: unexpected,
+        },
       },
       registration,
     ),
@@ -137,13 +141,13 @@ export function auditWorkbench() {
           : 'missing-handler',
     };
   });
-  const diagnostics = diagnosticTools.map(([method, name, required]) => {
+  const diagnostics = diagnosticTools.map(([method, name]) => {
     const registered = captured.some((t) => t.name === name && t.hasHandler);
     return {
       method,
       name,
-      status: registered ? 'registered' : required ? 'missing-handler' : 'unbridged',
-      required,
+      status: registered ? 'registered' : 'missing-handler',
+      required: true,
     };
   });
   function verify(owner: string, tools: ReturnType<typeof capture>, required: readonly string[]) {
@@ -172,7 +176,7 @@ export function auditWorkbench() {
   verify(
     'lsp',
     captured,
-    diagnostics.filter((d) => d.required || d.status === 'registered').map((d) => d.name),
+    diagnostics.map((d) => d.name),
   );
   const sdk = Object.entries(PLUGIN_CAPABILITY_MATRIX).map(([id, descriptor]) => {
     const context = {

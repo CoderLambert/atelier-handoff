@@ -1,7 +1,7 @@
 /**
  * @file LSP 管理器诊断查询、Oxlint 全仓扫描分桶与多后端聚合调度器。
- * @implementation 负责按单文件或全项目聚合多后端诊断分桶结果、按严重级别过滤与分页截断，以及按需触发 Oxlint 全仓扫描并写入自动去重分桶。
- * @updated 2026-12-28T14:48:00-08:00
+ * @implementation 聚合多后端诊断与 Oxlint 扫描分桶，按需核对文件版本和服务结算状态后筛选与分页，不改变编辑器默认响应。
+ * @updated 2027-01-01T02:40:18+08:00
  */
 import { AppError } from '#shared/errors.js';
 import type {
@@ -17,6 +17,7 @@ import {
 } from '../aggregation.js';
 import { runOxlintWorkspaceScan } from '../oxlint-workspace-scan.js';
 import type { LspManager, LspManagerOptions } from '../types.js';
+import { diagnosticEvidence } from './interop/freshness.js';
 import type { LspProcessLifecyclePool } from './process-lifecycle.js';
 import type { LspWorkspaceRouter } from './workspace-routing.js';
 
@@ -75,6 +76,7 @@ export function createLspDiagnosticsDispatcher(
 
       let collected: LspDiagnostic[] = [];
       let normalizedPath: string | undefined;
+      let evidence: Awaited<ReturnType<typeof diagnosticEvidence>> | undefined;
 
       if (query.path) {
         const { absolutePath, normalizedRelative } = await router.resolveSafeFile(
@@ -119,6 +121,16 @@ export function createLspDiagnosticsDispatcher(
               throw result.reason;
             }
           }
+          if (query.includeFreshness) {
+            evidence = await diagnosticEvidence(
+              projectRoot,
+              normalizedRelative,
+              activeClients,
+              settled,
+              query.expectedContentVersion,
+            );
+            query.signal?.throwIfAborted();
+          }
           collected = [...pool.diagnosticBuckets.getMergedForFile(projectId, normalizedRelative)];
         }
       } else {
@@ -135,6 +147,7 @@ export function createLspDiagnosticsDispatcher(
       return {
         projectId,
         ...(normalizedPath ? { path: normalizedPath } : {}),
+        ...evidence,
         total: filtered.length,
         truncated,
         diagnostics: filtered.slice(0, limit),

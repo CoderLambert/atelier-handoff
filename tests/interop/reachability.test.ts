@@ -1,7 +1,7 @@
 /**
  * @file 验证示例插件与工作台工具的可达性审计。
- * @implementation 从真实检查入口获取逐项报告，核对读写裁剪、插件禁用、跨包限定名和存量冲突隔离，不用总量替代身份。
- * @updated 2027-01-01T02:22:00+08:00
+ * @implementation 从检查入口逐项核对五个 LSP 处理器、读写裁剪、插件禁用、跨包限定名和存量冲突隔离。
+ * @updated 2027-01-01T02:40:18+08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -97,10 +97,7 @@ test('each audited declaration retains its owner, read policy, permission filter
     'getHover',
     'getDocumentSymbols',
   ]) {
-    assert.equal(
-      diagnostics.find((d) => d.method === method)?.status,
-      ['getHover', 'getDocumentSymbols'].includes(method) ? 'unbridged' : 'registered',
-    );
+    assert.equal(diagnostics.find((d) => d.method === method)?.status, 'registered');
   }
 });
 const manifests = readExampleManifests('examples/plugins');
