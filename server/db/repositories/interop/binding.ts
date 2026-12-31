@@ -1,7 +1,7 @@
 /**
  * @file 提供会话引擎的绑定和运行代次比较写入。
- * @implementation 复核实际项目、工作树、会话与运行代次，Claude 线程由既有 SDK 确认，原生标识禁止跨会话复用。
- * @updated 2027-01-01T02:32:42+08:00
+ * @implementation 复核实际项目、工作树、会话与运行代次，Claude 线程轮换只以已持久化的 SDK 回执为准，原生标识禁止跨会话复用。
+ * @updated 2027-01-01T02:56:00+08:00
  */
 import { and, eq, isNull } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
@@ -120,7 +120,29 @@ export function bindingRepository(db: BetterSQLite3Database) {
       { behavior: 'immediate' },
     );
   }
+  function syncClaudeBinding(sessionId: string, generation: number) {
+    return db.transaction(
+      () => {
+        const current = binding(sessionId);
+        if (current?.engine !== 'claude' || current.generation !== generation) return false;
+        const row = db.select().from(sessions).where(eq(sessions.id, sessionId)).get();
+        if (!row) return false;
+        const nativeSessionId = decodeRecord(records.sessions, row).sdkSessionId;
+        if (!nativeSessionId) return current.nativeSessionId === null && matchesSession(current);
+        return saveThread(sessionId, generation, nativeSessionId, true);
+      },
+      { behavior: 'immediate' },
+    );
+  }
   function attachThread(sessionId: string, generation: number, threadId: string) {
+    return saveThread(sessionId, generation, threadId, false);
+  }
+  function saveThread(
+    sessionId: string,
+    generation: number,
+    threadId: string,
+    confirmedClaude: boolean,
+  ) {
     const nativeSessionId = validated(engineBindingSchema.shape.nativeSessionId.unwrap(), threadId);
     return db.transaction(
       () => {
@@ -131,7 +153,8 @@ export function bindingRepository(db: BetterSQLite3Database) {
           !matchesSession({ ...current, nativeSessionId })
         )
           return false;
-        if (current.nativeSessionId !== null) return current.nativeSessionId === nativeSessionId;
+        if (current.nativeSessionId === nativeSessionId) return true;
+        if (current.nativeSessionId !== null && !confirmedClaude) return false;
         const owner = db
           .select({ id: bindings.sessionId })
           .from(bindings)
@@ -152,7 +175,9 @@ export function bindingRepository(db: BetterSQLite3Database) {
               and(
                 eq(bindings.sessionId, sessionId),
                 eq(bindings.generation, generation),
-                isNull(bindings.nativeSessionId),
+                current.nativeSessionId === null
+                  ? isNull(bindings.nativeSessionId)
+                  : eq(bindings.nativeSessionId, current.nativeSessionId),
               ),
             )
             .run().changes === 1
@@ -161,5 +186,12 @@ export function bindingRepository(db: BetterSQLite3Database) {
       { behavior: 'immediate' },
     );
   }
-  return { currentBinding, binding, createBinding, advanceBinding, attachThread };
+  return {
+    currentBinding,
+    binding,
+    createBinding,
+    advanceBinding,
+    attachThread,
+    syncClaudeBinding,
+  };
 }

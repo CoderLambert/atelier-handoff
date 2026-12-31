@@ -1,7 +1,7 @@
 /**
  * @file 在会话消息、子任务和执行轨迹中展示工具调用详情。
- * @implementation 展示命令、参数、回执及内联 Read 图片，为可控的原生 Bash 提供转后台和停止操作，通过回调打开完整输出。
- * @updated 2026-12-29T22:40:00-08:00
+ * @implementation 保留原生摘要，首次展开时挂载命令、回执、图片与 Bash 操作，后续折叠保留详情交互状态。
+ * @updated 2027-01-01T02:47:32+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useId, useRef, useState } from 'react';
@@ -338,14 +338,27 @@ export function ToolDetail({
   const input = toolInputView(tool);
   const output = toolOutputView(tool);
   const status = toolDisplayStatus(tool, output);
+  const [showBody, setShowBody] = useState(false);
   const description = variant === 'compact' ? input.explanation : undefined;
   const failedExitCode =
     status === 'failed' && typeof output.exitCode === 'number' && output.exitCode !== 0
       ? output.exitCode
       : undefined;
   return (
-    <details className="tool-detail" data-tool-id={tool.id} data-variant={variant}>
-      <summary className="tool-detail__summary" data-preserve-scroll>
+    <details
+      className="tool-detail"
+      data-tool-id={tool.id}
+      data-variant={variant}
+      onToggle={(event) => {
+        if (event.currentTarget.open) setShowBody(true);
+      }}
+    >
+      {/* Mount in the activation event. Native toggle is deferred and also covers programmatic opens. */}
+      <summary
+        className="tool-detail__summary"
+        data-preserve-scroll
+        onClick={() => setShowBody(true)}
+      >
         <ChevronRight aria-hidden="true" className="tool-detail__chevron" />
         <span className="tool-detail__identity">
           <span className="tool-detail__heading">
@@ -385,12 +398,14 @@ export function ToolDetail({
           ) : null}
         </span>
       </summary>
-      <ToolDetailBody
-        tool={tool}
-        automaticallyApproved={false}
-        onOutput={onOutput}
-        variant={variant}
-      />
+      {showBody ? (
+        <ToolDetailBody
+          tool={tool}
+          automaticallyApproved={false}
+          onOutput={onOutput}
+          variant={variant}
+        />
+      ) : null}
     </details>
   );
 }

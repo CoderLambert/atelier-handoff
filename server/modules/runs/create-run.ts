@@ -1,7 +1,7 @@
 /**
  * @file 接收消息并创建会话运行。
- * @implementation 根据持久绑定选择受控外部会话或既有 Claude 授权与模型路由，保留幂等回执、排队及执行槽复查。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 按绑定选择原生引擎或 Claude 路由，事务内复核权限与执行槽，委派独立认领且不覆盖草稿或转入普通队列。
+ * @updated 2027-01-01T03:12:31+08:00
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -91,6 +91,7 @@ export function createRunStarter({
       targetProjectId,
       scheduleDispatch: requestedDispatch,
       validateChannelAdmission,
+      delegation,
       command,
       desktopPlan = false,
     }: CreateRunCallOptions = {},
@@ -171,7 +172,7 @@ export function createRunStarter({
       assertWorkspaceFreeRequest(input, command, scheduleDispatch, session.agentRevisionId);
     }
     validateChannelAdmission?.();
-    const key = `${sessionId}:${command ? `command:${command.kind}:` : ''}${input.idempotencyKey}`;
+    const key = `${sessionId}:${delegation ? 'delegation:' : command ? `command:${command.kind}:` : ''}${input.idempotencyKey}`;
     const bodyHash = computeRunBodyHash({
       input,
       targetProjectId,
@@ -324,6 +325,7 @@ export function createRunStarter({
     );
     const validateSession = (checkLease = true, acceptedRunId?: string) => {
       validateChannelAdmission?.();
+      delegation?.validate();
       if (runScopeKey(currentScope(acceptedRunId)) !== runScopeKey(runScope))
         throw new AppError(queueScopeChanged, '执行范围已变化，请重新发送。', 409);
       if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
@@ -353,7 +355,7 @@ export function createRunStarter({
           executor,
           retryOf,
           messageExtensions,
-          Boolean(validateChannelRoute || command),
+          Boolean(validateChannelRoute || command || delegation),
           livePlan,
         ),
       );
@@ -383,8 +385,14 @@ export function createRunStarter({
         accepted,
         acceptPlanInput: planInput.accept,
       });
-    const shouldQueue = () =>
-      !pending && !retryOf && (sameSessionRunning(sessionId) || messageQueue.hasPending(sessionId));
+    const shouldQueue = () => {
+      const busy =
+        !pending &&
+        !retryOf &&
+        (sameSessionRunning(sessionId) || messageQueue.hasPending(sessionId));
+      if (busy && delegation) throw new AppError('RUN_ACTIVE', '目标会话正忙。', 409);
+      return busy;
+    };
     const defer = () => {
       const result = store.transaction(
         () => existingReceipt() ?? sendToQueue(validateSession(!canDeferLease)),
@@ -471,7 +479,12 @@ export function createRunStarter({
       store,
       worktrees,
       messageQueue,
-      assertExecutionSlot,
+      assertExecutionSlot: delegation
+        ? (id, path) => {
+            assertExecutionSlot(id, path, 'restricted');
+            delegation.accept(run);
+          }
+        : assertExecutionSlot,
       run,
       sessionId,
       key,

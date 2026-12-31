@@ -1,7 +1,7 @@
 /**
  * @file 编排受控会话的建连、恢复、取消与持久化收尾。
- * @implementation 比较写入运行代次与原生线程。停止时先撤销工具与审批，等驱动中断回执，关闭本轮连接后再发布一次终态。
- * @updated 2027-01-01T02:48:00+08:00
+ * @implementation 核对一次性委派预留，普通运行比较写入代次与原生线程。停止时先撤销工具与审批，等驱动中断回执，关闭本轮连接后再发布一次终态。
+ * @updated 2027-01-01T02:56:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -12,6 +12,7 @@ import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import { resolveRunOutcome } from '#server/modules/runs/run-outcome.js';
 import { finalizeUnfinishedRunTools } from '#server/modules/runs/recovery.js';
 import type { AgentRunContext, LiveRun } from '#server/modules/runs/runner/types.js';
+import { takeReservation } from '#server/modules/runs/collaboration/reservation.js';
 import { stale, unsupported } from './selection.js';
 import { createEngineContext } from './context.js';
 import { consume } from './consume.js';
@@ -50,7 +51,9 @@ export async function executeExternalRun({
       initial.projectId !== projectId
     )
       stale();
-    const advanced = store.interop.advanceBinding(sessionId, external.binding.generation);
+    const advanced =
+      takeReservation(store, run, external.binding) ??
+      store.interop.advanceBinding(sessionId, external.binding.generation);
     if (!advanced) stale();
     trace.initialize();
     store.update('runs', id, { status: 'running', startedAt: now() });

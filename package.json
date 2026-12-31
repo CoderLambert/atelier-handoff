@@ -80,6 +80,7 @@
     "docs:screenshots": "tsx scripts/docs/capture-readme-screenshots.mts"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "2.16.1",
     "@ai-sdk/deepseek": "^3.0.93",
     "@ai-sdk/google": "^4.0.129",
     "@ai-sdk/openai": "^4.0.126",

@@ -1,7 +1,7 @@
 /**
  * @file 对话快照的按运行归并与历史轮次比较。
- * @implementation 用线性索引保留消息顺序、占位和页脚归属，以实体引用比较渲染切片。
- * @updated 2026-12-05T01:54:00+08:00
+ * @implementation 用线性索引保留消息顺序、占位和页脚归属，按实体引用比较轮次与工具行切片。
+ * @updated 2027-01-01T02:43:24+08:00
  */
 import { activeStatuses } from '@shared/types';
 import type { Snapshot } from '@/api/types';
@@ -217,7 +217,7 @@ export interface TurnState {
 export type OrderedTurnProps = TurnState & { turn: OrderedTurn };
 export type LegacyTurnProps = TurnState & { turn: LegacyTurn };
 
-function areArrayElementsEqual<T>(a: readonly T[], b: readonly T[]) {
+export function areArrayElementsEqual<T>(a: readonly T[], b: readonly T[]) {
   return a === b || (a.length === b.length && a.every((item, index) => item === b[index]));
 }
 
