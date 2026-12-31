@@ -1,7 +1,7 @@
 /**
  * @file 组合会话输入编辑器、补全、草稿上下文与发送操作。
- * @implementation 连接编辑器与工具栏，以草稿保存本轮或新会话的记忆选择。
- * @updated 2027-01-01T01:07:00+08:00
+ * @implementation 连接编辑器与工具栏，以草稿保存停用范围，按所属项目打开个人偏好。
+ * @updated 2027-01-01T01:21:00+08:00
  */
 import { composerTextLimit } from '@shared/sessions/message-quotes';
 import { cn } from '@components/ui/utils';
@@ -191,6 +191,7 @@ export function Composer(props: ComposerProps) {
           enhancement={enhancement}
           advisorTrigger={ctrl.advisorSlot.trigger}
           memory={{
+            projectId: ctrl.projectId,
             newSession,
             sessionDisabled: snapshot.session.memoryDisabled,
             onChange: (memoryPause) => onDraftChange((prev) => ({ ...prev, memoryPause })),

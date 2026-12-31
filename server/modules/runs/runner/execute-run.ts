@@ -1,7 +1,7 @@
 /**
  * @file 执行单次智能体运行的 SDK 会话装配、工具钩子与流消费。
- * @implementation 按运行写入记忆使用证据，保留 SDK 配置隔离；收尾清理委托给 finalize-run.ts。
- * @updated 2027-01-01T01:06:00+08:00
+ * @implementation 注入只读个人设置并按运行写入记忆使用证据，保留 SDK 配置隔离；收尾清理委托给 finalize-run.ts。
+ * @updated 2027-01-01T01:21:00+08:00
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
@@ -50,7 +50,7 @@ import { createRunToolHooks } from '../tools/hooks.js';
 import { ToolInvocationGate } from '../tools/invocation-gate.js';
 import { recordTurnAnchor, resolveRunSdkResume } from './compact-resume.js';
 import { finalizeAgentRun } from './finalize-run.js';
-import { createRunTurnState, startRunRuntimeSession } from './start-connection.js';
+import { bindRunMemory, createRunTurnState, startRunRuntimeSession } from './start-connection.js';
 import type { AgentRunContext, LiveRun } from './types.js';
 
 export async function executeAgentRun(
@@ -449,7 +449,7 @@ export async function executeAgentRun(
       turn,
       onTimeout: () => ctx.cancel(run.id, 'timeout'),
       pluginHooks,
-      recordMemory: (memoryTrace) => ctx.store.update('runs', run.id, { memoryTrace }),
+      ...bindRunMemory(ctx.store, run.id, projectId),
       signal,
       inputText,
       hasSelectedSkill: execCtx.hasSelectedSkill,
