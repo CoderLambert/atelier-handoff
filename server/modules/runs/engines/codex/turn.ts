@@ -1,7 +1,7 @@
 /**
  * @file 管理 Codex 当前轮次的事件顺序、交互与取消回执。
- * @implementation 按线程与原生轮次筛选通知，合并相邻文本增量，溢出和断线显式中断，首个终态撤销审批及超时。
- * @updated 2027-01-01T02:24:18+08:00
+ * @implementation 按线程和原生轮次筛选通知，关联受控 MCP 项目，溢出、断线与终态撤销本轮授权。
+ * @updated 2027-01-01T03:11:44+08:00
  */
 import { z } from 'zod';
 import {
@@ -13,6 +13,7 @@ import {
 import type { CodexMessage } from '#server/infra/agent/codex/transport.js';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import { ResourceScope } from '#server/infra/lifecycle/resource-scope.js';
+import type { CodexTurnAuthority } from './authority.js';
 import { createApprovals, rejectRequest } from './approvals.js';
 import { nativeId, turn, type Input, type Transport } from './types.js';
 
@@ -46,6 +47,7 @@ export function createTurn(
   threadId: string,
   route: EngineTurn,
   timeoutMs: number,
+  authority?: CodexTurnAuthority,
 ) {
   const scope = new ResourceScope();
   const warnings: string[] = [];
@@ -69,12 +71,13 @@ export function createTurn(
     if (canceling) sendInterrupt();
   }
   const files = new Map<string, string>();
-  const approvals = createApprovals(transport, route, emit, files);
+  const approvals = createApprovals(transport, route, emit, files, authority);
   function emit(payload: EngineEvent['payload']) {
     if (done) return;
     if (payload.type === 'finished') {
       done = true;
       approvals.clear();
+      authority?.close();
       scope.dispose();
     } else {
       bytes += Buffer.byteLength(JSON.stringify(payload));
@@ -145,6 +148,11 @@ export function createTurn(
       emit({ type: 'usage', ...usage.parse(params).tokenUsage.last, costUsd: null });
     } else if (method === 'item/started' || method === 'item/completed') {
       const { item } = op.parse(params);
+      if (authority && !canceling && item.type === 'mcpToolCall') {
+        if (method === 'item/started')
+          authority.started(z.object({ item: z.unknown() }).parse(params).item);
+        else authority.finished(item.id);
+      }
       if (item.type === 'fileChange') {
         if (method === 'item/started' && item.changes?.length) {
           const paths = item.changes
@@ -177,6 +185,7 @@ export function createTurn(
   function interrupt() {
     if (done || canceling) return;
     canceling = true;
+    authority?.close();
     approvals.clear();
     scope.setTimeout(() => {
       void transport.close('interrupt_timeout');
@@ -227,6 +236,7 @@ export function createTurn(
     interrupt,
     events,
     reply: approvals.reply,
+    approvedRequest: approvals.approvedRequest,
     disconnect(reason: string) {
       emit({ type: 'finished', status: 'interrupted', reason });
     },

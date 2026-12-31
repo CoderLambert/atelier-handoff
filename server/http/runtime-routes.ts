@@ -1,8 +1,9 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
- * @implementation 向项目记忆端口绑定复盘和学习服务，在通用项目路由前核对作用域。
- * @updated 2027-01-01T01:57:00+08:00
+ * @implementation 装配本机领域路由，向受控引擎入口注入会话生命周期、工作树、运行时和插件状态。
+ * @updated 2027-01-01T03:11:44+08:00
  */
+import { createInteropRoutes } from './interop/routes.js';
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
 import type {
   SessionDeletion,
@@ -82,6 +83,7 @@ import { createVoiceRoutes } from './voice-routes.js';
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import type { RouteHandler } from './types.js';
 export function buildRuntimeRoutes(deps: {
+  interop: Parameters<typeof createInteropRoutes>[0];
   memory: Parameters<typeof createMemoryRoutes>[0]['memory'];
   store: Store;
   projects: ProjectService;
@@ -135,6 +137,7 @@ export function buildRuntimeRoutes(deps: {
     }
   };
   return [
+    createInteropRoutes(deps.interop),
     createScheduleTriggerRoutes(deps.schedules, deps.scheduleScheduler),
     createTerminalRoutes(deps.terminals, (id) => store.sideChats.get(id)?.promoted === false, {
       isPluginEnabled: (pluginId, projectId) => deps.pluginLifecycle.isEnabled(pluginId, projectId),
@@ -330,14 +333,10 @@ export function buildRuntimeRoutes(deps: {
           { magpieOrigin: deps.gateway.magpie },
         );
         if (!resolved.ok) {
-          throw new AppError(
-            'MODEL_UNAVAILABLE',
-            '当前工作台未配置可用模型，无法生成脚本草稿。',
-            400,
-          );
+          const message = '当前工作台未配置可用模型，无法生成脚本草稿。';
+          throw new AppError('MODEL_UNAVAILABLE', message, 400);
         }
-        const locale = 'zh-CN' as const;
-        return generateScheduleScriptDraft(resolved.config, locale, project, input, signal);
+        return generateScheduleScriptDraft(resolved.config, 'zh-CN', project, input, signal);
       },
     }),
     ...(deps.channelRoute ? [deps.channelRoute] : []),

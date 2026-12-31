@@ -1,7 +1,7 @@
 /**
  * @file 验证统一模型路由解析、运行环境构建、侧聊路由键与主任务协议守卫。
- * @implementation 覆盖自定义 ProviderEndpoint、Magpie 与 Shunt 的统一启停校验、环境变量认证映射、侧聊路由隔离与主任务 Anthropic 协议守卫。
- * @updated 2026-12-01T03:50:00-06:00
+ * @implementation 在未绑定外部引擎的会话中验证供应商启停、网关协议、路由隔离、凭据环境与存储。
+ * @updated 2027-01-01T03:11:44+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -349,6 +349,7 @@ test('createRunStarter enforces unified provider enabled and protocol guards and
     runReceipts: { find: () => undefined, insert: () => {} },
     sideChats: { get: () => undefined, update: () => undefined },
     repos: {
+      interop: { binding: () => undefined },
       list: () => [],
       projectSessionRefs: { listProjectIdsBySession: () => [], has: () => false },
     },

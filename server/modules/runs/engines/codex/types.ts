@@ -1,7 +1,7 @@
 /**
  * @file 定义 Codex 运行边界与原生回执投影。
- * @implementation 复用 IA02 绑定、输入及审批契约，仅接收宿主选择的工作目录、最小环境和公开 MCP 启动配置。
- * @updated 2027-01-01T02:24:18+08:00
+ * @implementation 复用 IA02 绑定和输入，单轮受控通道由宿主闭包建立，身份与进程句柄不进入协议。
+ * @updated 2027-01-01T03:11:44+08:00
  */
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
@@ -11,6 +11,7 @@ import {
   engineTurnSchema,
   engineApprovalReplySchema,
 } from '#shared/sessions/interop/index.js';
+import type { createCodexAuthority } from './authority.js';
 import type { startCodexTransport } from '#server/infra/agent/codex/transport.js';
 
 export type Transport = ReturnType<typeof startCodexTransport>;
@@ -43,4 +44,11 @@ export const startup = z.object({
   env: z.strictObject({ HOME: absolutePath, CODEX_HOME: absolutePath, PATH: z.string().min(1) }),
   timeoutMs: z.int().positive().max(120000).default(15000),
 });
-export type CodexOptions = z.input<typeof startup> & { signal?: AbortSignal };
+export type CodexOptions = z.input<typeof startup> & {
+  signal?: AbortSignal;
+  host?: {
+    authority: ReturnType<typeof createCodexAuthority>;
+    model: string;
+    connect(transport: Transport): Promise<z.infer<typeof mcp>>;
+  };
+};

@@ -1,7 +1,7 @@
 /**
- * @file 为单个外部引擎运行开放已验收的只读 MCP 工具。
- * @implementation 在可信端复用目录、授权与派发，SDK 直接消费代理的 stdio 流，过期、撤销和断开统一取消。
- * @updated 2027-01-01T02:44:51+08:00
+ * @file 为单个外部引擎运行开放已验收的 MCP 工具。
+ * @implementation 默认只读，仅对逐次核销已批准主线程请求的 Codex 连接开放受控终端输入，过期与断开统一取消。
+ * @updated 2027-01-01T03:11:44+08:00
  */
 import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -26,6 +26,8 @@ export async function openStdioBridge(options: {
   /** Only select tools safe for all callers sharing the engine's native MCP session. */
   allow: (descriptor: ToolDescriptor) => boolean;
   ttlMs: number;
+  /** Verify each call against an independently approved main-thread item. */
+  claim?: (params: unknown) => boolean;
   /** Absolute entry in the trusted installed runtime, never supplied by the project. */
   proxyEntry?: string;
 }) {
@@ -58,7 +60,18 @@ export async function openStdioBridge(options: {
           const tool = structuredClone(binding.descriptor);
           if (
             name !== tool.publicName ||
-            tool.access !== 'read' ||
+            (tool.access !== 'read' &&
+              !(
+                options.claim &&
+                bound.engine === 'codex' &&
+                bound.actor.kind === 'main' &&
+                tool.access === 'approval' &&
+                tool.source.sourceKind === 'builtin' &&
+                tool.source.ownerId === 'atelier.terminal' &&
+                tool.source.localName === 'terminal_input' &&
+                name === 'terminal_input' &&
+                tool.revision === '1'
+              )) ||
             !options.allow(structuredClone(tool))
           )
             continue;
@@ -109,7 +122,13 @@ export async function openStdioBridge(options: {
           return { tools };
         });
         server.setRequestHandler(callSchema, async ({ params }, { requestId, signal }) => {
-          if (!ready || !active() || !transport.accepts(requestId) || signal.aborted)
+          if (
+            !ready ||
+            !active() ||
+            !transport.accepts(requestId) ||
+            signal.aborted ||
+            (options.claim && !options.claim(params))
+          )
             return { isError: true, content: [{ type: 'text', text: 'denied' }] };
           const receipt = await dispatch.call(
             { requestId, name: params.name, arguments: params.arguments ?? {} },
