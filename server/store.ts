@@ -1,13 +1,14 @@
 /**
  * @file 管理工作台 SQLite 数据和运行事件。
- * @implementation 持有 Drizzle 仓储共享的连接及事件事务，按注册表升级架构；文档表、事件与配置读写全部委托 Drizzle 仓储，运行中断恢复委托 recovery 用例在单事务内完成。
- * @updated 2026-11-30T13:20:00+08:00
+ * @implementation 启动升级前备份旧库，持有 Drizzle 仓储共享的连接及事件事务，按注册表升级架构并提供原生会话绑定与委派仓储；文档表、事件与配置读写全部委托 Drizzle 仓储，运行中断恢复和未确认委派在单事务内完成。
+ * @updated 2027-01-01T02:26:44+08:00
  */
 import { mkdirSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   LATEST_SCHEMA_VERSION,
   openWorkbenchDatabase,
+  preservePreUpgradeDatabase,
   type LegacyDatabase,
   type SchemaMigration,
   type WorkbenchRepositories,
@@ -26,11 +27,19 @@ import {
 
 export { LATEST_SCHEMA_VERSION, type WorkbenchRepositories };
 export class Store {
+  /** The app holds the data-owner lease before opening its runtime store. */
+  static async openRuntime(directory: string) {
+    await preservePreUpgradeDatabase(directory);
+    return new Store(directory);
+  }
   readonly db: LegacyDatabase;
   readonly readTransaction: <T>(work: () => T) => T;
   private readonly writeTransaction: <T>(work: () => T) => T;
   readonly assertForeignKeyIntegrity: () => void;
   readonly repos: WorkbenchRepositories;
+  get interop() {
+    return this.repos.interop;
+  }
   get gitWorktrees() {
     return this.repos.gitWorktrees;
   }
@@ -248,7 +257,10 @@ export class Store {
     });
   }
   recover(): void {
-    recoverInterruptedRuntime(this);
+    this.transaction(() => {
+      this.interop.recoverInterrupted();
+      recoverInterruptedRuntime(this);
+    });
   }
   close(): void {
     this.db.close();
