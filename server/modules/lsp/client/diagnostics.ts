@@ -1,7 +1,7 @@
 /**
  * @file stdio LSP 客户端的 Push/Pull 诊断缓存与等待控制器。
- * @implementation 维护 publishDiagnostics 150ms 防抖缓存、Pull 模式 in-flight 去重、诊断结算/脏态追踪及等待队列唤醒。
- * @updated 2026-12-26T08:15:00-06:00
+ * @implementation 管理推送防抖与拉取去重，按打开文档追踪诊断结算版本、待更新标记及当前结果身份。清理时释放等待者和版本记录。
+ * @updated 2027-01-01T02:40:18+08:00
  */
 import {
   DocumentDiagnosticReportKind,
@@ -46,6 +46,7 @@ export interface LspDiagnosticsController {
     timeoutMs?: number,
     signal?: AbortSignal,
   ): Promise<readonly LspDiagnostic[]>;
+  diagnosticSnapshot: NonNullable<LspBackendClient['diagnosticSnapshot']>;
   getDiagnostics: LspBackendClient['getDiagnostics'];
   hasDiagnosticsAtRange(relativePath: string, range: LspRange): boolean;
   countTotals(): { errorCount: number; warningCount: number };
@@ -66,6 +67,7 @@ export function createDiagnosticsController(options: {
   const pendingPushFiles = new Set<string>();
   const pendingPullFiles = new Set<string>();
   const diagnosticsSettledFiles = new Set<string>();
+  const diagnosticVersions = new Map<string, number | null>();
   const inflightPulls = new Map<
     string,
     {
@@ -141,10 +143,12 @@ export function createDiagnosticsController(options: {
     relPath: string,
     rawItems: readonly ProtocolDiagnostic[],
     immediate: boolean,
+    version: number | null,
   ): readonly LspDiagnostic[] => {
     pendingPushFiles.delete(relPath);
     pendingPullFiles.delete(relPath);
     diagnosticsSettledFiles.add(relPath);
+    if (openDocuments.has(relPath)) diagnosticVersions.set(relPath, version);
     const normalized = rawItems
       .slice(0, MAX_DIAGNOSTICS_PER_FILE)
       .map((item) => normalizeDiagnostic(item, relPath, spec.serverId));
@@ -177,7 +181,7 @@ export function createDiagnosticsController(options: {
     if (isDisposed()) return;
     const relPath = toProjectRelativePath(params.uri, projectRoot);
     if (!relPath) return;
-    storeDiagnostics(relPath, params.diagnostics, false);
+    storeDiagnostics(relPath, params.diagnostics, false, params.version ?? null);
   });
 
   const pullDiagnostics = async (
@@ -189,7 +193,8 @@ export function createDiagnosticsController(options: {
     if (!capabilities.supportsPullDiagnostics || isDisposed()) {
       return diagnosticsByFile.get(relativePath) ?? [];
     }
-    const requestVersion = openDocuments.get(relativePath)?.version ?? null;
+    const requestDocument = openDocuments.get(relativePath);
+    const requestVersion = requestDocument?.version ?? null;
     const existing = inflightPulls.get(relativePath);
     if (existing && existing.version === requestVersion) {
       return awaitWithAbort(existing.promise, signal);
@@ -210,10 +215,11 @@ export function createDiagnosticsController(options: {
           effectiveTimeout,
         );
         if (isDisposed()) return [];
-        const latestVersion = openDocuments.get(relativePath)?.version ?? null;
-        const versionChanged = latestVersion !== requestVersion;
+        const latest = openDocuments.get(relativePath);
+        const versionChanged =
+          latest !== requestDocument || (latest?.version ?? null) !== requestVersion;
         if (report && report.kind === DocumentDiagnosticReportKind.Full) {
-          const stored = storeDiagnostics(relativePath, report.items, true);
+          const stored = storeDiagnostics(relativePath, report.items, true, requestVersion);
           if (versionChanged) {
             pendingPullFiles.add(relativePath);
           }
@@ -230,11 +236,12 @@ export function createDiagnosticsController(options: {
       })(),
     };
     inflightPulls.set(relativePath, entry);
-    void entry.promise.finally(() => {
+    const clearInflight = () => {
       if (inflightPulls.get(relativePath) === entry) {
         inflightPulls.delete(relativePath);
       }
-    });
+    };
+    void entry.promise.then(clearInflight, clearInflight);
     return awaitWithAbort(entry.promise, signal);
   };
 
@@ -277,6 +284,7 @@ export function createDiagnosticsController(options: {
       pendingPushFiles.delete(relativePath);
       pendingPullFiles.delete(relativePath);
       diagnosticsSettledFiles.delete(relativePath);
+      diagnosticVersions.delete(relativePath);
       inflightPulls.delete(relativePath);
       const hadDiagnostics = diagnosticsByFile.delete(relativePath);
       if (hadDiagnostics) {
@@ -304,6 +312,23 @@ export function createDiagnosticsController(options: {
       }
       await waitForPushDiagnosticWake(diagnosticWaiters, relativePath, timeoutMs, signal);
       return diagnosticsByFile.get(relativePath) ?? [];
+    },
+
+    diagnosticSnapshot(relativePath, items) {
+      const document = openDocuments.get(relativePath);
+      if (!document || isDisposed()) return undefined;
+      const diagnosticVersion = diagnosticVersions.get(relativePath) ?? null;
+      const latest = diagnosticsByFile.get(relativePath);
+      return {
+        ...document,
+        diagnosticVersion,
+        pendingPush: pendingPushFiles.has(relativePath),
+        current:
+          diagnosticsSettledFiles.has(relativePath) &&
+          !pendingPullFiles.has(relativePath) &&
+          diagnosticVersion === document.version &&
+          (latest ? items === latest : !items.length),
+      };
     },
 
     getDiagnostics(relativePath) {
@@ -339,6 +364,7 @@ export function createDiagnosticsController(options: {
       pendingPushFiles.clear();
       pendingPullFiles.clear();
       diagnosticsSettledFiles.clear();
+      diagnosticVersions.clear();
       inflightPulls.clear();
       for (const relPath of [...diagnosticWaiters.keys()]) notifyWaiters(relPath);
     },
