@@ -1,7 +1,7 @@
 /**
  * @file 提供工具一次性调用票据门禁与项目目录写操作串行锁。
- * @implementation 按工具和参数哈希核销票据，携带 SDK 提示与子任务标识，撤销已结束子任务的票据，并串行化获批写入。
- * @updated 2026-11-29T00:37:27+08:00
+ * @implementation 按调用 ID 去重签发，绑定工具、参数、SDK 提示与子任务，核销后防止重放，并串行化获批写入。
+ * @updated 2027-01-01T02:17:50+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { fingerprint } from '#server/infra/attachments/files.js';
@@ -14,11 +14,11 @@ export interface ToolTicketEntry {
   sdkPromptId?: string;
 }
 
-function callHash(args: Record<string, unknown>): string {
+export function callHash(args: Record<string, unknown>): string {
   return fingerprint(
     JSON.stringify(args, (_key, value) =>
       value && typeof value === 'object' && !Array.isArray(value)
-        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
         : value,
     ),
   );
@@ -26,6 +26,7 @@ function callHash(args: Record<string, unknown>): string {
 
 /** Issues and verifies one-time tickets binding PreToolUse hooks to MCP tool handlers. */
 export class ToolInvocationGate {
+  private readonly issued = new Map<string, string>();
   private readonly tickets = new Map<string, ToolTicketEntry>();
 
   constructor(private readonly isActorActive: (subagentId: string) => boolean = () => true) {}
@@ -37,7 +38,19 @@ export class ToolInvocationGate {
     subagentId?: string,
     sdkPromptId?: string,
   ): string {
+    const previous = this.issued.get(id);
+    if (previous) {
+      const prior = this.matchingEntry(previous, name, args);
+      if (
+        prior &&
+        prior.subagentId === subagentId &&
+        prior.sdkPromptId === (sdkPromptId || undefined)
+      )
+        return previous;
+      throw new Error('Tool call already issued');
+    }
     const ticket = randomUUID();
+    this.issued.set(id, ticket);
     this.tickets.set(ticket, {
       id,
       name,
@@ -73,6 +86,7 @@ export class ToolInvocationGate {
   }
 
   clear(): void {
+    this.issued.clear();
     this.tickets.clear();
   }
 }
