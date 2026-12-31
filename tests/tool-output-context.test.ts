@@ -1,10 +1,11 @@
 /**
  * @file 验证工具摘要保留的证据、分页出口和执行者的读取范围。
- * @implementation 以合成日志和已发放的回执 ID 核对统计、原生元数据及跨分支授权。
- * @updated 2026-11-22T19:20:00+08:00
+ * @implementation 以合成日志和已发放的回执 ID 核对连续首段、转义预算、原生元数据及跨分支授权。
+ * @updated 2026-12-31T19:42:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { z } from 'zod';
 import {
   canReadToolOutput,
   customOutputSummary,
@@ -12,6 +13,36 @@ import {
   nativeOutputReplacement,
   readOutputName,
 } from '../server/infra/tools/output-context.js';
+
+test('external MCP gives a contiguous first page and an executable receipt cursor, not a head/tail sample', () => {
+  const name = 'mcp__atelier__external_0_1_data_list';
+  for (const raw of [
+    'x'.repeat(6001),
+    '\u0001'.repeat(7000),
+    '文'.repeat(32000) + '\n[结果已截断]',
+  ]) {
+    const text = customOutputSummary(name, 'id', raw, raw);
+    assert.ok(text && text.length <= 6000);
+    const page = z
+      .object({
+        truncated: z.boolean(),
+        sourceTruncated: z.boolean(),
+        nextOffset: z.number(),
+        excerpt: z.string(),
+        continuation: z.unknown(),
+      })
+      .parse(JSON.parse(text));
+    assert.equal(page.truncated, true);
+    assert.equal(page.sourceTruncated, raw.endsWith('[结果已截断]'));
+    assert.ok(page.nextOffset > 0);
+    assert.equal(page.excerpt, raw.slice(0, page.nextOffset));
+    assert.deepEqual(page.continuation, {
+      tool: readOutputName,
+      arguments: { toolCallId: 'id', view: 'receipt', offset: page.nextOffset, limit: 8000 },
+    });
+  }
+  assert.equal(customOutputSummary(name, 'id', 'short', 'short'), undefined);
+});
 
 const padding = 'ordinary line\n'.repeat(410);
 const sample = `${padding}Error: missing fixture\n17 tests passed\n${padding}last line`;

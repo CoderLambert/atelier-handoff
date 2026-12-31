@@ -1,7 +1,7 @@
 /**
  * @file 定义扩展详情与编辑器双语词条。
  * @implementation 维护 extensionEditor、extensionDetail 与 preview 词条。
- * @updated 2026-12-26T10:12:00-06:00
+ * @updated 2026-12-31T17:42:00+08:00
  */
 export const extensionsDetail = {
   'extensionEditor.inlineHeaders': ['自定义请求头（可选）', 'Custom headers (optional)'],
@@ -123,13 +123,28 @@ export const extensionsDetail = {
     '先保存 Skill，再打开详情配置工具绑定。',
     'Save the Skill first, then open its details to configure tool bindings.',
   ],
-  'extensionEditor.autoChat': [
-    '在项目普通会话中自动提供工具',
-    'Automatically provide tools in regular project sessions',
+  'extensionEditor.usage': ['使用方式', 'Usage mode'],
+  'extensionEditor.autoChat': ['自动发现', 'Auto-discover'],
+  'extensionEditor.manualChat': ['手动引用', 'Manual'],
+  'extensionEditor.manualNotice': [
+    '已切换为手动引用，下一轮对话生效',
+    'Manual selection starts next turn.',
   ],
   'extensionEditor.autoChatHelp': [
-    '会话模式和已授权工具决定本轮可用范围。',
-    'The session mode and allowed tools determine access for this turn.',
+    '推荐用于常用服务。连接成功后，普通项目会话可发现已授权工具，无需输入 #。调用仍受会话模式和审批规则限制。',
+    'Recommended for frequent use. Once connected, authorized tools are available in regular project chats without #. Session mode and approval rules still apply.',
+  ],
+  'extensionEditor.manualChatHelp': [
+    '在普通项目会话中输入 # 选择服务或工具。常用服务推荐选择「自动发现」。',
+    'Type # in regular project chats to select a service or tool. Choose Auto-discover for frequent use.',
+  ],
+  'extensionEditor.disabledHelp': [
+    '不向会话提供此服务的工具，保留连接配置和授权列表。',
+    'Tools are unavailable in chat. Connection settings and the allowlist are preserved.',
+  ],
+  'extensionEditor.sharedManualHelp': [
+    '跨项目共享的服务仅支持手动引用。在输入框键入 # 选择服务或工具。',
+    'Shared services require manual selection. Type # to select a service or tool.',
   ],
   'extensionEditor.shareAcrossProjects': [
     '所有项目可手动选用',

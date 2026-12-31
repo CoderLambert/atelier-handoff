@@ -1,7 +1,7 @@
 /**
  * @file 提供 MCP 扩展的独立编辑与连接测试表单。
  * @implementation 复用共享校验契约和 use-query 测试/缓存操作，管理 HTTP 与 stdio 传输参数、跨项目共享开关及工具授权列表。
- * @updated 2026-12-09T01:49:00-06:00
+ * @updated 2026-12-31T17:42:00+08:00
  */
 import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent } from 'react';
 import { OptionsSelect } from '@components/options-select';
@@ -32,7 +32,8 @@ import {
   extensionDetail,
 } from '../api';
 import { ActionButton, ErrorMessage, FeatureDialog, Field } from '../components';
-import { mcpChatOptions } from './sharing';
+import { McpUsageSelect } from './usage-select';
+import { mcpUsageFields, mcpUsageMode, mcpChatOptions } from './sharing';
 import {
   McpKeyValueEditor,
   initialStdioEnvRows,
@@ -67,18 +68,11 @@ export function McpExtensionForm({
   const [item, setItem] = useState(initialItem);
   const [name, setName] = useState(initialItem?.name ?? '');
   const [description, setDescription] = useState(initialItem?.description ?? '');
-  const [enabled, setEnabled] = useState(initialItem?.enabled ?? true);
-  const initialChatOptions = mcpChatOptions(
-    initialItem?.transport.type ?? 'http',
-    initialItem !== undefined &&
-      'shareAcrossProjects' in initialItem &&
-      initialItem.shareAcrossProjects === true,
-    initialItem?.autoUseInChat === true,
-  );
+  const [usage, setUsage] = useState(mcpUsageMode(initialItem ?? { enabled: true }));
   const [shareAcrossProjects, setShareAcrossProjects] = useState(
-    initialChatOptions.shareAcrossProjects,
+    initialItem?.transport.type === 'stdio' && initialItem.shareAcrossProjects === true,
   );
-  const [autoUseInChat, setAutoUseInChat] = useState(initialChatOptions.autoUseInChat);
+  const { enabled, autoUseInChat } = mcpUsageFields(usage);
   const [transportType, setTransportType] = useState<McpTransport['type']>(
     initialItem?.transport.type ?? 'http',
   );
@@ -314,11 +308,26 @@ export function McpExtensionForm({
                 onChange={(event) => setName(event.target.value)}
               />
             </Field>
-            <label className="ext-enable-field">
-              <Switch checked={enabled} disabled={busy} onCheckedChange={setEnabled} />
-              {t('extensionEditor.enable')}
-            </label>
+            <Field label={t('extensionEditor.usage')}>
+              <McpUsageSelect
+                value={usage}
+                shared={shareAcrossProjects}
+                disabled={busy}
+                onChange={setUsage}
+              />
+            </Field>
           </div>
+          <p className="ext-help">
+            {t(
+              usage === 'disabled'
+                ? 'extensionEditor.disabledHelp'
+                : shareAcrossProjects
+                  ? 'extensionEditor.sharedManualHelp'
+                  : usage === 'auto'
+                    ? 'extensionEditor.autoChatHelp'
+                    : 'extensionEditor.manualChatHelp',
+            )}
+          </p>
           <Field label={t('common.description')}>
             <Textarea
               rows={2}
@@ -327,18 +336,7 @@ export function McpExtensionForm({
               onChange={(event) => setDescription(event.target.value)}
             />
           </Field>
-          <label className="ext-auto-field">
-            <Switch
-              checked={!shareAcrossProjects && autoUseInChat}
-              disabled={busy || shareAcrossProjects}
-              aria-describedby={shareAcrossProjects ? `${id}-share-help` : `${id}-auto-chat-help`}
-              onCheckedChange={setAutoUseInChat}
-            />
-            <span>
-              {t('extensionEditor.autoChat')}
-              <small id={`${id}-auto-chat-help`}>{t('extensionEditor.autoChatHelp')}</small>
-            </span>
-          </label>
+
           <Field label={t('extensionEditor.transport')}>
             <OptionsSelect
               aria-label={t('extensionEditor.transport')}
@@ -363,7 +361,7 @@ export function McpExtensionForm({
                 aria-describedby={`${id}-share-help`}
                 onCheckedChange={(checked) => {
                   setShareAcrossProjects(checked);
-                  if (checked) setAutoUseInChat(false);
+                  if (checked && usage === 'auto') setUsage('manual');
                 }}
               />
               <span>

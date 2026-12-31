@@ -1,7 +1,7 @@
 /**
  * @file 验证项目扩展和 MCP 的隔离及运行行为。
- * @implementation 使用临时项目与测试服务验证扩展版本、公开命令预览、MCP 工具授权和会话隔离。
- * @updated 2026-12-29T03:37:00-08:00
+ * @implementation 使用临时项目与测试服务验证扩展版本、公开命令预览、MCP 自动挂载与显式消息引用隔离、工具授权和会话隔离。
+ * @updated 2026-12-31T20:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import { seedLegacySkill } from './fixtures/legacy-skill.js';
@@ -238,7 +238,19 @@ test('public command preview hashes the bytes received and rejects oversized bod
 
 test('project MCP opt-in gives normal chats only tools allowed in their mode', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'atelier-auto-mcp-'));
-  const app = await createApp({ root, data: folder });
+  const mounted: string[][] = [];
+  const app = await createApp({
+    root,
+    data: folder,
+    runnerFactory: (store) => ({
+      start(run, _prompt, mcp = []) {
+        mounted.push(mcp.flatMap((service) => service.allowedTools.map((tool) => tool.name)));
+        store.update('runs', run.id, { status: 'completed' });
+      },
+      stop() {},
+      async shutdown() {},
+    }),
+  });
   await new Promise<void>((resolve) => app.server.listen(0, '127.0.0.1', resolve));
   try {
     const registry = new ProjectExtensions(app.store);
@@ -286,6 +298,41 @@ test('project MCP opt-in gives normal chats only tools allowed in their mode', a
       ]).used[0]?.tools,
       ['snapshot'],
     );
+    const address = app.server.address();
+    assert.ok(address && typeof address !== 'string');
+    const base = `http://127.0.0.1:${address.port}`;
+    const { csrfToken } = await (await fetch(base + '/api/bootstrap')).json();
+    const post = async (path: string, body: unknown) => {
+      const response = await fetch(base + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Atelier-Token': csrfToken },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      assert.ok(response.ok, JSON.stringify(data));
+      return data;
+    };
+    const { session } = await post('/api/sessions', { projectId });
+    const send = async (extensionSelections: unknown[]) => {
+      const { run } = await post(`/api/sessions/${session.id}/messages`, {
+        text: 'Browse',
+        mode: 'edit',
+        extensionSelections,
+        idempotencyKey: randomUUID(),
+      });
+      return app.store.get('runs', run.id).extensions;
+    };
+    assert.equal(await send([]), undefined);
+    const ref = { id: service.id, version: service.version };
+    assert.deepEqual((await send([ref]))?.[0]?.tools, ['snapshot', 'click']);
+    assert.deepEqual((await send([{ ...ref, tools: ['snapshot'] }]))?.[0]?.tools, ['snapshot']);
+    assert.equal(await send([]), undefined);
+    assert.deepEqual(mounted, [
+      ['snapshot', 'click'],
+      ['snapshot', 'click'],
+      ['snapshot'],
+      ['snapshot', 'click'],
+    ]);
     registry.save(projectId, { version: service.version, autoUseInChat: false }, service.id);
     assert.deepEqual(tools('edit'), []);
   } finally {

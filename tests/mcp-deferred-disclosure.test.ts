@@ -1,7 +1,7 @@
 /**
  * @file 验证 Atelier MCP 工具的渐进式延迟加载策略、跨协议能力门控、外部工具语义命名与安全边界。
- * @implementation 覆盖披露策略与门控矩阵单测、外部 MCP <=64 字符语义工具名、searchHint 控制字符/标签清洗、非共享只读注解、动态服务摘要 instructions 及子代理 ToolSearch 拒绝。
- * @updated 2026-12-31T15:35:00+08:00
+ * @implementation 覆盖披露策略与门控矩阵单测、外部 MCP <=64 字符语义工具名、searchHint 控制字符/标签清洗、非共享只读注解、常驻发现入口与跨语言重试提示及子代理 ToolSearch 拒绝。
+ * @updated 2026-12-31T19:16:00+08:00
  */
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -199,6 +199,12 @@ test('buildRunMcpTools defers non-core tools in full runs and attaches domain in
   assert.equal(registered.weather_lookup?._meta?.['anthropic/alwaysLoad'], undefined);
   assert.ok(registered.weather_lookup?._meta?.['anthropic/searchHint']);
 
+  assert.equal(registered.mcp_discover?._meta?.['anthropic/alwaysLoad'], true);
+  assert.match(serverConfig.instance.server?._instructions ?? '', /mcp_discover/u);
+  assert.match(
+    serverConfig.instance.server?._instructions ?? '',
+    /retry.*catalog language.*compound/iu,
+  );
   assert.equal(registered.external_0_0_data_lookup?._meta?.['anthropic/alwaysLoad'], undefined);
   assert.match(
     String(registered.external_0_0_data_lookup?._meta?.['anthropic/searchHint'] ?? ''),
