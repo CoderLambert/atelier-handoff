@@ -1,15 +1,20 @@
 /**
  * @file 宿主个人偏好与项目规则复核路由。
- * @implementation 组合个人偏好、项目学习、任务经验与规则复核，保存前复核作用域。
- * @updated 2027-01-01T01:57:00+08:00
+ * @implementation 组合 Skill 提炼、个人偏好、项目学习、任务经验与规则复核，保存前复核作用域。
+ * @updated 2027-01-01T02:06:00+08:00
  */
+import { skillEvolutionActionSchema } from '#shared/memory/skill-evolution.js';
 import { learningActionSchema } from '#shared/memory/learning.js';
 import { experienceActionSchema } from '#shared/memory/experience.js';
 import type { ExperienceService, MemoryLearning } from '#server/modules/memory/index.js';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import { savePersonalMemorySchema } from '#shared/memory/personal.js';
-import { createPersonalMemoryService, createProjectPreview } from '#server/modules/memory/index.js';
+import {
+  createSkillEvolution,
+  createPersonalMemoryService,
+  createProjectPreview,
+} from '#server/modules/memory/index.js';
 import { withClientDisconnect } from '../disconnect.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
@@ -18,7 +23,8 @@ import type { RouteHandler } from '../types.js';
 
 export function createMemoryRoutes(
   deps: Parameters<typeof createProjectPreview>[0] &
-    Parameters<typeof createReviewRoutes>[0] & {
+    Parameters<typeof createReviewRoutes>[0] &
+    Parameters<typeof createSkillEvolution>[0] & {
       store: Parameters<typeof createPersonalMemoryService>[0] & {
         repos: Pick<import('#server/store.js').Store['repos'], 'memoryLearning'>;
       };
@@ -29,6 +35,7 @@ export function createMemoryRoutes(
 ): RouteHandler {
   const service = createPersonalMemoryService(deps.store);
   const preview = createProjectPreview(deps);
+  const evolution = createSkillEvolution(deps);
   const reviews = createReviewRoutes(deps);
   return async (context) => {
     const { req, res, parts, method } = context;
@@ -40,7 +47,8 @@ export function createMemoryRoutes(
       (parts[3] !== 'personal-memory' &&
         parts[3] !== 'memory-review' &&
         parts[3] !== 'memory-learning' &&
-        parts[3] !== 'memory-experience')
+        parts[3] !== 'memory-experience' &&
+        parts[3] !== 'memory-skills')
     )
       return false;
     const check = () => {
@@ -48,6 +56,15 @@ export function createMemoryRoutes(
       if (!resolveProjectRoot(projectId)) throw new AppError('NOT_FOUND', '项目不存在。', 404);
     };
     check();
+    if (parts[3] === 'memory-skills') {
+      if (parts.length !== 4) return false;
+      const locale = z.enum(['zh', 'en']).parse(context.url.searchParams.get('locale'));
+      if (method === 'GET') return json(res, await evolution.read(projectId, locale));
+      if (method !== 'PUT') return false;
+      const action = skillEvolutionActionSchema.parse(await body(req, 16 * 1024));
+      check();
+      return json(res, await evolution.apply(projectId, locale, action));
+    }
     if (parts[3] === 'memory-experience') {
       if (parts.length !== 4) return false;
       if (method === 'GET') return json(res, await deps.memory.experience.read(projectId));
