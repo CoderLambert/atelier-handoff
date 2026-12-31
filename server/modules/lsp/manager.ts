@@ -1,8 +1,10 @@
 /**
  * @file 宿主统一 LSP 生命周期管理器薄装配入口。
- * @implementation 组合 server/modules/lsp/manager/{progress-tracker,process-lifecycle,workspace-routing,request-dispatch} 四个子模块，对外保持 createLspManager 签名与行为完全兼容。
- * @updated 2026-12-26T02:35:00-06:00
+ * @implementation 装配进程池、工作区路由与请求调度器。为运行工具核对项目根目录和同一项目活跃客户端的工作树。
+ * @updated 2027-01-01T02:40:18+08:00
  */
+import { pathsEqual } from '#server/infra/platform/path.js';
+import { AppError } from '#shared/errors.js';
 import { createLspProcessLifecyclePool } from './manager/process-lifecycle.js';
 import { createLspProgressTracker } from './manager/progress-tracker.js';
 import { createLspRequestDispatcher } from './manager/request-dispatch.js';
@@ -25,6 +27,19 @@ export function createLspManager(options: LspManagerOptions): LspManager {
   );
 
   return {
+    verifyWorktree(projectId, workingDirectory) {
+      if (
+        !workingDirectory ||
+        !pathsEqual(pool.requireProjectRoot(projectId), workingDirectory) ||
+        [...pool.clients.values()].some(
+          (record) =>
+            record.projectId === projectId &&
+            !pathsEqual(record.client.projectRoot, workingDirectory),
+        )
+      ) {
+        throw new AppError('LSP_WORKTREE_MISMATCH', 'LSP project and run worktrees differ.', 409);
+      }
+    },
     getStatus: pool.getStatus,
     ...dispatcher,
     setCustomAdapters: pool.setCustomAdapters,

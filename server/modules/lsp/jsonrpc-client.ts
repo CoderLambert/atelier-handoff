@@ -1,7 +1,7 @@
 /**
  * @file 基于微软官方 vscode-jsonrpc 与 vscode-languageserver-protocol 实现标准 stdio LSP 客户端装配入口。
- * @implementation 负责子进程拉起、JSON-RPC 传输连接、initialize/initialized 握手与 2s 优雅停机，将能力追踪、服务端通知绑定、文档同步、诊断缓存、导航、补全、代码动作、重命名与格式化分别委托给单一职责子模块。
- * @updated 2026-12-26T00:42:00-08:00
+ * @implementation 装配标准协议连接、文档、导航与编辑控制器，向管理器提供诊断版本快照、日志及进程清理接口。
+ * @updated 2027-01-01T02:40:18+08:00
  */
 import { spawn } from 'node:child_process';
 import { relative, resolve } from 'node:path';
@@ -260,6 +260,7 @@ export async function createStdioLspClient(options: {
     ensureFileOpened: documents.ensureFileOpened,
     waitForDiagnostics: (relativePath, timeoutMs, signal) =>
       diagnostics.waitForDiagnostics(relativePath, documents.ensureFileOpened, timeoutMs, signal),
+    diagnosticSnapshot: diagnostics.diagnosticSnapshot,
     getDiagnostics: diagnostics.getDiagnostics,
 
     ...navigation,

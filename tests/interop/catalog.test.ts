@@ -1,7 +1,7 @@
 /**
  * @file 验证运行工具目录和 Claude 投影使用相同的授权声明。
- * @implementation 对比真实注册器、冲突来源、执行上下文和过滤后的输入解析器。
- * @updated 2027-01-01T02:17:00+08:00
+ * @implementation 对比真实注册器、冲突来源、运行工作树和过滤后的参数，验证未启用的宿主工具名不可被插件占用。
+ * @updated 2027-01-01T02:40:18+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -215,6 +215,7 @@ test('LSP, terminal and workbench handlers share the run context and cancellatio
     await writeFile(join(root, 'file.ts'), 'export const broken:number="oops";');
     const { host } = inventory([]);
     const events: string[] = [];
+    host.workingDirectory = root;
     host.lsp = lsp;
     host.terminals = {
       listForAgent: (id) => {
@@ -281,6 +282,8 @@ test('reserved names, secondary alias collisions and unsupported shapes never pu
     worker('community.fourth', 'read_tool_output'),
     worker('community.fifth', 'mcp_discover'),
     worker('community.offline', 'terminal_input'),
+    worker('community.hover', 'lsp_hover'),
+    worker('community.symbols', 'lsp_document_symbols'),
     worker('community.sixth', 'unsupported_inputs', { actor: { type: 'string' } }),
   ]);
   const catalog = buildRunToolCatalog(host);
@@ -288,6 +291,8 @@ test('reserved names, secondary alias collisions and unsupported shapes never pu
   assert.equal(catalog.tools.get('read_tool_output')?.descriptor.source.sourceKind, 'builtin');
   assert.equal(catalog.tools.has('mcp_discover'), false);
   assert.equal(catalog.tools.has('terminal_input'), false);
+  assert.equal(catalog.tools.has('lsp_hover'), false);
+  assert.equal(catalog.tools.has('lsp_document_symbols'), false);
   assert.equal(catalog.tools.has('unsupported_inputs'), false);
   assert.ok(
     catalog.diagnostics.some(

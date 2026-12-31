@@ -1,7 +1,7 @@
 /**
  * @file 定义单个 LSP 后端客户端（LspBackendClient）与能力枚举接口。
- * @implementation 从 types.ts 拆出，聚焦协议客户端契约，由 types.ts 显式重导出。
- * @updated 2026-12-26T08:15:00-06:00
+ * @implementation 描述后端能力、文档和诊断查询。可选的诊断快照仅供管理器比对结算版本与磁盘内容。
+ * @updated 2027-01-01T02:40:18+08:00
  */
 import type {
   LspCodeAction,
@@ -51,6 +51,20 @@ export interface LspBackendClient {
     timeoutMs?: number,
     signal?: AbortSignal,
   ): Promise<readonly LspDiagnostic[]>;
+  diagnosticSnapshot?(
+    relativePath: string,
+    items: readonly LspDiagnostic[],
+  ):
+    | {
+        readonly version: number;
+        readonly diagnosticVersion: number | null;
+        readonly lastClientVersion: number | null;
+        readonly dirty: boolean;
+        readonly text: string;
+        readonly pendingPush: boolean;
+        readonly current: boolean;
+      }
+    | undefined;
   getDiagnostics(relativePath?: string): readonly LspDiagnostic[];
   getDefinition(
     relativePath: string,

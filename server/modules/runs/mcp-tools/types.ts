@@ -1,8 +1,9 @@
 /**
  * @file 定义运行 MCP 工具宿主与注册器共享契约。
- * @implementation 使用中性的名称句柄、来源和 MCP 注解描述各域声明，隔离 SDK 投影与运行期服务。
- * @updated 2027-01-01T02:18:00+08:00
+ * @implementation 使用中立名称句柄、来源和 MCP 注解描述各域声明，注册器将可信宿主上下文与模型参数分离。
+ * @updated 2027-01-01T02:43:47+08:00
  */
+import type { ToolExecutionContext } from '../capabilities/contract/types.js';
 import type { SnippetService } from '#server/modules/editor-extensions/index.js';
 import type { LspManager } from '#server/modules/lsp/index.js';
 import type {
@@ -191,7 +192,12 @@ export type CustomToolRegistrar = <S extends z.ZodRawShape>(
   name: string,
   description: string,
   schema: S,
-  handler: (args: z.infer<z.ZodObject<S>>, id: string, sdkPromptId?: string) => Promise<unknown>,
+  handler: (
+    args: z.infer<z.ZodObject<S>>,
+    id: string,
+    sdkPromptId?: string,
+    context?: ToolExecutionContext,
+  ) => Promise<unknown>,
   extras?: CustomToolExtras,
   metadata?: Pick<ToolDescriptor, 'source' | 'revision' | 'access'> & {
     publicDescription?: string;

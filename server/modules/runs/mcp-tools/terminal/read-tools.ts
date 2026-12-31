@@ -1,9 +1,11 @@
 /**
  * @file 注册面向 Agent 的只读终端观测 MCP 工具（terminal_list / terminal_snapshot）。
- * @implementation 复用 TerminalToolService 的列表与快照能力，提供作用域隔离的终端列表查询与增量/正则过滤快照。
- * @updated 2026-12-26T07:52:00-06:00
+ * @implementation 按会话与工作树列出终端，读屏完成时复核附着代次，给同一运行主代理记录可写目标。
+ * @updated 2027-01-01T02:43:47+08:00
  */
 import { z } from 'zod';
+import { terminalAttachment } from '#shared/terminal/agent.js';
+import type { TerminalAccess } from './access.js';
 import type { TerminalToolService, ToolRegistration } from '../types.js';
 import {
   MAX_PATTERN_LENGTH,
@@ -15,6 +17,7 @@ import {
 import { resolveTargetTerminal, sanitizeTerminalText } from './validation.js';
 
 export interface TerminalReadToolsContext {
+  readonly access: TerminalAccess;
   readonly terminals: TerminalToolService;
   readonly sessionId: string;
   readonly toolSignal: TerminalToolHost['toolSignal'];
@@ -30,10 +33,17 @@ export function registerTerminalReadTools(ctx: TerminalReadToolsContext): void {
       'terminal_list',
       'List all interactive terminals currently open in this session (read-only), including shell/multiplexer name, live cwd, remote SSH host, buffer type (normal/alternate), OSC command phase, last exit code, and password-prompt status.',
       {},
-      async () => {
+      async (_args, _id, _prompt, context) => {
         assertTerminalPluginEnabled();
+        if (context) ctx.access.verify(context);
+        const listed = terminals.listForAgent(sessionId);
         return {
-          terminals: terminals.listForAgent(sessionId),
+          terminals: listed
+            .filter((item) => !context || ctx.access.inScope(item, context))
+            .map((item) => {
+              const { [terminalAttachment]: binding, ...data } = item;
+              return context ? { ...data, attached: !!binding?.attachmentId } : data;
+            }),
         };
       },
       { annotations: READ_ONLY_TERMINAL_ANNOTATIONS },
@@ -117,9 +127,10 @@ export function registerTerminalReadTools(ctx: TerminalReadToolsContext): void {
           .optional()
           .describe('Maximum total wait duration in milliseconds (100..300000, default 5000).'),
       },
-      async (args) => {
+      async (args, _id, _prompt, context) => {
         assertTerminalPluginEnabled();
         const target = resolveTargetTerminal(terminals, sessionId, args.terminalId);
+        const pin = context && ctx.access.pin(target, context);
         const snap = await terminals.snapshot(sessionId, target.terminalId, {
           view: args.view,
           maxLines: args.maxLines,
@@ -133,6 +144,7 @@ export function registerTerminalReadTools(ctx: TerminalReadToolsContext): void {
           timeoutMs: args.timeoutMs,
           signal: toolSignal(),
         });
+        pin?.finish(snap.terminalId);
         const { text, charTruncated } = sanitizeTerminalText(snap.text);
         return {
           ...snap,

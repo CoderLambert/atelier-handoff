@@ -1,7 +1,7 @@
 /**
  * @file 定义共享人工终端面向 Agent 观测与交互的跨模块纯类型契约。
- * @implementation 零运行时依赖，供 server/modules/terminal/agent 与 server/modules/runs/mcp-tools 解耦共享，避免任何服务端模块循环依赖。
- * @updated 2026-12-26T04:17:00-08:00
+ * @implementation 跨模块共用快照与输入类型，宿主通过 Symbol 携带不可序列化的附着信息，并在实际输入前复核。
+ * @updated 2027-01-01T02:43:47+08:00
  */
 import type { TerminalState } from '../terminal.js';
 
@@ -113,7 +113,18 @@ export interface TerminalOscState {
   readonly commandStartedAtMs: number | null;
 }
 
+// Host-only proof. Never encode attachment IDs or human input sequence numbers into MCP results.
+export const terminalAttachment = Symbol('terminalAttachment');
+
 export interface AgentTerminalListItem {
+  readonly [terminalAttachment]?: {
+    readonly sessionId: string;
+    readonly projectId: string;
+    readonly worktreeId: string | null;
+    readonly attachmentId: string | null;
+    readonly inputSeq: number;
+    isCurrent(): boolean;
+  };
   readonly terminalId: string;
   readonly shellName: string;
   readonly title?: string;
@@ -177,6 +188,8 @@ export interface TerminalSnapshotResult {
 }
 
 export interface TerminalInputOptions {
+  /** Host-only guard called synchronously before each PTY write, including delayed keys. */
+  readonly verifyWrite?: () => void;
   readonly actions: readonly TerminalInputAction[];
   readonly allowWhileBusy?: boolean;
   readonly settleMs?: number;
