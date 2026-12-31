@@ -1,11 +1,24 @@
 /**
  * @file 组合会话消息、待处理队列、任务清单和输入界面。
- * @implementation 从会话快照协调活动运行、队列与规划操作；使用统一输入焦点信号衔接历史交互，引用提交后恢复上次编辑位置。
- * @updated 2027-01-01T01:07:00+08:00
+ * @implementation 当前任务入口由会话顶栏承接。从会话快照协调活动运行、队列与规划操作；使用统一输入焦点信号衔接历史交互，引用提交后恢复上次编辑位置。
+ * @updated 2027-01-01T02:14:35+08:00
  */
+import {
+  SessionControlSlot,
+  SessionGitProject,
+} from '@components/session-controls/session-control-slot';
 import { useUiTranslation } from '@/i18n';
 import { TtsMiniPlayerBar } from '@features/voice-tts';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useIsMutating } from '@tanstack/react-query';
 import type { SideChatMode } from '@shared/sessions/side-chat';
 import { composerTextLimit, messageQuoteLimit } from '@shared/sessions/message-quotes';
@@ -32,6 +45,12 @@ import {
 } from './messages/actions';
 import type { ComposerMode } from './run/mode';
 import './chat.css';
+
+const SessionExecutionDetails = lazy(() =>
+  import('./run/session-execution-details').then((module) => ({
+    default: module.SessionExecutionDetails,
+  })),
+);
 
 export interface ChatProps {
   snapshot: Snapshot;
@@ -100,6 +119,7 @@ function SessionChat(props: ChatProps) {
   );
   const activeRun = findActiveRun(snapshot.runs);
   const stopPendingRunId = useRunStopPending(activeRun) ? activeRun?.id : undefined;
+  const gitProjectId = useContext(SessionGitProject);
   const currentRun = activeRun ?? snapshot.runs.at(-1);
   const composerPlan = currentRun?.plan.length ? currentRun : undefined;
   const inputRef = useRef<ComposerEditorHandle>(null);
@@ -326,10 +346,21 @@ function SessionChat(props: ChatProps) {
 
   return (
     <>
+      {!props.sideChatMode && !props.newSession && currentRun && (
+        <SessionControlSlot name="activity">
+          <Suspense fallback={null}>
+            <SessionExecutionDetails
+              snapshot={snapshot}
+              onTrace={onTrace}
+              gitEnabled={Boolean(gitProjectId && gitProjectId === snapshot.project?.id)}
+            />
+          </Suspense>
+        </SessionControlSlot>
+      )}
       <Conversation
         key={`conversation:${snapshot.session.id}`}
         snapshot={snapshot}
-        composerPlanRunId={composerPlan?.id}
+        composerPlanRunId={props.sideChatMode ? undefined : composerPlan?.id}
         stopPendingRunId={stopPendingRunId}
         onRetry={onRetry}
         onTrace={onTrace}
@@ -390,7 +421,6 @@ function SessionChat(props: ChatProps) {
         sideChatToggle={props.sideChatToggle}
         newSession={props.newSession}
         draft={draft}
-        taskPlanRun={composerPlan}
         commands={commandsEnabled ? commands : undefined}
         inputRef={inputRef}
         editingMessage={editing}

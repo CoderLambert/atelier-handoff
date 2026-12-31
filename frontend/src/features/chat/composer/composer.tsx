@@ -1,7 +1,7 @@
 /**
  * @file 组合会话输入编辑器、补全、草稿上下文与发送操作。
- * @implementation 连接编辑器与工具栏，以草稿保存停用范围，按所属项目打开个人偏好。
- * @updated 2027-01-01T01:21:00+08:00
+ * @implementation 将反馈置于输入框之前，保持编辑器与草稿控制器的连接，并向会话顶栏提供用量。
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { composerTextLimit } from '@shared/sessions/message-quotes';
 import { cn } from '@components/ui/utils';
@@ -9,14 +9,13 @@ import { ComposerEditor } from '../editor';
 import { planCommandSpan } from '../commands/model';
 import type { ComposerProps } from './capabilities';
 import { ComposerExtensions } from './extensions';
-import { ComposerFooter } from './footer';
+import { ComposerFeedback, ComposerUsage } from './feedback';
 import { ComposerBoxHeader, ComposerTopBanner } from './header';
 import { ComposerToolbar } from './toolbar';
 import { useComposerController } from './use-composer-controller';
 
 export type { DraftChange } from '../hooks/use-composer-attachments';
 export type { ComposerProps } from './capabilities';
-
 export function Composer(props: ComposerProps) {
   const {
     snapshot,
@@ -24,12 +23,10 @@ export function Composer(props: ComposerProps) {
     sideChatMode,
     sideChatToggle,
     draft,
-    taskPlanRun,
     commands,
     editingMessage = false,
     draftActionError = '',
     onRemoveQuote,
-    defaultModel,
     onModelChange,
     onEffortChange,
     onModeChange,
@@ -55,13 +52,36 @@ export function Composer(props: ComposerProps) {
       <ComposerTopBanner
         snapshot={snapshot}
         archived={caps.archived}
-        taskPlanRun={taskPlanRun}
         advisorBanner={ctrl.advisorSlot.banner}
         onPickStarter={(starter) => {
           enhancement.cancel();
           onDraftChange((prev) => ({ ...prev, text: starter, composerReferences: undefined }));
           ctrl.input?.focus();
         }}
+      />
+      <ComposerFeedback
+        scopedId={ctrl.scopedId}
+        dragging={attachments.dragging}
+        dropAllowed={ctrl.dropAllowed}
+        submitting={submitting}
+        busy={attachments.busy}
+        stopping={caps.stopping}
+        runStatus={caps.run?.status}
+        discussion={caps.discussion}
+        mode={caps.mode}
+        queueing={caps.queueing}
+        insertRunId={caps.insertRunId}
+        draftActionError={draftActionError}
+        hasUnsupportedImageAttachment={attachments.hasUnsupportedImageAttachment}
+        quoteTooLong={caps.quoteTooLong}
+        voiceError={ctrl.voiceError}
+        modeNotice={modeNotice}
+        errorText={ctrl.errorText}
+        archived={caps.archived}
+        projectUnavailable={!snapshot.workspace && !caps.directoryAvailable}
+        fileInput={ctrl.fileInput}
+        fileAccept={attachments.fileAccept}
+        onFilesSelected={attachments.queueUpload}
       />
       <div className="composer-box">
         <ComposerBoxHeader
@@ -91,50 +111,6 @@ export function Composer(props: ComposerProps) {
           onRemoveAttachment={attachments.removeAttachment}
           onDismissUpload={attachments.dismissUpload}
           onRemoveQuote={onRemoveQuote}
-        />
-        <ComposerEditor
-          ref={ctrl.bindInput}
-          id={ctrl.scopedId('prompt-input')}
-          className="composer-editor"
-          aria-labelledby={ctrl.scopedId('prompt-label')}
-          maxLength={composerTextLimit}
-          initialText={commandInput.text}
-          initialReferences={draft.composerReferences}
-          highlightRange={commands ? planCommandSpan : undefined}
-          disabled={ctrl.editorDisabled}
-          aria-invalid={
-            Boolean(commands?.commandError || (!commandInput.command && caps.quoteTooLong)) ||
-            undefined
-          }
-          aria-keyshortcuts={caps.insertRunId ? 'Control+Enter Alt+Enter' : undefined}
-          aria-describedby={cn(
-            ctrl.scopedId('input-help'),
-            ctrl.scopedId('chat-composer-error'),
-            editingMessage && ctrl.scopedId('composer-edit-help'),
-            commands && ctrl.commandStatusId,
-          )}
-          placeholder={t(
-            caps.planningNext
-              ? 'commands.planPlaceholder'
-              : caps.discussion
-                ? 'sideChat.inputPlaceholder'
-                : 'composer.placeholder',
-          )}
-          onCompositionStart={keymap.onCompositionStart}
-          onCompositionEnd={keymap.onCompositionEnd}
-          onKeyDownCapture={keymap.onKeyDown}
-          onPasteCapture={(event) =>
-            attachments.handlePaste(
-              event,
-              commandInput.blocksAttachments(event.clipboardData.getData('text/plain')),
-            )
-          }
-          onChange={(event) => {
-            if (ctrl.commandMenuOpen) ctrl.setCommandMenuOpen(false);
-            enhancement.invalidate();
-            commands?.clearError();
-            commandInput.change(event.text);
-          }}
         />
         <ComposerExtensions
           snapshot={snapshot}
@@ -211,7 +187,7 @@ export function Composer(props: ComposerProps) {
           hasQueuedMessages={caps.hasQueuedMessages}
           onModeChange={onModeChange}
           draft={draft}
-          defaultModel={defaultModel}
+          defaultModel={props.defaultModel}
           onModelChange={onModelChange}
           onEffortChange={onEffortChange}
           stopping={caps.stopping}
@@ -222,36 +198,63 @@ export function Composer(props: ComposerProps) {
           canSend={ctrl.canSend}
           sendLabel={ctrl.sendLabel}
           insertRunId={caps.insertRunId}
-        />
+          contextUsage={
+            <ComposerUsage
+              sample={ctrl.contextSample}
+              sessionUsage={ctrl.sessionUsage}
+              sessionId={ctrl.sessionId}
+              compactDisabled={
+                caps.archived || submitting || Boolean(caps.run) || caps.hasQueuedMessages
+              }
+            />
+          }
+        >
+          <ComposerEditor
+            ref={ctrl.bindInput}
+            id={ctrl.scopedId('prompt-input')}
+            className="composer-editor"
+            aria-labelledby={ctrl.scopedId('prompt-label')}
+            maxLength={composerTextLimit}
+            initialText={commandInput.text}
+            initialReferences={draft.composerReferences}
+            highlightRange={commands ? planCommandSpan : undefined}
+            disabled={ctrl.editorDisabled}
+            aria-invalid={
+              Boolean(commands?.commandError || (!commandInput.command && caps.quoteTooLong)) ||
+              undefined
+            }
+            aria-keyshortcuts={caps.insertRunId ? 'Control+Enter Alt+Enter' : undefined}
+            aria-describedby={cn(
+              ctrl.scopedId('input-help'),
+              ctrl.scopedId('chat-composer-error'),
+              editingMessage && ctrl.scopedId('composer-edit-help'),
+              commands && ctrl.commandStatusId,
+            )}
+            placeholder={t(
+              caps.planningNext
+                ? 'commands.planPlaceholder'
+                : caps.discussion
+                  ? 'sideChat.inputPlaceholder'
+                  : 'composer.placeholder',
+            )}
+            onCompositionStart={keymap.onCompositionStart}
+            onCompositionEnd={keymap.onCompositionEnd}
+            onKeyDownCapture={keymap.onKeyDown}
+            onPasteCapture={(event) =>
+              attachments.handlePaste(
+                event,
+                commandInput.blocksAttachments(event.clipboardData.getData('text/plain')),
+              )
+            }
+            onChange={(event) => {
+              if (ctrl.commandMenuOpen) ctrl.setCommandMenuOpen(false);
+              enhancement.invalidate();
+              commands?.clearError();
+              commandInput.change(event.text);
+            }}
+          />
+        </ComposerToolbar>
       </div>
-      <ComposerFooter
-        scopedId={ctrl.scopedId}
-        dragging={attachments.dragging}
-        dropAllowed={ctrl.dropAllowed}
-        submitting={submitting}
-        busy={attachments.busy}
-        stopping={caps.stopping}
-        runStatus={caps.run?.status}
-        discussion={caps.discussion}
-        mode={caps.mode}
-        queueing={caps.queueing}
-        insertRunId={caps.insertRunId}
-        draftActionError={draftActionError}
-        hasUnsupportedImageAttachment={attachments.hasUnsupportedImageAttachment}
-        quoteTooLong={caps.quoteTooLong}
-        voiceError={ctrl.voiceError}
-        modeNotice={modeNotice}
-        errorText={ctrl.errorText}
-        archived={caps.archived}
-        projectUnavailable={!snapshot.workspace && !caps.directoryAvailable}
-        sessionId={ctrl.sessionId}
-        contextSample={ctrl.contextSample}
-        sessionUsage={ctrl.sessionUsage}
-        compactDisabled={caps.archived || submitting || Boolean(caps.run) || caps.hasQueuedMessages}
-        fileInput={ctrl.fileInput}
-        fileAccept={attachments.fileAccept}
-        onFilesSelected={attachments.queueUpload}
-      />
     </form>
   );
 }

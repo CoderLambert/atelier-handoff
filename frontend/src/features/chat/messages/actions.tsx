@@ -1,7 +1,7 @@
 /**
  * @file 提供消息的复制、编辑、引用与历史导航操作。
  * @implementation 为每条消息维护剪贴板反馈及手动复制入口，向会话输入区传递引用动作，并在取消编辑或回退后归还焦点。
- * @updated 2026-12-15T13:20:00+08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { writeClipboardText } from '@/utils/clipboard';
@@ -102,7 +102,6 @@ export function MessageActions({
             variant="ghost"
             size="icon-sm"
             aria-label={copyLabel}
-
             disabled={feedback?.status === 'pending'}
             onClick={() => void copy()}
           >
@@ -127,7 +126,6 @@ export function MessageActions({
               variant="ghost"
               size="icon-sm"
               aria-label={t('message.quote')}
-
               disabled={disabled}
               onClick={(event) => onQuote(message, event.currentTarget)}
             >
@@ -141,7 +139,6 @@ export function MessageActions({
               variant="ghost"
               size="icon-sm"
               aria-label={t('message.editAndSend')}
-
               disabled={disabled}
               onClick={(event) => onEdit(message, event.currentTarget)}
             >
@@ -156,7 +153,6 @@ export function MessageActions({
               variant="ghost"
               size="icon-sm"
               aria-label={t('sideChat.anchorAction')}
-
               onClick={() => onStartSideChat(message.id)}
             >
               <MessageSquarePlus aria-hidden="true" />
@@ -170,7 +166,6 @@ export function MessageActions({
               variant="ghost"
               size="icon-sm"
               aria-label={t('message.fork')}
-
               disabled={forkDisabled}
               onClick={() => onFork(message.id)}
             >
@@ -185,7 +180,7 @@ export function MessageActions({
               variant="ghost"
               size="icon-sm"
               aria-label={t('message.rewind')}
-
+              aria-description={rewindDisabledReason}
               disabled={Boolean(rewindDisabledReason)}
               onClick={(event) => onRewind(message, event.currentTarget)}
             >

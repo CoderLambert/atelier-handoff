@@ -1,13 +1,13 @@
 /**
  * @file 定义侧栏置顶区、项目分组折叠头、状态图标与会话树缩进样式。
- * @implementation 维护 .sidebar-pinned-section、.sidebar-project*、.sidebar-group-body 与 .history-tree* 布局规则。
- * @updated 2026-12-26T07:15:00-06:00
+ * @implementation 以细分隔线区分置顶与日期分组，保留项目与分支的折叠层级。
+ * @updated 2027-01-01T02:14:35+08:00
  */
 .sidebar-pinned-section {
   overflow: hidden;
-  margin-block-end: 12px;
-  padding-block-end: 10px;
-  border-block-end: 1px solid color-mix(in srgb, var(--ui-border-subtle) 72%, transparent);
+  margin-block-end: 8px;
+  padding-block-end: 8px;
+  border-block-end: 1px solid var(--ui-border-subtle);
 }
 
 .sidebar-pinned-section + .sidebar-project {
@@ -91,6 +91,23 @@
   margin-inline-start: auto;
   color: var(--ui-muted-foreground);
   font: 500 var(--text-xs)/1.4 var(--font-mono);
+}
+
+.sidebar-date-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-block-size: var(--ui-size-xs);
+  padding-inline: 8px;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-date-heading:not(:first-child) {
+  border-block-start: 1px solid var(--ui-border-subtle);
+  margin-block-start: 8px;
+  padding-block-start: 4px;
 }
 
 .atelier-sidebar .sidebar-project-new {

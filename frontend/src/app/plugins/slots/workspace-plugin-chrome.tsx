@@ -1,8 +1,9 @@
 /**
  * @file 聚合工作区主栏的插件扩展舞台与底部宿主（多标签 Surface、可停靠抽屉槽位、三区拖拽停靠预览层、状态栏槽位与共享 Toast 浮层）。
- * @implementation 通过包裹主内容区 children 并基于 CSS order-1/order-2 与 flex-row/flex-col 切换 bottom/right/left 三区停靠，保证拖拽切换方位时绝不卸载主对话与已打开插件；窄屏（<1024px）自动回退底部停靠；其余组件按需懒加载守住 chunk 预算。
- * @updated 2026-12-18T15:00:00+08:00
+ * @implementation 保持插件舞台和各停靠位置的生命周期独立于会话菜单；主会话状态贡献移入顶栏，其他视图沿用原槽位。
+ * @updated 2027-01-01T02:14:35+08:00
  */
+import { SessionControlSlot } from '@components/session-controls/session-control-slot';
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { hostToastStore } from '@components/ui/toast-store';
 import { cn } from '@components/ui/utils';
@@ -117,7 +118,9 @@ export function WorkspacePluginChrome({ projectId, children }: WorkspacePluginCh
         />
         <LazyPluginDockDropOverlay />
       </div>
-      <LazyPluginSlotHost slotId="status-bar" projectId={projectId} className="shrink-0" />
+      <SessionControlSlot name="plugins">
+        <LazyPluginSlotHost slotId="status-bar" projectId={projectId} className="shrink-0" />
+      </SessionControlSlot>
       <LazyHostToastViewport />
     </div>
   );

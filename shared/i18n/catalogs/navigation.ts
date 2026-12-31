@@ -1,7 +1,7 @@
 /**
  * @file 定义侧栏、项目选择和会话导航文案。
  * @implementation 以成对词条维护简体中文与英文的状态、标题、置顶区、级联视图控制菜单和辅助名称。
- * @updated 2026-12-14T22:40:00-08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 export const navigation = {
   'brand.name': ['atelier', 'atelier'],
@@ -48,7 +48,12 @@ export const navigation = {
   'sidebar.sessions': ['会话', 'Sessions'],
   'sidebar.pinnedSection': ['置顶会话', 'Pinned'],
   'sidebar.sectionProjects': ['项目', 'Projects'],
+  'sidebar.switchProject': ['切换项目，当前为「{{name}}」', 'Switch project, currently “{{name}}”'],
   'sidebar.sectionConversations': ['会话', 'Conversations'],
+  'sidebar.today': ['今天', 'Today'],
+  'sidebar.yesterday': ['昨天', 'Yesterday'],
+  'sidebar.earlier': ['更早', 'Earlier'],
+  'sidebar.unreadOutcome': ['未读结果', 'Unread outcome'],
   'sidebar.sessionsAndProjects': ['会话与项目', 'Sessions and projects'],
   'sidebar.recentSessions': ['最近会话', 'Recent sessions'],
   'sidebar.switchAllSessions': ['切换全部会话…', 'Switch all sessions…'],

@@ -1,7 +1,7 @@
 /**
  * @file 定义工作区、会话导航、统一快捷入口与高危确认的双语词条。
- * @implementation 词条通过稳定语义键与动态参数映射到工作区视图、快捷入口浮层及运行状态反馈。
- * @updated 2026-12-27T10:26:00-08:00
+ * @implementation 词条通过稳定语义键与动态参数映射到工作区视图、Git 面板切换、快捷入口浮层及运行状态反馈。
+ * @updated 2027-01-01T02:14:35+08:00
  */
 export const workbench = {
   'section.runs': ['执行记录', 'Runs'],
@@ -12,6 +12,9 @@ export const workbench = {
   'section.settings': ['工作台设置', 'Workbench settings'],
   'tab.conversation': ['会话', 'Conversation'],
   'tab.newSession': ['新会话', 'New session'],
+  'toolbar.gitShort': ['Git', 'Git'],
+  'toolbar.openGit': ['打开 Git 面板', 'Open Git panel'],
+  'toolbar.collapseGit': ['收起 Git 面板', 'Collapse Git panel'],
   'toolbar.workspaceTools': ['工作区工具', 'Workspace tools'],
   'tab.trace': ['执行轨迹', 'Activity'],
   'tab.toolCount_one': ['{{count}} 次工具调用', '{{count}} tool call'],

@@ -1,7 +1,7 @@
 /**
  * @file 提供后台会话删除与清理进度的状态指示器组件。
  * @implementation 监听会话删除状态并在清理中或重试失败时向用户展示轻量提示。
- * @updated 2026-12-29T22:40:00-08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { useRef } from 'react';
 import { Trash2 } from 'lucide-react';
@@ -47,6 +47,7 @@ export function SessionDeletionStatusIndicator() {
         <AppTooltip content={latestText}>
           <Button
             ref={trigger}
+            className="session-cleanup-trigger"
             variant="ghost"
             size="sm"
             aria-label={text('cleanup')}

@@ -1,10 +1,9 @@
 /**
  * @file 渲染侧栏会话列表区域，统一编排置顶会话模块及按项目、按任务处理状态与不分组三种视图。
- * @implementation 隔离置顶区拆分去重、历史运行状态融合、平铺切片、项目副标题解析与空状态交互，保持 sidebar.tsx 精简聚焦于导航与顶层状态。
- * @updated 2026-12-02T06:16:00-06:00
+ * @implementation 置顶树独立显示并从其他分组排除，保留项目、状态、平铺与独立会话路径。
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { useCallback, useMemo } from 'react';
-import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import { FolderOpen, RotateCcw } from 'lucide-react';
 import type { RunStatus, Session } from '@shared/types';
@@ -37,6 +36,7 @@ import { SidebarStatusGroup, statusGroupId } from './status-group';
 const flatGroupId = 'all';
 
 import type { SidebarSessionListProps } from './types';
+import { withoutPinnedSessions } from './session-buckets';
 export type { SidebarSessionListProps };
 
 export function SidebarSessionList(props: SidebarSessionListProps) {
@@ -139,13 +139,17 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
       ),
     [sessions, knownProjects, prefs.pinnedSessionIds, filter, filterCriteria],
   );
+  const unpinnedSessions = useMemo(
+    () => withoutPinnedSessions(sessions, pinnedNodes),
+    [sessions, pinnedNodes],
+  );
 
   const rawGroups = useMemo(
     () =>
       prefs.groupBy === 'project'
-        ? buildProjectSessionGroups(sessions ?? [], knownProjects, filter, filterCriteria)
+        ? buildProjectSessionGroups(unpinnedSessions, knownProjects, filter, filterCriteria)
         : [],
-    [prefs.groupBy, sessions, knownProjects, filter, filterCriteria],
+    [prefs.groupBy, unpinnedSessions, knownProjects, filter, filterCriteria],
   );
   const groups = useMemo(
     () =>
@@ -161,23 +165,23 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
   const standalone = useMemo(
     () =>
       prefs.groupBy === 'project'
-        ? buildStandaloneSessionGroup(sessions ?? [], filter, filterCriteria)
+        ? buildStandaloneSessionGroup(unpinnedSessions, filter, filterCriteria)
         : { nodes: [], sessionCount: 0, archivedCount: 0 },
-    [prefs.groupBy, sessions, filter, filterCriteria],
+    [prefs.groupBy, unpinnedSessions, filter, filterCriteria],
   );
 
   const statusGroups = useMemo(
     () =>
       prefs.groupBy === 'status'
-        ? buildStatusSessionGroups(sessions ?? [], knownProjects, filter, filterCriteria)
+        ? buildStatusSessionGroups(unpinnedSessions, knownProjects, filter, filterCriteria)
         : [],
-    [prefs.groupBy, sessions, knownProjects, filter, filterCriteria],
+    [prefs.groupBy, unpinnedSessions, knownProjects, filter, filterCriteria],
   );
 
   const flatManualOrder = prefs.sessionOrderByGroup[flatGroupId];
   const flatOrderedNodes = useMemo(() => {
     if (prefs.groupBy !== 'none') return [];
-    const base = buildFlatSessionTree(sessions ?? [], knownProjects, filter, filterCriteria);
+    const base = buildFlatSessionTree(unpinnedSessions, knownProjects, filter, filterCriteria);
     return sortSessionNodes(base, {
       sortBy: prefs.sessionSort,
       manualOrder: flatManualOrder,
@@ -188,7 +192,7 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
     });
   }, [
     prefs.groupBy,
-    sessions,
+    unpinnedSessions,
     knownProjects,
     filter,
     filterCriteria,
@@ -235,13 +239,14 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
       if (session.projectId === null) {
         return { label: t('sidebar.standaloneSessions'), standalone: true };
       }
+      if (session.projectId === project?.id) return undefined;
       const matched = projectsById.get(session.projectId);
       return {
         label: matched?.name ?? t('sidebar.unavailableProject', { id: session.projectId }),
         standalone: false,
       };
     },
-    [prefs.showProjectSubtitle, projectsById, t],
+    [prefs.showProjectSubtitle, project?.id, projectsById, t],
   );
 
   const handleReorderProject = useCallback(
@@ -307,55 +312,40 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
         </p>
       ) : null}
 
-      <AnimatePresence initial={false}>
-        {pinnedNodes.length > 0 ? (
-          <SidebarPinnedGroup
-            key="pinned-section"
-            nodes={pinnedNodes}
-            selected={selected}
-            filter={filter}
-            treeId={treeId}
-            showRelativeTime={prefs.showRelativeTime}
-            resolveProjectSubtitle={resolveProjectSubtitle}
-            activeSessionDrag={activeSessionDrag}
-            dragClearSeq={dragClearSeq}
-            closedSelection={closedProjects.get(pinnedGroupId)}
-            hasClosedEntry={closedProjects.has(pinnedGroupId)}
-            numberFormat={numberFormat}
-            bySession={bySession}
-            unseenOutcomes={unseenOutcomes}
-            closedBranches={closedBranches}
-            runStatus={runStatus}
-            menuBoundary={menuBoundary}
-            now={now}
-            onSession={onSession}
-            onSessionAction={onSessionAction}
-            onToggleGroup={onToggleProject}
-            onToggleBranch={onToggleBranch}
-            onSessionDragStart={onSessionDragStart}
-            onDragEndAll={onDragEndAll}
-            onReorderPinned={onReorderPinned}
-            onUnpinSession={(sessionId) => onUnpinSession(pinnedGroupId, sessionId)}
-            onMovePinned={onMovePinned}
-          />
-        ) : null}
-      </AnimatePresence>
+      {pinnedNodes.length > 0 ? (
+        <SidebarPinnedGroup
+          key="pinned-section"
+          nodes={pinnedNodes}
+          selected={selected}
+          filter={filter}
+          treeId={treeId}
+          showRelativeTime={prefs.showRelativeTime}
+          resolveProjectSubtitle={resolveProjectSubtitle}
+          activeSessionDrag={activeSessionDrag}
+          dragClearSeq={dragClearSeq}
+          closedSelection={closedProjects.get(pinnedGroupId)}
+          hasClosedEntry={closedProjects.has(pinnedGroupId)}
+          numberFormat={numberFormat}
+          bySession={bySession}
+          unseenOutcomes={unseenOutcomes}
+          closedBranches={closedBranches}
+          runStatus={runStatus}
+          menuBoundary={menuBoundary}
+          now={now}
+          onSession={onSession}
+          onSessionAction={onSessionAction}
+          onToggleGroup={onToggleProject}
+          onToggleBranch={onToggleBranch}
+          onSessionDragStart={onSessionDragStart}
+          onDragEndAll={onDragEndAll}
+          onReorderPinned={onReorderPinned}
+          onUnpinSession={(sessionId) => onUnpinSession(pinnedGroupId, sessionId)}
+          onMovePinned={onMovePinned}
+        />
+      ) : null}
 
       {prefs.groupBy === 'project' ? (
         <>
-          {onNewStandalone ? (
-            <SidebarStandaloneGroup
-              {...standalone}
-              {...sharedTreeProps}
-              hasActiveFilters={filtersActive}
-              listExpanded={expandedLists.has(standaloneGroupId)}
-              manualOrder={prefs.sessionOrderByGroup[standaloneGroupId]}
-              closedSelection={closedProjects.get(standaloneGroupId)}
-              hasClosedEntry={closedProjects.has(standaloneGroupId)}
-              onNewStandalone={onNewStandalone}
-              onToggleGroup={onToggleProject}
-            />
-          ) : null}
           {groups.map((group) => (
             <SidebarProjectGroup
               key={group.projectId}
@@ -374,6 +364,19 @@ export function SidebarSessionList(props: SidebarSessionListProps) {
               onReorderProject={handleReorderProject}
             />
           ))}
+          {onNewStandalone ? (
+            <SidebarStandaloneGroup
+              {...standalone}
+              {...sharedTreeProps}
+              hasActiveFilters={filtersActive}
+              listExpanded={expandedLists.has(standaloneGroupId)}
+              manualOrder={prefs.sessionOrderByGroup[standaloneGroupId]}
+              closedSelection={closedProjects.get(standaloneGroupId)}
+              hasClosedEntry={closedProjects.has(standaloneGroupId)}
+              onNewStandalone={onNewStandalone}
+              onToggleGroup={onToggleProject}
+            />
+          ) : null}
         </>
       ) : null}
 

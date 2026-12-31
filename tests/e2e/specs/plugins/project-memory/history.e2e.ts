@@ -1,7 +1,7 @@
 /**
  * @file 验证真实工作台的项目历史检索和来源跳转。
  * @implementation 使用本地网关和独立会话保存原始用户请求，从新会话显式搜索，核验请求范围、无额外模型访问和原任务路由。
- * @updated 2027-01-01T02:26:00+08:00
+ * @updated 2027-01-01T02:29:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -52,7 +52,7 @@ test('recall reads only explicitly searched project history and verifies a sourc
   appPage.on('request', (request) => {
     if (new URL(request.url()).pathname.startsWith(path(a.id))) calls.push(request.url());
   });
-  await appPage.getByRole('button', { name: /^自动记忆$|^Automatic memory$/ }).click();
+  await hostShell.openMemoryMenu();
   await appPage.getByRole('menuitem', { name: /历史回忆|Recall history/ }).click();
   const dialog = appPage.getByRole('dialog');
   await dialog.getByRole('textbox').fill(query);

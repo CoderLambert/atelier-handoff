@@ -1,7 +1,7 @@
 /**
  * @file 提供独立于会话的 Git 工作区外壳。
  * @implementation 保留可访问标题、切仓与布局控件，在标题行预留工作树和同步入口，懒加载主体及切仓弹窗独立重试。
- * @updated 2027-01-01T00:54:00+08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import {
   Component,
@@ -316,3 +316,5 @@ export { CreateDevelopmentSession, DevelopmentWorktreeForm } from './create-deve
 export { readGitCodeSelection, type QuoteGitCode } from './code-selection';
 export { readGitRepositoryPreference, rememberGitRepository } from './repository-preference';
 export { SessionWorktree } from './session-worktree';
+
+export const WorktreeDiffList = lazy(() => import('./files/worktree-diff-list'));

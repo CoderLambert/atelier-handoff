@@ -1,7 +1,7 @@
 /**
  * @file 为会话选择网关模型、思考开关与推理深度。
  * @implementation 采用命令面板式合并搜索头部、服务商侧栏、三列对齐模型列表（模型/价格/上下文）、底部渐进披露详情条与单点分段推理深度控件，完整支持骨架屏、错误重试、空搜索手动引导与键盘导航。
- * @updated 2026-12-29T01:46:00-08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { type KeyboardEvent, useId, useMemo, useRef, useState } from 'react';
@@ -305,16 +305,16 @@ export function ModelPicker({
               variant="ghost"
               aria-label={t('model.settings')}
               aria-describedby={modelUnavailable ? `${id}-model-help` : undefined}
-
               disabled={disabled}
               className={cn(
                 'min-w-0 border border-border/60 bg-background/50 text-xs font-medium hover:bg-accent/70 data-[state=open]:bg-accent',
                 compact ? 'composer-model-trigger max-w-40 gap-1 px-2' : 'max-w-56 gap-1.5 px-2.5',
               )}
             >
-              {compact ? null : (
-                <Cpu className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              )}
+              <Cpu
+                className="composer-model-icon size-3.5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
               <span className="truncate">{triggerDisplayLabel}</span>
               {showEffortSuffix ? (
                 <span className="composer-effort-suffix shrink-0" aria-hidden="true">
@@ -388,7 +388,6 @@ export function ModelPicker({
                   size="icon-xs"
                   variant="ghost"
                   aria-label={t('model.refresh')}
-
                   disabled={catalog.isFetching}
                   onClick={() => void catalog.refresh()}
                 >
@@ -404,7 +403,6 @@ export function ModelPicker({
                   size="icon-xs"
                   variant="ghost"
                   aria-label={t('model.manualTitle')}
-
                   onClick={() => openManualWith(model ?? '')}
                 >
                   <SlidersHorizontal className="size-3.5" aria-hidden="true" />
