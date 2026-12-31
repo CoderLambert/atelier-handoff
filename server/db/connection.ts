@@ -1,7 +1,7 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
- * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记迁移。
- * @updated 2026-12-29T03:45:00-08:00
+ * @implementation Store 与 Drizzle 仓储共用连接和读写事务，按版本顺序登记至 v36 子任务身份迁移。
+ * @updated 2026-12-31T22:56:00+08:00
  */
 import SQLite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
@@ -71,6 +71,7 @@ import { applyBranchOrchestration } from './migrations/apply-branch-orchestratio
 import { applyBranchOrchestrationV22 } from './migrations/apply-branch-orchestration-v22.js';
 import { applyAstRulePreferences } from './migrations/apply-ast-rule-preferences.js';
 import { applyGitCommitReviews } from './migrations/apply-git-commit-reviews.js';
+import { applySubagentIdentity } from './migrations/apply-subagent-identity.js';
 import { ticketsRepository } from './repositories/tickets.js';
 import { pluginsRepository } from './repositories/plugins.js';
 import { branchOrchestrationRepository } from './repositories/branch-orchestration.js';
@@ -80,7 +81,7 @@ import { createGitCommitReviewsRepository } from './repositories/git-commit-revi
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
 
-export const LATEST_SCHEMA_VERSION = 35;
+export const LATEST_SCHEMA_VERSION = 36;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -230,6 +231,7 @@ export function openWorkbenchDatabase(path: string) {
         applyGitCommitReviews(native.exec.bind(native));
       },
     },
+    { version: 36, apply: () => applySubagentIdentity(db) },
   ];
   const repos = {
     appConfig: appConfigRepository(orm),
