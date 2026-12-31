@@ -582,7 +582,7 @@
     "server/modules/plugins/external/worker-host/types.ts": 1,
     "server/modules/plugins/host-services/index.ts": 33,
     "server/modules/plugins/host-services/types.ts": 15,
-    "server/modules/plugins/index.ts": 52,
+    "server/modules/plugins/index.ts": 51,
     "server/modules/plugins/server-plugin.ts": 1,
     "server/modules/plugins/types.ts": 2,
     "server/modules/providers/idle-abort.ts": 1,

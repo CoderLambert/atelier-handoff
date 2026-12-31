@@ -1,0 +1,211 @@
+/**
+ * @file 核对工作台动作、LSP 工具与宿主 SDK 权限。
+ * @implementation 真实注册器配合空执行器检查装配及裁剪，权限矩阵独立验证，避免将 SDK 能力误认为 Agent 工具。
+ * @updated 2027-01-01T02:00:46+08:00
+ */
+import { tool } from '@anthropic-ai/claude-agent-sdk';
+import { z } from 'zod';
+import { allWorkbenchActions } from '#shared/actions/index.js';
+import { PLUGIN_CAPABILITY_MATRIX, evaluatePluginCapability } from '#shared/plugins/index.js';
+import type { AtelierHostWorkbenchDiagnosticsApi } from '#shared/plugins/host-sdk/index.js';
+import { registerLspTools } from '#server/modules/runs/mcp-tools/lsp-tools.js';
+import { registerWorkbenchActionTools } from '#server/modules/runs/mcp-tools/workbench-action-tools.js';
+import type { RunMcpToolHost, ToolRegistration } from '#server/modules/runs/mcp-tools/types.js';
+
+function unexpected(): never {
+  throw new Error('Inventory must never dispatch tools');
+}
+function capture(register: (registration: ToolRegistration) => void) {
+  const handlers = new Set<ToolRegistration['mcpTools'][number]>();
+  const registration: ToolRegistration = {
+    path: z.string(),
+    reason: z.string(),
+    mcpTools: [],
+    custom(name, description, schema, handler, extras) {
+      const entry = tool(name, description, schema, unexpected, extras);
+      if (typeof handler === 'function') handlers.add(entry);
+      return entry;
+    },
+  };
+  register(registration);
+  return registration.mcpTools.map((t) => ({ name: t.name, hasHandler: handlers.has(t) }));
+}
+function workbench(enabled: boolean, projectId: string | null) {
+  const host: RunMcpToolHost = {
+    run: {
+      id: 'inventory',
+      sessionId: 'inventory',
+      projectId,
+      prompt: '',
+      status: 'running',
+      mode: 'readonly',
+      createdAt: '2027-01-01T00:00:00Z',
+      startedAt: null,
+      endedAt: null,
+      reason: null,
+      error: null,
+      retryOf: null,
+      contextPaths: [],
+      attachmentIds: [],
+      plan: [],
+      usage: null,
+      config: { gateway: '', model: 'inventory', maxTurns: 1, timeoutMs: 1000 },
+    },
+    projectId,
+    isPluginEnabled: () => enabled,
+    workingDirectory: '',
+    native: false,
+    automaticApproval: false,
+    allowed: unexpected,
+    verifyCurrent: unexpected,
+    verifyDispatch: unexpected,
+    signal: AbortSignal.abort(),
+    toolSignal: unexpected,
+    branchSignal: unexpected,
+    toolContext: { run: unexpected },
+    toolWork: new Map(),
+    sendInsertion: unexpected,
+    claimTool: unexpected,
+    finishTool: unexpected,
+    cleanError: unexpected,
+    pagedOutputIds: new Set(),
+    updatePlan: unexpected,
+    requestClarification: unexpected,
+    getTool: unexpected,
+    getExtension: unexpected,
+    event: unexpected,
+    approve: unexpected,
+    writeProject: unexpected,
+    artifacts: { publish: unexpected, publishScreenshot: unexpected, toolOutput: unexpected },
+    mcp: [],
+    skillBindings: [],
+    readSkillBindings: unexpected,
+    weatherEnabled: false,
+    packages: new Map(),
+    storage: '',
+    executePackage: unexpected,
+  };
+  return capture((registration) => registerWorkbenchActionTools(host, registration));
+}
+
+const diagnosticTools = [
+  ['list', 'lsp_diagnostics', true],
+  ['getDefinition', 'lsp_definition', true],
+  ['getReferences', 'lsp_references', true],
+  ['getHover', 'lsp_hover', false],
+  ['getDocumentSymbols', 'lsp_document_symbols', false],
+] as const satisfies readonly (readonly [
+  keyof AtelierHostWorkbenchDiagnosticsApi,
+  string,
+  boolean,
+])[];
+
+export function auditWorkbench() {
+  const failures: { owner: string; name: string; reason: string }[] = [];
+  const enabled = workbench(true, 'inventory');
+  const disabled = workbench(false, 'inventory');
+  const noProject = workbench(true, null);
+  const captured = capture((registration) =>
+    registerLspTools(
+      {
+        projectId: 'inventory',
+        verifyCurrent: unexpected,
+        toolSignal: unexpected,
+        lsp: { getDiagnostics: unexpected, getDefinition: unexpected, getReferences: unexpected },
+      },
+      registration,
+    ),
+  );
+  const actions = allWorkbenchActions.map((action) => {
+    const name = action.llmToolName ?? null;
+    const llm = action.exposure.some((surface) => surface === 'llm');
+    if (llm !== Boolean(name))
+      failures.push({ owner: 'workbench', name: action.id, reason: 'invalid-exposure' });
+    return {
+      id: action.id,
+      name,
+      pluginId: action.pluginId,
+      status: !llm
+        ? 'ui-only'
+        : enabled.some((t) => t.name === name && t.hasHandler)
+          ? 'registered'
+          : 'missing-handler',
+    };
+  });
+  const diagnostics = diagnosticTools.map(([method, name, required]) => {
+    const registered = captured.some((t) => t.name === name && t.hasHandler);
+    return {
+      method,
+      name,
+      status: registered ? 'registered' : required ? 'missing-handler' : 'unbridged',
+      required,
+    };
+  });
+  function verify(owner: string, tools: ReturnType<typeof capture>, required: readonly string[]) {
+    for (const name of new Set([...required, ...tools.map((t) => t.name)])) {
+      const found = tools.filter((t) => t.name === name);
+      if (required.filter((candidate) => candidate === name).length > 1)
+        failures.push({ owner, name, reason: 'name-conflict' });
+      else if (!required.includes(name))
+        failures.push({ owner, name, reason: 'unexpected-exposure' });
+      else if (found.length !== 1 || !found[0]?.hasHandler)
+        failures.push({
+          owner,
+          name,
+          reason: found.length > 1 ? 'duplicate-handler' : 'missing-handler',
+        });
+    }
+  }
+  const names = actions.flatMap((action) => (action.name ? [action.name] : []));
+  verify('workbench', enabled, names);
+  verify(
+    'workbench:disabled',
+    disabled,
+    actions.flatMap((a) => (!a.pluginId && a.name ? [a.name] : [])),
+  );
+  verify('workbench:no-project', noProject, []);
+  verify(
+    'lsp',
+    captured,
+    diagnostics.filter((d) => d.required || d.status === 'registered').map((d) => d.name),
+  );
+  const sdk = Object.entries(PLUGIN_CAPABILITY_MATRIX).map(([id, descriptor]) => {
+    const context = {
+      pluginId: 'community.inventory',
+      activeProjectId: 'inventory',
+      grantedPermissions: new Set(descriptor.requiredPermissions),
+    };
+    const authorized = evaluatePluginCapability(id, context).allowed;
+    const deniedWithoutPermission =
+      descriptor.requiredPermissions.length > 0 &&
+      descriptor.requiredPermissions.every(
+        (permission) =>
+          !evaluatePluginCapability(id, {
+            ...context,
+            grantedPermissions: new Set(
+              descriptor.requiredPermissions.filter((p) => p !== permission),
+            ),
+          }).allowed,
+      );
+    const otherProject = evaluatePluginCapability(id, {
+      ...context,
+      requestedProjectId: 'other',
+    }).allowed;
+    if (
+      descriptor.id !== id ||
+      !authorized ||
+      !deniedWithoutPermission ||
+      otherProject !== (descriptor.projectScope === 'none')
+    ) {
+      failures.push({ owner: 'host-sdk', name: id, reason: 'permission-mismatch' });
+    }
+    return {
+      ...descriptor,
+      authorized,
+      deniedWithoutPermission,
+      otherProject,
+      invocation: 'unverified',
+    };
+  });
+  return { actions, sdk, diagnostics, failures };
+}
