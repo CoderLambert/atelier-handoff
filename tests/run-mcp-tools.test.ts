@@ -223,6 +223,7 @@ test('registration preserves ordering, descriptors and ticket rejection, and ski
       'render_ui',
       'open_git_ai_commit',
       'open_workbench_panel',
+      'open_snippet_studio',
     ],
   );
   const external = tools.mcpTools.find(({ name }) => name === 'external_0_1');

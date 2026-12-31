@@ -595,7 +595,7 @@
     "server/modules/providers/transport-types.ts": 1,
     "server/modules/runs/index.ts": 8,
     "server/modules/runs/mcp-tools/index.ts": 1,
-    "server/modules/runs/mcp-tools/types.ts": 4,
+    "server/modules/runs/mcp-tools/types.ts": 3,
     "server/modules/runs/sdk/stream-consumer.ts": 1,
     "server/modules/schedules/script-runner.ts": 3,
     "server/modules/search/index.ts": 9,

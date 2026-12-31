@@ -1,7 +1,7 @@
 /**
  * @file 装配运行的 Atelier MCP 工具并统一处理 SDK 工具回执。
- * @implementation 从注册 schema 派生票据解析器，在取消作用域内核验执行；压缩轮次免挂 MCP 工具，接入受控工作台动作工具并独立装配获批规划的受控工具。
- * @updated 2026-12-23T05:42:00-08:00
+ * @implementation 从注册 schema 派生票据解析器，在取消作用域内核验执行；大工具集按单工具 alwaysLoad/searchHint 渐进式披露并附带域索引 instructions，压缩轮次免挂 MCP 工具。
+ * @updated 2026-12-30T22:29:00-06:00
  */
 import { createSdkMcpServer, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -27,6 +27,11 @@ import { registerUiTools } from './ui-tools.js';
 import { registerWorkbenchActionTools } from './workbench-action-tools.js';
 import { registerWorkspaceFreeTools } from './workspace-free-tools.js';
 import { CONTROLLED_MCP_TOOL_TIMEOUT_MS } from '../execution-policy.js';
+import {
+  ATELIER_MCP_INSTRUCTIONS,
+  resolveToolDisclosureExtras,
+  shouldAlwaysLoadMcpServer,
+} from './disclosure-policy.js';
 import type {
   CustomToolRegistrar,
   McpTools,
@@ -41,16 +46,16 @@ export type { RunMcpToolHost, RunnerMcpServices, ToolRegistration };
 export const planEditServerName = 'atelier_edit';
 
 function runMcpServers(tools: McpTools, name = 'atelier'): NonNullable<Options['mcpServers']> {
-  return tools.length
-    ? {
-        [name]: createSdkMcpServer({
-          name,
-          tools,
-          alwaysLoad: true,
-          timeout: CONTROLLED_MCP_TOOL_TIMEOUT_MS,
-        }),
-      }
-    : {};
+  if (!tools.length) return {};
+  const eager = shouldAlwaysLoadMcpServer(tools);
+  return {
+    [name]: createSdkMcpServer({
+      name,
+      tools,
+      ...(eager ? { alwaysLoad: true } : { instructions: ATELIER_MCP_INSTRUCTIONS }),
+      timeout: CONTROLLED_MCP_TOOL_TIMEOUT_MS,
+    }),
+  };
 }
 
 function keepMcpInputs(inputs: Map<string, ParseMcpInput>, tools: McpTools, server: string) {
@@ -134,7 +139,7 @@ function createCustomTool(
           sendInsertion();
         }
       },
-      extras,
+      resolveToolDisclosureExtras(name, extras),
     );
   };
   return custom;
