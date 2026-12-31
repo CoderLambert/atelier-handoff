@@ -1,7 +1,7 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
- * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记至 v39 Skill 审批账本迁移。
- * @updated 2027-01-01T02:04:00+08:00
+ * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，注入只读项目历史查询，提供读写事务与顺序迁移。
+ * @updated 2027-01-01T02:25:00+08:00
  */
 import SQLite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
@@ -84,6 +84,7 @@ import { createPersonalMemoryRepository } from './repositories/personal-memory.j
 import { createMemoryLearningRepository } from './repositories/memory-learning.js';
 import { createMemoryExperienceRepository } from './repositories/memory-experience.js';
 import { createMemorySkillsRepository } from './repositories/memory-skills.js';
+import { createMemoryHistoryRepository } from './repositories/memory-history.js';
 
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
@@ -278,6 +279,7 @@ export function openWorkbenchDatabase(path: string) {
     memoryLearning: createMemoryLearningRepository(orm),
     memoryExperience: createMemoryExperienceRepository(orm),
     memorySkills: createMemorySkillsRepository(orm),
+    memoryHistory: createMemoryHistoryRepository(orm),
   };
   return {
     db,
