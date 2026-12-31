@@ -1,7 +1,7 @@
 /**
  * @file 执行单次智能体运行的 SDK 会话装配、工具钩子与流消费。
- * @implementation 从原 server/infra/agent/agent.ts 拆分；收尾清理委托给 finalize-run.ts。
- * @updated 2026-12-30T21:44:00-08:00
+ * @implementation 普通动态委派装配时复核点名快照，提案调查单独装配；分别核验角色回执，清理由 finalize-run.ts 负责。
+ * @updated 2027-01-01T00:03:00+08:00
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
@@ -32,6 +32,7 @@ import {
   createPluginStorageService,
 } from '#server/modules/plugins/index.js';
 import { resolveModelTarget } from '#server/modules/providers/index.js';
+import { resolveRunSubagents } from '#server/modules/subagents/index.js';
 import { RunAcceptanceStop } from '../acceptance/stop.js';
 import { supportsDeferredMcpToolLoading } from '../mcp-tools/disclosure-policy.js';
 import { assembleRunTools } from '../plan/live-sdk.js';
@@ -43,7 +44,7 @@ import { createRunProcessOwner } from '../run-process-owner.js';
 import { createControlledCanUseTool } from '../sdk/controlled-approval.js';
 import type { AgentRuntimeConnection } from '../sdk/runtime-adapter.js';
 import { SdkTaskCoordinator } from '../sdk/task-coordinator.js';
-import { buildSubagentToolLists } from '../sdk/tool-options.js';
+import { buildSubagentToolLists, canResolveDelegation } from '../sdk/tool-options.js';
 import type { AttachmentImages } from '../sdk/turn-coordinator.js';
 import { createToolCallRecorder } from '../tools/call-recorder.js';
 import { createRunToolHooks } from '../tools/hooks.js';
@@ -190,15 +191,7 @@ export async function executeAgentRun(
     onInputCheckpoint: ctx.onInputCheckpoint,
     replaceAcceptanceInput: (text, messageId) => acceptance.replaceInput(text, messageId),
   });
-  const {
-    appToolId,
-    createTool,
-    finishTool,
-    finishWithBashLog,
-    finishBashTask,
-    pagedOutputIds,
-    capturing,
-  } = createToolCallRecorder({
+  const recorder = createToolCallRecorder({
     run,
     sessionId: session.id,
     sdkDirectory,
@@ -221,6 +214,7 @@ export async function executeAgentRun(
     getStopSubagent: () => live.stopSubagent,
     cleanError: (error, maxChars) => ctx.cleanError(error, maxChars),
   });
+  const { appToolId, finishTool, finishBashTask, pagedOutputIds, capturing } = recorder;
   const pluginBase = {
     repo: ctx.store.plugins,
     transaction: <T>(w: () => T) => ctx.store.transaction(w),
@@ -305,7 +299,7 @@ export async function executeAgentRun(
   if (livePlan) isLivePlanEditing = () => livePlan.isEditing;
   if (bindingGuidance.length)
     ctx.store.event(run.id, session.id, 'skill.tools_resolved', { entries: bindingGuidance });
-  const { exploreTools, workerTools } = buildSubagentToolLists({
+  const toolLists = buildSubagentToolLists({
     native,
     canRead: allowed('read'),
     canSearch: allowed('search'),
@@ -328,6 +322,23 @@ export async function executeAgentRun(
     signal.throwIfAborted();
     if (run.workspacePath) await ctx.verifyWorkspace?.(run);
     await resolveProjectPath(workingDirectory, '', { directory: true });
+    const delegation =
+      delegate && projectId && canResolveDelegation(run, session, projectId)
+        ? subagents.bindDelegation(
+            await resolveRunSubagents({
+              projectId,
+              projectRoot: ctx.store.get('projects', projectId).path,
+              workingDirectory,
+              prompt: run.prompt,
+              expectedBindings: run.subagentBindings,
+              mode: run.mode,
+              parentTools: toolLists.workerTools,
+              listProfiles: ctx.listProfiles,
+            }),
+          )
+        : undefined;
+    if (proposal && ctx.verifyWorkspace && !assistant)
+      await proposal.bindInvestigation({ subagents, ...toolLists, listProfiles: ctx.listProfiles });
     livePlan?.bindWorkspace();
     const { env, attachmentGuidance, sdkTemp } = await environment.prepare({
       config: run.config,
@@ -376,15 +387,10 @@ export async function executeAgentRun(
       mcpInputs,
       proposal,
       isLivePlanEditing,
-      exploreTools,
-      workerTools,
-      pagedOutputIds,
+      ...toolLists,
+      ...recorder,
       taskGraph: planning.taskGraph,
       updatePlan: planning.updatePlan,
-      appToolId,
-      createTool,
-      finishTool,
-      finishWithBashLog,
       finishBashTask: finishBashTaskForRun,
       feedbackFor,
       cleanError: (error, maxChars) => ctx.cleanError(error, maxChars),
@@ -401,10 +407,7 @@ export async function executeAgentRun(
             runSignal: signal,
             permissions: ctx.permissions,
             appToolId,
-            branchSignal: (aid) => {
-              const a = subagents.actor(aid);
-              return a ? subagents.branchSignal(a.id) : undefined;
-            },
+            branchSignal: (aid) => subagents.ensureBranchSignal(subagents.actor(aid).id),
             finishTool,
             cleanError: (e) => ctx.cleanError(e),
             allowed,
@@ -422,11 +425,11 @@ export async function executeAgentRun(
       native,
       workspaceFree,
       delegate,
+      delegation,
       resumeExisting,
       allowed,
       documentPathsSize: documentPaths.size,
-      exploreTools,
-      workerTools,
+      ...toolLists,
       skillCandidates: [...candidates.keys()],
       plugins: environment.plugins,
       mcpServers,
@@ -496,14 +499,12 @@ export async function executeAgentRun(
     }));
     turn.onClosing();
     const result = turn.result;
-    if (
-      !run.purpose &&
-      !failure &&
-      !signal.aborted &&
-      result?.subtype === 'success' &&
-      !result.is_error
-    )
-      failure = await acceptance.finalFailure(result.result);
+    if (result?.subtype === 'success' && !result.is_error) {
+      const missing = (delegation || proposal?.investigation) && subagents.delegationFailure();
+      if (missing) failure = failure ? `${failure} ${missing}` : missing;
+      if (!run.purpose && !failure && !signal.aborted)
+        failure = await acceptance.finalFailure(result.result);
+    }
   } catch (error) {
     failure = ctx.cleanError(error);
     if (!signal.aborted) {

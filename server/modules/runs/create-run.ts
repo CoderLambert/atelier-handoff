@@ -1,8 +1,12 @@
 /**
  * @file 接收消息并创建会话运行。
- * @implementation 按“校验与准备 → 状态创建与事务落库 → 启动派发”编排，消息与排队引用仅保留显式选择的 MCP，执行仍使用完整挂载范围。
- * @updated 2026-12-31T20:00:00+08:00
+ * @implementation 受理普通点名和显式规划时固定身份，消费队列前复核；保持幂等回执与实际挂载分离。
+ * @updated 2027-01-01T00:57:00+08:00
  */
+import {
+  prepareSubagentBindings,
+  assertSubagentBindings,
+} from '#server/modules/subagents/index.js';
 import { randomUUID } from 'node:crypto';
 import {
   isWorkspaceFreeScope,
@@ -40,6 +44,7 @@ import {
 } from './create-run/persist.js';
 import {
   assertRunExecutionConstraints,
+  assertSubagentSelections,
   assertWorkspaceFreeRequest,
   computeRunBodyHash,
   enqueueDeferredRunMessage,
@@ -190,16 +195,16 @@ export function createRunStarter({
     };
     const receipt = existingReceipt();
     if (receipt) return receipt;
+    const { subagentSelections, ...message } = input;
     const planInput = preparePlanInput(
       store,
       session,
-      input,
+      message,
       command?.kind === 'plan',
       desktopPlan &&
         (command?.kind === 'plan' || (!command && !pending && !retryOf && !channelRoute)),
     );
-    let { request } = planInput;
-    const { livePlan } = planInput;
+    let { request, livePlan } = planInput;
     const validateReview = () => {
       const latest = pending && messageQueue.pending(sessionId, pending.id);
       if (!latest || latest.delivery || !hasQueueScopeError(latest.error))
@@ -239,6 +244,10 @@ export function createRunStarter({
     );
     const isLeaseBusy = (error: unknown) =>
       error instanceof AppError && error.code === 'GIT_DIRECTORY_BUSY';
+    const targets =
+      project && (!command || command.kind === 'plan') && !channelRoute && !sideChat && !retryOf
+        ? prepareSubagentBindings(request, session, executor, () => agents.list?.(project.id) ?? [])
+        : undefined;
     const { workspacePath, leaseBusy } = await resolveRunWorkspacePath({
       project,
       discussion,
@@ -315,6 +324,19 @@ export function createRunStarter({
       resolveModelCapabilities,
     });
     const planned = initialScope();
+    const resolveBindings =
+      targets && project && workspacePath && !resolvedAdvisor && !side
+        ? () =>
+            targets.resolve({
+              projectId: project.id,
+              projectRoot: project.path,
+              workingDirectory: workspacePath,
+              mode: request.mode,
+            })
+        : undefined;
+    const subagentBindings = resolveBindings ? await resolveBindings() : undefined;
+    assertSubagentSelections(subagentSelections, subagentBindings);
+    if (intent) assertSubagentBindings(intent.subagentBindings, subagentBindings);
     // Automatic MCP mounts belong to the execution scope, not the user's message references.
     const messageExtensions = bundle?.used.filter(
       (ref) => ref.kind !== 'mcp' || request.extensionSelections.some(({ id }) => id === ref.id),
@@ -366,6 +388,7 @@ export function createRunStarter({
         request,
         model,
         plannedScope: planned.scope,
+        subagentBindings,
         plannedSkills: planned.skills,
         runScope,
         workspaceFreeToolPolicy,
@@ -462,6 +485,10 @@ export function createRunStarter({
       revision,
       capabilities,
     });
+    if (resolveBindings && pending)
+      assertSubagentBindings(subagentBindings, await resolveBindings());
+    targets?.verify();
+    if (subagentBindings !== undefined) run.subagentBindings = subagentBindings;
     const raced = commitAcceptedRunTransaction({
       store,
       worktrees,

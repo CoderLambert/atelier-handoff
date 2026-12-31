@@ -1,7 +1,7 @@
 /**
  * @file 提供创建运行前的附件校验与入队消息构造辅助函数。
- * @implementation 从 create-run.ts 抽取校验与延迟入队逻辑，保持主文件聚焦于三阶段编排。
- * @updated 2026-12-27T04:20:00-06:00
+ * @implementation 验证请求并在持久队列意图中保存服务端点名快照，不信任客户端指定的身份。
+ * @updated 2027-01-01T00:49:23+08:00
  */
 import type { ChannelQueueRoute } from '#shared/channels/channels.js';
 import type { RunScope } from '#shared/run/scope.js';
@@ -13,10 +13,24 @@ import {
   type Session,
 } from '#shared/types.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
+import { assertSubagentBindings } from '#server/modules/subagents/index.js';
 import { fingerprint } from '#server/infra/attachments/files.js';
 import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
 import type { ScheduleDispatch, SessionMessageInput } from '../message-input.js';
 import type { CreateRunCommand, CreateRunOptions, InsertionMode } from './types.js';
+
+// 手写点名可以与选择器混用；逐项核验，不能用同名后项覆盖较早的选择。
+export function assertSubagentSelections(
+  selections: SessionMessageInput['subagentSelections'],
+  bindings: Run['subagentBindings'],
+) {
+  if (!selections?.length) return;
+  const current = new Map(bindings?.map((item) => [item.slug, item]));
+  for (const selected of selections) {
+    const binding = current.get(selected.slug);
+    assertSubagentBindings([selected], binding ? [binding] : []);
+  }
+}
 
 export async function validateRunAttachments({
   store,
@@ -75,6 +89,7 @@ export function enqueueDeferredRunMessage({
   request,
   model,
   plannedScope,
+  subagentBindings,
   plannedSkills,
   runScope,
   workspaceFreeToolPolicy,
@@ -99,6 +114,7 @@ export function enqueueDeferredRunMessage({
   request: SessionMessageInput;
   model: string;
   plannedScope: Run['inputScope'];
+  subagentBindings?: Run['subagentBindings'];
   plannedSkills: readonly { id: string }[];
   runScope: RunScope;
   workspaceFreeToolPolicy?: Run['workspaceFreeToolPolicy'];
@@ -136,6 +152,7 @@ export function enqueueDeferredRunMessage({
       request,
       model,
       scope: plannedScope,
+      subagentBindings,
       runScope,
       workspaceFreeToolPolicy,
       scheduleDispatch,

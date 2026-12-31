@@ -1,10 +1,11 @@
 /**
  * @file 管理项目智能体配置及其版本。
- * @implementation 校验并保存配置和依赖快照，管理版本及归档，并在运行前检查扩展变化和旧版浏览器依赖。
- * @updated 2026-11-20T12:10:16+08:00
+ * @implementation 校验版本级自动委派和依赖快照，复制时重置授权，运行前检查扩展变化和旧版浏览器依赖。
+ * @updated 2026-12-31T23:18:00+08:00
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { agentConfigSchema, canAutoDelegate } from '#shared/agents.js';
 import {
   AppError,
   agentCapabilities,
@@ -35,6 +36,7 @@ const agentConfig = z
     instructions: z.string().trim().min(1).max(32000),
     starters: z.array(z.string().trim().min(1).max(4000)).max(3).default([]),
     mode: z.enum(['readonly', 'edit']).default('readonly'),
+    allowAutoDelegate: agentConfigSchema.shape.allowAutoDelegate,
     capabilities: z.array(z.enum(agentCapabilities)).refine(unique).default([]),
     skills: z
       .array(
@@ -65,6 +67,12 @@ const agentConfig = z
   })
   .strict()
   .superRefine((config, ctx) => {
+    if (config.allowAutoDelegate && !canAutoDelegate(config))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['allowAutoDelegate'],
+        message: '自动委派要求填写用途描述，使用只读模式且仅启用读取或搜索，不关联 Skill 或 MCP。',
+      });
     if (
       config.mode === 'readonly' &&
       config.capabilities.some((capability) => capability === 'write' || capability === 'command')
@@ -221,7 +229,7 @@ export class AgentProfiles {
       // resulting card exposes its issues and can be repaired through a new publication.
       return this.insert(
         projectId,
-        { ...revision.config, name },
+        { ...revision.config, name, allowAutoDelegate: false },
         revision.dependencies,
         this.extensions.list(projectId),
       );

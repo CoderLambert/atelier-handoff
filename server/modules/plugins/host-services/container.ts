@@ -1,11 +1,12 @@
 /**
  * @file 实现能力化宿主服务容器（HostServiceContainer）与按 (pluginId, projectId) 锁定的最小特权门面派生。
  * @implementation 每次调用动态校验 allowTrustedHostPlugins 总开关、Tier 2 信任状态与 64-hex 摘要匹配、项目启用态与细粒度权限，并在总开关关闭或插件停用时按精确范围确定性回收 watcher 与事件监听器。
- * @updated 2026-12-22T20:45:00-08:00
+ * @updated 2026-12-31T23:00:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import type { ExternalPluginPermission } from '#shared/plugins/index.js';
 import type { PluginLifecycleService } from '../types.js';
+import { createPluginOperationGate } from './subagent-gate.js';
 import type {
   HostServiceContainer,
   PluginFsListFilesOptions,
@@ -32,7 +33,10 @@ export function createHostServiceContainer(
   const { lifecycle, bindings } = options;
   const registeredHookCleanups = new Map<string, () => void>();
 
+  const operations =
+    bindings.subagents && createPluginOperationGate(bindings.subagents, assertAuthorized);
   const unregisterKillSwitch = lifecycle.registerTrustedHostKillSwitch(() => {
+    operations?.revoke();
     bindings.fs.closeAllWatchers();
     bindings.workspace.clearAllListeners();
     void bindings.terminal?.closeAll();
@@ -72,6 +76,7 @@ export function createHostServiceContainer(
       },
       onDisabled: async ({ projectId, shouldAffectProject }) => {
         const scope = { projectId, shouldAffectProject };
+        operations?.revoke(pluginId, scope);
         bindings.fs.closeWatchersForPlugin(pluginId, scope);
         bindings.workspace.clearListenersForPlugin(pluginId, scope);
         await bindings.terminal?.closeForPlugin(pluginId, scope);
@@ -84,7 +89,7 @@ export function createHostServiceContainer(
     pluginId: string,
     projectId: string,
     permission: ExternalPluginPermission,
-  ): void {
+  ) {
     const prefs = lifecycle.readPreferences();
     if (!prefs.allowTrustedHostPlugins) {
       throw new AppError(
@@ -118,6 +123,7 @@ export function createHostServiceContainer(
         403,
       );
     }
+    return record;
   }
 
   function forPlugin(pluginId: string, projectId: string): ScopedPluginHostServices {
@@ -129,6 +135,13 @@ export function createHostServiceContainer(
     return Object.freeze({
       pluginId,
       projectId,
+      ...(operations && {
+        subagents: operations.bind(
+          pluginId,
+          projectId,
+          lifecycle.getInstalledRecord(pluginId)?.packageDigest,
+        ),
+      }),
       fs: Object.freeze({
         readFile: (relativePath: string) => {
           assertAuthorized(pluginId, projectId, 'workspace-fs:read');
@@ -327,6 +340,7 @@ export function createHostServiceContainer(
     },
     disposePluginResources(pluginId: string, projectId?: string) {
       const scope = projectId ? { projectId } : undefined;
+      operations?.revoke(pluginId, scope);
       bindings.fs.closeWatchersForPlugin(pluginId, scope);
       bindings.workspace.clearListenersForPlugin(pluginId, scope);
       void bindings.terminal?.closeForPlugin(pluginId, scope);
@@ -338,6 +352,7 @@ export function createHostServiceContainer(
       await bindings.pluginData?.clearPlugin(pluginId);
     },
     disposeAll() {
+      operations?.dispose();
       unregisterKillSwitch();
       for (const dispose of registeredHookCleanups.values()) {
         dispose();

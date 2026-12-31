@@ -1,7 +1,7 @@
 /**
  * @file 定义创建会话运行的选项类型、调用参数与默认上下文窗口回退解析。
- * @implementation 从 create-run.ts 抽取依赖接口与纯辅助函数，保持主流程聚焦在校验、落库与派发编排。
- * @updated 2026-12-27T04:18:00-06:00
+ * @implementation 定义运行准备依赖和会话命令，允许从项目 Profile 目录固定显式角色版本。
+ * @updated 2027-01-01T00:02:00+08:00
  */
 import type { ChannelQueueRoute } from '#shared/channels/channels.js';
 import {
@@ -58,7 +58,7 @@ export interface CreateRunOptions {
   >;
   worktrees: Pick<DevelopmentWorktrees, 'directory' | 'resolveSession' | 'assertUnlocked'>;
   files: Pick<FileRecords, 'attachmentFile' | 'attachmentContent'>;
-  agents: Pick<AgentProfiles, 'requireReady'>;
+  agents: Pick<AgentProfiles, 'requireReady'> & Partial<Pick<AgentProfiles, 'list'>>;
   extensions: Pick<ProjectExtensions, 'get' | 'resolve'>;
   inheritance: Pick<SkillInheritance, 'snapshot'>;
   skills: SkillScope;

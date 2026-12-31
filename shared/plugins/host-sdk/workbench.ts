@@ -1,7 +1,7 @@
 /**
  * @file 定义宿主工作台子域能力 API 契约（Terminal/Chat/Files/Git/Browser/Diagnostics/EditorExtensions/Shortcuts）。
- * @implementation 约束插件通过 sdk.workbench 调用宿主工作台各模块的请求与返回结果类型。
- * @updated 2026-12-28T14:06:00-08:00
+ * @implementation 约束 sdk.workbench 的请求与返回结果；项目业务预览只复用受限操作契约，宿主无逐次授权时不挂载。
+ * @updated 2026-12-31T23:00:00+08:00
  */
 import type { GitPanelTab, WorkbenchPanelId } from '#shared/actions/types.js';
 import type {
@@ -28,6 +28,10 @@ import type {
   ReadProjectFileResponse,
   SaveProjectFileResponse,
 } from '#shared/lsp/index.js';
+import type {
+  SubagentOperationInput,
+  SubagentOperationResult,
+} from '#shared/subagents/operations.js';
 import type { BuiltinPluginId, PluginAvailability } from '../types.js';
 
 export type WorkbenchActionFailureReason =
@@ -296,6 +300,12 @@ export interface AtelierHostShortcutPreferencesSnapshot {
 }
 
 export interface AtelierHostWorkbenchApi {
+  /** Foreground-only preview. No project selector, model settings, consent flag or tool access. */
+  readonly subagents?: Readonly<{
+    invoke(
+      request: SubagentOperationInput,
+    ): Promise<WorkbenchActionResult<SubagentOperationResult>>;
+  }>;
   getModuleStatus(moduleId: BuiltinPluginId): WorkbenchModuleStatus;
   openPanel(panelId: WorkbenchPanelId): Promise<WorkbenchActionResult>;
   readonly terminal: Readonly<AtelierHostWorkbenchTerminalApi>;

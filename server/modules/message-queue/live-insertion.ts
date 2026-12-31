@@ -1,8 +1,9 @@
 /**
  * @file 判定已排队消息的实时插入兼容性并跟踪回执。
- * @implementation 对照冻结配置和当前工具范围；保持原 native runner 插入、派发、确认和失败释放回调。
- * @updated 2026-12-01T01:18:00-06:00
+ * @implementation 含明确角色引用的消息必须另起运行，其余对照冻结配置和当前工具范围判定插入资格。
+ * @updated 2027-01-01T00:03:00+08:00
  */
+import { agentMentions } from '#shared/subagents/mentions.js';
 import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '#shared/run/scope.js';
 import { AppError, type AppConfig, type Run } from '#shared/types.js';
 import type { Runner, MessageQueue, PendingSessionMessage } from '#server/modules/runs/index.js';
@@ -69,7 +70,12 @@ export function createLiveInsertion({
       !request.attachmentIds.length &&
       !request.extensionSelections.length &&
       !/^\s*[/!]/u.test(request.text);
-    if (!compatible || runner.canInsertNow?.(run.id) === false) return 'priority';
+    if (
+      !compatible ||
+      agentMentions(request.text).length ||
+      runner.canInsertNow?.(run.id) === false
+    )
+      return 'priority';
     if (isWorkspaceFreeScope(activeScope)) return 'live';
     const session = store.get('sessions', run.sessionId);
     if (!skillScope) return 'priority';
@@ -84,8 +90,8 @@ export function createLiveInsertion({
   }
   async function insertLive(item: PendingSessionMessage, run: Run, priority: 'next' | 'now') {
     const intent = queuedIntent.parse(item.intent);
-    if (intent.channelRoute)
-      throw new AppError('LIVE_INPUT_UNAVAILABLE', '通道消息将于下一轮运行。', 409);
+    if (intent.channelRoute || agentMentions(intent.request.text).length)
+      throw new AppError('LIVE_INPUT_UNAVAILABLE', '该消息需要在下一轮独立运行。', 409);
     const { id: runId, sessionId } = run;
     messageQueue.beginLive(item, runId);
     try {

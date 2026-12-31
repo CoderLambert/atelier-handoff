@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
- * @implementation 聚合领域路由并向子代理目录注入项目根解析器，保持既有匹配顺序。
- * @updated 2026-12-31T21:30:00+08:00
+ * @implementation 聚合领域路由并向子代理服务注入项目根解析器与模型网关，保持既有匹配顺序。
+ * @updated 2026-12-31T23:11:00+08:00
  */
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
 import type {
@@ -193,7 +193,7 @@ export function buildRuntimeRoutes(deps: {
       },
     }),
     createAdvisorRoutes(store, deps.advisors),
-    createAgentRoutes(deps.agents, resolveProjectRoot),
+    createAgentRoutes(deps.agents, resolveProjectRoot, deps.gateway),
     createExtensionRoutes({
       extensions: deps.extensions,
       mcpSessions: deps.mcpSessions,

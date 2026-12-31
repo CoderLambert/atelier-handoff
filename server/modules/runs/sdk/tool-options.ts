@@ -1,12 +1,39 @@
 /**
  * @file 装配 SDK 工具、委派和权限策略。
- * @implementation 本机信任的宿主权限请求直接允许，受控运行保持拒绝回退；仅在 deferredMcpTools 启用且挂载 MCP 服务器时开放 ToolSearch 以支持延迟加载工具发现，提案运行独立装配调查工具和权限回调。
- * @updated 2026-12-30T21:44:00-08:00
+ * @implementation 普通只读与原生运行支持点名；受控编辑保留双内置，提案只从独立调查快照装配角色。
+ * @updated 2027-01-01T00:03:00+08:00
  */
 import type { CanUseTool, Options } from '@anthropic-ai/claude-agent-sdk';
+import type { Run, Session } from '#shared/types.js';
 import { RENDER_UI_TOOL_NAME } from '#shared/ui-catalog/index.js';
 import { nativeReadTools, nativeWorkTools } from '#server/infra/agent/native-harness.js';
-import { draftTools, exitPlanTool, proposalPrompt } from '../plan/proposal-sdk.js';
+import {
+  draftTools,
+  exitPlanTool,
+  proposalPrompt,
+  type PlanProposalSdk,
+} from '../plan/proposal-sdk.js';
+
+export function canResolveDelegation(
+  run: Run,
+  session: Pick<Session, 'origin' | 'agentRevisionId'>,
+  projectId: string,
+) {
+  return (
+    run.projectId === projectId &&
+    (run.mode === 'readonly' || run.executor === 'native-v1') &&
+    session.origin !== 'schedule' &&
+    !session.agentRevisionId &&
+    !run.purpose &&
+    !run.agent &&
+    !run.advisor &&
+    !run.sideChat &&
+    !run.literalInitialPrompt &&
+    !run.channelRouteRevision &&
+    !run.scheduleMeta &&
+    !run.retryOf
+  );
+}
 
 interface SdkTools {
   native: boolean;
@@ -17,6 +44,7 @@ interface SdkTools {
   command?: boolean;
   workspaceFree?: boolean;
   delegate: boolean;
+  dynamicAgents?: Options['agents'];
   exploreTools: string[];
   workerTools: string[];
   skills: string[];
@@ -26,6 +54,7 @@ interface SdkTools {
   planning: { enabledNativeTools: string[]; disabledNativeTools: string[] };
   canUseTool?: CanUseTool;
   proposalPermission?: CanUseTool;
+  investigation?: PlanProposalSdk['investigation'];
 }
 
 export function buildRunSdkToolOptions({
@@ -37,6 +66,7 @@ export function buildRunSdkToolOptions({
   command = false,
   workspaceFree = false,
   delegate,
+  dynamicAgents,
   exploreTools,
   workerTools,
   skills,
@@ -46,6 +76,7 @@ export function buildRunSdkToolOptions({
   planning,
   canUseTool,
   proposalPermission,
+  investigation,
 }: SdkTools): Options {
   const base: Options = {
     allowedTools: [],
@@ -87,13 +118,15 @@ export function buildRunSdkToolOptions({
             },
       persistSession: true,
     };
-  if (proposalPermission)
+  if (proposalPermission) {
+    const research = !native && investigation && Object.keys(investigation.agents).length > 0;
     return {
       ...base,
       tools: [
         ...(read ? ['Read'] : []),
         ...(glob ? ['Glob'] : []),
         ...(search ? ['Grep'] : []),
+        ...(research ? ['Agent'] : []),
         ...draftTools,
         exitPlanTool,
       ],
@@ -103,8 +136,12 @@ export function buildRunSdkToolOptions({
       canUseTool: proposalPermission,
       persistSession: false,
       verbatimPrompts: true,
-      systemPrompt: proposalPrompt,
+      ...(research ? { agents: investigation.agents } : {}),
+      systemPrompt: investigation?.guidance
+        ? { ...proposalPrompt, prompt: `${proposalPrompt.prompt}\n${investigation.guidance}` }
+        : proposalPrompt,
     };
+  }
   return {
     ...base,
     tools: [
@@ -125,6 +162,7 @@ export function buildRunSdkToolOptions({
     ...(delegate
       ? {
           agents: {
+            ...dynamicAgents,
             'atelier-explore': {
               description:
                 'Research an independent project question and report evidence. Read only.',

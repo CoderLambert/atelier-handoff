@@ -1,8 +1,41 @@
 /**
  * @file 定义 Tier 2 受信宿主插件能力服务容器（HostServiceContainer）的零跨模块导入纯 Port 契约。
  * @implementation 仅引用共享类型，严禁导入 git/runs/terminal 等其他服务端领域模块以彻底杜绝模块环依赖；所有跨领域实现由 server/runtime/plugin-host-services.ts 组合根装配注入。
- * @updated 2026-12-22T20:45:00-08:00
+ * @updated 2026-12-31T23:00:00+08:00
  */
+import type { AtelierHostWorkbenchApi } from '#shared/plugins/host-sdk/workbench.js';
+import type { SubagentOperationInput } from '#shared/subagents/operations.js';
+
+interface PluginOperationScope {
+  readonly pluginId: string;
+  readonly projectId: string;
+  readonly packageDigest: string;
+  readonly request: SubagentOperationInput;
+}
+
+/** Trusted host only. Never derive this identity, activation or consent from plugin messages. */
+interface PluginUserAction {
+  readonly source: 'foreground-user';
+  readonly pluginId: string;
+  readonly projectId: string;
+  readonly packageDigest: string;
+  readonly operationId: SubagentOperationInput['operationId'];
+  readonly objectVersion: string;
+  /** Abort on focus/project change, close, edit, cancellation or authorization revocation. */
+  readonly signal: AbortSignal;
+  isCurrent(): boolean;
+}
+
+interface PluginHostSubagentPort {
+  /** Independent, explicit plugin + digest + project + operation grant, not just file access. */
+  isAllowed(scope: PluginOperationScope): boolean;
+  /** Atomically consume a fresh, direct user action bound to this exact target and input. */
+  consumeUserAction(scope: PluginOperationScope): PluginUserAction | null;
+  /** Display the immutable request, plugin, project and model cost in trusted UI each time. */
+  confirm(scope: PluginOperationScope, signal: AbortSignal): Promise<boolean>;
+  /** Host resolves the approved config and calls invokeSubagentOperation(config, scope.request, signal). */
+  invoke(scope: PluginOperationScope, signal: AbortSignal): Promise<unknown>;
+}
 
 export interface PluginFsStatResult {
   readonly isFile: boolean;
@@ -280,6 +313,7 @@ export interface ScopedPluginDataFacade {
 }
 
 export interface PluginHostServiceBindings {
+  readonly subagents?: PluginHostSubagentPort;
   readonly fs: PluginHostFsPort;
   readonly git: PluginHostGitPort;
   readonly credentials: PluginHostCredentialsPort;
@@ -348,6 +382,7 @@ export interface ScopedPluginTerminalFacade {
 }
 
 export interface ScopedPluginHostServices {
+  readonly subagents?: AtelierHostWorkbenchApi['subagents'];
   readonly pluginId: string;
   readonly projectId: string;
   readonly fs: ScopedPluginFsFacade;

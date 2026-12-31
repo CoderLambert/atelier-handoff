@@ -1,15 +1,15 @@
 /**
  * @file 垂直 Git 提交说明生成代理，不加载任何工具、MCP 或 Skills，专为单轮提交草案适配推理与非推理模型。
- * @implementation 通过统一模型目标解析器与 LlmClient 发送零工具流式请求：按模型画像自动分配推理/非推理令牌与流大小配额、对常开推理模型显式降档至 low、清洗围栏输出并记录脱敏诊断日志。
- * @updated 2026-12-31T15:56:00+08:00
+ * @implementation 脱敏补丁与路径后发送零工具流式请求，按模型画像限制推理、令牌与响应大小，丢弃取消、异常或含凭据的建议。
+ * @updated 2026-12-31T22:20:00+08:00
  */
 import { gitCommitMessage, type GitCommitDraft } from '#shared/git/git-workbench.js';
 import type { UiLocale } from '#shared/i18n/locale.js';
 import type { AppConfig, ReasoningEffort } from '#shared/types.js';
-import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import {
   createIdleAbort,
   defaultLlmClient,
+  redactTokenAndSecrets,
   resolveModelTarget,
   type ResolvedModelTarget,
 } from '#server/modules/providers/index.js';
@@ -87,7 +87,9 @@ export async function suggestCommitMessage(
   patch: string,
   signal: AbortSignal,
 ) {
+  signal.throwIfAborted();
   const target = resolveModelTarget(config);
+  const redact = (value: string) => redactTokenAndSecrets(value, target.token);
   const budget = resolveCommitSuggestionBudget(target);
   const idle = createIdleAbort({
     idleTimeoutMs: commitSuggestionLimits.idleTimeoutMs,
@@ -112,21 +114,32 @@ export async function suggestCommitMessage(
             added: draft.added,
             removed: draft.removed,
             files: draft.files.slice(0, 50).map(({ path, previousPath, added, removed }) => ({
-              path: path.slice(0, 320),
-              ...(previousPath ? { previousPath: previousPath.slice(0, 320) } : {}),
+              path: redact(path).slice(0, 320),
+              ...(previousPath ? { previousPath: redact(previousPath).slice(0, 320) } : {}),
               added,
               removed,
             })),
             partial: draft.partial || draft.fileCount > 50,
-            patch,
+            patch: redact(patch),
           }),
         },
       ],
       signal: idle.signal,
     });
-    if (response.stopReason === 'max_tokens' || response.stopReason === 'refusal') {
+    signal.throwIfAborted();
+    if (
+      idle.firedReason ||
+      (response.stopReason != null && response.stopReason !== 'end_turn') ||
+      response.content.some(
+        ({ type }) => type !== 'text' && type !== 'thinking' && type !== 'redacted_thinking',
+      )
+    ) {
+      const reason =
+        response.stopReason === 'max_tokens' || response.stopReason === 'refusal'
+          ? response.stopReason
+          : 'invalid_response';
       console.warn(
-        `[git:commit-suggestion] rejected model=${target.upstreamModelId} protocol=${target.protocol} stopReason=${response.stopReason}`,
+        `[git:commit-suggestion] rejected model=${target.upstreamModelId} protocol=${target.protocol} stopReason=${reason}`,
       );
       return null;
     }
@@ -135,6 +148,7 @@ export async function suggestCommitMessage(
       .map((block) => block.text ?? '')
       .join('\n');
     const text = normalizeCommitSuggestionText(rawText);
+    if (redact(text) !== text) return null;
     const [title, ...body] = text.split(/\r?\n/u);
     const parsed = gitCommitMessage.safeParse({
       title: (title ?? '').trim(),
@@ -149,7 +163,7 @@ export async function suggestCommitMessage(
     return parsed.data;
   } catch (error) {
     signal.throwIfAborted();
-    const detail = error instanceof Error ? redactSecrets(error.message, 'diagnostic') : 'unknown';
+    const detail = error instanceof Error ? redact(error.message) : 'unknown';
     console.warn(
       `[git:commit-suggestion] failed model=${target.upstreamModelId} protocol=${target.protocol} idle=${idle.firedReason ?? 'none'} error=${detail}`,
     );

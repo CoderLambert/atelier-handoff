@@ -1,7 +1,7 @@
 /**
  * @file 定义智能体运行器契约与内部活跃运行句柄。
- * @implementation 从原 server/infra/agent/agent.ts 拆分至 runs/runner 领域子目录，供运行调度与适配器消费。
- * @updated 2026-12-29T00:52:00-08:00
+ * @implementation 定义运行调度、按需读取项目角色快照及适配器契约。
+ * @updated 2026-12-31T23:11:00+08:00
  */
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '#shared/run/bash-execution.js';
@@ -59,6 +59,7 @@ export interface Runner extends RunnerMcpServices {
 }
 
 export interface AgentRunContext extends RunnerMcpServices {
+  listProfiles?: (projectId: string) => readonly import('#shared/agents.js').AgentCard[];
   store: Store;
   permissions: PermissionService;
   files: FileRecords;

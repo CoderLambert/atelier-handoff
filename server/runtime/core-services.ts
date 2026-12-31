@@ -1,7 +1,7 @@
 /**
  * @file 装配 Atelier 运行时的核心领域服务、执行槽位、工作树与终端。
- * @implementation 从 server/app.ts 抽取初始化与依赖接线逻辑，保持插件钩子、AgentRunner 与终端装配顺序一致。
- * @updated 2026-12-29T00:42:00-08:00
+ * @implementation 将项目角色目录查询绑定到运行器，并按序初始化插件钩子与终端。
+ * @updated 2026-12-31T23:11:00+08:00
  */
 import { realpath } from 'node:fs/promises';
 import { type Run } from '#shared/types.js';
@@ -139,6 +139,7 @@ export async function createCoreRuntimeServices({
     terminals,
     lsp,
     quickCommands: defaultQuickCommandsStore,
+    listProfiles: (projectId: string) => agents.list(projectId),
     resolveModelPricing: (
       modelId: string,
       config?: Parameters<typeof gateway.resolveModelPricing>[1],

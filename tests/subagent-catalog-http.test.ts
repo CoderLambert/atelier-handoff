@@ -1,7 +1,7 @@
 /**
  * @file 验证项目子代理只读目录的真实 HTTP、文件与 Profile 隔离。
- * @implementation 临时用户目录和项目库覆盖四源、错误输入、无执行与输出边界。
- * @updated 2026-12-31T21:27:00+08:00
+ * @implementation 临时用户目录和项目库覆盖四源、草稿冲突与错误输入；预览不落盘、不启动执行。
+ * @updated 2026-12-31T21:49:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -98,6 +98,86 @@ test('project catalog previews four sources without leaking prompts or changing 
       404,
     );
     assert.equal((await fetch(url, { method: 'POST', headers, body: '{}' })).status, 404);
+    const preview = (input: unknown) =>
+      fetch(`${url}/preview`, { method: 'POST', headers, body: JSON.stringify(input) });
+    const fields = {
+      name: 'contract-reader',
+      description: 'API: 兼容性',
+      instructions: '只做只读核对。',
+    };
+    const input = {
+      scope: 'project',
+      file: 'contract-reader.md',
+      draft: { kind: 'fields', ...fields },
+    };
+    const proposed = await preview(input);
+    assert.equal(proposed.status, 200);
+    const draft = z
+      .object({
+        markdown: z.string(),
+        digest: z.string(),
+        previewOnly: z.literal(true),
+        tools: z.array(z.string()),
+        target: z.string(),
+      })
+      .parse(await proposed.json());
+    assert.equal(draft.target, '.claude/agents/contract-reader.md');
+    assert.deepEqual(draft.tools, ['Read', 'Glob', 'Grep']);
+    const revised = await preview({
+      ...input,
+      draft: { kind: 'markdown', markdown: draft.markdown.replace('核对', '审查') },
+    });
+    assert.equal(revised.status, 200);
+    assert.notEqual(
+      z.object({ digest: z.string() }).parse(await revised.json()).digest,
+      draft.digest,
+    );
+    assert.equal((await preview({ ...input, file: 'other-name.md' })).status, 409);
+    assert.equal(
+      (await preview({ ...input, draft: { ...input.draft, name: 'reader' } })).status,
+      409,
+    );
+    assert.equal((await preview({ ...input, file: '../escape.md' })).status, 400);
+    assert.equal((await preview({ ...input, apply: true })).status, 400);
+    assert.equal(
+      (await preview({ ...input, draft: { kind: 'markdown', markdown: '---\\nname: missing' } }))
+        .status,
+      400,
+    );
+    assert.equal(
+      (
+        await fetch(`${base}/projects/${randomUUID()}/subagents/preview`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(input),
+        })
+      ).status,
+      404,
+    );
+    for (const [scope, dir] of [
+      ['project', local],
+      ['user', personal],
+    ] as const) {
+      await writeFile(join(dir, 'notes.md'), 'ordinary document');
+      await mkdir(join(dir, 'folder.md'));
+      for (const file of ['notes.md', 'folder.md'])
+        assert.equal((await preview({ ...input, scope, file })).status, 409);
+    }
+    await writeFile(join(local, 'long.md'), '---\nname: 中文审查\ndescription: local\n---\nbody');
+    const aliases = z
+      .object({ items: z.array(z.object({ name: z.string(), slug: z.string() })) })
+      .parse(await (await fetch(url, { headers })).json());
+    const alias = aliases.items.find((item) => item.name === '中文审查')?.slug;
+    assert.ok(alias);
+    assert.equal((await preview({ ...input, draft: { ...input.draft, name: alias } })).status, 409);
+    for (const file of ['dup1.md', 'dup2.md'])
+      await writeFile(join(local, file), '---\nname: legacy\ndescription: old\n---\nbody');
+    assert.equal((await preview(input)).status, 200);
+    assert.equal(
+      (await preview({ ...input, draft: { ...input.draft, name: 'legacy' } })).status,
+      409,
+    );
+    await assert.rejects(readFile(join(local, input.file)), { code: 'ENOENT' });
     assert.equal(await readFile(path, 'utf8'), raw);
     assert.equal(app.store.list('runs').length, 0);
   } finally {

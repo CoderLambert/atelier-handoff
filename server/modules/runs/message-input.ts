@@ -1,9 +1,10 @@
 /**
  * @file 定义提交会话消息和持久队列意图的校验契约。
- * @implementation 共用请求 schema，记录排队时的授权指纹，并兼容旧队列记录中可选的执行器、Skill 范围和 Skill ID。
- * @updated 2026-11-30T14:25:00+08:00
+ * @implementation 区分选择器的身份校验条件与服务端生成的队列身份快照，兼容旧记录。
+ * @updated 2027-01-01T00:49:23+08:00
  */
 import { z } from 'zod';
+import { subagentBindingsSchema } from '#shared/subagents/schema.js';
 import { channelQueueRouteSchema } from '#shared/channels/channels.js';
 import { workspaceFreeToolPolicySchema } from '#shared/run/tool-policy.js';
 import { runScopeSchema } from '#shared/run/scope.js';
@@ -28,6 +29,8 @@ export const sessionMessageInput = z.object({
   attachmentIds: z.array(z.string().uuid()).max(20).default([]),
   extensionSelections: extensionSelections.default([]),
   slashSelectionId: z.uuid().optional(),
+  // Picker preconditions only; the queue and run use a fresh server snapshot.
+  subagentSelections: subagentBindingsSchema.max(128).optional(),
   advisorId: z.string().min(1).max(100).optional(),
   idempotencyKey: z.string().uuid(),
   expectedPlanModeVersion: z.uuid().nullable().optional(),
@@ -38,6 +41,7 @@ export const scheduleDispatchSchema = z.strictObject({ taskId: z.uuid(), runReco
 
 export const queuedIntent = z.object({
   request: sessionMessageInput,
+  subagentBindings: subagentBindingsSchema.optional(),
   model: gatewayModelId,
   scope: z.string(),
   runScope: runScopeSchema.optional(),
