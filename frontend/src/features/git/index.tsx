@@ -1,7 +1,7 @@
 /**
  * @file 提供独立于会话的 Git 工作区外壳。
- * @implementation 保留仓库切换和布局控件，按尝试序号创建可重试的懒加载主体与切仓弹窗，隔离错误边界并消除弹窗加载期 Escape 死区。
- * @updated 2026-12-28T12:40:00-08:00
+ * @implementation 保留可访问标题、切仓与布局控件，在标题行预留工作树和同步入口，懒加载主体及切仓弹窗独立重试。
+ * @updated 2027-01-01T00:54:00+08:00
  */
 import {
   Component,
@@ -15,7 +15,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ChevronDown, GitBranch } from 'lucide-react';
+import { ChevronDown, GitFork } from 'lucide-react';
 import { PanelLayoutButtons } from '@components/panel-layout-buttons';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
@@ -99,6 +99,7 @@ export default function GitWorkspace({
   const id = useId();
   const panel = useRef<HTMLElement>(null);
   const selector = useRef<HTMLButtonElement>(null);
+  const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [dialogMounted, setDialogMounted] = useState(false);
   const [boardAttempt, setBoardAttempt] = useState(0);
@@ -201,17 +202,17 @@ export default function GitWorkspace({
       }}
     >
       <header className="git-board-heading">
-        <div className="git-board-title">
-          <GitBranch aria-hidden="true" />
-          <h2 id={id + '-title'}>{t('workspace.title')}</h2>
+        <div className="git-board-title flex min-w-0 items-center">
+          <h2 className="sr-only" id={id + '-title'}>
+            {t('workspace.title')}
+          </h2>
           <AppTooltip content={project?.path} side="top">
             <Button
               ref={selector}
               type="button"
-              className="git-board-project min-w-0"
+              className="git-board-project min-w-0 px-1 font-semibold text-ui"
               variant="ghost"
-              size="xs"
-
+              size="sm"
               aria-label={
                 project
                   ? t('workspace.switchCurrent', { name: project.name })
@@ -221,11 +222,13 @@ export default function GitWorkspace({
               disabled={busy}
               onClick={() => setChoosing(true)}
             >
+              <GitFork data-icon="inline-start" className="text-primary" aria-hidden="true" />
               <span className="truncate">{project?.name ?? t('workspace.switch')}</span>
               <ChevronDown data-icon="inline-end" aria-hidden="true" />
             </Button>
           </AppTooltip>
         </div>
+        <div className="min-w-0 flex-1" ref={setToolbarHost} />
         <div className="git-board-actions">
           <PanelLayoutButtons
             layout={layout}
@@ -266,6 +269,7 @@ export default function GitWorkspace({
           >
             {createElement(boardComponent, {
               key: selectionId,
+              toolbarHost,
               projectId: project.id,
               initialTree,
               initialTab,

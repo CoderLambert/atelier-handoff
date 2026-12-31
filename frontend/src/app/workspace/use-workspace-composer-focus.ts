@@ -1,13 +1,19 @@
 /**
- * @file 封装工作区输入框焦点跳转、Git 代码引用写入与快捷键会话切换守卫。
- * @implementation 使用 focusGeneration 取消过期异步聚焦，显式拦截 gitBusy/archived/creatingFork/submitting 状态。
- * @updated 2026-12-27T02:40:00-06:00
+ * @file 封装工作区输入框焦点跳转、Git 提交与代码引用写入与快捷键会话切换守卫。
+ * @implementation 校验仓库与会话归属，使用 focusGeneration 取消过期异步聚焦，显式拦截 gitBusy/archived/creatingFork/submitting 状态，在还原面板布局后聚焦引用目标，保留输入框原有选区。
+ * @updated 2027-01-01T01:07:00+08:00
  */
 import { useRef } from 'react';
 import type { Project } from '@shared/types';
 import type { Bootstrap, Snapshot } from '@/api/types';
 import type { QuoteGitCode } from '@features/git';
-import { appendFileQuote, defaultNewSessionDraft, lastSession, newSessionDraftId } from '../drafts';
+import {
+  appendCommitQuote,
+  appendFileQuote,
+  defaultNewSessionDraft,
+  lastSession,
+  newSessionDraftId,
+} from '../drafts';
 import type { GitPanelRequest } from '../panels/git-board-request';
 import { actions, useAppDispatch, useWorkspace, type View } from '../store';
 import { composerSession } from './state';
@@ -62,8 +68,15 @@ export function useWorkspaceComposerFocus({
     (Boolean(draftProject) ||
       (snapshot?.session.id === sessionId && snapshot?.session.status === 'active'));
 
-  const quoteGitCode: QuoteGitCode = (file, text) => {
-    if (!canQuoteGit) return 'unavailable';
+  const quoteGitCode: QuoteGitCode = (source, text) => {
+    if (!canQuoteGit || !project || gitBusy) return 'unavailable';
+    if ('commitOid' in source && source.projectId !== project.id) return 'unavailable';
+    if (
+      draftProject
+        ? draftProject.id !== project.id
+        : snapshot?.session.projectId !== project.id || snapshot?.session.creatingFork
+    )
+      return 'unavailable';
     const target = draftProject
       ? {
           id: `new:${newSessionDraftId(draftProject.id)}`,
@@ -71,11 +84,24 @@ export function useWorkspaceComposerFocus({
         }
       : snapshot?.session;
     if (!target) return 'unavailable';
-    const result = appendFileQuote(target.id, target.draft, file, text);
+    const result =
+      'commitOid' in source
+        ? appendCommitQuote(target.id, target.draft, source.commitOid, text)
+        : appendFileQuote(target.id, target.draft, source, text);
     if (result === 'added' || result === 'duplicate') {
       if (tab !== 'conversation') selectTab('conversation');
-      if (canDock && fullWindow) dockRight();
-      if (canDock && tab === 'conversation') {
+      if (fullWindow && canDock) dockRight();
+      else if (!canDock && 'commitOid' in source) collapseRight(false);
+      if ('commitOid' in source) {
+        const generation = ++focusGeneration.current;
+        window.requestAnimationFrame(() => {
+          if (generation === focusGeneration.current) {
+            dispatch(
+              actions.requestComposerFocus({ sessionId: target.id, restoreSelection: true }),
+            );
+          }
+        });
+      } else if (canDock && tab === 'conversation') {
         dispatch(actions.requestComposerFocus({ sessionId: target.id }));
       }
     }

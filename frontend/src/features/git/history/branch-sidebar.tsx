@@ -1,10 +1,10 @@
 /**
  * @file 展示 Git 工作树 HEAD 卡片与可筛选的分组分支侧栏。
- * @implementation 按本地和远端分组分支，支持按最近提交时间/名称排序、远端分支检出到本地及双向合并确认。
- * @updated 2026-12-29T20:52:00-08:00
+ * @implementation 紧凑列表与树形管理共享筛选排序、检出与合并确认，标签筛选独立于分支命中。
+ * @updated 2027-01-01T00:58:00+08:00
  */
 import { useCallback, useMemo, useState } from 'react';
-import { ArrowDownAZ, Clock, GitCompareArrows, Plus } from 'lucide-react';
+import { ArrowDownAZ, Clock, GitCompareArrows, List, ListTree, Plus } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { GitBranch, GitOverview, GitTag, GitWorktree } from '@shared/git/git-workbench';
@@ -83,7 +83,8 @@ export function GitBranchSidebar({
   const { t } = useUiTranslation('git');
   const [branchQuery, setBranchQuery] = useState('');
   const [sortMode, setSortMode] = useState<BranchSortMode>(readBranchSortMode);
-  const [collapsedGroups, setCollapsedGroups] = useState({ local: false, remote: false });
+  const [treeView, setTreeView] = useState(false);
+  const [collapsedGroups, setCollapsedGroups] = useState({ local: false, remote: true });
   const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(() => new Set());
 
   // 分支操作弹窗状态
@@ -135,12 +136,12 @@ export function GitBranchSidebar({
   );
 
   const localTree = useMemo(
-    () => buildBranchTree(localBranches, sortMode, 'local'),
-    [localBranches, sortMode],
+    () => buildBranchTree(localBranches, sortMode, 'local', treeView ? 'tree' : 'list'),
+    [localBranches, sortMode, treeView],
   );
   const remoteTree = useMemo(
-    () => buildBranchTree(remoteBranches, sortMode, 'remote'),
-    [remoteBranches, sortMode],
+    () => buildBranchTree(remoteBranches, sortMode, 'remote', treeView ? 'tree' : 'list'),
+    [remoteBranches, sortMode, treeView],
   );
 
   const toggleSortMode = useCallback(() => {
@@ -172,7 +173,6 @@ export function GitBranchSidebar({
   const canDesktopGit = Boolean(tree.path && getDesktopGitBridge());
   const selectedLocalName = selectedBranch?.kind === 'local' ? selectedBranch.name : undefined;
   const selectedRemoteName = selectedBranch?.kind === 'remote' ? selectedBranch.name : undefined;
-  const headDisplayName = tree.branch || t('worktree.detached');
   const worktreeMap = useMemo(() => {
     const map = new Map<string, GitWorktree>();
     overview.worktrees.forEach((wt) => {
@@ -367,41 +367,64 @@ export function GitBranchSidebar({
   return (
     <div className="git-branch-sidebar">
       {/* 1. 吸顶分支筛选与排序切换 */}
-      <div className="git-branch-search-box flex items-center gap-1.5">
-        <div className="min-w-0 flex-1">
-          <GitCollapsibleSearch
-            label={t('branch.searchPlaceholder')}
-            value={branchQuery}
-            onValueChange={setBranchQuery}
-          />
-        </div>
-        <AppTooltip
-          content={t(sortMode === 'time' ? 'branch.sortByTime' : 'branch.sortByName')}
-          side="top"
-        >
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            className="h-7 shrink-0 gap-1 px-1.5 text-2xs text-muted-foreground hover:text-foreground"
-            onClick={toggleSortMode}
-            aria-label={t(sortMode === 'time' ? 'branch.sortByTime' : 'branch.sortByName')}
+      <div className="git-branch-search-box">
+        <h3>{t('board.branches')}</h3>
+        <GitCollapsibleSearch
+          label={t('branch.searchPlaceholder')}
+          value={branchQuery}
+          onValueChange={setBranchQuery}
+        />
+        <div className="git-branch-tools">
+          <AppTooltip content={t(treeView ? 'board.branchList' : 'board.branchTree')}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t(treeView ? 'board.branchList' : 'board.branchTree')}
+              onClick={() => setTreeView((value) => !value)}
+            >
+              {treeView ? <List aria-hidden="true" /> : <ListTree aria-hidden="true" />}
+            </Button>
+          </AppTooltip>
+          <AppTooltip
+            content={t(sortMode === 'time' ? 'branch.sortByTime' : 'branch.sortByName')}
+            side="top"
           >
-            {sortMode === 'time' ? (
-              <Clock className="size-3.5" aria-hidden="true" />
-            ) : (
-              <ArrowDownAZ className="size-3.5" aria-hidden="true" />
-            )}
-            <span>{t(sortMode === 'time' ? 'branch.sortTimeLabel' : 'branch.sortNameLabel')}</span>
-          </Button>
-        </AppTooltip>
+            <Button
+              type="button"
+              size="icon-xs"
+              variant="ghost"
+              onClick={toggleSortMode}
+              aria-label={t(sortMode === 'time' ? 'branch.sortByTime' : 'branch.sortByName')}
+            >
+              {sortMode === 'time' ? (
+                <Clock className="size-3.5" aria-hidden="true" />
+              ) : (
+                <ArrowDownAZ className="size-3.5" aria-hidden="true" />
+              )}
+            </Button>
+          </AppTooltip>
+          {onOpenCreateBranch && (
+            <AppTooltip content={t('branch.newBranch')}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t('branch.newBranch')}
+                onClick={() => onOpenCreateBranch()}
+              >
+                <Plus aria-hidden="true" />
+              </Button>
+            </AppTooltip>
+          )}
+        </div>
       </div>
 
-      {/* 2. HEAD 状态卡片 */}
+      {/* 回到当前工作树的提交历史 */}
       <GitHeadCard
-        branchName={headDisplayName}
+        branchName={tree.branch}
         headOid={tree.head}
-        isActive={!selectedBranch}
+        isActive={!selectedBranch && !selectedTagName}
         onSelect={onSelectHead}
       />
 
@@ -420,23 +443,6 @@ export function GitBranchSidebar({
                 count={localBranches.length}
                 isCollapsed={isLocalCollapsed}
                 onToggleCollapse={toggleLocal}
-                action={
-                  <AppTooltip content={t('branch.newBranch')} side="top">
-                    <Button
-                      type="button"
-                      size="icon-xs"
-                      variant="ghost"
-                      className="h-6 w-6"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenCreateBranch?.();
-                      }}
-                      aria-label={t('branch.newBranch')}
-                    >
-                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                    </Button>
-                  </AppTooltip>
-                }
               >
                 <GitBranchTreeNodes
                   scope="local"
@@ -489,18 +495,18 @@ export function GitBranchSidebar({
                 </GitBranchGroup>
               </div>
             )}
-            <SidebarTagsSection
-              projectId={projectId}
-              worktreeId={tree.id}
-              searchQuery={bq}
-              selectedTagName={selectedTagName}
-              onSelectTag={onSelectTag}
-              onCompareTag={onCompareTag}
-              onOpenCreateTag={onOpenCreateTag ? () => onOpenCreateTag() : undefined}
-              showToast={showToast}
-            />
           </>
         )}
+        <SidebarTagsSection
+          projectId={projectId}
+          worktreeId={tree.id}
+          searchQuery={bq}
+          selectedTagName={selectedTagName}
+          onSelectTag={onSelectTag}
+          onCompareTag={onCompareTag}
+          onOpenCreateTag={onOpenCreateTag ? () => onOpenCreateTag() : undefined}
+          showToast={showToast}
+        />
       </div>
 
       <GitBranchSidebarOverlays

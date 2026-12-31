@@ -1,9 +1,18 @@
 /**
  * @file 定义 Git 提交历史、对比、标签、AI 预审与工作区 Monaco 扩展双语词条。
- * @implementation 维护 history、compare、fileHistory、pr、tags、aiReview 与 workbench 词条。
- * @updated 2026-12-30T04:38:00-08:00
+ * @implementation 维护提交摘要与审查、history、compare、fileHistory、pr、tags、aiReview 与 workbench 词条。
+ * @updated 2027-01-01T00:48:00+08:00
  */
 export const gitHistory = {
+  'history.commitDetail': ['提交详情', 'Commit details'],
+  'history.askCommit': ['询问此提交', 'Ask about this commit'],
+  'history.compareParent': ['对比父提交', 'Compare with parent'],
+  'history.copyHashFailed': ['无法复制提交 Hash', 'Could not copy commit hash'],
+  'history.openFullDiff': ['查看完整差异', 'View full diff'],
+  'history.backToSummary': ['返回摘要', 'Back to summary'],
+  'history.folderView': ['按目录查看', 'Group by folder'],
+  'history.previousFile': ['上一个文件 (K)', 'Previous file (K)'],
+  'history.nextFile': ['下一个文件 (J)', 'Next file (J)'],
   'history.selectBranch': ['选择分支', 'Select branch'],
   'history.empty': ['暂无可查看的提交。', 'No commits to show.'],
   'history.choose': ['选择提交查看差异。', 'Select a commit to see its diff.'],

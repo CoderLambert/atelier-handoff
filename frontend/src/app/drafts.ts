@@ -1,11 +1,12 @@
 /**
  * @file 管理会话草稿、运行偏好与消息提交。
- * @implementation 引入按会话单调递增的 revision 收敛 store/pendingLocal/localStorage/服务端四副本写入竞争，防止旧版本覆盖新草稿，并统一从 storage-keys 读取存储键。
- * @updated 2026-12-26T02:22:00-06:00
+ * @implementation 提交引用与文件选区共用按会话单调递增的 revision 收敛 store/pendingLocal/localStorage/服务端四副本写入竞争，防止旧版本覆盖新草稿，并统一从 storage-keys 读取存储键。
+ * @updated 2027-01-01T00:51:21+08:00
  */
 import {
   composerTextLimit,
   formatMessageText,
+  messageQuoteLimit,
   messageQuotesSchema,
   type FileQuoteSource,
 } from '@shared/sessions/message-quotes';
@@ -20,7 +21,7 @@ import {
   leadingSlashSelection,
   matchComposerReferences,
 } from '@shared/sessions/composer-references';
-import { appendInlineQuote, parseSearchChargeLimit } from '@features/chat';
+import { appendDraftQuote, appendInlineQuote, parseSearchChargeLimit } from '@features/chat';
 import { draftSelectionLimit } from '@features/extensions';
 import { getTranslator } from '@/i18n';
 import type {
@@ -326,6 +327,19 @@ export function updateDraft(
   if (flush === true) enqueue();
   else save.timer = setTimeout(enqueue, 500);
   return revision;
+}
+
+// 提交挂在独立的引用区，不重写编辑器正文或移动其选区。
+export function appendCommitQuote(id: string, server: Draft, oid: string, text: string) {
+  if (store.getState().workspace.submitting[id]) return 'unavailable';
+  const draft = readDraft(id, server);
+  const quote = { id: `git-commit:${oid}`, text };
+  const result = appendDraftQuote(draft, quote);
+  if (result.status !== 'added') return result.status;
+  const inlineCount = draft.composerReferences?.filter(({ kind }) => kind === 'quote').length ?? 0;
+  if (inlineCount + result.messageQuotes.length > messageQuoteLimit) return 'limit';
+  updateDraft(id, { ...draft, messageQuotes: result.messageQuotes }, server, true);
+  return 'added';
 }
 
 export function appendFileQuote(id: string, server: Draft, file: FileQuoteSource, text: string) {

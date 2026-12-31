@@ -1,18 +1,20 @@
 /**
  * @file 提供顶部工具栏的智能远端同步组合按钮与操作菜单。
- * @implementation 动态计算上游及 ahead/behind 状态，处理脏工作区自动暂存拦截与强制推送二次确认。
- * @updated 2026-12-11T06:55:00-08:00
+ * @implementation 按宽度呈现同步操作，共用面板动作和确认流程，脏工作区确认变基拉取后由 Git 自动暂存。
+ * @updated 2027-01-01T00:58:00+08:00
  */
 import { useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
-  ChevronDown,
+  CloudDownload,
+  Ellipsis,
   CloudUpload,
   Loader2,
   RefreshCw,
 } from 'lucide-react';
+import { AppTooltip } from '@components/ui/tooltip';
 import { Button } from '@components/ui/button';
 import {
   Dialog,
@@ -73,26 +75,20 @@ export function GitSyncButton({
   const behind = status?.behind ?? 0;
   const isDirty = Boolean(status?.isDirty);
 
-  // 1. 计算主按钮文案与图标
-  let mainLabel: string = t('sync.fetch');
-  let MainIcon = RefreshCw;
-  if (!upstream) {
-    mainLabel = t('sync.publish');
-    MainIcon = CloudUpload;
-  } else if (ahead > 0 && behind > 0) {
-    mainLabel = t('sync.sync', { ahead, behind });
-    MainIcon = RefreshCw;
-  } else if (behind > 0) {
-    mainLabel = t('sync.pull', { count: behind });
-    MainIcon = ArrowDown;
-  } else if (ahead > 0) {
-    mainLabel = t('sync.push', { count: ahead });
-    MainIcon = ArrowUp;
-  }
+  const disabled = !bridge || !cwd || isSyncing;
+  const pullLabel = behind > 0 ? t('sync.pull', { count: behind }) : t('action.pull');
+  const pushLabel = !upstream
+    ? t('sync.publish')
+    : ahead > 0
+      ? t('sync.push', { count: ahead })
+      : t('action.push');
+  const PushIcon = upstream ? ArrowUp : CloudUpload;
+  const canSync = Boolean(upstream && behind > 0 && ahead > 0);
 
   // 执行核心同步操作
   const runOperation = async (
     action: 'publish' | 'fetch' | 'pull' | 'pull-rebase' | 'push' | 'sync' | 'force-push',
+    autoStash = false,
   ) => {
     if (!bridge || !cwd || isSyncing) return;
     setIsSyncing(true);
@@ -127,7 +123,10 @@ export function GitSyncButton({
           showToast(t('sync.pullFailed'), 'error', res.stderr);
         }
       } else if (action === 'pull-rebase') {
-        const res = await bridge.pull(cwd, { rebase: true });
+        const res = await bridge.pull(
+          cwd,
+          autoStash ? { rebase: true, autoStash: true } : { rebase: true },
+        );
         if (res.success) {
           showToast(t('sync.pullRebaseDone'), 'success');
           onRefreshAll();
@@ -197,32 +196,16 @@ export function GitSyncButton({
     },
   });
 
-  const handlePrimaryClick = () => {
-    if (!upstream) {
-      runPanelAction('push');
-      return;
-    }
-    if (behind > 0 || ahead > 0) {
-      if (ahead > 0 && behind > 0) {
-        if (isDirty) {
-          setAutoStashAction('sync');
-          return;
-        }
-        void runOperation('sync');
-      } else if (behind > 0) {
-        runPanelAction('pull');
-      } else {
-        runPanelAction('push');
-      }
-      return;
-    }
-    void runOperation('fetch');
+  const handleSync = () => {
+    if (isDirty) setAutoStashAction('sync');
+    else void runOperation('sync');
   };
 
   const handleAutoStashConfirm = async () => {
     if (!autoStashAction || !bridge || !cwd) return;
     const action = autoStashAction;
     setAutoStashAction(null);
+    if (action === 'pull-rebase') return runOperation(action, true);
     setIsSyncing(true);
 
     try {
@@ -266,47 +249,77 @@ export function GitSyncButton({
 
   return (
     <>
-      <div className="inline-flex items-center rounded-md border border-border bg-card shadow-xs">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="h-7 px-2.5 text-xs font-medium rounded-r-none border-r border-border hover:bg-accent"
-          disabled={!bridge || !cwd || isSyncing}
-          onClick={handlePrimaryClick}
-        >
-          {isSyncing ? (
-            <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" aria-hidden="true" />
-          ) : (
-            <MainIcon className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
-          )}
-          <span>{isSyncing ? t('sync.syncing') : mainLabel}</span>
-        </Button>
-
+      <div className="git-sync-actions">
+        <div className="git-sync-fetch">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            onClick={() => void runOperation('fetch')}
+          >
+            <CloudDownload data-icon="inline-start" aria-hidden="true" />
+            {t('sync.fetch')}
+          </Button>
+        </div>
+        <div className="git-sync-direct">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={disabled || !status}
+            onClick={() => runPanelAction('pull')}
+          >
+            <ArrowDown data-icon="inline-start" aria-hidden="true" />
+            {pullLabel}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={disabled || !status}
+            onClick={() => runPanelAction('push')}
+          >
+            <PushIcon data-icon="inline-start" aria-hidden="true" />
+            {pushLabel}
+          </Button>
+        </div>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 px-1.5 rounded-l-none hover:bg-accent"
-              disabled={!bridge || !cwd || isSyncing}
-              aria-label={t('sync.moreOptions')}
-            >
-              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
+          <AppTooltip content={isSyncing ? t('sync.syncing') : t('sync.moreOptions')}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={disabled}
+                aria-label={isSyncing ? t('sync.syncing') : t('sync.moreOptions')}
+              >
+                {isSyncing ? (
+                  <Loader2 className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <Ellipsis aria-hidden="true" />
+                )}
+              </Button>
+            </DropdownMenuTrigger>
+          </AppTooltip>
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuItem onClick={() => void runOperation('fetch')}>
               <RefreshCw className="w-3.5 h-3.5 mr-2" aria-hidden="true" />
               <span>{t('sync.fetchAll')}</span>
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => runPanelAction('pull')}>
+            {canSync && (
+              <DropdownMenuItem onSelect={handleSync}>
+                <RefreshCw aria-hidden="true" />
+                {t('sync.sync', { ahead, behind })}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem disabled={!status} onSelect={() => runPanelAction('pull')}>
               <ArrowDown className="w-3.5 h-3.5 mr-2" aria-hidden="true" />
               <span>{t('sync.pullOnly')}</span>
             </DropdownMenuItem>
             <DropdownMenuItem
-              onClick={() => {
+              disabled={!status}
+              onSelect={() => {
                 if (isDirty) setAutoStashAction('pull-rebase');
                 else void runOperation('pull-rebase');
               }}
@@ -314,9 +327,9 @@ export function GitSyncButton({
               <ArrowDown className="w-3.5 h-3.5 mr-2" aria-hidden="true" />
               <span>{t('sync.pullRebase')}</span>
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => runPanelAction('push')}>
+            <DropdownMenuItem disabled={!status} onSelect={() => runPanelAction('push')}>
               <ArrowUp className="w-3.5 h-3.5 mr-2" aria-hidden="true" />
-              <span>{t('sync.pushOnly')}</span>
+              <span>{upstream ? t('sync.pushOnly') : t('sync.publish')}</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
@@ -391,7 +404,11 @@ export function GitSyncButton({
                 {t('board.close')}
               </Button>
               <Button type="button" size="sm" onClick={() => void handleAutoStashConfirm()}>
-                {t('sync.autoStashButton')}
+                {t(
+                  autoStashAction === 'pull-rebase'
+                    ? 'sync.autoStashRebaseButton'
+                    : 'sync.autoStashButton',
+                )}
               </Button>
             </DialogFooter>
           </DialogContent>

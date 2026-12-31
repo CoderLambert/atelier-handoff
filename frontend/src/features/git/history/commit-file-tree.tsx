@@ -1,20 +1,31 @@
 /**
- * @file 渲染提交详情左侧可折叠压缩文件树。
- * @implementation 支持路径/重命名实时筛选（Esc 清空或失焦）、压缩目录折叠、A/M/D/R/C/T 状态徽标、等宽行数统计、当前文件 aria-current 高亮及已审静音划线样式。
- * @updated 2026-12-29T02:30:00-08:00
+ * @file 渲染审查侧栏文件清单与可折叠压缩文件树。
+ * @implementation 普通提交可切换清单和目录树，共用路径/重命名实时筛选（Esc 清空或失焦）、压缩目录折叠、A/M/D/R/C/T 状态徽标、等宽行数统计、当前文件 aria-current 高亮及已审静音划线样式。
+ * @updated 2027-01-01T00:50:00+08:00
  */
-import { useMemo, useState, type KeyboardEvent, type RefObject } from 'react';
-import { Check, ChevronDown, ChevronRight, Folder, Search, X } from 'lucide-react';
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { Check, ChevronDown, ChevronRight, Folder, FolderTree, Search, X } from 'lucide-react';
 import { Button } from '@components/ui/button';
 import { Input } from '@components/ui/input';
 import { isImeComposingKeyEvent } from '@features/shortcuts';
 import { useUiTranslation } from '@/i18n';
 import type { CommitFileTreeEntry, CommitFileTreeNode } from './commit-file-tree-model';
+import { CommitFileRows } from './commit-detail/file-rows';
 import { AppTooltip } from '@components/ui/tooltip';
 
 const KNOWN_STATUS_KEYS = new Set(['A', 'M', 'D', 'R', 'C', 'T']);
 
 export interface CommitFileTreeProps {
+  files?: readonly CommitFileTreeEntry[];
+  totals?: ReactNode;
   roots: readonly CommitFileTreeNode[];
   totalFiles: number;
   totalMatched: number;
@@ -27,6 +38,8 @@ export interface CommitFileTreeProps {
 }
 
 export function CommitFileTree({
+  files,
+  totals,
   roots,
   totalFiles,
   totalMatched,
@@ -38,6 +51,11 @@ export function CommitFileTree({
   onSelectFile,
 }: CommitFileTreeProps) {
   const { t, locale } = useUiTranslation('git');
+  const [grouped, setGrouped] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [activeFileKey, grouped]);
   const [collapsedFolders, setCollapsedFolders] = useState<ReadonlySet<string>>(() => new Set());
   const format = useMemo(() => new Intl.NumberFormat(locale), [locale]);
   const isFiltering = filterQuery.trim().length > 0;
@@ -146,6 +164,7 @@ export function CommitFileTree({
 
   return (
     <aside className="git-commit-tree-sidebar" aria-label={t('diff.fileTreeLabel')}>
+      {totals}
       <div className="git-commit-tree-filter">
         <Search className="git-commit-tree-search-icon" aria-hidden="true" />
         <Input
@@ -158,6 +177,19 @@ export function CommitFileTree({
           aria-label={t('diff.filterFilesPlaceholder')}
           className="git-commit-tree-filter-input pl-7 pr-7"
         />
+        {files && (
+          <AppTooltip content={t('history.folderView')}>
+            <Button
+              size="icon-xs"
+              variant={grouped ? 'secondary' : 'ghost'}
+              aria-pressed={grouped}
+              aria-label={t('history.folderView')}
+              onClick={() => setGrouped(!grouped)}
+            >
+              <FolderTree aria-hidden="true" />
+            </Button>
+          </AppTooltip>
+        )}
         {filterQuery.length > 0 && (
           <AppTooltip content={t('diff.clearFilter')} side="top">
             <Button
@@ -178,11 +210,23 @@ export function CommitFileTree({
         )}
       </div>
 
-      <div className="git-commit-tree-list" role="navigation" aria-label={t('diff.fileTreeLabel')}>
+      <div
+        ref={list}
+        className="git-commit-tree-list"
+        role="navigation"
+        aria-label={t('diff.fileTreeLabel')}
+      >
         {roots.length === 0 ? (
           <p className="git-commit-tree-empty m-0">
             {totalFiles === 0 ? t('diff.empty') : t('diff.noMatchingFiles')}
           </p>
+        ) : files && !grouped ? (
+          <CommitFileRows
+            entries={files}
+            activeFileKey={activeFileKey}
+            viewedKeys={viewedKeys}
+            onSelectFile={onSelectFile}
+          />
         ) : (
           roots.map((node) => renderNode(node, 0))
         )}

@@ -1,9 +1,12 @@
 /**
- * @file 展示选中提交或分支对比（baseRef...headRef）的差异详情、压缩文件树与审阅进度。
- * @implementation 采用双栏布局（左侧可折叠压缩文件树 + 右侧按需懒加载 Diff），支持 Commit 与 Compare 双数据源、单文件 Monaco <CodeDiffEditor /> / 全文件流式双阅读模式、持久化 ignoreWhitespace 与统一快捷键（/、[、J/K、V、W、S、F、Esc）。
- * @updated 2026-12-29T21:50:00-06:00
+ * @file 编排提交文件摘要、全宽审查与分支对比。
+ * @implementation 普通提交只查询摘要与已审状态，进入审查才挂载按需加载的文件差异。复用文件树、双阅读模式与快捷键，分支对比独立保留 Monaco。
+ * @updated 2027-01-01T00:51:00+08:00
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, FileDiff } from 'lucide-react';
+import { Button } from '@components/ui/button';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { usePanelActionHandlers } from '@/panel-sdk/panel-action-runtime';
 import { useUiTranslation } from '@/i18n';
 import { useGitCommitFiles } from '@/use-query/git/use-git-commit-files';
 import { useGitCompareCommits } from '@/use-query/git/use-git-compare-commits';
@@ -13,6 +16,10 @@ import { useGitCommitReviews } from '@/use-query/git/use-git-commit-reviews';
 import { useToggleGitCommitReview } from '@/use-query/git/use-toggle-git-commit-review';
 import type { GitCommit } from '@shared/git/git-workbench';
 import type { GitOpenFile } from '../open-file';
+import { CommitFileRows, CommitFileTotals } from './commit-detail/file-rows';
+import { useFileCollapse } from './commit-detail/file-collapse';
+import { useReviewNavigation } from './commit-detail/review-navigation';
+import './commit-detail/detail.css';
 import { CommitDetailHeader } from './commit-detail-header';
 import {
   readCommitDetailIgnoreWhitespace,
@@ -33,11 +40,7 @@ import {
   DetailDiffSkeleton,
   type CompareSubTab,
 } from './compare-header';
-import {
-  commitFileKey,
-  getAllCollapsedSummaryKeys,
-  getInitialCollapsedSummaryKeys,
-} from './commit-diff-collapse';
+import { commitFileKey } from './commit-diff-collapse';
 import { CommitDetailFilesList } from './commit-detail-files-list';
 import { CommitFileTree } from './commit-file-tree';
 import { buildCompactedCommitFileTree, type CommitFileTreeEntry } from './commit-file-tree-model';
@@ -45,11 +48,9 @@ import { useCommitDetailShortcuts } from './use-commit-detail-shortcuts';
 import {
   useCompareAiReviewState,
   useCompareViewedState,
-  formatCommitDate,
   usePaneIsNarrow,
 } from './use-compare-viewed-state';
 
-const LARGE_EXPAND_ALL_NOTICE_THRESHOLD = 30;
 const NARROW_CONTAINER_BREAKPOINT_PX = 720;
 
 export interface GitCommitDetailCompareTarget {
@@ -68,6 +69,7 @@ export interface GitCommitDetailPaneProps {
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
   onExitFullscreen?: () => void;
+  onAskCommit?: (stats: { fileCount: number; additions: number; deletions: number }) => void;
   onClose: () => void;
   showToast?: (message: string, type?: 'success' | 'error', stderr?: string) => void;
 }
@@ -84,10 +86,12 @@ export function GitCommitDetailPane({
   onToggleFullscreen,
   onExitFullscreen,
   onClose,
+  onAskCommit,
   showToast,
 }: GitCommitDetailPaneProps) {
   const { t, locale } = useUiTranslation('git');
   const isCompare = Boolean(compare);
+  const isSummary = !isCompare && !isFullscreen;
   const scopeKey = compare ? `compare:${compare.baseRef}...${compare.headRef}` : commitOid;
   const [ignoreWhitespace, setIgnoreWhitespace] = useState(readCommitDetailIgnoreWhitespace);
   const [compareTab, setCompareTab] = useState<CompareSubTab>('files');
@@ -121,10 +125,6 @@ export function GitCommitDetailPane({
     oid: scopeKey,
     key: null,
   });
-  const [collapseOverride, setCollapseOverride] = useState<{
-    oid: string;
-    map: Map<string, boolean>;
-  }>({ oid: scopeKey, map: new Map() });
   const [readingMode, setReadingMode] = useState<CommitDetailReadingMode>(
     readCommitDetailReadingMode,
   );
@@ -135,24 +135,55 @@ export function GitCommitDetailPane({
   const [treeToggleState, setTreeToggleState] = useState<{ oid: string; open: boolean } | null>(
     null,
   );
-  const [copied, setCopied] = useState(false);
   const [split, setSplit] = useState(false);
 
   const paneRef = useRef<HTMLDivElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const filterInputRef = useRef<HTMLInputElement | null>(null);
   const cardRefs = useRef<Map<string, HTMLElement>>(new Map());
-  const copyTimerRef = useRef<number | null>(null);
+  const { openReview, rememberScroll } = useReviewNavigation(
+    isSummary,
+    paneRef,
+    scrollContainerRef,
+    cardRefs,
+    onToggleFullscreen,
+  );
+  const exitReview = () => {
+    rememberScroll();
+    (onExitFullscreen ?? onToggleFullscreen ?? onClose)();
+  };
   const isNarrow = usePaneIsNarrow(paneRef, NARROW_CONTAINER_BREAKPOINT_PX);
 
   const format = useMemo(() => new Intl.NumberFormat(locale), [locale]);
-  const formattedDate = formatCommitDate(commitInfo?.date, locale);
 
   const files = useMemo(() => summaryQuery.data?.files ?? [], [summaryQuery.data]);
   const totalAdded = summaryQuery.data?.totalAdded ?? 0;
   const totalRemoved = summaryQuery.data?.totalRemoved ?? 0;
-  const filterQuery = filterState.oid === scopeKey ? filterState.query : '';
-  const activeOverrides = collapseOverride.oid === scopeKey ? collapseOverride.map : null;
+  const filterQuery = !isSummary && filterState.oid === scopeKey ? filterState.query : '';
+  const canAskCommit = !isCompare && Boolean(commitOid && onAskCommit && summaryQuery.data);
+  const { run } = usePanelActionHandlers('atelier.git', {
+    projectId,
+    ready: canAskCommit,
+    handlers: {
+      'ask-commit': () => {
+        if (canAskCommit)
+          onAskCommit?.({
+            fileCount: files.length,
+            additions: totalAdded,
+            deletions: totalRemoved,
+          });
+      },
+    },
+  });
+  const {
+    isKeyCollapsed,
+    setKeyCollapsed,
+    toggleCollapse,
+    handleExpandAll,
+    handleCollapseAll,
+    hasExpandedFiles,
+    hasCollapsedFiles,
+  } = useFileCollapse(files, scopeKey, showToast);
   const indexedFiles = useMemo(
     () => files.map((file, index) => ({ file, key: commitFileKey(file, index) })),
     [files],
@@ -184,40 +215,8 @@ export function GitCommitDetailPane({
     if (treeToggleState && treeToggleState.oid === scopeKey) {
       return treeToggleState.open;
     }
-    if (files.length <= 1 || isNarrow) return false;
-    return true;
-  }, [scopeKey, files.length, isNarrow, treeToggleState]);
-
-  const defaultCollapsed = useMemo(() => getInitialCollapsedSummaryKeys(files), [files]);
-
-  const isKeyCollapsed = useCallback(
-    (key: string) => {
-      if (activeOverrides?.has(key)) return Boolean(activeOverrides.get(key));
-      return defaultCollapsed.has(key);
-    },
-    [activeOverrides, defaultCollapsed],
-  );
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    };
-  }, []);
-
-  const handleCopyHash = useCallback(() => {
-    void navigator.clipboard
-      .writeText(commitOid)
-      .then(() => {
-        setCopied(true);
-        showToast?.(t('diff.hashCopied'), 'success');
-        if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = window.setTimeout(() => {
-          copyTimerRef.current = null;
-          setCopied(false);
-        }, 2000);
-      })
-      .catch(() => {});
-  }, [commitOid, showToast, t]);
+    return !isNarrow && (!isCompare || files.length > 1);
+  }, [scopeKey, files.length, isCompare, isNarrow, treeToggleState]);
 
   const handleChangeReadingMode = useCallback((mode: CommitDetailReadingMode) => {
     setReadingMode(mode);
@@ -232,59 +231,33 @@ export function GitCommitDetailPane({
 
   const handleToggleSplit = useCallback(() => setSplit((prev) => !prev), []);
 
-  const handleToggleTree = useCallback(() => {
-    setTreeToggleState((prev) => {
-      const currentOpen = prev && prev.oid === scopeKey ? prev.open : files.length > 1 && !isNarrow;
-      return { oid: scopeKey, open: !currentOpen };
-    });
-  }, [scopeKey, files.length, isNarrow]);
+  const handleToggleTree = () => {
+    setTreeToggleState({ oid: scopeKey, open: isSummary || !isTreeOpen });
+    if (isSummary) openReview();
+  };
 
-  const setKeyCollapsed = useCallback(
-    (key: string, collapsed: boolean) => {
-      setCollapseOverride((prev) => {
-        const nextMap = prev.oid === scopeKey ? new Map(prev.map) : new Map<string, boolean>();
-        nextMap.set(key, collapsed);
-        return { oid: scopeKey, map: nextMap };
+  const handleSelectFile = (entry: CommitFileTreeEntry) => {
+    setSelectedState({ oid: scopeKey, key: entry.key });
+    setKeyCollapsed(entry.key, false);
+    if (isSummary) {
+      setFilterState({ oid: scopeKey, query: '' });
+      openReview(entry.key);
+      return;
+    }
+    if (readingMode === 'stream') {
+      const target = cardRefs.current.get(entry.key);
+      target?.scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        block: 'start',
       });
-    },
-    [scopeKey],
-  );
-
-  const toggleCollapse = useCallback(
-    (key: string) => {
-      setCollapseOverride((prev) => {
-        const nextMap = prev.oid === scopeKey ? new Map(prev.map) : new Map<string, boolean>();
-        const currentlyCollapsed = nextMap.has(key)
-          ? Boolean(nextMap.get(key))
-          : defaultCollapsed.has(key);
-        nextMap.set(key, !currentlyCollapsed);
-        return { oid: scopeKey, map: nextMap };
-      });
-    },
-    [scopeKey, defaultCollapsed],
-  );
-
-  const handleSelectFile = useCallback(
-    (entry: CommitFileTreeEntry) => {
-      setSelectedState({ oid: scopeKey, key: entry.key });
-      setKeyCollapsed(entry.key, false);
-      if (readingMode === 'stream') {
-        const target = cardRefs.current.get(entry.key);
-        const prefersReducedMotion =
-          typeof window !== 'undefined' &&
-          typeof window.matchMedia === 'function' &&
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        target?.scrollIntoView({
-          behavior: prefersReducedMotion ? 'auto' : 'smooth',
-          block: 'start',
-        });
-      }
-      if (isNarrow) {
-        setTreeToggleState({ oid: scopeKey, open: false });
-      }
-    },
-    [scopeKey, isNarrow, readingMode, setKeyCollapsed],
-  );
+    } else if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
+    if (isNarrow) {
+      setTreeToggleState({ oid: scopeKey, open: false });
+      scrollContainerRef.current?.focus({ preventScroll: true });
+    }
+  };
 
   const keyToPath = useMemo(() => {
     const map = new Map<string, string>();
@@ -315,87 +288,72 @@ export function GitCommitDetailPane({
     ],
   );
 
-  const handleExpandAll = useCallback(() => {
-    const nextMap = new Map<string, boolean>();
-    files.forEach((file, index) => {
-      nextMap.set(commitFileKey(file, index), false);
-    });
-    setCollapseOverride({ oid: scopeKey, map: nextMap });
-    if (files.length > LARGE_EXPAND_ALL_NOTICE_THRESHOLD) {
-      showToast?.(t('diff.expandAllLargeNotice', { count: files.length }), 'success');
-    }
-  }, [scopeKey, files, showToast, t]);
-
-  const handleCollapseAll = useCallback(() => {
-    const nextMap = new Map<string, boolean>();
-    for (const key of getAllCollapsedSummaryKeys(files)) {
-      nextMap.set(key, true);
-    }
-    setCollapseOverride({ oid: scopeKey, map: nextMap });
-  }, [scopeKey, files]);
-
-  const handleOpenTree = useCallback(() => {
+  const handleOpenTree = () => {
     setTreeToggleState({ oid: scopeKey, open: true });
-  }, [scopeKey]);
+    if (isSummary) openReview();
+  };
 
   useCommitDetailShortcuts({
     paneRef,
     filterInputRef,
     fileCount: files.length,
     orderedFiles,
-    activeFileKey,
+    activeFileKey: isSummary ? rawSelectedKey : activeFileKey,
     isFullscreen,
     onClose,
-    onExitFullscreen,
-    onToggleFullscreen,
+    onExitFullscreen: isCompare ? onExitFullscreen : exitReview,
+    onToggleFullscreen: isCompare ? onToggleFullscreen : isSummary ? openReview : exitReview,
     onOpenTree: handleOpenTree,
     onToggleTree: handleToggleTree,
     onSelectFile: handleSelectFile,
     onToggleViewed: handleToggleViewed,
-    onToggleIgnoreWhitespace: handleToggleIgnoreWhitespace,
-    onToggleSplit: handleToggleSplit,
+    onToggleIgnoreWhitespace: () => {
+      handleToggleIgnoreWhitespace();
+      if (isSummary) openReview();
+    },
+    onToggleSplit: () => {
+      handleToggleSplit();
+      if (isSummary) openReview();
+    },
   });
 
   const isFiltering = filterQuery.trim().length > 0;
   const isEmptyFilter = isFiltering && orderedFiles.length === 0;
 
-  const displayedFiles = useMemo(() => {
-    if (isEmptyFilter) return [];
-    if (readingMode === 'single' && activeFileKey) {
-      const matched = indexedFiles.filter((item) => item.key === activeFileKey);
-      return matched.length > 0 ? matched : [];
-    }
-    if (isFiltering) {
-      const allowedKeys = new Set(orderedFiles.map((item) => item.key));
-      return indexedFiles.filter((item) => allowedKeys.has(item.key));
-    }
-    return indexedFiles;
-  }, [activeFileKey, indexedFiles, isEmptyFilter, isFiltering, orderedFiles, readingMode]);
+  const displayedFiles =
+    readingMode === 'single'
+      ? orderedFiles.filter((item) => item.key === activeFileKey)
+      : orderedFiles;
 
-  const viewedCount = useMemo(
-    () => indexedFiles.filter((item) => viewedKeys.has(item.key)).length,
-    [indexedFiles, viewedKeys],
-  );
+  const viewedCount = viewedKeys.size;
   const viewedPercent = files.length > 0 ? Math.round((viewedCount / files.length) * 100) : 0;
 
-  const hasExpandedFiles = useMemo(
-    () => files.some((f, i) => !isKeyCollapsed(commitFileKey(f, i))),
-    [files, isKeyCollapsed],
-  );
-  const hasCollapsedFiles = useMemo(
-    () => files.some((f, i) => isKeyCollapsed(commitFileKey(f, i))),
-    [files, isKeyCollapsed],
-  );
-
-  const showTree = (!isCompare || compareTab === 'files') && files.length > 0 && isTreeOpen;
+  const showTree =
+    !isSummary && (!isCompare || compareTab === 'files') && files.length > 0 && isTreeOpen;
   const activeCompareFile =
     isCompare && readingMode === 'single' ? displayedFiles[0]?.file : undefined;
   const compareAhead = compareSummaryQuery.data?.ahead ?? 0;
   const compareBehind = compareSummaryQuery.data?.behind ?? 0;
   const compareCommits = compareCommitsQuery.data?.items ?? [];
 
+  const activeIndex = orderedFiles.findIndex((entry) => entry.key === activeFileKey);
+  const totals = summaryQuery.data && (
+    <CommitFileTotals count={files.length} added={totalAdded} removed={totalRemoved} />
+  );
+  const openFullDiff = files.length
+    ? () => {
+        setFilterState({ oid: scopeKey, query: '' });
+        openReview();
+      }
+    : undefined;
+
   return (
-    <div ref={paneRef} className="flex flex-col h-full min-h-0 bg-card overflow-hidden">
+    <div
+      ref={paneRef}
+      className="git-commit-pane"
+      tabIndex={-1}
+      data-mode={isSummary ? 'summary' : isCompare ? 'compare' : 'review'}
+    >
       {compare ? (
         <CompareHeader
           baseRef={compare.baseRef}
@@ -422,16 +380,11 @@ export function GitCommitDetailPane({
         <CommitDetailHeader
           commitOid={commitOid}
           commitInfo={commitInfo}
-          formattedDate={formattedDate}
-          copied={copied}
-          onCopyHash={handleCopyHash}
-          hasSummary={Boolean(summaryQuery.data)}
-          fileCount={files.length}
-          totalAdded={totalAdded}
-          totalRemoved={totalRemoved}
-          formatNumber={(value) => format.format(value)}
           isFullscreen={isFullscreen}
-          onToggleFullscreen={onToggleFullscreen}
+          onOpenReview={openFullDiff}
+          onBack={exitReview}
+          onAskCommit={canAskCommit ? () => run('ask-commit') : undefined}
+          showToast={showToast}
           onClose={onClose}
         />
       )}
@@ -445,8 +398,24 @@ export function GitCommitDetailPane({
         />
       )}
 
-      {(!isCompare || compareTab === 'files') && files.length > 0 && (
+      {isSummary && totals}
+      {!isSummary && (!isCompare || compareTab === 'files') && files.length > 0 && (
         <CommitDetailToolbar
+          navigation={
+            isCompare
+              ? undefined
+              : {
+                  index: activeIndex,
+                  count: orderedFiles.length,
+                  move: (delta) => {
+                    const entry =
+                      orderedFiles[
+                        (activeIndex + delta + orderedFiles.length) % orderedFiles.length
+                      ];
+                    if (entry) handleSelectFile(entry);
+                  },
+                }
+          }
           fileCount={files.length}
           showTree={showTree}
           onToggleTree={handleToggleTree}
@@ -481,6 +450,8 @@ export function GitCommitDetailPane({
             <CommitFileTree
               key={scopeKey}
               roots={treeModel.roots}
+              files={isCompare ? undefined : orderedFiles}
+              totals={isCompare ? undefined : totals}
               totalFiles={files.length}
               totalMatched={treeModel.totalMatched}
               filterQuery={filterQuery}
@@ -505,6 +476,26 @@ export function GitCommitDetailPane({
                 isEmptyFilter={isEmptyFilter}
                 onClearFilter={() => setFilterState({ oid: scopeKey, query: '' })}
               />
+            ) : isSummary ? (
+              <>
+                <CommitFileRows
+                  entries={orderedFiles}
+                  activeFileKey={rawSelectedKey}
+                  viewedKeys={viewedKeys}
+                  onSelectFile={handleSelectFile}
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="git-commit-open-review"
+                  data-review-entry="full"
+                  onClick={openFullDiff}
+                >
+                  <FileDiff data-icon="inline-start" aria-hidden="true" />
+                  {t('history.openFullDiff')}
+                  <ArrowUpRight data-icon="inline-end" className="ms-auto" aria-hidden="true" />
+                </Button>
+              </>
             ) : compare && activeCompareFile ? (
               <CompareSingleFileView
                 projectId={projectId}

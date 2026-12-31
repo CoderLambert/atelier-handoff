@@ -1,11 +1,10 @@
 /**
  * @file 组合 Git 分支侧栏、提交筛选工具栏、提交历史列表与差异详情。
- * @implementation 协调分支选择、提交列表右键菜单、新建分支与 Reset/Revert/Cherry-pick 对话框。
- * @updated 2026-12-30T04:38:00-08:00
+ * @implementation 协调提交选择、分支导航、筛选与审查，切换布局保留列表和详情实例。
+ * @updated 2027-01-01T00:51:21+08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GitBranch as BranchIcon } from 'lucide-react';
-import { OptionsSelect } from '@components/options-select';
+import { CompactBranchPicker } from './compact-branch-picker';
 import { useUiTranslation } from '@/i18n';
 import { useGitHistory } from '@/use-query/git/use-git-history';
 import { useGitTags } from '@/use-query/git/use-git-tags';
@@ -25,10 +24,13 @@ import { GitCommitToolbar } from './commit-toolbar';
 import { GitCommitDetailPane, type GitCommitDetailCompareTarget } from './commit-detail-pane';
 import { buildCommitContextMenuItems, GitHistoryViewOverlays } from './history-view-overlays';
 import { useGitCommitFilters } from './use-commit-filters';
+import type { QuoteGitCode } from '../code-selection';
+import { quoteSelectedCommit } from './quote-selected-commit';
 import type { GitOpenFile } from '../open-file';
 import { GitQueryFeedback } from '../views';
 
 export interface GitHistoryViewProps {
+  onQuoteCode?: QuoteGitCode;
   projectId: string;
   overview: GitOverview;
   tree: GitWorktree;
@@ -60,6 +62,7 @@ const defaultFeedbackRenderer = (error?: unknown, retry?: () => void) => (
 );
 
 export function GitHistoryView({
+  onQuoteCode,
   projectId,
   overview,
   tree,
@@ -76,6 +79,7 @@ export function GitHistoryView({
   onWorktreeRemoved,
 }: GitHistoryViewProps) {
   const { t, locale } = useUiTranslation('git');
+  const [branchPickerOpen, setBranchPickerOpen] = useState(false);
   const [ref, selectRef] = useState<GitBranch>();
   const [selection, selectCommit] = useState<GitCommit>();
   const [requestedCommitOid, setRequestedCommitOid] = useState<string | undefined>(
@@ -143,12 +147,16 @@ export function GitHistoryView({
   useEffect(() => {
     if (!commitRequest || commitRequest.seq <= lastHandledCommitSeq.current) return;
     lastHandledCommitSeq.current = commitRequest.seq;
+    setIsDetailFullscreen(false);
+    setCompareTarget(null);
     selectCommit(undefined);
     setRequestedCommitOid(commitRequest.oid);
   }, [commitRequest]);
   useEffect(() => {
     if (!latestCommitRequest || latestCommitRequest.seq <= lastHandledLatestSeq.current) return;
     lastHandledLatestSeq.current = latestCommitRequest.seq;
+    setIsDetailFullscreen(false);
+    setCompareTarget(null);
     selectRef(undefined);
     selectCommit(undefined);
     setRequestedCommitOid(latestCommitRequest.oid);
@@ -159,7 +167,7 @@ export function GitHistoryView({
 
   const history = useGitHistory(projectId, anchor, filters);
   const dateFormat = useMemo(
-    () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }),
+    () => new Intl.DateTimeFormat(locale, { month: '2-digit', day: '2-digit' }),
     [locale],
   );
 
@@ -168,14 +176,16 @@ export function GitHistoryView({
     () => history.data?.pages.flatMap(({ items }) => items) ?? [],
     [history.data],
   );
+  const requestedHistory = useGitHistory(projectId, requestedCommitOid);
+  const requested = requestedHistory.data?.pages[0]?.items[0];
   useEffect(() => {
-    if (!requestedCommitOid || selection?.oid === requestedCommitOid) return;
-    const matched = allCommits.find((item) => item.oid === requestedCommitOid);
-    if (matched) {
+    if (!requestedCommitOid) return;
+    const matched = allCommits.find((item) => item.oid === requestedCommitOid) ?? requested;
+    if (matched?.oid === requestedCommitOid) {
       selectCommit(matched);
       setRequestedCommitOid(undefined);
     }
-  }, [allCommits, requestedCommitOid, selection?.oid]);
+  }, [allCommits, requestedCommitOid, requested]);
 
   // 客户端双重保障过滤：防止网络滞后或并发未结算时显示无关提交
   const visibleCommits = useMemo(() => {
@@ -213,6 +223,8 @@ export function GitHistoryView({
     : (history.data?.pages[0]?.totalCount ?? allCommits.length);
 
   const handleSelectHead = useCallback(() => {
+    setIsDetailFullscreen(false);
+    setCompareTarget(null);
     selectRef(undefined);
     selectCommit(undefined);
     setSelectedTagName(undefined);
@@ -220,37 +232,13 @@ export function GitHistoryView({
   }, []);
 
   const handleSelectBranch = useCallback((b: GitBranch) => {
+    setIsDetailFullscreen(false);
+    setCompareTarget(null);
     selectRef(b);
     selectCommit(undefined);
     setSelectedTagName(undefined);
     setRequestedCommitOid(undefined);
   }, []);
-
-  const compactBranchValue = branch ? `${branch.kind}:${branch.name}` : '__head__';
-  const compactBranchOptions = useMemo(
-    () => [
-      {
-        value: '__head__',
-        label: tree.branch ? `${t('branch.head')} (${tree.branch})` : t('branch.head'),
-      },
-      ...overview.branches.map((item) => ({
-        value: `${item.kind}:${item.name}`,
-        label: item.kind === 'remote' ? `${item.name} (${t('branch.remote')})` : item.name,
-      })),
-    ],
-    [overview.branches, t, tree.branch],
-  );
-  const handleCompactBranchChange = useCallback(
-    (value: string) => {
-      if (value === '__head__') {
-        handleSelectHead();
-        return;
-      }
-      const matched = overview.branches.find((item) => `${item.kind}:${item.name}` === value);
-      if (matched) handleSelectBranch(matched);
-    },
-    [handleSelectBranch, handleSelectHead, overview.branches],
-  );
 
   const handleSelectCommit = useCallback(
     (oid: string) => {
@@ -266,12 +254,23 @@ export function GitHistoryView({
     [visibleCommits],
   );
   const handleCloseDetail = () => {
+    const panel = detailPane.current?.closest('.git-history-split');
+    const trigger = detailTrigger.current;
+    const fallback = panel?.querySelector<HTMLElement>(
+      '.git-commit-main[aria-pressed="true"],.git-commit-compare[aria-expanded="true"]',
+    );
+
     setIsDetailFullscreen(false);
     setCompareTarget(null);
     setSelectedTagName(undefined);
     selectCommit(undefined);
     setRequestedCommitOid(undefined);
-    window.requestAnimationFrame(() => detailTrigger.current?.focus({ preventScroll: true }));
+    window.requestAnimationFrame(() => {
+      const target = trigger?.isConnected && trigger.getClientRects().length ? trigger : fallback;
+      (target ?? panel?.querySelector<HTMLElement>('.git-history-search input'))?.focus({
+        preventScroll: true,
+      });
+    });
   };
   const handleCompareBranch = useCallback(
     (target: GitBranch) => {
@@ -304,24 +303,16 @@ export function GitHistoryView({
     setRequestedCommitOid(undefined);
     setCompareTarget(pair);
   }, []);
-  const handleSelectTag = useCallback(
-    (tag: GitTag) => {
-      const targetOid = tag.targetOid ?? tag.oid;
-      detailTrigger.current =
-        document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setCompareTarget(null);
-      setSelectedTagName(tag.name);
-      const matched = allCommits.find((entry) => entry.oid === targetOid);
-      if (matched) {
-        setRequestedCommitOid(undefined);
-        selectCommit(matched);
-      } else {
-        selectCommit(undefined);
-        setRequestedCommitOid(targetOid);
-      }
-    },
-    [allCommits],
-  );
+  const handleSelectTag = (tag: GitTag) => {
+    detailTrigger.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setCompareTarget(null);
+    setSelectedTagName(tag.name);
+    const oid = tag.targetOid ?? tag.oid;
+    const matched = allCommits.find((entry) => entry.oid === oid);
+    selectCommit(matched);
+    setRequestedCommitOid(matched ? undefined : oid);
+  };
   const handleCompareTag = useCallback(
     (tag: GitTag) => {
       const headRef = tree.branch ?? 'HEAD';
@@ -375,6 +366,41 @@ export function GitHistoryView({
     [t, showToast],
   );
 
+  function dismissPicker<Args extends unknown[]>(action: (...args: Args) => void) {
+    return (...args: Args) => {
+      setBranchPickerOpen(false);
+      action(...args);
+    };
+  }
+  const sidebar = (
+    <GitBranchSidebar
+      projectId={projectId}
+      overview={overview}
+      tree={tree}
+      selectedBranch={branch}
+      selectedTagName={selectedTagName}
+      repoStatus={repoStatus}
+      onSelectHead={dismissPicker(handleSelectHead)}
+      onSelectBranch={dismissPicker(handleSelectBranch)}
+      onCompareBranch={dismissPicker(handleCompareBranch)}
+      onCompareWithDefault={dismissPicker(handleCompareWithDefault)}
+      onSelectTag={dismissPicker(handleSelectTag)}
+      onCompareTag={dismissPicker(handleCompareTag)}
+      onOpenCreateTag={(targetRef) => {
+        setBranchPickerOpen(false);
+        setCreateTagState({ open: true, targetRef });
+      }}
+      onRefreshAll={onRefreshAll}
+      onBusy={onBusy}
+      showToast={showToast}
+      onOpenCreateBranch={(startPoint) => {
+        setBranchPickerOpen(false);
+        setCreateBranchState({ open: true, startPoint });
+      }}
+      onJumpToWorktree={onJumpToWorktree}
+      onWorktreeRemoved={onWorktreeRemoved}
+    />
+  );
   const isReviewing = Boolean(commit || compareTarget);
   return (
     <div
@@ -382,60 +408,34 @@ export function GitHistoryView({
       data-reviewing={isReviewing}
       data-detail-fullscreen={isReviewing && isDetailFullscreen ? 'true' : undefined}
     >
-      {/* 1. 左侧分支栏 */}
-      <GitBranchSidebar
-        projectId={projectId}
-        overview={overview}
-        tree={tree}
-        selectedBranch={branch}
-        selectedTagName={selectedTagName}
-        repoStatus={repoStatus}
-        onSelectHead={handleSelectHead}
-        onSelectBranch={handleSelectBranch}
-        onCompareBranch={handleCompareBranch}
-        onCompareWithDefault={handleCompareWithDefault}
-        onSelectTag={handleSelectTag}
-        onCompareTag={handleCompareTag}
-        onOpenCreateTag={(targetRef) => setCreateTagState({ open: true, targetRef })}
-        onRefreshAll={onRefreshAll}
-        onBusy={onBusy}
-        showToast={showToast}
-        onOpenCreateBranch={(startPoint) => setCreateBranchState({ open: true, startPoint })}
-        onJumpToWorktree={onJumpToWorktree}
-        onWorktreeRemoved={onWorktreeRemoved}
-      />
-
-      {/* 2. 右侧提交历史区 */}
+      {sidebar}
       <div className="git-history">
-        <div className="git-compact-branch-bar">
-          <BranchIcon className="git-branch-icon" aria-hidden="true" />
-          <OptionsSelect
-            size="sm"
-            className="min-w-0 flex-1"
-            aria-label={t('history.selectBranch')}
-            value={compactBranchValue}
-            options={compactBranchOptions}
-            onValueChange={handleCompactBranchChange}
-          />
-        </div>
-        <GitCommitToolbar
-          currentBranchName={branch?.name ?? t('branch.head')}
-          totalCount={totalCount}
-          authors={allAuthors}
-          searchInput={searchInput}
-          onSearchInputChange={setSearchInput}
-          authorFilter={authorFilter}
-          onAuthorFilterChange={setAuthorFilter}
-          timeFilter={timeFilter}
-          onTimeFilterChange={setTimeFilter}
-          hasActiveFilters={hasActiveFilters}
-          onResetFilters={resetFilters}
-          onOpenCompare={() => setComparePickerOpen(true)}
-        />
-
         <div className="git-history-body">
-          {/* 提交列表：居左侧栏，保持 100% 完整垂直高度与独立滚动，不被底部挤压 */}
           <div className={`git-history-commits-pane ${isReviewing ? 'with-detail' : 'full-width'}`}>
+            <GitCommitToolbar
+              branchPicker={
+                <CompactBranchPicker
+                  open={branchPickerOpen}
+                  onOpenChange={setBranchPickerOpen}
+                  branchName={branch?.name ?? tree.branch}
+                >
+                  {sidebar}
+                </CompactBranchPicker>
+              }
+              currentBranchName={branch?.name ?? t('branch.head')}
+              totalCount={totalCount}
+              authors={allAuthors}
+              searchInput={searchInput}
+              onSearchInputChange={setSearchInput}
+              authorFilter={authorFilter}
+              onAuthorFilterChange={setAuthorFilter}
+              timeFilter={timeFilter}
+              onTimeFilterChange={setTimeFilter}
+              hasActiveFilters={hasActiveFilters}
+              onResetFilters={resetFilters}
+              onOpenCompare={() => setComparePickerOpen(true)}
+            />
+
             {anchor && (!history.data || (history.error && !history.isFetchNextPageError)) ? (
               feedbackRenderer(history.error, () => void history.refetch())
             ) : (
@@ -446,7 +446,6 @@ export function GitHistoryView({
                 searchHighlightQuery={searchInput || debouncedSearch}
                 hasActiveFilters={hasActiveFilters}
                 dateFormat={dateFormat}
-                cwd={tree.path}
                 hasNextPage={history.hasNextPage}
                 isFetchingNextPage={history.isFetchingNextPage}
                 isFetchNextPageError={history.isFetchNextPageError}
@@ -487,6 +486,20 @@ export function GitHistoryView({
                     onOpenFile={onOpenFile}
                     commitOid={commit}
                     commitInfo={selection}
+                    onAskCommit={
+                      selection &&
+                      ((stats) => {
+                        const result = quoteSelectedCommit(
+                          projectId,
+                          overview.worktrees.find((item) => item.scope === 'project') ?? tree,
+                          commit,
+                          selection,
+                          stats,
+                          onQuoteCode,
+                        );
+                        showToast?.(t(result.key), result.type);
+                      })
+                    }
                     isFullscreen={isDetailFullscreen}
                     onToggleFullscreen={() => setIsDetailFullscreen((prev) => !prev)}
                     onExitFullscreen={() => setIsDetailFullscreen(false)}

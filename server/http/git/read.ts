@@ -1,7 +1,7 @@
 /**
  * @file 提供项目 Git 概览、工作树读取、历史、快速提交汇总和变更订阅接口。
- * @implementation 先校验工作树归属，再按来源返回文本或受限图片字节。查询传递断开信号，SSE 响应纳入运行时关闭管理。
- * @updated 2026-12-31T22:35:00+08:00
+ * @implementation 先校验工作树归属，再按来源返回文本或受限图片字节。查询传递断开信号，SSE 响应纳入运行时关闭管理，提交文件差异支持可选的忽略空白参数。
+ * @updated 2027-01-01T01:00:00+08:00
  */
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
@@ -219,7 +219,13 @@ export function readProjectGit(
       const filePath = gitPath.parse(url.searchParams.get('path'));
       const rawPrev = url.searchParams.get('previousPath');
       const previousPath = rawPrev ? gitPath.parse(rawPrev) : undefined;
-      return json(res, await readCommitFileDiff(git, oid, filePath, previousPath, signal));
+      const ignoreWhitespace =
+        z.enum(['true', 'false']).nullable().parse(url.searchParams.get('ignoreWhitespace')) ===
+        'true';
+      return json(
+        res,
+        await readCommitFileDiff(git, oid, filePath, previousPath, signal, ignoreWhitespace),
+      );
     }
     if (parts.length === 7 && section === 'commits' && action === 'file-content') {
       const oid = gitOid.parse(id);

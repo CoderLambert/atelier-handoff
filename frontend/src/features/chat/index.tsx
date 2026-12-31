@@ -1,7 +1,7 @@
 /**
  * @file 组合会话消息、待处理队列、任务清单和输入界面。
- * @implementation 从会话快照协调活动运行、队列与规划操作；使用统一输入焦点信号衔接历史交互。
- * @updated 2026-12-26T12:20:00-06:00
+ * @implementation 从会话快照协调活动运行、队列与规划操作；使用统一输入焦点信号衔接历史交互，引用提交后恢复上次编辑位置。
+ * @updated 2027-01-01T01:07:00+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { TtsMiniPlayerBar } from '@features/voice-tts';
@@ -154,7 +154,7 @@ function SessionChat(props: ChatProps) {
     const editor = inputRef.current;
     const input = editor?.element;
     if (!editor || !input || input.closest('[inert]')) return;
-    editor.focus(composerFocus.caretToEnd);
+    editor.focus(composerFocus.restoreSelection ? 'restore' : composerFocus.caretToEnd);
     input.scrollIntoView({ block: 'nearest' });
     if (document.activeElement === input) {
       dispatch(actions.acknowledgeComposerFocus(composerFocus.requestId));

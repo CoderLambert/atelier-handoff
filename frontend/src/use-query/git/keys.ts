@@ -1,7 +1,7 @@
 /**
  * @file 定义 Git 查询键与授权项目入口。
- * @implementation 按项目和工作树组织 Git 查询键，图片版本与差异共享失效范围。
- * @updated 2026-12-31T22:35:00+08:00
+ * @implementation 按项目和工作树组织 Git 查询键，图片版本与差异共享失效范围，按空白偏好隔离提交文件差异缓存。
+ * @updated 2027-01-01T01:00:00+08:00
  */
 import type { GitDiffLayer, GitHistoryQuery } from '@shared/git/git-workbench';
 
@@ -32,8 +32,14 @@ export const gitKeys = {
   commit: (id: string, oid?: string) => [...project(id), 'commit', oid] as const,
   commitFiles: (id: string, oid?: string) => [...project(id), 'commit-files', oid] as const,
   commitReviews: (id: string, oid?: string) => [...project(id), 'commit-reviews', oid] as const,
-  commitFileDiff: (id: string, oid?: string, path?: string, previousPath?: string) =>
-    [...project(id), 'commit-file-diff', oid, path, previousPath ?? ''] as const,
+  commitFileDiff: (
+    id: string,
+    oid?: string,
+    path?: string,
+    previousPath?: string,
+    ignoreWhitespace = false,
+  ) =>
+    [...project(id), 'commit-file-diff', oid, path, previousPath ?? '', ignoreWhitespace] as const,
   workingFileContent: (id: string, tree: string, source: string, path: string) =>
     [...live(id), 'file-content', tree, source, path] as const,
   commitFileContent: (id: string, oid: string, source: string, path: string) =>
