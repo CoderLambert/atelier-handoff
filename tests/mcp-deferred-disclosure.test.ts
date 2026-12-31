@@ -21,6 +21,7 @@ import {
   type RunMcpToolHost,
 } from '../server/modules/runs/mcp-tools/index.js';
 import type { EnabledMcp } from '../server/infra/skills/extensions.js';
+import { buildRunSdkToolOptions } from '../server/modules/runs/sdk/tool-options.js';
 import type { Extension, Run } from '../shared/types.js';
 
 interface RegisteredToolMetaEntry {
@@ -134,6 +135,12 @@ test('disclosure policy keeps core tool set bounded and preserves caller annotat
   });
   assert.equal(overridden?.alwaysLoad, true);
   assert.equal(overridden?.searchHint, 'custom hint');
+
+  const explicitlyDeferred = resolveToolDisclosureExtras('read_tool_output', {
+    alwaysLoad: false,
+  });
+  assert.equal(explicitlyDeferred.alwaysLoad, false);
+  assert.ok(explicitlyDeferred.searchHint && explicitlyDeferred.searchHint.length > 0);
 });
 
 test('disclosure policy resolves bilingual search hints for all deferred domains', () => {
@@ -148,6 +155,7 @@ test('disclosure policy resolves bilingual search hints for all deferred domains
     'browser_navigate',
     'open_workbench_panel',
     'skill_search',
+    'skill_tool_0_lookup',
     'external_0_1',
     'plugin_storage_get',
     'weather_lookup',
@@ -215,4 +223,52 @@ test('small MCP toolsets (plan-proposal and plan-edit) stay alwaysLoad without e
     editServer?.instance?._registeredTools?.delete_file?._meta?.['anthropic/alwaysLoad'],
     true,
   );
+});
+
+test('workspace-free MCP toolset stays alwaysLoad and SDK options include ToolSearch when MCP servers exist', () => {
+  const host = createMinimalHost({
+    projectId: null,
+    runScope: { kind: 'workspace-free', scopeId: 'wf-1' },
+    run: {
+      ...createMinimalHost().run,
+      projectId: null,
+      workspaceFreePolicy: 'cross_project_readonly',
+    },
+  });
+  const wf = buildRunMcpTools(host);
+  assert.ok(wf.mcpTools.length <= MCP_DEFERRED_LOADING_THRESHOLD);
+  const wfServer = wf.mcpServers.atelier as { instance?: SdkServerInternalInstance } | undefined;
+  for (const [toolName, entry] of Object.entries(wfServer?.instance?._registeredTools ?? {})) {
+    assert.equal(
+      entry._meta?.['anthropic/alwaysLoad'],
+      true,
+      `expected workspace-free tool ${toolName} to stay alwaysLoad`,
+    );
+  }
+
+  const withMcp = buildRunSdkToolOptions({
+    native: false,
+    read: true,
+    delegate: false,
+    exploreTools: [],
+    workerTools: [],
+    skills: [],
+    plugins: [],
+    mcpServers: wf.mcpServers,
+    planning: { enabledNativeTools: [], disabledNativeTools: [] },
+  });
+  assert.ok(Array.isArray(withMcp.tools) && withMcp.tools.includes('ToolSearch'));
+
+  const withoutMcp = buildRunSdkToolOptions({
+    native: false,
+    read: true,
+    delegate: false,
+    exploreTools: [],
+    workerTools: [],
+    skills: [],
+    plugins: [],
+    mcpServers: {},
+    planning: { enabledNativeTools: [], disabledNativeTools: [] },
+  });
+  assert.ok(Array.isArray(withoutMcp.tools) && !withoutMcp.tools.includes('ToolSearch'));
 });

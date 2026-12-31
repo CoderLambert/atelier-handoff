@@ -1,7 +1,7 @@
 /**
  * @file 装配 SDK 工具、委派和权限策略。
- * @implementation 本机信任的宿主权限请求直接允许，受控运行保持拒绝回退；提案运行独立装配调查工具和权限回调。
- * @updated 2026-11-30T14:55:00+08:00
+ * @implementation 本机信任的宿主权限请求直接允许，受控运行保持拒绝回退；挂载 MCP 服务器时开放 ToolSearch 以支持延迟加载工具发现，提案运行独立装配调查工具和权限回调。
+ * @updated 2026-12-30T22:33:00-06:00
  */
 import type { CanUseTool, Options } from '@anthropic-ai/claude-agent-sdk';
 import { RENDER_UI_TOOL_NAME } from '#shared/ui-catalog/index.js';
@@ -117,6 +117,7 @@ export function buildRunSdkToolOptions({
           ]),
       ...planning.enabledNativeTools,
       ...(native || skills.length ? ['Skill'] : []),
+      ...(Object.keys(mcpServers ?? {}).length ? ['ToolSearch'] : []),
       ...(delegate ? ['Agent'] : []),
     ],
     ...(delegate

@@ -39,7 +39,8 @@ export const ATELIER_MCP_INSTRUCTIONS = [
   '- branch_wave (并行分支编排): inspect and control active parallel branch waves',
   '- quick_command (快捷命令): list and run project quick commands',
   '- workbench actions (工作台面板/提交): open_git_ai_commit, open_workbench_panel, open_snippet_studio',
-  '- skills/extensions/plugins (技能与插件): skill_search, read_skill_resource, run_skill_script, external MCP & plugin storage/worker tools',
+  '- skills/extensions/plugins (技能与插件): skill_search, read_skill_resource, run_skill_script, skill_tool_*, external MCP & plugin storage/worker tools',
+  '- weather (天气): weather_lookup',
 ].join('\n');
 
 const EXACT_SEARCH_HINTS: Readonly<Record<string, string>> = {
@@ -70,6 +71,7 @@ const PREFIX_SEARCH_HINTS: readonly (readonly [prefix: string, hint: string])[] 
     'desktop browser navigate click dom console network screenshot 浏览器 网页调试 截图',
   ],
   ['open_', 'workbench ui action open panel modal 工作台 面板'],
+  ['skill_tool_', 'skill bound mcp tool extension 技能绑定 外部工具'],
   ['external_', 'external extension mcp tool 外部扩展 插件工具'],
   ['plugin_', 'plugin storage worker capability 插件 存储 能力'],
 ];
@@ -78,7 +80,7 @@ const SUBSTRING_SEARCH_HINTS: readonly (readonly [needle: string, hint: string])
   ['scheduled_task', 'schedule cron recurring automation task run 定时任务 调度'],
 ];
 
-export function resolveToolSearchHint(name: string): string | undefined {
+export function resolveToolSearchHint(name: string): string {
   const exact = EXACT_SEARCH_HINTS[name];
   if (exact) return exact;
   for (const [prefix, hint] of PREFIX_SEARCH_HINTS) {
@@ -93,16 +95,15 @@ export function resolveToolSearchHint(name: string): string | undefined {
 export function resolveToolDisclosureExtras(
   name: string,
   extras?: CustomToolExtras,
-): CustomToolExtras | undefined {
+): CustomToolExtras {
   const alwaysLoad = extras?.alwaysLoad ?? (ALWAYS_LOAD_MCP_TOOLS.has(name) ? true : undefined);
   if (alwaysLoad) {
     return { ...extras, alwaysLoad: true };
   }
   const searchHint = extras?.searchHint ?? resolveToolSearchHint(name);
-  if (!extras && !searchHint) return undefined;
   return {
     ...extras,
-    ...(searchHint ? { searchHint } : {}),
+    searchHint,
   };
 }
 

@@ -1,7 +1,7 @@
 /**
  * @file 构造 Claude SDK 工具调用和回执钩子。
  * @implementation 校验工具权限，签发关联 SDK 提示的工具票据，并处理计划写入和工具结果。
- * @updated 2026-12-27T09:20:00-08:00
+ * @updated 2026-12-30T22:33:00-06:00
  */
 import { taskPlanSteps } from '../plan/guidance.js';
 import { isSdkTaskGraphTool, type RunTaskGraph } from '../plan/task-graph.js';
@@ -288,6 +288,8 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
       } else if (event.tool_name === 'TaskStop') {
         if (!bash?.authorizesStop(args, actor?.id))
           throw new AppError('BASH_CONTROL_UNAVAILABLE', '任务不属于本轮可停止的 Bash 命令。', 409);
+      } else if (event.tool_name === 'ToolSearch') {
+        // Read-only SDK tool discovery for deferred MCP tools.
       } else if (
         !(native && nativeWorkTools.includes(event.tool_name)) &&
         !mcpInputs.has(event.tool_name)
