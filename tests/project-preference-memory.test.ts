@@ -1,7 +1,7 @@
 /**
  * @file 项目偏好学习与持久化的跨会话回归。
- * @implementation 临时项目安装真实插件，验证构建版本、偏好、规则预检及召回策略跨会话、项目和 Worker 重启的边界。
- * @updated 2027-01-01T00:52:00+08:00
+ * @implementation 临时项目安装真实插件，验证构建版本、偏好、规则预检、召回策略及版本追溯跨会话、项目和 Worker 重启的边界。
+ * @updated 2027-01-01T01:01:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -103,6 +103,78 @@ test('Project Memory: isolated installed worker', async (t) => {
     const list = async () => state.parse(await call('memory.list'));
     return { call, turn, list, file: join(root, projectId, '.atelier/project-memory.json') };
   }
+  await t.test(
+    'only current revisions explain a prompt; untrusted input cannot teach',
+    async () => {
+      const { call, list, file } = await project('trace');
+      const hook = (inputText: string) =>
+        call('hooks.beforePromptAssemble', {
+          mode: 'edit',
+          sessionId: 'trace',
+          learn: false,
+          inputText,
+        });
+      await hook('以后请用中文回答');
+      assert.equal((await list()).suggestion, undefined);
+      await call('memory.upsert', { title: '提交', content: '避免  覆盖', pinned: true });
+      await call('memory.upsert', {
+        title: '私有',
+        content: '不自动提供',
+        recall: { mode: 'manual' },
+      });
+      const result = z
+        .object({
+          context: z.string(),
+          memory: z.object({
+            version: z.literal(1),
+            paused: z.literal(false),
+            omitted: z.literal(0),
+            entries: z.array(
+              z.looseObject({ revision: z.string().regex(/^[a-f0-9]{64}$/u), reason: z.string() }),
+            ),
+          }),
+        })
+        .parse(await hook('园艺'));
+      const [included, skipped] = result.memory.entries;
+      assert.ok(included && skipped);
+      assert.equal(included.reason, 'always');
+      assert.equal(included.content, '避免  覆盖');
+      assert.equal(result.context, '[Project Memory]\n- [NOTE] 提交: 避免 覆盖');
+      assert.equal(included.line, '- [NOTE] 提交: 避免 覆盖');
+      assert.deepEqual(skipped, { revision: skipped.revision, reason: 'manual' });
+      const inspect = (revisions: string[]) =>
+        call('memory.inspect', { revisions, include: revisions });
+      await assert.rejects(inspect(['invalid']));
+      await assert.rejects(inspect(Array(65).fill(included.revision)));
+      await workerHost.terminateAndWait(plugin);
+      const item = (await list()).items.find((entry) => entry.title === '提交');
+      assert.ok(item);
+      const snapshot = z
+        .object({ items: z.array(z.looseObject({ updatedAt: z.string() })) })
+        .parse(await inspect([included.revision]));
+      assert.deepEqual(snapshot, {
+        items: [
+          {
+            ...item,
+            revision: included.revision,
+            updatedAt: snapshot.items[0]?.updatedAt,
+            line: included.line,
+          },
+        ],
+      });
+      const other = await project('trace-other');
+      assert.deepEqual(await other.call('memory.inspect', { revisions: [included.revision] }), {
+        items: [],
+      });
+      const raw = await readFile(file, 'utf8');
+      await writeFile(file, raw.replace('避免  覆盖', '正文被外部改写'));
+      assert.deepEqual(await inspect([included.revision]), { items: [] });
+      await call('memory.delete', {
+        id: (await list()).items.find((entry) => entry.title === '私有')?.id,
+      });
+      assert.deepEqual(await inspect([skipped.revision]), { items: [] });
+    },
+  );
   await t.test('preview, registered host and running worker agree on package version', async () => {
     const { call } = await project('versions');
     const registered = lifecycle.listInstalled().find((entry) => entry.id === plugin);
@@ -463,6 +535,10 @@ test('Project Memory: isolated installed worker', async (t) => {
     const { call, turn, file } = await project('broken');
     await mkdir(join(root, 'broken', '.atelier'));
     await writeFile(file, '{broken');
+    assert.deepEqual(await call('hooks.beforePromptAssemble', { inputText: 'test' }), {
+      context: '',
+      memory: null,
+    });
     assert.equal(await turn('b', 'test'), '');
     await assert.rejects(call('tools.remember', { title: 'x', content: 'y' }));
     assert.equal(await readFile(file, 'utf8'), '{broken');

@@ -1,7 +1,7 @@
 /**
  * @file 项目记忆工作台。
- * @implementation 打开编辑时冻结版本与初始召回方式，独立保存列表置顶和自动注入策略。
- * @updated 2027-01-01T00:32:00+08:00
+ * @implementation 按项目消费打开请求，保留当前草稿，编辑时冻结版本与初始召回方式。
+ * @updated 2027-01-01T01:11:00+08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PreferenceSuggestion } from './studio/PreferenceSuggestion';
@@ -110,23 +110,23 @@ export function MemoryStudioSurface({
   }, []);
 
   // A list refresh is not a request to reopen or replace a draft.
-  const opened = useRef<string | null>(null);
+  const opened = useRef<PluginSurfaceRenderProps['params']>(undefined);
   useEffect(() => {
-    const intent = params?.compose
-      ? 'new'
-      : typeof params?.editId === 'string'
-        ? `edit:${params.editId}`
-        : null;
-    if (opened.current === intent) return;
-    if (params?.compose) {
+    if (!params || params === opened.current) return;
+    if (params.projectId && params.projectId !== projectId) return;
+    if (formOpen) {
+      opened.current = params;
+      return;
+    }
+    if (params.compose) {
       openNewForm();
-    } else if (typeof params?.editId === 'string') {
+    } else if (typeof params.editId === 'string') {
       const target = state.items.find((item) => item.id === params.editId);
       if (!target) return;
       openEditForm(target);
     }
-    opened.current = intent;
-  }, [params?.compose, params?.editId, state.items, openNewForm, openEditForm]);
+    opened.current = params;
+  }, [params, projectId, formOpen, state.items, openNewForm, openEditForm]);
 
   useEffect(() => {
     if (refreshSeq > 0) {

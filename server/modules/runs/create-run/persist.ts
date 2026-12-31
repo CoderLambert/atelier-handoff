@@ -1,7 +1,7 @@
 /**
  * @file 构造运行记录并在单一事务内完成创建或入队落库。
- * @implementation 以本次派发来源区分交互消息，在同一事务复核幂等回执、执行范围与并发槽位并落库。
- * @updated 2027-01-01T00:22:00+08:00
+ * @implementation 持久化本轮记忆选择，按派发来源区分交互消息，在同一事务复核幂等回执、执行范围与并发槽位。
+ * @updated 2027-01-01T01:02:30+08:00
  */
 import { randomUUID } from 'node:crypto';
 import type { ChannelQueueRoute } from '#shared/channels/channels.js';
@@ -83,6 +83,7 @@ export function buildRunRecord(params: BuildRunRecordParams): Run {
     runScope,
     ...(workspaceFreeToolPolicy ? { workspaceFreeToolPolicy } : {}),
     prompt: request.text,
+    ...(request.memoryDisabled ? { memoryDisabled: true } : {}),
     mode: request.mode,
     executor,
     ...(request.approvalMode ? { approvalMode: request.approvalMode } : {}),

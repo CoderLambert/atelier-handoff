@@ -1,7 +1,7 @@
 /**
  * @file 提供前端 API 响应中核心领域记录（Project、Attachment、Run、Page）的结构化校验 Schema。
- * @implementation 面向服务端 JSON 线协议做结构化校验，避免对历史存储记录误施加表单提交态约束。
- * @updated 2026-12-29T00:50:00-08:00
+ * @implementation 面向服务端 JSON 线协议校验可选记忆证据和核心字段，避免对历史存储记录误施加表单提交态约束。
+ * @updated 2027-01-01T01:04:00+08:00
  */
 import { z } from 'zod';
 import { runAdvisorSnapshotSchema } from '@shared/advisors/index';
@@ -12,6 +12,7 @@ import {
   contextWindowSources,
   type ResolvedContextWindow,
 } from '@shared/providers/models';
+import { memoryTraceSchema } from '@shared/run/memory';
 import type { ContextUsage } from '@shared/run/context-usage';
 import { approvalModeSchema } from '@shared/run/permission-tier';
 import type { RunRequestTiming } from '@shared/run/request-timing';
@@ -303,6 +304,8 @@ export const runSchema: z.ZodType<Run> = z.looseObject({
   attachmentIds: z.array(z.string()),
   plan: z.array(stepSchema),
   usage: usageSchema.nullable(),
+  memoryDisabled: z.literal(true).optional().catch(undefined),
+  memoryTrace: memoryTraceSchema.optional().catch(undefined),
   contextUsage: contextUsageWireSchema.optional().catch(undefined),
   resolvedContext: resolvedContextWindowWireSchema.optional().catch(undefined),
   requestTiming: runRequestTimingWireSchema.optional().catch(undefined),

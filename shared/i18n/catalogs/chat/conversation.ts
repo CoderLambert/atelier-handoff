@@ -1,9 +1,52 @@
 /**
  * @file 定义对话流、消息、回溯与会话窗口双语词条。
- * @implementation 维护 conversation、message、activity、compactRun、progress、transcript、link、plan、session、rewind 与 window 词条。
- * @updated 2026-12-29T00:58:00-08:00
+ * @implementation 维护会话、记忆依据与消息操作双语词条。
+ * @updated 2027-01-01T01:06:00+08:00
  */
 export const chatConversation = {
+  'memory.turn': ['本轮记忆', 'Turn memory'],
+  'memory.source': [
+    '项目 · .atelier/project-memory.json',
+    'Project · .atelier/project-memory.json',
+  ],
+  'memory.disclosure': [
+    '这里显示本轮新加入的内容。无法确认模型是否收到或遵循。停用或删除不会撤回已发送的历史。',
+    'Only new additions are shown. Model receipt and compliance are unverified. Disabling or deleting cannot retract history already sent.',
+  ],
+  'memory.sdk': ['SDK 已读取本轮输入', 'SDK read the turn input'],
+  'memory.assembled': ['已组装，尚未确认 SDK 读取', 'Assembled, SDK read unconfirmed'],
+  'memory.none': ['未加入项目记忆', 'No project memories added'],
+  'memory.disabled': ['本轮已停用自动记忆', 'Automatic memory disabled for this turn'],
+  'memory.excluded': ['当前运行模式不使用项目记忆', 'Project memory is unavailable in this mode'],
+  'memory.paused': ['项目已暂停自动提供', 'Automatic recall paused for this project'],
+  'memory.unavailable': ['记忆读取失败，已跳过', 'Memory unavailable, skipped'],
+  'memory.legacy': ['旧版插件未提供逐条依据', 'The older plugin did not report individual entries'],
+  'memory.legacyBudget': [
+    '旧版插件内容超出预算，已整段省略',
+    'Older plugin output exceeded the budget and was omitted in full',
+  ],
+  'memory.always': ['已加入 · 始终提供', 'Included · Always'],
+  'memory.relevant': ['已加入 · 关键词相关', 'Included · Keyword match'],
+  'memory.triggers': ['已加入 · 命中触发词', 'Included · Trigger matched'],
+  'memory.covered': [
+    '未加入 · 本轮项目说明已有相同内容',
+    'Skipped · Already present in project instructions',
+  ],
+  'memory.exception': ['未加入 · 本轮有临时要求', 'Skipped · Turn-specific exception'],
+  'memory.manual': ['未加入 · 仅手动查询', 'Skipped · Manual only'],
+  'memory.unmatched': ['未加入 · 当前任务不匹配', 'Skipped · No match for this task'],
+  'memory.budget': ['未加入 · 上下文预算不足', 'Skipped · Context budget reached'],
+  'memory.other': ['另有 {{total}} 条未展示', '{{total}} more entries not shown'],
+  'memory.stale': ['原版本已更改或删除', 'Original version changed or deleted'],
+  'memory.loading': ['正在核对当前版本…', 'Checking current versions…'],
+  'memory.failed': [
+    '无法核对当前版本，请检查项目记忆插件。',
+    'Could not verify current versions. Check the Project Memory plugin.',
+  ],
+  'memory.retry': ['重试', 'Retry'],
+  'memory.manage': ['打开记忆工作台', 'Open memory studio'],
+  'memory.edit': ['编辑记忆', 'Edit memory'],
+
   'activity.calls_one': ['工具调用 · {{count}} 次', 'Tool calls · {{count}}'],
   'activity.calls_other': ['工具调用 · {{count}} 次', 'Tool calls · {{count}}'],
   'activity.failedCount_one': ['{{count}} 次失败', '{{count}} failed'],

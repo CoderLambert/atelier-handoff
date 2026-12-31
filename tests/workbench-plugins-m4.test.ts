@@ -1,7 +1,7 @@
 /**
  * @file 验证 Phase M4：双引擎 Agent Hooks（共享墙钟总预算、排除规则、allow 永不绕过宿主 ask 审批、fail-open/fail-closed 隔离）与全栈参考插件 code-explorer-ide 端到端集成。
- * @implementation 结合真实 createRunToolHooks、buildInitialPrompt、ExternalPluginWorkerHost 与 examples/plugins/code-explorer-ide 真实子进程验证全链路契约。
- * @updated 2026-12-18T11:05:00+08:00
+ * @implementation 覆盖记忆按条目取舍和运行停用，结合真实 createRunToolHooks、buildInitialPrompt、ExternalPluginWorkerHost 与 examples/plugins/code-explorer-ide 真实子进程验证全链路契约。
+ * @updated 2027-01-01T01:03:00+08:00
  */
 import { execFileSync } from 'node:child_process';
 import { AppError } from '#shared/errors.js';
@@ -739,4 +739,60 @@ test('M4 hardening: beforeToolCall classifies PLUGIN_WORKER_TIMEOUT as budgetExh
     ['community.first'],
     'Subsequent fail-closed hook must short-circuit without invoking worker when PLUGIN_WORKER_TIMEOUT exhausts shared budget',
   );
+});
+
+test('memory hook is suppressed before dispatch and never sliced or confused with other plugins', async () => {
+  const memoryId = 'community.project-memory';
+  const plugins = [memoryId, 'community.audit'].map((id) =>
+    makeTrustedPlugin(id, [
+      { hook: 'beforePromptAssemble', method: 'prompt', policy: 'fail-open' },
+    ]),
+  );
+  const calls: string[] = [];
+  const trace: unknown[] = [];
+  const entry = {
+    revision: 'a'.repeat(64),
+    reason: 'always',
+    line: '- [RULE] Deploy: Never deploy unless approved',
+    content: 'Never deploy unless approved',
+  };
+  const makeDispatcher = (promptMaxChars: number) =>
+    createPluginAgentHooksDispatcher({
+      lifecycle: makeStubLifecycle(plugins),
+      promptMaxChars,
+      workerHost: {
+        call: async (id) => {
+          calls.push(id);
+          return {
+            context: id === memoryId ? 'unsafe fallback' : 'audit',
+            memory: { version: 1, paused: false, omitted: 0, entries: [entry] },
+          };
+        },
+      },
+    });
+  const dispatcher = makeDispatcher(90);
+  const ctx = { runId: 'r', projectId: 'p', sessionId: 's' };
+  const input = {
+    inputText: 'deploy',
+    resumeExisting: false,
+    onMemory: (value: unknown) => trace.push(value),
+  };
+  assert.equal(
+    await dispatcher.runBeforePromptAssemble({ ...ctx, memoryDisabled: true }, input),
+    '[community.audit]\naudit',
+  );
+  assert.deepEqual(calls, ['community.audit']);
+  assert.equal(await dispatcher.runBeforePromptAssemble(ctx, input), '[community.audit]\naudit');
+  assert.equal(trace.length, 2);
+  assert.match(JSON.stringify(trace), /budget/);
+  const roomy = makeDispatcher(120);
+  const included = await roomy.runBeforePromptAssemble(ctx, input);
+  assert.ok(included.endsWith(entry.line) && included.length <= 120);
+  const covered = await roomy.runBeforePromptAssemble(ctx, {
+    ...input,
+    projectInstructions: '- Never deploy unless approved',
+  });
+  assert.equal(covered, '[community.audit]\naudit');
+  assert.match(JSON.stringify(trace.at(-1)), /covered/);
+  assert.doesNotMatch(JSON.stringify(trace), /Never deploy/);
 });

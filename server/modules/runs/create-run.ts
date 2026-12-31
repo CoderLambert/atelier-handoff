@@ -1,7 +1,7 @@
 /**
  * @file 接收消息并创建会话运行。
- * @implementation 按“校验与准备 → 状态创建与事务落库 → 启动派发”编排，消息与排队引用仅保留显式选择的 MCP，执行仍使用完整挂载范围。
- * @updated 2026-12-31T20:00:00+08:00
+ * @implementation 按会话和原运行收紧本轮记忆选择，冻结排队请求，消息引用只展示显式 MCP，执行仍使用完整挂载范围。
+ * @updated 2027-01-01T01:02:30+08:00
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -134,7 +134,8 @@ export function createRunStarter({
       Boolean(channelRoute || input.scheduleMeta || (!sideChat?.promoted && command)),
       session,
     );
-    const retryScope = retryOf ? resolveRunScope(store.get('runs', retryOf)) : undefined;
+    const priorRun = retryOf ? store.get('runs', retryOf) : undefined;
+    const retryScope = priorRun && resolveRunScope(priorRun);
     function currentScope(acceptedRunId?: string): RunScope {
       const route = validateChannelRoute?.();
       const task =
@@ -199,6 +200,8 @@ export function createRunStarter({
         (command?.kind === 'plan' || (!command && !pending && !retryOf && !channelRoute)),
     );
     let { request } = planInput;
+    if (session.memoryDisabled || priorRun?.memoryDisabled)
+      request = { ...request, memoryDisabled: true };
     const { livePlan } = planInput;
     const validateReview = () => {
       const latest = pending && messageQueue.pending(sessionId, pending.id);
@@ -224,11 +227,8 @@ export function createRunStarter({
     });
     if (executor === 'native-v1')
       assertNativeExecution(nativeExecution, session, request.mode, request.approvalMode);
-    if (retryOf) {
-      const priorRun = store.get('runs', retryOf);
-      if (runScopeKey(resolveRunScope(priorRun)) !== runScopeKey(runScope))
-        throw new AppError('RUN_SCOPE_MISMATCH', '重试运行的执行范围与原运行不一致。', 409);
-    }
+    if (retryScope && runScopeKey(retryScope) !== runScopeKey(runScope))
+      throw new AppError('RUN_SCOPE_MISMATCH', '重试运行的执行范围与原运行不一致。', 409);
     const project = workspaceFree ? null : store.get('projects', runScope.projectId);
     const canDeferLease = Boolean(
       !workspaceFree &&
@@ -286,7 +286,7 @@ export function createRunStarter({
       };
     }
     const defaults = effectiveConfig();
-    const priorConfig = retryOf ? store.get('runs', retryOf).config : undefined;
+    const priorConfig = priorRun?.config;
     const model =
       intent?.model ?? priorConfig?.model ?? request.model ?? session.draft.model ?? defaults.model;
     const effort = priorConfig ? priorConfig.effort : (request.effort ?? session.draft.effort);

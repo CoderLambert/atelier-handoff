@@ -1,19 +1,14 @@
 /**
  * @file examples/plugins/project-memory/src/worker/search.ts
- * @implementation 自动注入先按常驻、相关、触发词或仅手动分流；手动检索保留全量范围，自动预算只接纳完整条目。
- * @updated 2027-01-01T00:31:00+08:00
+ * @implementation 自动注入先按常驻、相关、触发词或仅手动分流；手动检索保留全量范围，将有序候选与本轮例外交给召回报告。
+ * @updated 2027-01-01T01:03:00+08:00
  */
 
 import { effectiveRecall } from '../shared/recall';
 import { applicableMemories } from './preferences';
 import { getStore, sortItems } from './store';
-import {
-  CATEGORY_PRIORITY,
-  CATEGORY_SET,
-  MAX_PROMPT_CONTEXT_CHARS,
-  STOPWORDS,
-  type MemoryItem,
-} from './types';
+import { renderRecall } from './recall-report';
+import { CATEGORY_PRIORITY, CATEGORY_SET, STOPWORDS, type MemoryItem } from './types';
 
 const segmenter = new Intl.Segmenter('zh', { granularity: 'word' });
 const conversational = new Set([
@@ -101,12 +96,6 @@ export function searchMemories(
   return scored.map((entry) => entry.item);
 }
 
-export function formatPromptLine(item: MemoryItem): string {
-  const compactContent = item.content.replace(/\s+/gu, ' ').trim();
-  const tagSuffix = item.tags.length > 0 ? ` [${item.tags.join(', ')}]` : '';
-  return `- [${item.category.toUpperCase()}] ${item.title}: ${compactContent}${tagSuffix}`;
-}
-
 function matchesTrigger(input: string, term: string) {
   const phrase = term.normalize('NFKC').toLowerCase();
   const word = /[a-z0-9_]/u;
@@ -118,12 +107,10 @@ function matchesTrigger(input: string, term: string) {
   return false;
 }
 
-export function buildPromptContext(inputText: string): string {
-  if (!getStore().autoInject || getStore().items.length === 0) {
-    return '';
-  }
-
-  const eligible = applicableMemories(getStore().items, inputText);
+export function buildPromptContext(inputText: string) {
+  const { items, autoInject } = getStore();
+  if (!autoInject || items.length === 0) return renderRecall(items, [], [], !autoInject);
+  const eligible = applicableMemories(items, inputText);
   const normalized = inputText.normalize('NFKC').toLowerCase();
   const contextual: MemoryItem[] = [];
   const selected = eligible
@@ -150,23 +137,8 @@ export function buildPromptContext(inputText: string): string {
 
   let relevant: MemoryItem[] = [];
   if (keywords.length > 0) {
-    relevant = searchMemories(contextual, { query: keywords.slice(0, 12).join(' ') }).slice(0, 6);
+    relevant = searchMemories(contextual, { query: keywords.slice(0, 12).join(' ') });
   }
 
-  const ordered = [...selected, ...relevant];
-  if (ordered.length === 0) return '';
-
-  const header = '[Project Memory]';
-  const lines = [header];
-  let totalChars = header.length;
-
-  for (const item of ordered) {
-    const line = formatPromptLine(item);
-    const needed = line.length + 1;
-    if (totalChars + needed > MAX_PROMPT_CONTEXT_CHARS) continue;
-    lines.push(line);
-    totalChars += needed;
-  }
-
-  return lines.length > 1 ? lines.join('\n') : '';
+  return renderRecall(items, eligible, [...selected, ...relevant], false);
 }

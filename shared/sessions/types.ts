@@ -1,7 +1,7 @@
 /**
  * @file 定义会话、草稿、消息队列与附件的领域类型。
- * @implementation 描述会话与草稿状态、分叉来源、消息与队列项以及图片附件大小/MIME 校验辅助函数。
- * @updated 2026-12-26T02:15:00-06:00
+ * @implementation 描述会话与草稿的记忆停用选择、分叉来源、消息与队列项以及图片附件大小/MIME 校验辅助函数。
+ * @updated 2027-01-01T01:03:00+08:00
  */
 import type { Mode } from '../agents.js';
 import type { ExtensionSelection, UsedExtension } from '../extensions/extensions.js';
@@ -13,6 +13,7 @@ import type { TranscriptPart } from './ordered-transcript.js';
 import type { SessionPlanMode } from './session-commands.js';
 
 export interface Draft {
+  memoryPause?: 'turn' | 'session';
   text: string;
   composerReferences?: ComposerReference[];
   messageQuotes?: MessageQuote[];
@@ -35,6 +36,7 @@ export interface SessionForkOrigin {
 }
 
 export interface Session {
+  memoryDisabled?: true;
   id: string;
   projectId: string | null;
   agentRevisionId?: string;

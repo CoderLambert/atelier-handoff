@@ -7478,7 +7478,7 @@ function createWorkerHostBridge(options) {
 }
 
 // examples/plugins/project-memory/atelier-plugin.json
-var version = "2.2.1";
+var version = "2.2.2";
 
 // examples/plugins/project-memory/src/manifest.ts
 var pluginVersion = version;
@@ -9656,6 +9656,88 @@ function parseRememberCommandArgs(rawArgs) {
   return { title, content, category, pinned, tags };
 }
 
+// examples/plugins/project-memory/src/worker/recall-report.ts
+import { createHash } from "node:crypto";
+var maxEntries = 64;
+var revisions = array(string2().check(_regex(/^[a-f0-9]{64}$/u))).check(_maxLength(maxEntries));
+var inspectRequest = strictObject({ revisions, include: optional(revisions) });
+function revisionOf(item) {
+  const { id, updatedAt, category, title, content, tags, pinned, recall } = item;
+  const fields = [
+    1,
+    id,
+    updatedAt,
+    category,
+    title,
+    content,
+    tags,
+    pinned,
+    recall?.mode,
+    recall?.mode === "triggers" ? recall.terms : null
+  ];
+  return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
+}
+function formatPromptLine(item) {
+  const compactContent = item.content.replace(/\s+/gu, " ").trim();
+  const tagSuffix = item.tags.length > 0 ? ` [${item.tags.join(", ")}]` : "";
+  return `- [${item.category.toUpperCase()}] ${item.title}: ${compactContent}${tagSuffix}`;
+}
+function renderRecall(items, eligible, candidates, paused) {
+  const header = "[Project Memory]";
+  const lines = [header];
+  let size = header.length;
+  const selected = /* @__PURE__ */ new Map();
+  let relevant = 0;
+  if (!paused) {
+    for (const item of candidates) {
+      if (selected.size >= maxEntries) break;
+      if (effectiveRecall(item).mode === "relevant" && ++relevant > 6) continue;
+      if (item.content.length > MAX_PROMPT_CONTEXT_CHARS) continue;
+      const line = formatPromptLine(item);
+      if (size + line.length + 1 > MAX_PROMPT_CONTEXT_CHARS) continue;
+      selected.set(item, line);
+      lines.push(line);
+      size += line.length + 1;
+    }
+  }
+  const included = Array.from(selected, ([item, line]) => ({
+    revision: revisionOf(item),
+    reason: effectiveRecall(item).mode,
+    line,
+    content: item.content
+  }));
+  const allowed = new Set(eligible);
+  const matched = new Set(candidates);
+  const excluded = [];
+  for (const item of items) {
+    if (included.length + excluded.length >= maxEntries) break;
+    if (selected.has(item)) continue;
+    const reason = paused ? "paused" : !allowed.has(item) ? "exception" : matched.has(item) ? "budget" : effectiveRecall(item).mode === "manual" ? "manual" : "unmatched";
+    excluded.push({ revision: revisionOf(item), reason });
+  }
+  const entries = [...included, ...excluded];
+  return {
+    context: selected.size ? lines.join("\n") : "",
+    memory: { version: 1, paused, omitted: items.length - entries.length, entries }
+  };
+}
+function inspectRevisions(current, input) {
+  const request = inspectRequest.parse(input);
+  const pending2 = new Set(request.revisions);
+  const include = new Set(request.include);
+  const items = [];
+  for (const item of current) {
+    if (!pending2.size) break;
+    const revision = revisionOf(item);
+    if (!pending2.delete(revision)) continue;
+    const { id, title, updatedAt, content } = item;
+    const line = include.has(revision) && content.length <= MAX_PROMPT_CONTEXT_CHARS ? formatPromptLine(item) : "";
+    const detail = line && line.length <= MAX_PROMPT_CONTEXT_CHARS ? { line, content } : {};
+    items.push({ revision, id, title, updatedAt, ...detail });
+  }
+  return { items };
+}
+
 // examples/plugins/project-memory/src/worker/search.ts
 var segmenter = new Intl.Segmenter("zh", { granularity: "word" });
 var conversational = /* @__PURE__ */ new Set([
@@ -9722,11 +9804,6 @@ function searchMemories(items, options = {}) {
   });
   return scored.map((entry) => entry.item);
 }
-function formatPromptLine(item) {
-  const compactContent = item.content.replace(/\s+/gu, " ").trim();
-  const tagSuffix = item.tags.length > 0 ? ` [${item.tags.join(", ")}]` : "";
-  return `- [${item.category.toUpperCase()}] ${item.title}: ${compactContent}${tagSuffix}`;
-}
 function matchesTrigger(input, term2) {
   const phrase = term2.normalize("NFKC").toLowerCase();
   const word = /[a-z0-9_]/u;
@@ -9738,10 +9815,9 @@ function matchesTrigger(input, term2) {
   return false;
 }
 function buildPromptContext(inputText) {
-  if (!getStore().autoInject || getStore().items.length === 0) {
-    return "";
-  }
-  const eligible = applicableMemories(getStore().items, inputText);
+  const { items, autoInject } = getStore();
+  if (!autoInject || items.length === 0) return renderRecall(items, [], [], !autoInject);
+  const eligible = applicableMemories(items, inputText);
   const normalized = inputText.normalize("NFKC").toLowerCase();
   const contextual = [];
   const selected = eligible.filter((item) => {
@@ -9761,21 +9837,9 @@ function buildPromptContext(inputText) {
   );
   let relevant = [];
   if (keywords.length > 0) {
-    relevant = searchMemories(contextual, { query: keywords.slice(0, 12).join(" ") }).slice(0, 6);
+    relevant = searchMemories(contextual, { query: keywords.slice(0, 12).join(" ") });
   }
-  const ordered = [...selected, ...relevant];
-  if (ordered.length === 0) return "";
-  const header = "[Project Memory]";
-  const lines = [header];
-  let totalChars = header.length;
-  for (const item of ordered) {
-    const line = formatPromptLine(item);
-    const needed = line.length + 1;
-    if (totalChars + needed > MAX_PROMPT_CONTEXT_CHARS) continue;
-    lines.push(line);
-    totalChars += needed;
-  }
-  return lines.length > 1 ? lines.join("\n") : "";
+  return renderRecall(items, eligible, [...selected, ...relevant], false);
 }
 
 // examples/plugins/project-memory/src/shared/rule-advice.ts
@@ -10122,6 +10186,8 @@ async function dispatch(method, params) {
     case "ping":
       await ensureLoaded();
       return { ok: true, pluginId: PLUGIN_ID, version: pluginVersion, ...buildStateSummary() };
+    case "memory.inspect":
+      return inspectRevisions((await ensureLoaded()).items, params);
     case "memory.list": {
       await ensureLoaded();
       const pinnedOnly = Boolean(input.pinnedOnly);
@@ -10306,12 +10372,11 @@ Tags: ${item.tags.map((t) => `#${t}`).join(" ")}` : ""}`,
       try {
         await ensureLoaded();
         const inputText = typeof input.inputText === "string" ? input.inputText : "";
-        if (getStore().autoInject && observePreference(input, getStore().items))
+        if (getStore().autoInject && (input.learn === void 0 || input.learn === true) && observePreference(input, getStore().items))
           bridge.emitEvent("memory.updated", {});
-        const context = buildPromptContext(inputText);
-        return { context };
+        return buildPromptContext(inputText);
       } catch {
-        return { context: "" };
+        return { context: "", memory: null };
       }
     }
     default:

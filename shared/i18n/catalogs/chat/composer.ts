@@ -1,7 +1,7 @@
 /**
  * @file 定义输入框、草稿、附件、上下文与队列双语词条。
- * @implementation 维护 composer、draft、attachment、context、mode、model 与 queue 词条。
- * @updated 2026-12-26T02:15:00-06:00
+ * @implementation 维护输入区、记忆停用、草稿、附件、上下文、模式和队列中英文词条。
+ * @updated 2027-01-01T01:07:00+08:00
  */
 export const chatComposer = {
   'attachment.description': ['会话附件 · {{size}}', 'Session attachment · {{size}}'],
@@ -117,6 +117,27 @@ export const chatComposer = {
   'composer.keyboardHelp': [
     'Enter {{action}} · Shift + Enter 换行{{insertHelp}}',
     'Enter to {{action}} · Shift + Enter for a new line{{insertHelp}}',
+  ],
+  'composer.memoryMenu': ['自动记忆', 'Automatic memory'],
+  'composer.memoryDefault': ['沿用记忆设置', 'Use memory settings'],
+  'composer.memoryTurn': ['仅本轮停用', 'Pause for this turn'],
+  'composer.memorySession': ['整个新会话停用', 'Keep off for this new session'],
+  'composer.memorySessionOff': [
+    '自动记忆已在此会话停用',
+    'Automatic memory is off for this session',
+  ],
+  'composer.memoryTurnOff': ['自动记忆已在本轮停用', 'Automatic memory is off for this turn'],
+  'composer.memoryBoundary': [
+    '停用后不自动提供记忆或学习偏好。仍可手动查询，已发送的内容无法撤回。',
+    'Pausing skips automatic recall and preference learning. Manual lookup stays available. Content already sent cannot be recalled.',
+  ],
+  'composer.memoryUnavailable': [
+    '未能确认会话已停用自动记忆，消息未发送。请更新工作台后重试。',
+    'Could not confirm automatic memory is off. Your message was not sent. Update the workbench and retry.',
+  ],
+  'composer.memoryStartConflict': [
+    '该草稿已创建会话。请恢复首次发送时的记忆设置后重试，或另建会话。',
+    'This draft already created a session. Restore the original memory setting and retry, or start a new session.',
   ],
   'composer.modeLive': ['立即生效', 'Applies immediately'],
   'composer.modeLiveUpdated': [

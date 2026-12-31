@@ -1,7 +1,7 @@
 /**
  * @file 管理单轮 SDK 流的实时插话与输入排空。
- * @implementation 维护输入槽、消费统一 SdkTaskCoordinationView 前后台视图与回执，按执行模式等待空闲或结算；通过运行宿主回调写入消息与发布事件。
- * @updated 2026-11-27T21:25:00+08:00
+ * @implementation 在 SDK 拉取输入时确认消费，维护输入槽、消费统一 SdkTaskCoordinationView 前后台视图与回执，按执行模式等待空闲或结算；通过运行宿主回调写入消息与发布事件。
+ * @updated 2027-01-01T01:06:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import type {
@@ -35,7 +35,7 @@ export interface LiveInput {
 }
 
 export class InputQueue {
-  private readonly values: SDKUserMessage[] = [];
+  private readonly values: { message: SDKUserMessage; onRead?: () => void }[] = [];
   private ended = false;
   private wake?: () => void;
 
@@ -45,17 +45,21 @@ export class InputQueue {
     uuid: NonNullable<SDKUserMessage['uuid']> = randomUUID(),
     priority?: LiveInput['priority'],
     literal?: true,
+    onRead?: () => void,
   ) {
     this.values.push({
-      type: 'user',
+      onRead,
       message: {
-        role: 'user',
-        content: images.length ? [{ type: 'text', text }, ...images] : text,
+        type: 'user',
+        message: {
+          role: 'user',
+          content: images.length ? [{ type: 'text', text }, ...images] : text,
+        },
+        parent_tool_use_id: null,
+        uuid,
+        ...(priority && { priority, origin: { kind: 'human' as const } }),
+        ...(priority || literal ? { client_composed: true as const } : {}),
       },
-      parent_tool_use_id: null,
-      uuid,
-      ...(priority && { priority, origin: { kind: 'human' as const } }),
-      ...(priority || literal ? { client_composed: true as const } : {}),
     });
     this.wake?.();
   }
@@ -69,7 +73,8 @@ export class InputQueue {
     while (true) {
       const value = this.values.shift();
       if (value) {
-        yield value;
+        value.onRead?.();
+        yield value.message;
         continue;
       }
       if (this.ended) return;
@@ -170,8 +175,9 @@ export class LiveTurnCoordinator {
     images?: AttachmentImages,
     uuid?: LiveInput['id'],
     literal?: true,
+    onRead?: () => void,
   ) {
-    this.queue.push(text, images, uuid, undefined, literal);
+    this.queue.push(text, images, uuid, undefined, literal, onRead);
   }
 
   onInitialized(sdk: TaskBackgroundControl) {

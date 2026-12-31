@@ -1,7 +1,7 @@
 /**
  * @file 判定已排队消息的实时插入兼容性并跟踪回执。
- * @implementation 对照冻结配置和当前工具范围；保持原 native runner 插入、派发、确认和失败释放回调。
- * @updated 2026-12-01T01:18:00-06:00
+ * @implementation 对照冻结配置、自动记忆选择和当前工具范围，跟踪实时插入、确认和失败释放回调。
+ * @updated 2027-01-01T01:02:30+08:00
  */
 import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '#shared/run/scope.js';
 import { AppError, type AppConfig, type Run } from '#shared/types.js';
@@ -58,6 +58,7 @@ export function createLiveInsertion({
       executor === (run.executor ?? 'project-v1') &&
       model === run.config.model &&
       request.mode === run.mode &&
+      request.memoryDisabled === run.memoryDisabled &&
       request.effort === run.config.effort &&
       request.approvalMode === run.approvalMode &&
       request.maxSearchChargeFen === run.maxSearchChargeFen &&

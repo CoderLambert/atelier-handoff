@@ -1,8 +1,9 @@
 /**
  * @file 构造单次运行所需的运行时工具权限、系统提示词与 SDK 连接启动参数，并入队首轮提示词。
- * @implementation 从 execute-run.ts 抽离 runtimeAdapter.start 与 initialPrompt 组装逻辑，保持行为与错误处理完全一致。
- * @updated 2026-12-30T21:44:00-08:00
+ * @implementation 在首轮提示中区分原始任务与宿主指令，记录记忆组装与输入流读取两个时点。
+ * @updated 2027-01-01T01:06:00+08:00
  */
+import { matchReasonSchema } from '#shared/run/memory.js';
 import { randomUUID } from 'node:crypto';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
@@ -68,6 +69,7 @@ export async function startRunRuntimeSession(params: {
   turn: LiveTurnCoordinator;
   onTimeout: () => void;
   pluginHooks?: PluginRunHooks;
+  recordMemory?: (trace: NonNullable<Run['memoryTrace']>) => void;
   signal: AbortSignal;
   inputText: string;
   hasSelectedSkill: boolean;
@@ -199,17 +201,51 @@ export async function startRunRuntimeSession(params: {
 
   const timer = run.config.limitExecution ? setTimeout(onTimeout, run.config.timeoutMs) : undefined;
   const loadRules = !resumeExisting && !workspaceFree && !proposal && !run.sideChat;
+  const projectInstructions = loadRules ? projectInstructionContext(workingDirectory) : '';
+  let trace: Run['memoryTrace'];
+  const pluginPromptContext = await pluginHooks?.beforePromptAssemble(
+    {
+      inputText,
+      resumeExisting,
+      projectInstructions,
+      taskText: run.prompt,
+      learn:
+        !run.retryOf &&
+        !run.purpose &&
+        !run.scheduleMeta &&
+        !run.sideChat &&
+        !run.literalInitialPrompt &&
+        !run.channelRouteRevision &&
+        !run.agent &&
+        !run.advisor &&
+        !run.attachmentIds.length &&
+        !run.contextPaths.length &&
+        !run.extensions?.length &&
+        !hasSelectedSkill &&
+        run.prompt === inputText,
+      onMemory: (value) => {
+        trace = value;
+      },
+    },
+    signal,
+  );
+  const record = (sdkRead: boolean) => {
+    if (trace && !signal.aborted) {
+      try {
+        params.recordMemory?.({ ...trace, sdkRead });
+      } catch {
+        /* A diagnostic write must not interrupt the SDK input stream. */
+      }
+    }
+  };
   turn.enqueueInitialPrompt(
     buildInitialPrompt({
-      pluginPromptContext: await pluginHooks?.beforePromptAssemble(
-        { inputText, resumeExisting },
-        signal,
-      ),
+      pluginPromptContext,
       native,
       mode: run.mode,
       purpose: run.purpose,
       selectedSkill: !proposal && hasSelectedSkill,
-      projectInstructions: loadRules ? projectInstructionContext(workingDirectory) : '',
+      projectInstructions,
       checkpoint,
       historyContext:
         recovery && run.sideChat
@@ -227,7 +263,12 @@ export async function startRunRuntimeSession(params: {
     images,
     promptMessageId,
     run.literalInitialPrompt,
+    trace?.status === 'legacy' ||
+      trace?.entries.some(({ reason }) => matchReasonSchema.safeParse(reason).success)
+      ? () => record(true)
+      : undefined,
   );
+  record(false);
 
   return { connection, timer };
 }

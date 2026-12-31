@@ -2,7 +2,7 @@
   "id": "community.project-memory",
   "name": "Project Memory",
   "description": "Persistent per-project memory bank for engineering rules, ADRs, pitfalls, commands, and notes with automatic prompt injection, slash commands, MCP tools, and Markdown export.",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "apiVersion": 1,
   "engines": {
     "atelier": ">=0.2.0"
@@ -107,7 +107,7 @@
           },
           "pinned": {
             "type": "boolean",
-            "description": "Whether to pin this memory for automatic prompt injection.",
+            "description": "Pin in the list. Without an explicit recall policy, pinned entries are provided automatically when enabled.",
             "required": false
           },
           "tags": {
