@@ -1,7 +1,7 @@
 /**
  * @file 构造运行记录并在单一事务内完成创建或入队落库。
- * @implementation 复用外层复核钩子，原子校验幂等回执、执行范围与并发槽位，落库运行/用户消息/回执与通道接纳状态。
- * @updated 2026-12-27T04:18:00-06:00
+ * @implementation 以本次派发来源区分交互消息，在同一事务复核幂等回执、执行范围与并发槽位并落库。
+ * @updated 2027-01-01T00:22:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import type { ChannelQueueRoute } from '#shared/channels/channels.js';
@@ -15,6 +15,7 @@ import {
   type Session,
 } from '#shared/types.js';
 import { agentRunInfo } from '#server/infra/agent/scope.js';
+import type { createExecutionSlots } from '../execution-slots.js';
 import { queueScopeChanged, type PendingSessionMessage } from '../message-queue.js';
 import type { ScheduleDispatch, SessionMessageInput } from '../message-input.js';
 import { planChanged } from '../plan/session-mode.js';
@@ -113,7 +114,7 @@ export interface CommitRunTransactionParams {
   store: CreateRunOptions['store'];
   worktrees: CreateRunOptions['worktrees'];
   messageQueue: CreateRunOptions['messageQueue'];
-  assertExecutionSlot: CreateRunOptions['assertExecutionSlot'];
+  assertExecutionSlot: ReturnType<typeof createExecutionSlots>['assertExecutionSlot'];
   run: Run;
   sessionId: string;
   key: string;
@@ -193,7 +194,10 @@ export function commitAcceptedRunTransaction(
     try {
       if (workspacePath !== null && !discussion && canDeferLease)
         worktrees.assertUnlocked(workspacePath);
-      assertExecutionSlot(sessionId, workspacePath);
+      // A scheduled dispatch can target an ordinary session, including on queue replay.
+      const source =
+        scheduleDispatch || channelRoute || command || livePlan ? 'restricted' : 'interactive';
+      assertExecutionSlot(sessionId, workspacePath, source);
     } catch (error) {
       if (
         hasSideChat &&

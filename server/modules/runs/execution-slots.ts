@@ -1,7 +1,7 @@
 /**
  * @file 判定活动运行和目录占用。
- * @implementation 按会话、重叠目录和全局运行数检查执行槽，为工作树保留原运行、审批、队列与分支保护。
- * @updated 2026-12-07T06:06:00-06:00
+ * @implementation 所有运行复核会话、目录与租约，仅普通主会话交互免除数量限制，工作树占用仍覆盖审批、队列与分支。
+ * @updated 2027-01-01T00:22:00+08:00
  */
 import { z } from 'zod';
 import { resolveRunScope, type RunScope } from '#shared/run/scope.js';
@@ -40,7 +40,11 @@ export function createExecutionSlots({
       : null;
   };
 
-  function assertExecutionSlot(sessionId: string, path: string | null) {
+  function assertExecutionSlot(
+    sessionId: string,
+    path: string | null,
+    source: 'interactive' | 'restricted' = 'restricted',
+  ) {
     const side = store.sideChats.get(sessionId);
     const discussion = side?.mode === 'discussion' && !side.promoted;
     if (path !== null && !discussion) assertUnlocked(path);
@@ -67,7 +71,13 @@ export function createExecutionSlots({
         '该项目或重叠目录已有活动运行，请先处理审批或停止后再发送。',
         409,
       );
-    if (active.length >= 3)
+    // Ticket stages use the ordinary message path but have their own session ownership.
+    if (
+      active.length >= 3 &&
+      (source !== 'interactive' ||
+        (side && !side.promoted) ||
+        store.repos.tickets.findSessionRef(sessionId))
+    )
       throw new AppError('SERVER_BUSY', '同时最多执行 3 个会话，请稍后发送。', 409, true);
   }
 
