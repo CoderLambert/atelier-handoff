@@ -1,7 +1,7 @@
 /**
  * @file 在内存中采集示例插件工具的实际注册结果。
- * @implementation 读取示例清单、模拟授权与项目开关，使用真实生命周期和注册器，禁止执行插件代码和访问用户存储。
- * @updated 2027-01-01T02:00:46+08:00
+ * @implementation 读取示例清单、模拟授权与项目开关，使用真实生命周期和运行目录核对来源与公开名，禁止执行插件代码和访问用户存储。
+ * @updated 2027-01-01T02:22:00+08:00
  */
 import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,12 +10,9 @@ import {
   type ExternalPluginManifestFile,
   type InstalledExternalPlugin,
 } from '#shared/plugins/index.js';
-import {
-  createPluginLifecycleService,
-  registerExternalPluginStorageTools,
-  registerExternalPluginWorkerTools,
-  type ExternalWorkerToolRegistrar,
-} from '#server/modules/plugins/index.js';
+import { createPluginLifecycleService } from '#server/modules/plugins/index.js';
+import { buildRunToolCatalog } from '#server/modules/runs/capabilities/catalog/index.js';
+import { createInventoryHost } from './workbench-audit.mjs';
 
 export function readExampleManifests(root: string): ExternalPluginManifestFile[] {
   const paths = globSync('*/atelier-plugin.json', { cwd: root }).sort();
@@ -39,7 +36,7 @@ export const registrationModes = [
   'otherProject',
 ] as const;
 
-export function observePluginTools(
+export function pluginInventory(
   manifests: readonly ExternalPluginManifestFile[],
   mode: (typeof registrationModes)[number],
 ) {
@@ -67,6 +64,10 @@ export function observePluginTools(
     repo: {
       listInstalled: () => installed,
       getInstalled: (id) => installed.find((item) => item.id === id),
+      getInstalledRecord: (id) => {
+        const item = installed.find((entry) => entry.id === id);
+        return item && { ...item, installDir: '/inventory' };
+      },
       readPreferences: () => ({
         version: 1,
         global,
@@ -78,36 +79,36 @@ export function observePluginTools(
     transaction: unexpected,
     emitEvent: unexpected,
   });
+  const base = createInventoryHost(true, mode === 'otherProject' ? 'other' : 'inventory');
   const host = {
-    projectId: mode === 'otherProject' ? 'other' : 'inventory',
-    run: { mode: mode === 'readonly' ? ('readonly' as const) : ('edit' as const) },
+    ...base,
+    allowed: () => false,
+    run: { ...base.run, mode: mode === 'readonly' ? ('readonly' as const) : ('edit' as const) },
     pluginLifecycle,
     pluginWorkerHost: { call: unexpected },
     pluginStorage: { get: unexpected, list: unexpected, put: unexpected, remove: unexpected },
-    verifyCurrent: unexpected,
-    verifyDispatch: unexpected,
-    event: unexpected,
-    approve: unexpected,
-    toolSignal: unexpected,
   };
-  const tools: {
-    name: string;
-    kind: 'worker' | 'storage';
-    description: string;
-    hasHandler: boolean;
-  }[] = [];
-  function registrar(kind: 'worker' | 'storage'): ExternalWorkerToolRegistrar {
-    return {
-      mcpTools: tools,
-      custom: (name, description, _schema, handler) => ({
-        name,
-        kind,
+  return { host, installed };
+}
+
+export function observePluginTools(
+  manifests: readonly ExternalPluginManifestFile[],
+  mode: (typeof registrationModes)[number],
+) {
+  const { host } = pluginInventory(manifests, mode);
+  const { tools } = buildRunToolCatalog(host);
+  return [...tools.values()].flatMap(({ descriptor, handler }) => {
+    const { source, publicName, description } = descriptor;
+    if (source.sourceKind !== 'plugin-storage' && source.sourceKind !== 'plugin-worker') return [];
+    return [
+      {
+        owner: source.ownerId,
+        name: source.localName,
+        kind: source.sourceKind === 'plugin-worker' ? ('worker' as const) : ('storage' as const),
+        publicName,
         description,
         hasHandler: typeof handler === 'function',
-      }),
-    };
-  }
-  registerExternalPluginStorageTools(host, registrar('storage'));
-  registerExternalPluginWorkerTools(host, registrar('worker'));
-  return tools;
+      },
+    ];
+  });
 }

@@ -1,7 +1,7 @@
 /**
  * @file 定义运行 MCP 工具宿主与注册器共享契约。
- * @implementation 打破 mcp-tools 桶文件与各子注册模块间的仅类型循环依赖，包含在线工作台探测、插件生命周期及 PluginStorage 等窄宿主接口。
- * @updated 2026-12-30T21:44:00-08:00
+ * @implementation 使用中性的名称句柄、来源和 MCP 注解描述各域声明，隔离 SDK 投影与运行期服务。
+ * @updated 2027-01-01T02:18:00+08:00
  */
 import type { SnippetService } from '#server/modules/editor-extensions/index.js';
 import type { LspManager } from '#server/modules/lsp/index.js';
@@ -11,7 +11,8 @@ import type {
   PluginStorageService,
 } from '#server/modules/plugins/index.js';
 import type { AsyncLocalStorage } from 'node:async_hooks';
-import type { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk';
+import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
+import type { ToolDescriptor } from '#shared/tools/interop/types.js';
 import type { z } from 'zod';
 import type { RunScope } from '#shared/run/scope.js';
 import type { ScriptRunResult } from '#server/infra/platform/script-runner.js';
@@ -176,10 +177,15 @@ export interface BranchOrchestrationToolService {
   reopenTask(projectId: string, waveId: string, taskId: string): { taskId: string; status: string };
 }
 
-export type McpTools = NonNullable<Parameters<typeof createSdkMcpServer>[0]['tools']>;
+// Registrars only use a handle's name when filtering or looking up an earlier declaration.
+export type McpTools = { readonly name: string }[];
 export type ParseMcpInput = (input: Record<string, unknown>) => Record<string, unknown>;
 
-export type CustomToolExtras = Parameters<typeof tool>[4];
+export interface CustomToolExtras {
+  annotations?: ToolAnnotations;
+  alwaysLoad?: boolean;
+  searchHint?: string;
+}
 
 export type CustomToolRegistrar = <S extends z.ZodRawShape>(
   name: string,
@@ -187,6 +193,9 @@ export type CustomToolRegistrar = <S extends z.ZodRawShape>(
   schema: S,
   handler: (args: z.infer<z.ZodObject<S>>, id: string, sdkPromptId?: string) => Promise<unknown>,
   extras?: CustomToolExtras,
+  metadata?: Pick<ToolDescriptor, 'source' | 'revision' | 'access'> & {
+    publicDescription?: string;
+  },
 ) => McpTools[number];
 
 export interface RunMcpToolHost {

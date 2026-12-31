@@ -1,0 +1,98 @@
+/**
+ * @file 将各域的注册操作收集为中立工具声明。
+ * @implementation 仅将各域最终推入列表的句柄绑定到声明，避免保留过滤前的处理器和解析器。
+ * @updated 2027-01-01T02:20:00+08:00
+ */
+import { z } from 'zod';
+import { allWorkbenchActions } from '#shared/actions/index.js';
+import type {
+  CustomToolExtras,
+  CustomToolRegistrar,
+  McpTools,
+  ToolRegistration,
+} from '#server/modules/runs/mcp-tools/types.js';
+import type { Declaration } from './types.js';
+
+export const readOnlyBuiltins: ReadonlySet<string> = new Set([
+  'list_tickets',
+  'list_scheduled_tasks',
+  'get_scheduled_task_run',
+  'list_cross_project_scheduled_tasks',
+  'read_skill_resource',
+  'browser_snapshot',
+  'browser_wait_for',
+]);
+
+function builtin(
+  ownerId: string,
+  name: string,
+  extras?: CustomToolExtras,
+): Pick<Declaration, 'source' | 'access' | 'revision'> {
+  const action =
+    ownerId === 'atelier.workbench' && allWorkbenchActions.find((a) => a.llmToolName === name);
+  if (action)
+    return {
+      source: { sourceKind: 'workbench', ownerId: action.id, localName: name },
+      access: action.riskLevel === 'ui' || action.riskLevel === 'read' ? 'ui' : 'approval',
+      revision: '1',
+    };
+  return {
+    source: { sourceKind: 'builtin', ownerId, localName: name },
+    access:
+      name === 'render_ui' || name === 'request_clarification'
+        ? 'ui'
+        : extras?.annotations?.readOnlyHint || readOnlyBuiltins.has(name)
+          ? 'read'
+          : 'approval',
+    revision: '1',
+  };
+}
+
+export function createCollector() {
+  const mcpTools: McpTools = [];
+  const declarations = new WeakMap<McpTools[number], Declaration>();
+  const path = z.string().min(1).max(1000);
+  const reason = z.string().min(1).max(1000);
+  function registration(ownerId: string): ToolRegistration {
+    const custom: CustomToolRegistrar = <S extends z.ZodRawShape>(
+      name: string,
+      description: string,
+      schema: S,
+      handler: (
+        args: z.infer<z.ZodObject<S>>,
+        id: string,
+        sdkPromptId?: string,
+      ) => Promise<unknown>,
+      extras?: CustomToolExtras,
+      metadata?: Parameters<CustomToolRegistrar>[5],
+    ) => {
+      if (typeof handler !== 'function') throw new Error('Missing tool handler');
+      const handle = { name };
+      declarations.set(handle, {
+        name,
+        description,
+        schema,
+        extras,
+        ...(metadata ?? builtin(ownerId, name, extras)),
+        // Both transports parse this same shape before entering the domain handler.
+        handler: (args, id, sdkPromptId) =>
+          handler(args as z.infer<z.ZodObject<S>>, id, sdkPromptId),
+      });
+      return handle;
+    };
+    return { custom, path, reason, mcpTools };
+  }
+  function selected() {
+    return mcpTools.map((handle) => {
+      const declaration = declarations.get(handle);
+      if (!declaration) throw new Error('Missing tool declaration');
+      return declaration;
+    });
+  }
+  function append(declaration: Declaration) {
+    const handle = { name: declaration.name };
+    declarations.set(handle, declaration);
+    mcpTools.push(handle);
+  }
+  return { registration, selected, mcpTools, append };
+}

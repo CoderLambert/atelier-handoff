@@ -1,7 +1,7 @@
 /**
  * @file 验证示例插件与工作台工具的可达性审计。
- * @implementation 从真实检查入口获取逐项报告，核对读写裁剪、插件禁用和来源，不用总量替代身份。
- * @updated 2027-01-01T02:00:46+08:00
+ * @implementation 从真实检查入口获取逐项报告，核对读写裁剪、插件禁用、跨包限定名和存量冲突隔离，不用总量替代身份。
+ * @updated 2027-01-01T02:22:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -136,7 +136,7 @@ test('missing, non-callable, duplicate and substituted handlers fail even at con
     );
   }
 });
-test('real registrars silently drop one cross-kind tool and resolve cross-owner collisions by order until IA05', () => {
+test('same-package collisions are quarantined and independent owners have stable qualified names', () => {
   const memory = example('community.project-memory');
   const todo = example('community.todo-kanban');
   const mixed = externalPluginManifestSchema.parse({
@@ -165,22 +165,17 @@ test('real registrars silently drop one cross-kind tool and resolve cross-owner 
   const observed = (items: typeof manifests) =>
     observePluginTools(items, 'edit')
       .filter((t) => t.name === 'memory_remember')
-      .map((t) => t.description);
-  assert.deepEqual(observed([mixed]), [mixed.contributes.storageTools?.[0]?.description]);
-  assert.deepEqual(observed([memory, renamed]), [memory.contributes.workerTools?.[0]?.description]);
-  assert.deepEqual(observed([renamed, memory]), ['Second owner of this tool']);
-  for (const items of [
-    [memory, renamed],
-    [renamed, memory],
-  ]) {
-    const { failures } = auditPlugins(items);
-    for (const owner of items)
-      for (const tool of owner.contributes.workerTools ?? []) {
-        assert.ok(
-          failures.some(
-            (f) => f.reason === 'name-conflict' && f.name === tool.name && f.owner === owner.id,
-          ),
-        );
-      }
-  }
+      .map((t) => [t.owner, t.publicName, t.description])
+      .sort();
+  assert.deepEqual(observed([mixed]), []);
+  const combined = observed([memory, renamed]);
+  assert.equal(combined.length, 2);
+  assert.deepEqual(combined, observed([renamed, memory]));
+  assert.deepEqual(
+    combined.map((t) => t[2]),
+    ['Second owner of this tool', memory.contributes.workerTools?.[0]?.description],
+  );
+  assert.equal(new Set(combined.map((t) => t[1])).size, 2);
+  for (const [, name] of combined) assert.notEqual(name, 'memory_remember');
+  assert.deepEqual(auditPlugins([memory, renamed]).failures, []);
 });

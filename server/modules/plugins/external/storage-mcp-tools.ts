@@ -1,11 +1,12 @@
 /**
  * @file 将已安装并启用的外部插件声明式 storageTools 自动映射为当前会话的受控 MCP 工具。
- * @implementation 注册期按 run.mode 裁剪读写操作（readonly 收敛至 list/get，空集不注册）并为纯读工具透传 readOnlyHint；执行期统一 64 KiB 入参校验与返回值封顶、写删审批（host.approve）、TOCTOU 二次复检与 mcp.call_started/finished 审计事件。
- * @updated 2026-12-30T21:44:00-08:00
+ * @implementation 注册期保留来源与包摘要，按 run.mode 裁剪读写操作（readonly 收敛至 list/get，空集不注册）并为纯读工具透传 readOnlyHint；执行期统一 64 KiB 入参校验与返回值封顶、写删审批（host.approve）、TOCTOU 二次复检与 mcp.call_started/finished 审计事件。
+ * @updated 2027-01-01T02:18:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
+import type { ToolDescriptor } from '#shared/tools/interop/types.js';
 import type { InstalledExternalPlugin, PluginStorageOperation } from '#shared/plugins/index.js';
 import type { PluginLifecycleService, PluginStorageService } from '../types.js';
 import {
@@ -30,6 +31,7 @@ export interface ExternalStorageToolRegistrar {
     schema: Shape,
     handler: (args: z.infer<z.ZodObject<Shape>>, id: string) => Promise<unknown>,
     extras?: ExternalPluginMcpToolExtras,
+    metadata?: Pick<ToolDescriptor, 'source' | 'revision' | 'access'>,
   ): unknown;
   mcpTools: unknown[];
 }
@@ -132,6 +134,7 @@ function canExposeStorageTools(
 function assertStoragePluginAuthorized(
   lifecycle: PluginLifecycleService,
   pluginId: string,
+  expectedDigest: string,
   projectId?: string | null,
 ): void {
   if (!lifecycle.isEnabled(pluginId, projectId)) {
@@ -149,11 +152,19 @@ function assertStoragePluginAuthorized(
       403,
     );
   }
+  if (latest.packageDigest !== expectedDigest) {
+    throw new AppError(
+      'PLUGIN_PACKAGE_CHANGED',
+      `插件「${pluginId}」包摘要已变更，当前调用已中止。`,
+      409,
+    );
+  }
 }
 
 export function registerExternalPluginStorageTools(
   host: ExternalStorageToolRegistrationHost,
   registration: ExternalStorageToolRegistrar,
+  installed?: readonly InstalledExternalPlugin[],
 ): void {
   const { pluginLifecycle, pluginStorage, projectId } = host;
   if (!pluginLifecycle || !pluginStorage) return;
@@ -172,21 +183,31 @@ export function registerExternalPluginStorageTools(
     }
   }
 
-  for (const plugin of pluginLifecycle.listInstalled()) {
+  for (const plugin of installed ?? pluginLifecycle.listInstalled()) {
     if (!canExposeStorageTools(plugin, pluginLifecycle, projectId)) continue;
     const tools = plugin.manifest.contributes.storageTools ?? [];
 
     for (const tool of tools) {
-      if (seenNames.has(tool.name)) continue;
+      // Legacy direct registrars can arrive with a pre-populated array. Catalog batches
+      // start empty and resolve the complete set of eligible declarations together.
+      if (!installed && seenNames.has(tool.name)) {
+        host.event('mcp.registration_conflict', { pluginId: plugin.id, name: tool.name });
+        continue;
+      }
 
       const exposedOps: readonly PluginStorageOperation[] = isEditMode
         ? tool.operations
         : tool.operations.filter((op) => READ_STORAGE_OPERATIONS.has(op));
       if (exposedOps.length === 0) continue;
 
-      seenNames.add(tool.name);
+      if (!installed) seenNames.add(tool.name);
 
       const isExposedReadOnly = exposedOps.every((op) => READ_STORAGE_OPERATIONS.has(op));
+      const metadata = {
+        source: { sourceKind: 'plugin-storage', ownerId: plugin.id, localName: tool.name },
+        revision: plugin.packageDigest,
+        access: isExposedReadOnly ? 'read' : 'approval',
+      } as const;
       const extras = {
         ...(isExposedReadOnly ? READ_ONLY_PLUGIN_MCP_TOOL_EXTRAS : {}),
         searchHint: `plugin ${plugin.id} ${tool.name} storage 插件存储`,
@@ -207,7 +228,7 @@ export function registerExternalPluginStorageTools(
         const resolvedToolCallId = toolCallId || randomUUID();
         encodeAndCheckPluginMcpArgs(args);
         host.verifyCurrent();
-        assertStoragePluginAuthorized(pluginLifecycle, plugin.id, projectId);
+        assertStoragePluginAuthorized(pluginLifecycle, plugin.id, metadata.revision, projectId);
 
         if (isMutatingStorageOperation(operation)) {
           assertEditModeForPluginMcp(host);
@@ -223,10 +244,10 @@ export function registerExternalPluginStorageTools(
           host.verifyCurrent();
           await host.verifyDispatch();
           assertEditModeForPluginMcp(host);
-          assertStoragePluginAuthorized(pluginLifecycle, plugin.id, projectId);
+          assertStoragePluginAuthorized(pluginLifecycle, plugin.id, metadata.revision, projectId);
         } else {
           await host.verifyDispatch();
-          assertStoragePluginAuthorized(pluginLifecycle, plugin.id, projectId);
+          assertStoragePluginAuthorized(pluginLifecycle, plugin.id, metadata.revision, projectId);
         }
 
         return runWithPluginMcpAudit({
@@ -258,6 +279,7 @@ export function registerExternalPluginStorageTools(
             {},
             (args, toolCallId) => runStorageTool(args, toolCallId, 'list'),
             extras,
+            metadata,
           ),
         );
         continue;
@@ -271,6 +293,7 @@ export function registerExternalPluginStorageTools(
             { id: z.string().trim().min(1).max(120) },
             (args, toolCallId) => runStorageTool(args, toolCallId, originalSingleOp, args.id),
             extras,
+            metadata,
           ),
         );
         continue;
@@ -287,6 +310,7 @@ export function registerExternalPluginStorageTools(
             },
             (args, toolCallId) => runStorageTool(args, toolCallId, 'upsert', args.id, args.value),
             extras,
+            metadata,
           ),
         );
         continue;
@@ -307,6 +331,7 @@ export function registerExternalPluginStorageTools(
             (args, toolCallId) =>
               runStorageTool(args, toolCallId, args.operation, args.id, args.value),
             extras,
+            metadata,
           ),
         );
       } else {
@@ -320,6 +345,7 @@ export function registerExternalPluginStorageTools(
             },
             (args, toolCallId) => runStorageTool(args, toolCallId, args.operation, args.id),
             extras,
+            metadata,
           ),
         );
       }
