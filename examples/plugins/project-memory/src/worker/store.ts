@@ -1,10 +1,11 @@
 /**
  * @file examples/plugins/project-memory/src/worker/store.ts
- * @implementation 核对表单打开时的版本与标题冲突，拒绝覆盖损坏数据；宿主原子写入成功后才发布变更。
- * @updated 2027-01-01T00:03:00+08:00
+ * @implementation 读写均校验显式召回策略并在工作台切换旧条目置顶时固定原策略；复核版本和标题，原子落盘成功后发布变更。
+ * @updated 2027-01-01T00:55:00+08:00
  */
 
 import { createWorkerHostBridge } from '@atelier/plugin-sdk/worker';
+import { effectiveRecall, recallSchema } from '../shared/recall';
 import { clearPreferences, guardPreferenceWrite } from './preferences';
 import {
   CATEGORY_SET,
@@ -79,6 +80,7 @@ export function normalizeItem(raw: unknown): MemoryItem | null {
     content: content || title,
     category: normalizeCategory(raw.category),
     pinned: Boolean(raw.pinned),
+    recall: raw.recall === undefined ? undefined : recallSchema.parse(raw.recall),
     tags: normalizeTags(raw.tags),
     updatedAt,
   };
@@ -232,7 +234,21 @@ export function upsertMemory(
     throw new Error('Entry removed. Refresh the list. / 条目已删除，请刷新。');
   if (origin === 'manual' || (origin === 'studio' && !requestedId))
     guardPreferenceWrite(store.items, requestedId, rawTitle);
+  const preservePolicy =
+    existing &&
+    origin === 'studio' &&
+    input.pinned !== undefined &&
+    Boolean(input.pinned) !== existing.pinned;
+  const recall =
+    input.recall !== undefined
+      ? recallSchema.safeParse(input.recall).data
+      : preservePolicy
+        ? effectiveRecall(existing)
+        : existing?.recall;
+  if (input.recall !== undefined && !recall)
+    throw new Error('Invalid recall policy. / 召回策略无效。');
   const nextItem: MemoryItem = {
+    recall,
     id: existing ? existing.id : requestedId || createId(),
     title: (rawTitle || existing?.title || rawContent.slice(0, 64)).slice(0, 140),
     content: rawContent || existing?.content || rawTitle,

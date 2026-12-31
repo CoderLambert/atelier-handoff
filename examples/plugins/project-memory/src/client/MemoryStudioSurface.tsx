@@ -1,7 +1,7 @@
 /**
  * @file 项目记忆工作台。
- * @implementation 展示项目偏好与规则检查，打开编辑时冻结版本以防跨会话旧草稿覆盖，区分刷新与打开意图。
- * @updated 2027-01-01T00:03:00+08:00
+ * @implementation 打开编辑时冻结版本与初始召回方式，独立保存列表置顶和自动注入策略。
+ * @updated 2027-01-01T00:32:00+08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PreferenceSuggestion } from './studio/PreferenceSuggestion';
@@ -9,7 +9,10 @@ import type { AtelierHostSDK, PluginSurfaceRenderProps } from '@atelier/plugin-s
 import { AlertCircle, Brain, Download, Plus, RefreshCw, Search, X } from 'lucide-react';
 import { MemoryCardList } from './studio/MemoryCardList';
 import { MemoryForm } from './studio/MemoryForm';
+import { useRecallCopy } from './recall-copy';
 import {
+  effectiveRecall,
+  type Recall,
   CATEGORIES,
   type HostUiComponents,
   type MemoryCategory,
@@ -73,7 +76,9 @@ export function MemoryStudioSurface({
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [category, setCategory] = useState<MemoryCategory>('rule');
-  const [pinned, setPinned] = useState(true);
+  const [pinned, setPinned] = useState(false);
+  const [initialRecall, setInitialRecall] = useState<Recall>({ mode: 'relevant' });
+  const recallCopy = useRecallCopy();
   const [tagsInput, setTagsInput] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -82,7 +87,8 @@ export function MemoryStudioSurface({
     setTitle('');
     setContent('');
     setCategory('rule');
-    setPinned(true);
+    setPinned(false);
+    setInitialRecall({ mode: 'relevant' });
     setTagsInput('');
   }, []);
 
@@ -98,6 +104,7 @@ export function MemoryStudioSurface({
     setContent(item.content || '');
     setCategory(item.category || 'note');
     setPinned(Boolean(item.pinned));
+    setInitialRecall(effectiveRecall(item));
     setTagsInput(Array.isArray(item.tags) ? item.tags.join(', ') : '');
     setFormOpen(true);
   }, []);
@@ -166,7 +173,7 @@ export function MemoryStudioSurface({
     }
   };
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (recall: Recall) => {
     if (!title.trim() || !content.trim()) {
       sdk.ui.toast({
         message: 'Title and content are required',
@@ -182,6 +189,7 @@ export function MemoryStudioSurface({
         title: title.trim(),
         content: content.trim(),
         category,
+        recall,
         pinned,
         tags: tagsInput,
       });
@@ -296,7 +304,7 @@ export function MemoryStudioSurface({
         </div>
 
         <div className="pm-studio-actions">
-          <HostTooltip content="Automatically inject pinned and relevant memories into prompts">
+          <HostTooltip content={recallCopy.automatic}>
             <label className="pm-switch-label">
               <Switch
                 checked={state.autoInject}
@@ -418,6 +426,8 @@ export function MemoryStudioSurface({
         {/* Inline Add / Edit Form */}
         {formOpen && projectId && (
           <MemoryForm
+            key={editingId ?? 'new'}
+            initialRecall={initialRecall}
             sdk={sdk}
             projectId={projectId}
             state={state}
@@ -438,7 +448,7 @@ export function MemoryStudioSurface({
               setFormOpen(false);
               resetForm();
             }}
-            onSubmit={() => void handleSubmit()}
+            onSubmit={(policy) => void handleSubmit(policy)}
           />
         )}
 

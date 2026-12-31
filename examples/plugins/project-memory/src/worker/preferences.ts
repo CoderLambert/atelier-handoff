@@ -1,7 +1,7 @@
 /**
  * @file 项目内低风险偏好建议。
- * @implementation 只匹配完整短句，保留有限的枚举值与首个会话 ID，不保留用户原话；项目 Worker 退出即释放。
- * @updated 2026-12-31T22:37:00+08:00
+ * @implementation 仅保留短句枚举与首个会话 ID；首次确认默认常驻，更新时不改变既有置顶与召回策略。
+ * @updated 2027-01-01T00:31:00+08:00
  */
 import type { MemoryItem } from './types';
 
@@ -182,7 +182,8 @@ export function requireSuggestion(id: unknown, items: readonly MemoryItem[]) {
     title: pending.title,
     content: pending.content,
     category: 'rule',
-    pinned: true,
+    pinned: pending.previous?.pinned ?? true,
+    recall: pending.previous ? pending.previous.recall : { mode: 'always' },
   };
 }
 

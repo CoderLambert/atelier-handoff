@@ -1,10 +1,11 @@
 /**
  * @file examples/plugins/project-memory/src/worker/markdown.ts
- * @implementation Project Memory Markdown 文档导出渲染与 /remember 命令参数解析。
- * @updated 2026-12-26
+ * @implementation 导出项目记忆的置顶状态和实际召回策略，解析 /remember 参数。
+ * @updated 2027-01-01T00:31:00+08:00
  */
 
 import { getStore, normalizeCategory } from './store';
+import { effectiveRecall } from '../shared/recall';
 import { CATEGORY_TITLES, VALID_CATEGORIES, type MemoryCategory } from './types';
 
 export function renderMarkdownDocument(): string {
@@ -29,7 +30,13 @@ export function renderMarkdownDocument(): string {
       const pinBadge = item.pinned ? ' *(pinned)*' : '';
       const tagText =
         item.tags.length > 0 ? ` — ${item.tags.map((t) => `\`#${t}\``).join(' ')}` : '';
-      lines.push(`### ${item.title}${pinBadge}`, '');
+      const policy = effectiveRecall(item);
+      lines.push(
+        `### ${item.title}${pinBadge}`,
+        '',
+        `- **Recall:** ${policy.mode === 'triggers' ? policy.terms.join(', ') : policy.mode}`,
+        '',
+      );
       if (category === 'command') {
         lines.push('```bash', item.content, '```', '');
       } else {

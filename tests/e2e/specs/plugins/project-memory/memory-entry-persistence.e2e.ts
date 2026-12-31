@@ -1,7 +1,7 @@
 /**
  * @file 验证 community.project-memory 插件条目新建、Worker 持久化落盘与重载恢复全链路。
- * @implementation 安装真实插件，在工作台确认 Worker 偏好建议，验证会话间召回、页面重载和手动新增。
- * @updated 2026-12-31T22:46:00+08:00
+ * @implementation 安装真实插件，验证会话间召回、触发词与置顶独立、页面重载和规则复核。
+ * @updated 2027-01-01T00:32:00+08:00
  */
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -70,6 +70,22 @@ test('installed worker: review a suggestion and recall the approved preference a
   });
 
   await captureThemes('project-memory-studio');
+  await test.step('an explicit trigger survives a reload and pin changes', async () => {
+    const panel = projectMemory.surfaceRoot;
+    const entry = panel.getByRole('article').filter({ hasText: uniqueTitle });
+    await entry.getByRole('button', { name: 'Edit memory' }).click();
+    await panel.getByRole('button', { name: /指定触发词|Trigger words/ }).click();
+    await expect(panel.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+    await panel.getByLabel(/触发词列表|Trigger list/).fill('进度同步，Plane');
+    await panel.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(entry).toContainText(/指定触发词|Trigger words/);
+    await entry.getByRole('button', { name: 'Pin memory', exact: true }).click();
+    await expect(entry.getByRole('button', { name: 'Unpin memory', exact: true })).toBeVisible();
+    await hostShell.reloadAndWait();
+    expect(await prompt('later', '解释 ATELIER_PORT')).not.toContain(entryContent);
+    expect(await prompt('later', '进度同步')).toContain(entryContent);
+    await projectMemory.openFromComposerToolbar();
+  });
   await test.step('installed rule advisor checks changes again before saving', async () => {
     const file = join(workspace.path, 'AGENTS.md');
     await writeFile(file, 'Use npm.\n', { flag: 'wx' });

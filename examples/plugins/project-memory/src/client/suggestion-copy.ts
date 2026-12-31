@@ -1,7 +1,7 @@
 /**
  * @file 项目偏好提示与确认操作的中英文文案。
- * @implementation 按宿主文档 lang 属性同步工具栏和工作台，服务端渲染默认英文。
- * @updated 2026-12-31T23:35:00+08:00
+ * @implementation 按宿主文档 lang 属性同步工具栏和工作台，区分置顶计数和自动召回设置。
+ * @updated 2027-01-01T00:32:00+08:00
  */
 import { useSyncExternalStore } from 'react';
 
@@ -11,8 +11,7 @@ const en = {
   enable: 'Enable auto-inject',
   disable: 'Disable auto-inject',
   paused: 'Project Memory auto-inject is paused',
-  active: (count: number) =>
-    `${count} pinned project memor${count === 1 ? 'y' : 'ies'} auto-injected into prompts`,
+  active: (count: number) => `${count} pinned · Automatic recall follows each entry’s settings`,
   review: 'Review',
   hint: 'Review a suggested preference for this project',
   heading: 'Suggested preference',
@@ -28,7 +27,7 @@ const zh: typeof en = {
   enable: '开启自动注入',
   disable: '暂停自动注入',
   paused: '项目记忆自动注入已暂停',
-  active: (count) => `自动将 ${count} 条置顶项目记忆注入提示词`,
+  active: (count) => `置顶 ${count} 条 · 按每条记忆的设置自动提供`,
   review: '待确认',
   hint: '查看本项目待确认的偏好建议',
   heading: '偏好建议',

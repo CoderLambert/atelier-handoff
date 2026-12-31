@@ -1,8 +1,9 @@
 /**
  * @file examples/plugins/project-memory/src/worker/types.ts
- * @implementation Project Memory Worker 核心数据类型、分类常量与停用词表。
- * @updated 2026-12-26
+ * @implementation 项目记忆、可选召回策略、分类常量与停用词表。
+ * @updated 2027-01-01T00:30:00+08:00
  */
+import type { Recall } from '../shared/recall';
 
 export type MemoryCategory = 'rule' | 'adr' | 'pitfall' | 'command' | 'note';
 export type StorageMode = 'fs' | 'memory';
@@ -13,6 +14,7 @@ export interface MemoryItem {
   content: string;
   category: MemoryCategory;
   pinned: boolean;
+  recall?: Recall;
   tags: string[];
   updatedAt: string;
 }

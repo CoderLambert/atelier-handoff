@@ -1,9 +1,10 @@
 /**
  * @file examples/plugins/project-memory/src/worker/search.ts
- * @implementation 按词切分中文并保留路径标识符；非空无词查询不回退全表，注入预算只接纳完整条目。
- * @updated 2026-12-31T22:37:00+08:00
+ * @implementation 自动注入先按常驻、相关、触发词或仅手动分流；手动检索保留全量范围，自动预算只接纳完整条目。
+ * @updated 2027-01-01T00:31:00+08:00
  */
 
+import { effectiveRecall } from '../shared/recall';
 import { applicableMemories } from './preferences';
 import { getStore, sortItems } from './store';
 import {
@@ -106,14 +107,33 @@ export function formatPromptLine(item: MemoryItem): string {
   return `- [${item.category.toUpperCase()}] ${item.title}: ${compactContent}${tagSuffix}`;
 }
 
+function matchesTrigger(input: string, term: string) {
+  const phrase = term.normalize('NFKC').toLowerCase();
+  const word = /[a-z0-9_]/u;
+  for (let pos = input.indexOf(phrase); pos !== -1; pos = input.indexOf(phrase, pos + 1)) {
+    if (word.test(phrase.charAt(0)) && word.test(input.charAt(pos - 1))) continue;
+    if (word.test(phrase.slice(-1)) && word.test(input.charAt(pos + phrase.length))) continue;
+    return true;
+  }
+  return false;
+}
+
 export function buildPromptContext(inputText: string): string {
   if (!getStore().autoInject || getStore().items.length === 0) {
     return '';
   }
 
   const eligible = applicableMemories(getStore().items, inputText);
-  const pinned = eligible
-    .filter((item) => item.pinned)
+  const normalized = inputText.normalize('NFKC').toLowerCase();
+  const contextual: MemoryItem[] = [];
+  const selected = eligible
+    .filter((item) => {
+      const policy = effectiveRecall(item);
+      if (policy.mode === 'relevant') contextual.push(item);
+      if (policy.mode === 'triggers')
+        return policy.terms.some((term) => matchesTrigger(normalized, term));
+      return policy.mode === 'always';
+    })
     .sort((a, b) => {
       const pa = CATEGORY_PRIORITY[a.category] ?? 9;
       const pb = CATEGORY_PRIORITY[b.category] ?? 9;
@@ -121,7 +141,6 @@ export function buildPromptContext(inputText: string): string {
       return String(b.updatedAt || '').localeCompare(String(a.updatedAt || ''));
     });
 
-  const pinnedIds = new Set(pinned.map((item) => item.id));
   const keywords = tokenizeQuery(inputText).filter(
     (token) =>
       (token.length >= 3 || /\p{Script=Han}/u.test(token)) &&
@@ -131,11 +150,10 @@ export function buildPromptContext(inputText: string): string {
 
   let relevant: MemoryItem[] = [];
   if (keywords.length > 0) {
-    const unpinned = eligible.filter((item) => !pinnedIds.has(item.id));
-    relevant = searchMemories(unpinned, { query: keywords.slice(0, 12).join(' ') }).slice(0, 6);
+    relevant = searchMemories(contextual, { query: keywords.slice(0, 12).join(' ') }).slice(0, 6);
   }
 
-  const ordered = [...pinned, ...relevant];
+  const ordered = [...selected, ...relevant];
   if (ordered.length === 0) return '';
 
   const header = '[Project Memory]';

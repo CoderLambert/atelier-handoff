@@ -1,12 +1,13 @@
 /**
  * @file examples/plugins/project-memory/src/client/studio/MemoryCardList.tsx
- * @implementation Project Memory 记忆卡片列表与空状态组件。
- * @updated 2026-12-29T22:45:00-08:00
+ * @implementation 记忆卡片并列显示实际召回策略与列表置顶状态，保留编辑与删除入口。
+ * @updated 2027-01-01T00:31:00+08:00
  */
 
 import { BookOpen, Pencil, Pin, Plus, Trash2 } from 'lucide-react';
-import { formatShortDate, type HostUiComponents, type MemoryItem } from '../types';
+import { formatShortDate, type HostUiComponents, type MemoryItem, effectiveRecall } from '../types';
 import { CategoryBadge } from './CategoryBadge';
+import { useRecallCopy } from '../recall-copy';
 import { HostTooltip } from '../host-tooltip';
 
 export interface MemoryCardListProps {
@@ -31,6 +32,7 @@ export function MemoryCardList({
   onDelete,
 }: MemoryCardListProps) {
   const { Badge, Button } = ui;
+  const copy = useRecallCopy();
   const state = { items: { length: totalItemsCount } };
   const openNewForm = onOpenNewForm;
   const handleTogglePin = onTogglePin;
@@ -65,9 +67,10 @@ export function MemoryCardList({
             <div className="pm-card-top">
               <div className="pm-card-heading">
                 <CategoryBadge category={item.category} Badge={Badge} />
+                <Badge variant="outline">{copy[effectiveRecall(item).mode]}</Badge>
                 <span className="pm-card-title">{item.title}</span>
                 {item.pinned && (
-                  <HostTooltip content="Pinned for automatic prompt injection">
+                  <HostTooltip content={copy.pin}>
                     <span className="pm-pinned-pill">
                       <Pin size={11} aria-hidden="true" />
                       <span>Pinned</span>
