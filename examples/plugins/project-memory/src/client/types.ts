@@ -1,4 +1,10 @@
+/**
+ * @file 定义项目记忆工作台数据与控件契约。
+ * @implementation 校验偏好候选，共享规则检查协议并声明编辑时的版本前置条件。
+ * @updated 2027-01-01T00:04:00+08:00
+ */
 import type { ComponentType } from 'react';
+import * as z from 'zod/mini';
 import type {
   AtelierHostBadgeProps,
   AtelierHostButtonProps,
@@ -7,6 +13,8 @@ import type {
   AtelierHostSwitchProps,
   AtelierHostTextareaProps,
 } from '@atelier/plugin-sdk';
+
+export { reviewPrompt, ruleAdviceSchema, type RuleAdvice } from '../shared/rule-advice';
 
 export const PLUGIN_ID = 'community.project-memory' as const;
 
@@ -24,7 +32,18 @@ export interface MemoryItem {
   readonly updatedAt: string;
 }
 
+const nonBlank = z.string().check(z.regex(/\S/u));
+export const suggestionSchema = z.object({
+  id: nonBlank,
+  title: nonBlank,
+  content: nonBlank,
+  previousContent: z.optional(z.string()),
+});
+export type MemorySuggestion = z.infer<typeof suggestionSchema>;
+export type SuggestionAction = 'memory.acceptSuggestion' | 'memory.dismissSuggestion';
+
 export interface MemoryState {
+  readonly suggestion?: MemorySuggestion;
   readonly autoInject: boolean;
   readonly items: readonly MemoryItem[];
   readonly pinnedCount: number;
@@ -34,6 +53,7 @@ export interface MemoryState {
 }
 
 export interface MemoryListResponse {
+  readonly suggestion?: unknown;
   readonly autoInject?: boolean;
   readonly items?: readonly MemoryItem[];
   readonly total?: number;
@@ -43,6 +63,7 @@ export interface MemoryListResponse {
 
 export interface MemoryUpsertPayload {
   readonly id?: string;
+  readonly expectedUpdatedAt?: string;
   readonly title: string;
   readonly content: string;
   readonly category: MemoryCategory;

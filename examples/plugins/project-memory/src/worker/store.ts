@@ -1,10 +1,11 @@
 /**
  * @file examples/plugins/project-memory/src/worker/store.ts
- * @implementation Project Memory 持久化存储读写、条目归一化、排序与增量更新。
- * @updated 2026-12-26
+ * @implementation 核对表单打开时的版本与标题冲突，拒绝覆盖损坏数据；宿主原子写入成功后才发布变更。
+ * @updated 2027-01-01T00:03:00+08:00
  */
 
 import { createWorkerHostBridge } from '@atelier/plugin-sdk/worker';
+import { clearPreferences, guardPreferenceWrite } from './preferences';
 import {
   CATEGORY_SET,
   isRecord,
@@ -19,7 +20,7 @@ import {
 export const bridge = createWorkerHostBridge({ idPrefix: 'pm-hc' });
 
 let storeLoaded = false;
-let storageMode: StorageMode = 'fs';
+const storageMode: StorageMode = 'fs';
 let store: MemoryStore = {
   version: 1,
   autoInject: true,
@@ -90,30 +91,55 @@ export function sortItems(items: readonly MemoryItem[]): MemoryItem[] {
   });
 }
 
-export async function ensureLoaded(): Promise<MemoryStore> {
-  if (storeLoaded) return store;
+// FILE_UNAVAILABLE also covers permission failures. Only a successful directory
+// listing can establish the absence of the file on first use.
+async function readSource(): Promise<string | null> {
   try {
     const raw = await bridge.hostCall('fs', 'readFile', { path: STORE_PATH });
-    const text = typeof raw === 'string' ? raw : String(raw ?? '');
-    if (text.trim()) {
-      const parsed: unknown = JSON.parse(text);
-      const parsedObj = isRecord(parsed) ? parsed : {};
-      const rawItems = Array.isArray(parsedObj.items) ? parsedObj.items : [];
-      const items: MemoryItem[] = [];
-      for (const entry of rawItems) {
-        const normalized = normalizeItem(entry);
-        if (normalized) items.push(normalized);
-      }
-      store = {
-        version: 1,
-        autoInject: parsedObj.autoInject !== false,
-        items: sortItems(items),
-      };
-    }
-    storageMode = 'fs';
-  } catch {
-    // Missing store file on first run or read-only/unavailable workspace FS.
+    if (typeof raw !== 'string') throw new Error('Invalid project memory response');
+    return raw;
+  } catch (error) {
+    if (!isRecord(error) || error.code !== 'FILE_UNAVAILABLE') throw error;
+    const absent = async (path: string, name: string) => {
+      const entries = await bridge.hostCall('fs', 'readdir', { path });
+      return (
+        Array.isArray(entries) &&
+        entries.every(
+          (entry) => isRecord(entry) && typeof entry.name === 'string' && entry.name !== name,
+        )
+      );
+    };
+    if ((await absent('', STORE_DIR)) || (await absent(STORE_DIR, 'project-memory.json')))
+      return null;
+    throw error;
   }
+}
+
+let source: string | null = null;
+let committed = store;
+export async function ensureLoaded(): Promise<MemoryStore> {
+  const next = await readSource();
+  if (storeLoaded && next === source) return store;
+  storeLoaded = false;
+  clearPreferences();
+  source = next;
+  if (source !== null) {
+    const parsed: unknown = JSON.parse(source);
+    if (
+      !isRecord(parsed) ||
+      parsed.version !== 1 ||
+      !Array.isArray(parsed.items) ||
+      typeof parsed.autoInject !== 'boolean'
+    )
+      throw new Error('Invalid project memory file. / 项目记忆文件格式错误。');
+    const items = parsed.items.map((entry: unknown) => {
+      const item = normalizeItem(entry);
+      if (!item) throw new Error('Invalid memory entry. / 记忆条目格式错误。');
+      return item;
+    });
+    store = { version: 1, autoInject: parsed.autoInject, items: sortItems(items) };
+  } else store = { version: 1, autoInject: true, items: [] };
+  committed = { ...store, items: [...store.items] };
   storeLoaded = true;
   return store;
 }
@@ -122,16 +148,20 @@ export async function persistStore(): Promise<void> {
   store.items = sortItems(store.items);
   const serialized = `${JSON.stringify(store, null, 2)}\n`;
   try {
-    try {
-      await bridge.hostCall('fs', 'mkdir', { path: STORE_DIR });
-    } catch {
-      // Directory may already exist; proceed to writeFile.
+    if ((await readSource()) !== source) {
+      storeLoaded = false;
+      throw new Error(
+        'Memory file changed. Refresh before saving. / 记忆文件已变更，请刷新后保存。',
+      );
     }
+    if (source === null) await bridge.hostCall('fs', 'mkdir', { path: STORE_DIR });
     await bridge.hostCall('fs', 'writeFile', { path: STORE_PATH, content: serialized });
-    storageMode = 'fs';
-  } catch {
-    storageMode = 'memory';
+  } catch (error) {
+    store = { ...committed, items: [...committed.items] };
+    throw error;
   }
+  source = serialized;
+  committed = { ...store, items: [...store.items] };
   const pinnedCount = store.items.filter((item) => item.pinned).length;
   bridge.emitEvent('memory.updated', {
     autoInject: store.autoInject,
@@ -153,7 +183,10 @@ export function buildStateSummary(items: MemoryItem[] = store.items) {
   };
 }
 
-export function upsertMemory(input: Record<string, unknown>): {
+export function upsertMemory(
+  input: Record<string, unknown>,
+  origin: 'manual' | 'confirmation' | 'studio' = 'manual',
+): {
   item: MemoryItem;
   updated: boolean;
 } {
@@ -175,6 +208,30 @@ export function upsertMemory(input: Record<string, unknown>): {
   }
 
   const existing = existingIndex >= 0 ? (store.items[existingIndex] ?? null) : null;
+  if (
+    origin === 'studio' &&
+    input.expectedUpdatedAt !== undefined &&
+    existing?.updatedAt !== input.expectedUpdatedAt
+  ) {
+    throw new Error(
+      'This memory changed. Copy your draft and reopen the entry. / 记忆已变化，请复制草稿后重新打开条目。',
+    );
+  }
+  if (
+    origin === 'studio' &&
+    input.category === 'rule' &&
+    store.items.some(
+      (item) =>
+        item.id !== requestedId &&
+        item.title.toLowerCase() === (rawTitle || rawContent).slice(0, 140).toLowerCase(),
+    )
+  ) {
+    throw new Error('A memory with this title exists. / 已有同名记忆，请更换标题或编辑原条目。');
+  }
+  if (origin === 'studio' && requestedId && !existing)
+    throw new Error('Entry removed. Refresh the list. / 条目已删除，请刷新。');
+  if (origin === 'manual' || (origin === 'studio' && !requestedId))
+    guardPreferenceWrite(store.items, requestedId, rawTitle);
   const nextItem: MemoryItem = {
     id: existing ? existing.id : requestedId || createId(),
     title: (rawTitle || existing?.title || rawContent.slice(0, 64)).slice(0, 140),
@@ -187,7 +244,12 @@ export function upsertMemory(input: Record<string, unknown>): {
           : 'note',
     pinned: input.pinned !== undefined ? Boolean(input.pinned) : existing ? existing.pinned : false,
     tags: input.tags !== undefined ? normalizeTags(input.tags) : existing ? existing.tags : [],
-    updatedAt: now,
+    updatedAt:
+      existing &&
+      Date.parse(existing.updatedAt) >= Date.parse(now) &&
+      Date.parse(existing.updatedAt) < 8640000000000000
+        ? new Date(Date.parse(existing.updatedAt) + 1).toISOString()
+        : now,
   };
 
   if (existingIndex >= 0) {

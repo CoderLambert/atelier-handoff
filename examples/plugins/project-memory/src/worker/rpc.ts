@@ -1,11 +1,12 @@
 /**
  * @file examples/plugins/project-memory/src/worker/rpc.ts
- * @implementation Project Memory Worker RPC、斜杠命令、MCP 工具与提示词注入钩子分发器。
- * @updated 2026-12-26
+ * @implementation 串行处理记忆写入，规则预检取得有序快照后在队列外查项目来源，未确认偏好不进入工具与提示词。
+ * @updated 2027-01-01T00:03:00+08:00
  */
 
 import { parseRememberCommandArgs, renderMarkdownDocument } from './markdown';
 import { buildPromptContext, searchMemories } from './search';
+import { checkRule } from './rule-advisor';
 import {
   bridge,
   buildStateSummary,
@@ -17,7 +18,41 @@ import {
 } from './store';
 import { EXPORT_DIR, EXPORT_PATH, getErrorMessage, isRecord, PLUGIN_ID } from './types';
 
-export async function handleRpc(method: string, params: unknown): Promise<unknown> {
+import {
+  clearPreferences,
+  currentSuggestion,
+  finishSuggestion,
+  observePreference,
+  requireSuggestion,
+} from './preferences';
+
+// One Worker per project. Only RPCs queue here; host-result messages still resolve immediately.
+let queue = Promise.resolve();
+export function handleRpc(method: string, params: unknown): Promise<unknown> {
+  // Snapshot records in order, then release the queue before doing project I/O.
+  if (method === 'memory.checkRule') {
+    const snapshot = queue.then(async () => [...(await ensureLoaded()).items]);
+    queue = snapshot.then(
+      () => undefined,
+      () => undefined,
+    );
+    return snapshot.then((items) =>
+      checkRule(params, items, (op, path) => bridge.hostCall('fs', op, { path })),
+    );
+  }
+  const result = queue.then(() => dispatch(method, params));
+  queue = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+}
+
+function studioState(items = getStore().items) {
+  return { ...buildStateSummary(items), suggestion: currentSuggestion(getStore().items) };
+}
+
+async function dispatch(method: string, params: unknown): Promise<unknown> {
   const input = isRecord(params) ? params : {};
 
   switch (method) {
@@ -29,18 +64,32 @@ export async function handleRpc(method: string, params: unknown): Promise<unknow
       await ensureLoaded();
       const pinnedOnly = Boolean(input.pinnedOnly);
       const items = pinnedOnly ? getStore().items.filter((item) => item.pinned) : getStore().items;
-      return buildStateSummary(items);
+      return studioState(items);
+    }
+    case 'memory.dismissSuggestion':
+    case 'memory.acceptSuggestion': {
+      await ensureLoaded();
+      if (!getStore().autoInject) throw new Error('Memory paused. / 记忆已暂停。');
+      const draft = requireSuggestion(input.id, getStore().items);
+      const dismiss = method === 'memory.dismissSuggestion';
+      if (!dismiss) {
+        upsertMemory(draft, 'confirmation');
+        await persistStore();
+      }
+      finishSuggestion(dismiss);
+      if (dismiss) bridge.emitEvent('memory.updated', {});
+      return studioState();
     }
 
     case 'memory.upsert': {
       await ensureLoaded();
-      const { item, updated } = upsertMemory(input);
+      const { item, updated } = upsertMemory(input, 'studio');
       await persistStore();
       return {
         ok: true,
         updated,
         item,
-        ...buildStateSummary(),
+        ...studioState(),
       };
     }
 
@@ -58,7 +107,7 @@ export async function handleRpc(method: string, params: unknown): Promise<unknow
         ok: true,
         deleted,
         id,
-        ...buildStateSummary(),
+        ...studioState(),
       };
     }
 
@@ -66,9 +115,10 @@ export async function handleRpc(method: string, params: unknown): Promise<unknow
       await ensureLoaded();
       getStore().autoInject = Boolean(input.enabled ?? input.autoInject);
       await persistStore();
+      if (!getStore().autoInject) clearPreferences();
       return {
         ok: true,
-        ...buildStateSummary(),
+        ...studioState(),
       };
     }
 
@@ -214,6 +264,8 @@ export async function handleRpc(method: string, params: unknown): Promise<unknow
       try {
         await ensureLoaded();
         const inputText = typeof input.inputText === 'string' ? input.inputText : '';
+        if (getStore().autoInject && observePreference(input, getStore().items))
+          bridge.emitEvent('memory.updated', {});
         const context = buildPromptContext(inputText);
         return { context };
       } catch {

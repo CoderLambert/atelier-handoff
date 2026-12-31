@@ -1,9 +1,10 @@
 /**
  * @file examples/plugins/project-memory/src/worker/search.ts
- * @implementation Project Memory 关键词分词、相关性检索与系统提示词上下文组装。
- * @updated 2026-12-26
+ * @implementation 按词切分中文并保留路径标识符；非空无词查询不回退全表，注入预算只接纳完整条目。
+ * @updated 2026-12-31T22:37:00+08:00
  */
 
+import { applicableMemories } from './preferences';
 import { getStore, sortItems } from './store';
 import {
   CATEGORY_PRIORITY,
@@ -13,12 +14,43 @@ import {
   type MemoryItem,
 } from './types';
 
-export function tokenizeQuery(text: unknown): string[] {
-  return String(text || '')
-    .toLowerCase()
-    .split(/[^a-z0-9_./-]+/u)
-    .map((t) => t.trim())
-    .filter((t) => t.length >= 2);
+const segmenter = new Intl.Segmenter('zh', { granularity: 'word' });
+const conversational = new Set([
+  '请问',
+  '帮我',
+  '一下',
+  '这个',
+  '那个',
+  '我们',
+  '进行',
+  '怎么',
+  '如何',
+  '可以',
+  '需要',
+  '之前',
+  '现在',
+  '请帮',
+  '帮忙',
+]);
+
+export function tokenizeQuery(text: string): string[] {
+  const words = new Set<string>();
+  const chunks =
+    text
+      .normalize('NFC')
+      .toLowerCase()
+      .match(/[a-z0-9_./-]+|[^\x00-\x7f]+/gu) ?? [];
+  for (const chunk of chunks) {
+    if (/^[a-z0-9_./-]+$/u.test(chunk)) {
+      const token = chunk.replace(/\.+$/u, '');
+      if (token.length >= 2 && /[a-z0-9]/u.test(token)) words.add(token);
+    } else {
+      for (const word of segmenter.segment(chunk)) {
+        if (word.isWordLike && word.segment.length >= 2) words.add(word.segment);
+      }
+    }
+  }
+  return [...words];
 }
 
 export function searchMemories(
@@ -37,7 +69,7 @@ export function searchMemories(
     : [...items];
 
   if (terms.length === 0) {
-    return sortItems(pool);
+    return rawQuery ? [] : sortItems(pool);
   }
 
   const scored: Array<{ item: MemoryItem; score: number }> = [];
@@ -79,8 +111,9 @@ export function buildPromptContext(inputText: string): string {
     return '';
   }
 
-  const pinned = getStore()
-    .items.filter((item) => item.pinned)
+  const eligible = applicableMemories(getStore().items, inputText);
+  const pinned = eligible
+    .filter((item) => item.pinned)
     .sort((a, b) => {
       const pa = CATEGORY_PRIORITY[a.category] ?? 9;
       const pb = CATEGORY_PRIORITY[b.category] ?? 9;
@@ -90,12 +123,15 @@ export function buildPromptContext(inputText: string): string {
 
   const pinnedIds = new Set(pinned.map((item) => item.id));
   const keywords = tokenizeQuery(inputText).filter(
-    (token) => token.length >= 3 && !STOPWORDS.has(token),
+    (token) =>
+      (token.length >= 3 || /\p{Script=Han}/u.test(token)) &&
+      !STOPWORDS.has(token) &&
+      !conversational.has(token),
   );
 
   let relevant: MemoryItem[] = [];
   if (keywords.length > 0) {
-    const unpinned = getStore().items.filter((item) => !pinnedIds.has(item.id));
+    const unpinned = eligible.filter((item) => !pinnedIds.has(item.id));
     relevant = searchMemories(unpinned, { query: keywords.slice(0, 12).join(' ') }).slice(0, 6);
   }
 
@@ -109,13 +145,7 @@ export function buildPromptContext(inputText: string): string {
   for (const item of ordered) {
     const line = formatPromptLine(item);
     const needed = line.length + 1;
-    if (totalChars + needed > MAX_PROMPT_CONTEXT_CHARS) {
-      const remaining = MAX_PROMPT_CONTEXT_CHARS - totalChars - 1;
-      if (remaining > 48) {
-        lines.push(`${line.slice(0, remaining - 3).trimEnd()}...`);
-      }
-      break;
-    }
+    if (totalChars + needed > MAX_PROMPT_CONTEXT_CHARS) continue;
     lines.push(line);
     totalChars += needed;
   }
