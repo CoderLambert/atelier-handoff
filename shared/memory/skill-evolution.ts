@@ -1,7 +1,7 @@
 /**
  * @file 项目经验向应用级手动 Skill 提炼的审批、预览与版本契约。
- * @implementation 生成项归属由独立账本核对，跨项目发布与撤销必须明示授权，申请方不能指定写入目标。
- * @updated 2027-01-01T02:04:00+08:00
+ * @implementation 使用统计、固定保护与生成项归属由独立账本核对，跨项目发布与撤销必须明示授权，申请方不能指定写入目标。
+ * @updated 2027-01-01T02:16:00+08:00
  */
 import { z } from 'zod';
 
@@ -23,6 +23,15 @@ export const skillLedgerSchema = z.strictObject({
         name,
         version,
         archived: z.boolean(),
+        pinned: z.boolean().optional(),
+        usage: z
+          .strictObject({
+            count: version,
+            lastUsedAt: version,
+            lastEvent: version,
+            recent: z.array(hash).max(64),
+          })
+          .optional(),
         fingerprint: hash,
         proof: hash,
         history: z.array(revision).max(6),

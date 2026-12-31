@@ -1,7 +1,7 @@
 /**
  * @file 验证核心前端响应契约 Schema 对服务端真实载荷与兼容边界的解析行为。
- * @implementation 核对 Skill 建议、项目经验、学习、偏好、规则复核与既有前端契约的兼容性。
- * @updated 2027-01-01T02:06:00+08:00
+ * @implementation 核对知识整理、Skill 建议、项目经验、学习、偏好、规则复核与既有前端契约的兼容性。
+ * @updated 2027-01-01T02:17:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -17,6 +17,7 @@ import { extensionMutationItemResponseSchema } from '@/use-query/extensions/use-
 import { lspDocumentHighlightSchema } from '@shared/lsp';
 import { PLUGIN_WS_SUBPROTOCOL, pluginWsTicketResponseSchema } from '@shared/plugins';
 import { lspDocumentHighlightsResponseSchema } from '../lsp';
+import { curatorResponseSchema } from '../curator';
 import { skillEvolutionResponseSchema } from '../skill-evolution';
 import { experienceViewResponseSchema } from '../memory-experience';
 import { learningViewResponseSchema } from '../memory-learning';
@@ -761,6 +762,27 @@ test('skill evolution binds approval previews to a catalog digest', () => {
   assert.deepEqual(skillEvolutionResponseSchema.parse(sample), sample);
   assert.equal(
     skillEvolutionResponseSchema.safeParse({ ...sample, snapshot: 'stale' }).success,
+    false,
+  );
+});
+
+test('knowledge review validates the complete report and bounded result kinds', () => {
+  const sample = {
+    revision: 0,
+    snapshot: '1'.repeat(64),
+    available: false,
+    partial: false,
+    findings: [],
+    experiences: [],
+    skills: [],
+    extra: true,
+  };
+  assert.deepEqual(curatorResponseSchema.parse(sample), sample);
+  assert.equal(
+    curatorResponseSchema.safeParse({
+      ...sample,
+      findings: [{ kind: 'delete', left: 'a', right: 'b', pinned: false }],
+    }).success,
     false,
   );
 });

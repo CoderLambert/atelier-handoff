@@ -1,9 +1,73 @@
 /**
  * @file 定义对话流、消息、回溯与会话窗口双语词条。
- * @implementation 维护会话、记忆依据、任务经验、Skill 提炼、项目学习、规则复核与消息操作双语词条。
- * @updated 2027-01-01T02:05:00+08:00
+ * @implementation 维护会话、记忆依据、知识整理、任务经验、Skill 提炼、项目学习、规则复核与消息操作双语词条。
+ * @updated 2027-01-01T02:16:00+08:00
  */
 export const chatConversation = {
+  'curator.title': ['知识整理', 'Knowledge review'],
+  'curator.loading': ['正在核对知识来源…', 'Checking knowledge sources…'],
+  'curator.description': [
+    '按需检查本项目的记忆、经验和 Skill。整理建议只读，请到原编辑器核对。不会自动合并或删除内容。',
+    'Check memories, experiences and skills for this project on demand. Review read-only suggestions in the original editor. Nothing is merged or deleted automatically.',
+  ],
+  'curator.unavailable': [
+    '项目记忆插件不可用，未展示插件内容。',
+    'The project memory plugin is unavailable. Plugin content is hidden.',
+  ],
+  'curator.partial': [
+    '仅检查了部分来源，结果可能不完整。',
+    'Only some sources were checked. Results may be incomplete.',
+  ],
+  'curator.empty': ['暂无整理建议或受管 Skill。', 'No suggestions or managed skills to show.'],
+  'curator.failed': [
+    '无法核对最新状态，请刷新后重试。',
+    'Could not verify the current state. Refresh and try again.',
+  ],
+  'curator.stale': [
+    '来源、权限或版本已变化，请刷新后重新核对。',
+    'Sources, permissions or versions changed. Refresh and review again.',
+  ],
+  'curator.findings': ['待核对的建议', 'Suggestions to review'],
+  'curator.merge': ['可能适合合并', 'Possible merge'],
+  'curator.conflict': ['可能存在冲突', 'Possible conflict'],
+  'curator.duplicate': ['可能重复的 Skill', 'Potential duplicate skills'],
+  'curator.pinnedFinding': ['包含置顶项', 'Includes a pinned entry'],
+  'curator.experiences': ['已停止复用的经验', 'Experiences no longer reused'],
+  'curator.skills': ['本项目创建的 Skill', 'Skills created by this project'],
+  'curator.usage': [
+    '使用次数仅统计本项目，同一任务最多计一次。90 天未使用的提示不代表其他项目也未使用。',
+    'Usage counts only this project, once per task. A 90-day idle notice says nothing about use in other projects.',
+  ],
+  'curator.uses_one': ['仅本项目 · 使用 {{count}} 次', 'Used {{count}} time in this project'],
+  'curator.uses_other': ['仅本项目 · 使用 {{count}} 次', 'Used {{count}} times in this project'],
+  'curator.lastUse': ['最近使用 · {{time}}', 'Last used · {{time}}'],
+  'curator.idle': ['本项目近 90 天未使用', 'Unused here for 90 days'],
+  'curator.readOnly': ['只读 · 已不受本项目管理', 'Read-only · No longer managed by this project'],
+  'curator.pinned': ['已固定保护', 'Pinned'],
+  'curator.pin': ['固定保护', 'Pin'],
+  'curator.unpin': ['解除保护', 'Unpin'],
+  'curator.archive': ['归档', 'Archive'],
+  'curator.restore': ['恢复', 'Restore'],
+  'curator.effect.pin': [
+    '固定后，知识整理和 Skill 提炼无法修订、撤销或归档该技能。手动调用不受影响。',
+    'Pinning blocks changes, undo and archiving through knowledge review and skill proposals. Manual use stays available.',
+  ],
+  'curator.effect.unpin': [
+    '解除保护后，可以再次审核该 Skill 的修订、撤销和归档。',
+    'Unpinning allows updates, undo and archiving to be reviewed again.',
+  ],
+  'curator.effect.archive': [
+    '归档会停用此 Skill，保留正文和版本。可以在此恢复。',
+    'Archiving disables this skill and keeps its text and version history. You can restore it here.',
+  ],
+  'curator.effect.restore': [
+    '恢复后可再次手动调用此 Skill，调用时正文可能发送给模型。不会自动执行或授予额外权限。',
+    'Restoring makes this skill available for manual use again. Its text may be sent to the model when invoked. It does not run automatically or grant new permissions.',
+  ],
+  'curator.confirm.pin': ['确认固定', 'Confirm pin'],
+  'curator.confirm.unpin': ['确认解除保护', 'Confirm unpin'],
+  'curator.confirm.restore': ['确认恢复', 'Confirm restore'],
+  'curator.saved': ['已更新本机 Skill 状态。', 'Skill status updated on this device.'],
   'evolution.title': ['提炼 Skill', 'Create skills'],
   'evolution.loading': ['正在比对现有 Skill…', 'Checking existing skills…'],
   'evolution.description': [

@@ -1,118 +1,14 @@
 /**
  * @file 验证用户批准的 Skill 创建、改进、来源保护和撤销。
- * @implementation 用真实本机全局库和继承目录，注入已核实经验视图，核验授权、重放及事务回滚。
- * @updated 2027-01-01T02:05:00+08:00
+ * @implementation 复用共享夹具的真实本机全局库和继承目录，注入已核实经验视图，核验授权、重放及事务回滚。
+ * @updated 2027-01-01T02:15:00+08:00
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
-import test, { type TestContext } from 'node:test';
-import { Store } from '#server/store.js';
-import { ProjectExtensions } from '#server/infra/skills/extensions.js';
-import { SkillInheritance } from '#server/infra/skills/inheritance.js';
-import { createSkillScope } from '#server/modules/skills/index.js';
-import { createSkillEvolution } from '#server/modules/memory/evolution/service.js';
-import type { ExperienceView } from '#shared/memory/experience.js';
+import test from 'node:test';
+import { skillFixture as fixture } from './fixtures/memory-workflow.js';
 
-function fixture(t: TestContext, both = false) {
-  const base = mkdtempSync(join(tmpdir(), 'atelier-evolve-'));
-  const store = new Store(join(base, 'data'));
-  t.after(() => {
-    store.close();
-    rmSync(base, { recursive: true, force: true });
-  });
-  for (const id of ['p', 'q']) {
-    const path = join(base, id);
-    mkdirSync(path);
-    store.put('projects', {
-      id,
-      path,
-      available: true,
-      name: id,
-      branch: '',
-      createdAt: new Date().toISOString(),
-    });
-  }
-  const extensions = new ProjectExtensions(store);
-  const inheritance = new SkillInheritance(
-    store.skillInheritance,
-    join(base, 'user'),
-    join(base, 'builtin'),
-  );
-  const skills = createSkillScope({
-    store,
-    extensions,
-    inheritance,
-    nativeExecution: true,
-    agents: {
-      requireReady() {
-        throw Error('unexpected');
-      },
-    },
-  });
-  const example = (i: number): ExperienceView['entries'][number] => ({
-    id: 'item' + i,
-    sessionId: 'session' + i,
-    runId: 'run-' + i,
-    confirmed: true,
-    status: 'current',
-    manager: 'npm',
-    repair: 'install',
-    cause: 'dependencies',
-    check: 'build',
-    failureId: 'fail' + i,
-    repairId: 'repair' + i,
-    verificationId: 'ok' + i,
-    verifiedAt: Date.now() - i,
-  });
-  const experience: ExperienceView = {
-    revision: 2,
-    enabled: true,
-    entries: [example(1), example(2)],
-  };
-  const service = createSkillEvolution({
-    store,
-    skills,
-    extensions,
-    inheritance,
-    memory: {
-      experience: {
-        read: async (id: string) =>
-          both || id === 'p' ? experience : { ...experience, entries: [] },
-      },
-    },
-  });
-  const read = () => service.read('p', 'en');
-  const approve = async () => {
-    const { snapshot, revision, proposals } = await read();
-    const item = proposals[0];
-    assert.ok(item);
-    return {
-      snapshot,
-      revision,
-      key: item.key,
-      action: 'approve',
-      confirmed: true,
-      global: true,
-      body: item.draft,
-    } as const;
-  };
-  const apply = (action: Parameters<typeof service.apply>[2]) => service.apply('p', 'en', action);
-  return {
-    read,
-    apply,
-    approve,
-    experience,
-    extensions,
-    store,
-    base,
-    service,
-    example,
-    inheritance,
-    skills,
-  };
-}
 test('approve creates only a global manual skill, repeated approval cannot duplicate, update can be undone', async (t) => {
   const f = fixture(t);
   const action = await f.approve();

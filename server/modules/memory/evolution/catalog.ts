@@ -1,7 +1,7 @@
 /**
  * @file 对照可用 Skill 和受管生成记录。
- * @implementation 复核版本、完整正文和权限来源；任何手工改版均撤销自动写入资格，不读取未授权本机正文。
- * @updated 2027-01-01T02:06:00+08:00
+ * @implementation 复核版本、完整正文和权限来源；固定或任何手工改版均撤销自动写入资格，不读取未授权本机正文。
+ * @updated 2027-01-01T02:16:00+08:00
  */
 import { createHash } from 'node:crypto';
 import {
@@ -70,7 +70,9 @@ export function workflowCatalog(deps: CatalogDeps, project: string, ledger: Skil
     const library = global.get(item.id);
     const record = ledger.records.find((e) => e.id === item.id);
     const current = record && managedSkill(record, library);
-    const editable = Boolean(current && !record?.archived && item.effective === 'manual');
+    const editable = Boolean(
+      current && !record?.archived && !record?.pinned && item.effective === 'manual',
+    );
     const installed = context.installed?.find((e) => e.id === item.id);
     const source =
       item.source !== 'atelier'
