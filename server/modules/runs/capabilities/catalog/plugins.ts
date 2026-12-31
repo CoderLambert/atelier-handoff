@@ -1,10 +1,11 @@
 /**
  * @file 为本次运行解析插件工具来源与冲突。
  * @implementation 按同一安装快照收集已授权声明，隔离存量重复和保留名，跨包按来源限定名称并复检二次碰撞。
- * @updated 2027-01-01T02:20:00+08:00
+ * @updated 2027-01-01T02:29:01+08:00
  */
 import {
   analyzePluginToolConflicts,
+  type ExternalWorkerToolRegistrar,
   registerExternalPluginStorageTools,
   registerExternalPluginWorkerTools,
 } from '#server/modules/plugins/index.js';
@@ -65,7 +66,7 @@ export function collectPluginTools(
   const installed = host.pluginLifecycle?.listInstalled();
   if (!installed?.length) return [];
   const batch = createCollector();
-  const registration = batch.registration('atelier.plugins');
+  const registration: ExternalWorkerToolRegistrar = batch.registration('atelier.plugins');
   registerExternalPluginStorageTools(host, registration, installed);
   registerExternalPluginWorkerTools(host, registration, installed);
   const candidates = batch.selected();
