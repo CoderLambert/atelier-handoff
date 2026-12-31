@@ -1,7 +1,7 @@
 /**
  * @file 验证 Markdown 组件对 GitHub 风格安全 HTML、XSS 过滤、目录卡片升级与本地/同源工作区图片的端到端渲染。
  * @implementation 使用 react-dom/server 静态渲染真实 Markdown 文档片段，确保 <p align="center"><sub>...</sub></p>、手动目录与工作区图片正常渲染且危险标签与 user-content- 锚点错配被清除。
- * @updated 2026-12-30T11:13:00-08:00
+ * @updated 2026-12-30T22:00:00-06:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -13,12 +13,12 @@ test('Markdown renders safe GitHub HTML tags and strips XSS scripts/handlers', (
   const source = [
     '<div align="center"><strong>Atelier</strong></div>',
     '',
-    '![工作流演示](docs/assets/workbench-git-flow.gif)',
+    '![工作流演示](docs/assets/showcase/git-workspace-history.jpg)',
     '',
     '<p align="center"><sub>动图演示：右侧 Git 工作区</sub></p>',
     '',
     '<script>window.__xss = 1;</script>',
-    '<img src="docs/assets/workbench-settings.jpg" onerror="window.__xss=2" />',
+    '<img src="docs/assets/showcase/plugins-settings-hub.jpg" onerror="window.__xss=2" />',
   ].join('\n');
 
   const html = renderToStaticMarkup(
@@ -36,11 +36,15 @@ test('Markdown renders safe GitHub HTML tags and strips XSS scripts/handlers', (
 
   // Workspace images render as <img> (both Markdown and HTML <img>)
   assert.ok(
-    html.includes('src="/api/projects/p1/files/raw?path=docs%2Fassets%2Fworkbench-git-flow.gif"'),
+    html.includes(
+      'src="/api/projects/p1/files/raw?path=docs%2Fassets%2Fshowcase%2Fgit-workspace-history.jpg"',
+    ),
     html,
   );
   assert.ok(
-    html.includes('src="/api/projects/p1/files/raw?path=docs%2Fassets%2Fworkbench-settings.jpg"'),
+    html.includes(
+      'src="/api/projects/p1/files/raw?path=docs%2Fassets%2Fshowcase%2Fplugins-settings-hub.jpg"',
+    ),
     html,
   );
 

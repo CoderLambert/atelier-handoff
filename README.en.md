@@ -164,7 +164,7 @@ On first launch:
 | :--- | :--- |
 | `Ctrl+Shift+K` | Open Quick Action Launcher (fuzzy-search panels, commands, schedules) |
 | `Ctrl+;` | Search and switch sessions |
-| `Ctrl+Shift+;` | Chord navigation (`H`/`L` sidebars, `G`/`T`/`B` Git/Terminal/Browser, `I` focus composer, `1`/`2` panels, `Z`/`X` zoom) |
+| `Ctrl+Shift+;` | Chord navigation (`H`/`L` sidebars, `G`/`T`/`B` Git/Terminal/Browser, `I` focus composer, `1`/`2` chat/tickets, `Z`/`X` zoom) |
 | `Alt+Shift+G` | Focus the right-hand tool rail |
 | `Ctrl+Shift+\`` / `Ctrl+Shift+\` | Fullscreen terminal / fullscreen active side panel |
 | `Alt+Shift+W` | Close active right-hand tool panel |
@@ -180,6 +180,7 @@ Read [AGENTS.md](AGENTS.md) before contributing.
 ```sh
 npm run format:check          # Check formatting with Oxfmt (npm run format to fix)
 npm run check:headers         # Verify file maintenance headers
+npm run check:docs            # Verify links, anchors, and showcase image sizes (<= 300 KB)
 npm run check                 # Architecture, cycle, query, i18n, UI, AST, Knip gates & full tsc
 npm run check:lint:type-aware # Run type-aware Oxlint static analysis
 npm run build:plugins         # Build all official plugins (npm run check:plugins to verify)
@@ -189,7 +190,7 @@ npm run test:cross-platform   # Run cross-platform primitive tests
 npm run test:e2e:affected     # Run Playwright web E2E specs affected by current changes
 ```
 
-> Showcase screenshots under `docs/assets/showcase/` are generated and compressed via `npx tsx scripts/docs/capture-readme-screenshots.mts` (after building the frontend) using the **Atelier Classic** theme.
+> Showcase screenshots under `docs/assets/showcase/` are generated and compressed via `npm run docs:screenshots` (after building the frontend) using the **Atelier Classic** theme (supports `-- --list` and `-- --only <id>` for incremental recapture).
 
 ### Packaging & Live Verification
 

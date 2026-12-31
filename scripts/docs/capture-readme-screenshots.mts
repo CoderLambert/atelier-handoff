@@ -1,7 +1,7 @@
 /**
  * @file 可复用的 Playwright 文档高清截图流水线（工坊经典主题 + 真实仓库数据）。
  * @implementation 通过 createApp 在隔离临时数据目录内启动真实 Atelier 运行时（开启 nativeExecution 与本地插件），绑定当前 atelier-handoff 仓库并安装全部 8 个示例插件，写入真实工程对话与定时任务，在 1440x900@2x 视口下强制切换并校验工坊经典（classic）主题，逐场景采集核心模块真实交互态截图并经 Pillow 4:4:4 压缩至 docs/assets/showcase/（单张 < 300KB）。
- * @updated 2026-12-30T21:42:00-06:00
+ * @updated 2026-12-30T22:00:00-06:00
  */
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -24,6 +24,7 @@ import { createApp } from '#server/app.js';
 import { parseScreenshotCliArgs, SHOWCASE_SHOTS } from './screenshot-cli.mjs';
 
 const OUTPUT_DIR = join(REPO_ROOT, 'docs', 'assets', 'showcase');
+const DEBUG_OUTPUT_DIR = join(REPO_ROOT, '.cache', 'docs-screenshots-debug');
 const UI_THEME_STORAGE_KEY = 'atelier.ui-theme.v1';
 const CLASSIC_BG_RGB = 'rgb(243, 246, 240)';
 
@@ -101,24 +102,34 @@ async function captureShowcase(
   await page.screenshot({ path: rawPath, fullPage: false });
   let outName = filename;
   let bytes: number;
+  let outDir = OUTPUT_DIR;
   if (skipCompress) {
     outName = filename.replace(/\.jpg$/, '.png');
-    const outPath = join(OUTPUT_DIR, outName);
+    outDir = DEBUG_OUTPUT_DIR;
+    await mkdir(outDir, { recursive: true });
+    const outPath = join(outDir, outName);
     await copyFile(rawPath, outPath);
     bytes = statSync(outPath).size;
   } else {
-    const outPath = join(OUTPUT_DIR, filename);
+    const outPath = join(outDir, filename);
     bytes = compressPngToShowcaseJpg(rawPath, outPath);
+    if (bytes > 300 * 1024) {
+      console.warn(
+        `  [warn] ${outName} is ${(bytes / 1024).toFixed(1)} KB (> 300 KB check:docs limit)`,
+      );
+    }
   }
   const kb = (bytes / 1024).toFixed(1);
   const elapsed = ((performance.now() - shotStart) / 1000).toFixed(2);
-  console.log(`  [captured] ${outName} (${kb} KB, ${elapsed}s)`);
+  const targetLabel = skipCompress ? `.cache/docs-screenshots-debug/${outName}` : outName;
+  console.log(`  [captured] ${targetLabel} (${kb} KB, ${elapsed}s)`);
 }
 
 function seedRealisticConversation(
   app: Awaited<ReturnType<typeof createApp>>,
   sessionId: string,
   projectId: string,
+  gatewayOrigin: string,
 ): void {
   const now = new Date();
   const t1 = new Date(now.getTime() - 180_000).toISOString();
@@ -129,7 +140,7 @@ function seedRealisticConversation(
   const run2Id = 'run_showcase_002';
 
   const sharedConfig = {
-    gateway: 'http://127.0.0.1:3001',
+    gateway: gatewayOrigin,
     model: 'claude-sonnet-4-5',
     maxTurns: 40,
     timeoutMs: 300_000,
@@ -321,43 +332,70 @@ async function main(): Promise<void> {
     `Showcase capture plan: ${cli.selectedIds.size}/${SHOWCASE_SHOTS.length} shot(s)` +
       `${cli.skipCompress ? ' [skip-compress]' : ''}`,
   );
-  await mkdir(OUTPUT_DIR, { recursive: true });
-  const tmpRoot = await mkdtemp(join(tmpdir(), 'atelier-docs-showcase-'));
-  const tmpPngDir = join(tmpRoot, 'raw-png');
-  await mkdir(tmpPngDir, { recursive: true });
+  let tmpRoot: string | undefined;
+  let mockGateway: Awaited<ReturnType<typeof startMockGateway>> | undefined;
+  let app: Awaited<ReturnType<typeof createApp>> | undefined;
+  let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+  let cleanupPromise: Promise<void> | undefined;
 
-  const mockGateway = await startMockGateway();
-  const { dataDir } = await createIsolatedRuntimeEnv(tmpRoot, mockGateway.origin);
-  process.env.ATELIER_ENABLE_LOCAL_PLUGINS = '1';
-  process.env.ATELIER_MODELS_DEV_DISABLED = '1';
-  process.env.ATELIER_GATEWAY = mockGateway.origin;
-  process.env.ATELIER_GATEWAY_TOKEN = 'e2e-fixture';
-  process.env.ATELIER_DATA_DIR = dataDir;
+  const cleanup = (): Promise<void> => {
+    if (!cleanupPromise) {
+      cleanupPromise = (async () => {
+        await browser?.close().catch(() => {});
+        await app?.close().catch(() => {});
+        await mockGateway?.close().catch(() => {});
+        if (tmpRoot) {
+          await rm(tmpRoot, { recursive: true, force: true }).catch(() => {});
+        }
+      })();
+    }
+    return cleanupPromise;
+  };
 
-  const app = await createApp({
-    root: REPO_ROOT,
-    data: dataDir,
-    automationToken: randomBytes(32).toString('hex'),
-    nativeExecution: true,
-    magpie: 'http://127.0.0.1:3425',
-  });
-
-  await new Promise<void>((resolve, reject) => {
-    app.server.once('error', reject);
-    app.server.listen(0, '127.0.0.1', () => resolve());
-  });
-  const addr = app.server.address() as AddressInfo;
-  const origin = `http://127.0.0.1:${addr.port}`;
-  console.log(`Atelier in-process showcase runtime ready at ${origin}`);
-
-  const executablePath = resolveChromiumExecutable();
-  const browser = await chromium.launch({
-    headless: true,
-    ...(executablePath ? { executablePath } : {}),
-    args: ['--no-sandbox', '--disable-dev-shm-usage'],
-  });
+  const onSignal = (code: number) => {
+    void cleanup().finally(() => process.exit(code));
+  };
+  const onSigInt = () => onSignal(130);
+  const onSigTerm = () => onSignal(143);
+  process.once('SIGINT', onSigInt);
+  process.once('SIGTERM', onSigTerm);
 
   try {
+    await mkdir(OUTPUT_DIR, { recursive: true });
+    tmpRoot = await mkdtemp(join(tmpdir(), 'atelier-docs-showcase-'));
+    const tmpPngDir = join(tmpRoot, 'raw-png');
+    await mkdir(tmpPngDir, { recursive: true });
+
+    mockGateway = await startMockGateway();
+    const { dataDir } = await createIsolatedRuntimeEnv(tmpRoot, mockGateway.origin);
+    process.env.ATELIER_ENABLE_LOCAL_PLUGINS = '1';
+    process.env.ATELIER_MODELS_DEV_DISABLED = '1';
+    process.env.ATELIER_GATEWAY = mockGateway.origin;
+    process.env.ATELIER_GATEWAY_TOKEN = 'e2e-fixture';
+    process.env.ATELIER_DATA_DIR = dataDir;
+
+    app = await createApp({
+      root: REPO_ROOT,
+      data: dataDir,
+      automationToken: randomBytes(32).toString('hex'),
+      nativeExecution: true,
+      magpie: 'http://127.0.0.1:3425',
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      app!.server.once('error', reject);
+      app!.server.listen(0, '127.0.0.1', () => resolve());
+    });
+    const addr = app.server.address() as AddressInfo;
+    const origin = `http://127.0.0.1:${addr.port}`;
+    console.log(`Atelier in-process showcase runtime ready at ${origin}`);
+
+    const executablePath = resolveChromiumExecutable();
+    browser = await chromium.launch({
+      headless: true,
+      ...(executablePath ? { executablePath } : {}),
+      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    });
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       deviceScaleFactor: 2,
@@ -403,7 +441,7 @@ async function main(): Promise<void> {
     }
 
     // 3. Seed realistic conversation & schedules
-    seedRealisticConversation(app, sessionId, projectId);
+    seedRealisticConversation(app, sessionId, projectId, mockGateway.origin);
     await seedSchedules(page, projectId);
 
     // Open session & hard reload so TanStack Query fetches seeded runs/messages immediately
@@ -435,6 +473,12 @@ async function main(): Promise<void> {
       if (await tsChangeItem.isVisible().catch(() => false)) {
         await tsChangeItem.click();
         await page.waitForTimeout(500);
+      } else {
+        const firstChangeItem = page.locator('[data-git-change-path], .git-change-row').first();
+        if (await firstChangeItem.isVisible().catch(() => false)) {
+          await firstChangeItem.click();
+          await page.waitForTimeout(500);
+        }
       }
       await captureShowcase(page, tmpPngDir, 'hero-workbench.jpg', 700, cli.skipCompress);
       capturedCount += 1;
@@ -542,7 +586,7 @@ async function main(): Promise<void> {
       }
 
       if (shouldRun('terminal-workbench')) {
-        console.log('Capturing Shot 6: Task Runner PTY Console...');
+        console.log('Capturing Shot 5: Task Runner PTY Console...');
         const ideTasksTab = page.locator('button:has-text("Tasks")').first();
         if (await ideTasksTab.isVisible().catch(() => false)) {
           await ideTasksTab.click();
@@ -561,7 +605,7 @@ async function main(): Promise<void> {
 
     // --- SHOT 5: Git Workspace — Branches & Commits + Commit Detail Diff ---
     if (shouldRun('git-workspace-history')) {
-      console.log('Capturing Shot 5: Git Workspace History & Commit Detail...');
+      console.log('Capturing Shot 6: Git Workspace History & Commit Detail...');
       await gitRailBtn.waitFor({ state: 'visible', timeout: 10_000 });
       await gitRailBtn.click();
       await page.waitForTimeout(700);
@@ -585,6 +629,14 @@ async function main(): Promise<void> {
       }
       await captureShowcase(page, tmpPngDir, 'git-workspace-history.jpg', 650, cli.skipCompress);
       capturedCount += 1;
+      if (await expandGitBtn.isVisible().catch(() => false)) {
+        await expandGitBtn.click();
+        await page.waitForTimeout(350);
+      }
+      if (await gitRailBtn.isVisible().catch(() => false)) {
+        await gitRailBtn.click();
+        await page.waitForTimeout(350);
+      }
     }
 
     // --- SHOT 7: API Studio Plugin — Real GET /api/bootstrap ---
@@ -659,10 +711,9 @@ async function main(): Promise<void> {
 
     await context.close();
   } finally {
-    await browser.close();
-    await app.close();
-    await mockGateway.close();
-    await rm(tmpRoot, { recursive: true, force: true });
+    process.off('SIGINT', onSigInt);
+    process.off('SIGTERM', onSigTerm);
+    await cleanup();
   }
 }
 
