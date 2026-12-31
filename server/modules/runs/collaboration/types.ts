@@ -1,7 +1,7 @@
 /**
  * @file 定义同项目协作的受控输入与可信宿主端口。
  * @implementation 复用调用连接身份和委派信封，外部仅指定目标与显式内容。
- * @updated 2027-01-01T02:57:00+08:00
+ * @updated 2027-01-01T03:08:19+08:00
  */
 import { z } from 'zod';
 import { delegationEnvelopeSchema } from '#shared/sessions/interop/index.js';
@@ -38,7 +38,7 @@ export type Action = keyof typeof collaborationInputs;
 export type Owner = Parameters<Store['interop']['delegation']>[0];
 export type Task = NonNullable<ReturnType<Store['interop']['delegation']>>;
 export type Envelope = z.infer<typeof delegationEnvelopeSchema>;
-export type Participant = z.infer<typeof envelope.to>;
+type Participant = z.infer<typeof envelope.to>;
 export interface CollaborationCall {
   resolve(): unknown;
   toolCallId: string;
