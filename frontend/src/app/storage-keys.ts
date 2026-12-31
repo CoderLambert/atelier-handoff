@@ -1,7 +1,7 @@
 /**
  * @file 集中登记前端工作台全部 localStorage 持久化键名与动态键构造函数。
- * @implementation 作为前端本地存储键的单一事实来源，避免跨模块命名冲突与散落硬编码，同时保持既有键名向后兼容。
- * @updated 2026-12-26T02:15:00-06:00
+ * @implementation 作为前端本地存储键的单一事实来源，按项目隔离多会话布局，同时保持既有键名向后兼容。
+ * @updated 2027-01-01T00:24:15+08:00
  */
 import { TERMINAL_DEFAULT_PROFILE_STORAGE_KEY } from '@shared/terminal/profiles';
 
@@ -38,6 +38,10 @@ export const STORAGE_KEYS = {
 } as const;
 
 export type StaticStorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
+
+export function storageKeyForSessionGrid(projectId: string): string {
+  return `atelier.sessionGrid.v1:${projectId}`;
+}
 
 export function storageKeyForDraft(sessionId: string): string {
   return `atelier-draft:${sessionId}`;
