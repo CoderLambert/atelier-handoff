@@ -1,9 +1,14 @@
 /**
  * @file 提供 Git 文件列表分层、状态徽标与丢弃目标计算的纯函数辅助模块。
- * @implementation 剥离文件分层过滤、状态码映射、全量丢弃目标组装与完整文件读取来源推导，保持视图组件聚焦交互编排。
- * @updated 2026-12-04T06:36:00Z
+ * @implementation 根据变动层与状态码推导文件版本、徽标和丢弃目标，图片与文本差异共用版本选择。
+ * @updated 2026-12-31T22:35:00+08:00
  */
-import type { GitDiffLayer, GitFile, GitFileDiscardRequest } from '@shared/git/git-workbench';
+import type {
+  GitDiffLayer,
+  GitFile,
+  GitFileDiscardRequest,
+  GitWorkingFileSource,
+} from '@shared/git/git-workbench';
 
 export const GIT_DIFF_LAYERS = ['staged', 'unstaged', 'untracked', 'conflict'] as const;
 
@@ -44,6 +49,21 @@ export function collectAllDiscardTargets(
           },
         ],
   );
+}
+
+export function resolveFilePair(
+  layer: GitDiffLayer,
+  activeFile?: GitFile,
+): { original: GitWorkingFileSource | null; modified: GitWorkingFileSource | null } {
+  if (layer === 'untracked') return { original: null, modified: 'worktree' };
+  if (layer === 'conflict') return { original: 'head', modified: 'worktree' };
+  if (layer === 'staged') {
+    return {
+      original: activeFile?.index === 'A' ? null : 'head',
+      modified: activeFile?.index === 'D' ? null : 'index',
+    };
+  }
+  return { original: 'index', modified: activeFile?.worktree === 'D' ? null : 'worktree' };
 }
 
 export function resolveFullFileSource(

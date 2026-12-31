@@ -123,6 +123,7 @@
     "emmet": "^2.4.11",
     "grammy": "^1.48.0",
     "i18next": "27.2.8",
+    "image-size": "2.4.0",
     "jszip": "^3.10.2",
     "lexical": "0.53.0",
     "lucide-react": "1.75.0",

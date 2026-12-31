@@ -1,7 +1,7 @@
 /**
  * @file 高优先级专业图片与 SVG 预览适配器，替代 FileVista 基础图片预览。
- * @implementation 支持非被动滚轮按光标锚点缩放、指针拖拽平移、旋转/水平垂直翻转、棋盘格/深/浅画布背景切换、自动像素对齐与原始尺寸显示，URL 来源直接渲染避免整文件拉入内存。
- * @updated 2026-12-29T22:40:00-08:00
+ * @implementation 创建并回收图片 URL，支持缩放和平移。紧凑模式在容器尺寸变化时自动适应，手动缩放后保留用户倍率。
+ * @updated 2026-12-31T22:35:00+08:00
  */
 import {
   useCallback,
@@ -34,6 +34,7 @@ import { AppTooltip } from '@components/ui/tooltip';
 
 interface ProImagePreviewProps {
   readonly file: FileInfo;
+  readonly compact?: boolean;
   readonly reportError?: (error: PreviewError) => void;
 }
 
@@ -48,7 +49,7 @@ interface PendingAnchor {
   readonly scrollTop: number;
 }
 
-export default function ProImagePreview({ file, reportError }: ProImagePreviewProps) {
+export default function ProImagePreview({ file, reportError, compact }: ProImagePreviewProps) {
   const { t } = useUiTranslation('inspector');
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const pendingAnchorRef = useRef<PendingAnchor | null>(null);
@@ -64,6 +65,8 @@ export default function ProImagePreview({ file, reportError }: ProImagePreviewPr
   const [failed, setFailed] = useState(false);
   const [naturalSize, setNaturalSize] = useState<{ w: number; h: number } | null>(null);
   const [zoom, setZoom] = useState(1);
+  const minimumZoom = compact ? 0.001 : undefined;
+  const [fitting, setFitting] = useState(Boolean(compact));
   const [rotation, setRotation] = useState<0 | 90 | 180 | 270>(0);
   const [flipH, setFlipH] = useState(false);
   const [flipV, setFlipV] = useState(false);
@@ -87,6 +90,7 @@ export default function ProImagePreview({ file, reportError }: ProImagePreviewPr
     setFailed(false);
     setNaturalSize(null);
     setZoom(1);
+    setFitting(Boolean(compact));
     setRotation(0);
     setFlipH(false);
     setFlipV(false);
@@ -112,7 +116,16 @@ export default function ProImagePreview({ file, reportError }: ProImagePreviewPr
       return () => URL.revokeObjectURL(objectUrl);
     }
     setSrc('');
-  }, [file.id, sourceKind, sourceUrl, sourceBuffer, sourceBufferMime, sourceBlob, sourceFile]);
+  }, [
+    file.id,
+    sourceKind,
+    sourceUrl,
+    sourceBuffer,
+    sourceBufferMime,
+    sourceBlob,
+    sourceFile,
+    compact,
+  ]);
 
   useLayoutEffect(() => {
     const anchor = pendingAnchorRef.current;
@@ -131,7 +144,7 @@ export default function ProImagePreview({ file, reportError }: ProImagePreviewPr
       event.preventDefault();
       const currentZoom = zoomRef.current;
       const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15;
-      const nextZoom = clampImageZoom(currentZoom * factor);
+      const nextZoom = clampImageZoom(currentZoom * factor, minimumZoom);
       if (Math.abs(nextZoom - currentZoom) < 0.001) return;
       const rect = canvas.getBoundingClientRect();
       pendingAnchorRef.current = {
@@ -142,31 +155,35 @@ export default function ProImagePreview({ file, reportError }: ProImagePreviewPr
         scrollLeft: canvas.scrollLeft,
         scrollTop: canvas.scrollTop,
       };
+      setFitting(false);
       setZoom(nextZoom);
     };
     canvas.addEventListener('wheel', handleNativeWheel, { passive: false });
     return () => {
       canvas.removeEventListener('wheel', handleNativeWheel);
     };
-  }, [failed]);
+  }, [failed, minimumZoom]);
 
-  const handleImageLoad = useCallback((event: SyntheticEvent<HTMLImageElement>) => {
-    const img = event.currentTarget;
-    const w = img.naturalWidth || img.width;
-    const h = img.naturalHeight || img.height;
-    setNaturalSize(w > 0 && h > 0 ? { w, h } : null);
-    const canvas = canvasRef.current;
-    if (canvas && w > 0 && h > 0) {
-      const fit = computeFitZoom({
-        naturalWidth: w,
-        naturalHeight: h,
-        viewportWidth: canvas.clientWidth,
-        viewportHeight: canvas.clientHeight,
-        rotation: 0,
-      });
-      setZoom(fit);
-    }
-  }, []);
+  const handleImageLoad = useCallback(
+    (event: SyntheticEvent<HTMLImageElement>) => {
+      const img = event.currentTarget;
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      setNaturalSize(w > 0 && h > 0 ? { w, h } : null);
+      const canvas = canvasRef.current;
+      if (!compact && canvas && w > 0 && h > 0) {
+        const fit = computeFitZoom({
+          naturalWidth: w,
+          naturalHeight: h,
+          viewportWidth: canvas.clientWidth,
+          viewportHeight: canvas.clientHeight,
+          rotation: 0,
+        });
+        setZoom(fit);
+      }
+    },
+    [compact],
+  );
 
   const handleImageError = useCallback(() => {
     setFailed(true);
@@ -178,7 +195,32 @@ export default function ProImagePreview({ file, reportError }: ProImagePreviewPr
     );
   }, [file.fileType, file.name, reportError]);
 
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!compact || !fitting || !naturalSize || !canvas || failed) return;
+    const fit = () =>
+      setZoom(
+        computeFitZoom({
+          naturalWidth: naturalSize.w,
+          naturalHeight: naturalSize.h,
+          viewportWidth: canvas.clientWidth,
+          viewportHeight: canvas.clientHeight,
+          rotation: 0,
+          padding: 48,
+          minimumZoom: 0,
+        }),
+      );
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [compact, fitting, naturalSize, failed]);
+
   const applyFit = useCallback(() => {
+    if (compact) {
+      setFitting(true);
+      return;
+    }
     const canvas = canvasRef.current;
     if (!canvas || !naturalSize) {
       setZoom(1);
@@ -193,7 +235,7 @@ export default function ProImagePreview({ file, reportError }: ProImagePreviewPr
         rotation,
       }),
     );
-  }, [naturalSize, rotation]);
+  }, [compact, naturalSize, rotation]);
 
   const handleReset = useCallback(() => {
     setRotation(0);
@@ -285,7 +327,10 @@ export default function ProImagePreview({ file, reportError }: ProImagePreviewPr
               type="button"
               className="atelier-pro-btn"
               aria-label={t('preview.zoomOut')}
-              onClick={() => setZoom((z) => clampImageZoom(z / 1.25))}
+              onClick={() => {
+                setFitting(false);
+                setZoom((z) => clampImageZoom(z / 1.25, minimumZoom));
+              }}
             >
               <ZoomOut size={14} aria-hidden="true" />
             </button>
@@ -296,7 +341,10 @@ export default function ProImagePreview({ file, reportError }: ProImagePreviewPr
               type="button"
               className="atelier-pro-btn"
               aria-label={t('preview.zoomIn')}
-              onClick={() => setZoom((z) => clampImageZoom(z * 1.25))}
+              onClick={() => {
+                setFitting(false);
+                setZoom((z) => clampImageZoom(z * 1.25, minimumZoom));
+              }}
             >
               <ZoomIn size={14} aria-hidden="true" />
             </button>
@@ -305,7 +353,10 @@ export default function ProImagePreview({ file, reportError }: ProImagePreviewPr
             <button
               type="button"
               className="atelier-pro-btn atelier-pro-btn--text"
-              onClick={() => setZoom(1)}
+              onClick={() => {
+                setFitting(false);
+                setZoom(1);
+              }}
             >
               1:1
             </button>
@@ -321,75 +372,79 @@ export default function ProImagePreview({ file, reportError }: ProImagePreviewPr
             </button>
           </AppTooltip>
 
-          <span className="atelier-pro-divider" aria-hidden="true" />
+          {!compact && (
+            <>
+              <span className="atelier-pro-divider" aria-hidden="true" />
 
-          <AppTooltip content={t('preview.rotateLeft')}>
-            <button
-              type="button"
-              className="atelier-pro-btn"
-              aria-label={t('preview.rotateLeft')}
-              onClick={() => setRotation((r) => normalizeRotation(r - 90))}
-            >
-              <RotateCcw size={14} aria-hidden="true" />
-            </button>
-          </AppTooltip>
-          <AppTooltip content={t('preview.rotateRight')}>
-            <button
-              type="button"
-              className="atelier-pro-btn"
-              aria-label={t('preview.rotateRight')}
-              onClick={() => setRotation((r) => normalizeRotation(r + 90))}
-            >
-              <RotateCw size={14} aria-hidden="true" />
-            </button>
-          </AppTooltip>
-          <AppTooltip content={t('preview.flipHorizontal')}>
-            <button
-              type="button"
-              className="atelier-pro-btn"
-              data-active={flipH ? 'true' : undefined}
-              aria-pressed={flipH}
-              aria-label={t('preview.flipHorizontal')}
-              onClick={() => setFlipH((v) => !v)}
-            >
-              <FlipHorizontal2 size={14} aria-hidden="true" />
-            </button>
-          </AppTooltip>
-          <AppTooltip content={t('preview.flipVertical')}>
-            <button
-              type="button"
-              className="atelier-pro-btn"
-              data-active={flipV ? 'true' : undefined}
-              aria-pressed={flipV}
-              aria-label={t('preview.flipVertical')}
-              onClick={() => setFlipV((v) => !v)}
-            >
-              <FlipVertical2 size={14} aria-hidden="true" />
-            </button>
-          </AppTooltip>
+              <AppTooltip content={t('preview.rotateLeft')}>
+                <button
+                  type="button"
+                  className="atelier-pro-btn"
+                  aria-label={t('preview.rotateLeft')}
+                  onClick={() => setRotation((r) => normalizeRotation(r - 90))}
+                >
+                  <RotateCcw size={14} aria-hidden="true" />
+                </button>
+              </AppTooltip>
+              <AppTooltip content={t('preview.rotateRight')}>
+                <button
+                  type="button"
+                  className="atelier-pro-btn"
+                  aria-label={t('preview.rotateRight')}
+                  onClick={() => setRotation((r) => normalizeRotation(r + 90))}
+                >
+                  <RotateCw size={14} aria-hidden="true" />
+                </button>
+              </AppTooltip>
+              <AppTooltip content={t('preview.flipHorizontal')}>
+                <button
+                  type="button"
+                  className="atelier-pro-btn"
+                  data-active={flipH ? 'true' : undefined}
+                  aria-pressed={flipH}
+                  aria-label={t('preview.flipHorizontal')}
+                  onClick={() => setFlipH((v) => !v)}
+                >
+                  <FlipHorizontal2 size={14} aria-hidden="true" />
+                </button>
+              </AppTooltip>
+              <AppTooltip content={t('preview.flipVertical')}>
+                <button
+                  type="button"
+                  className="atelier-pro-btn"
+                  data-active={flipV ? 'true' : undefined}
+                  aria-pressed={flipV}
+                  aria-label={t('preview.flipVertical')}
+                  onClick={() => setFlipV((v) => !v)}
+                >
+                  <FlipVertical2 size={14} aria-hidden="true" />
+                </button>
+              </AppTooltip>
 
-          <span className="atelier-pro-divider" aria-hidden="true" />
+              <span className="atelier-pro-divider" aria-hidden="true" />
 
-          <AppTooltip content={t('preview.cycleBackdrop')}>
-            <button
-              type="button"
-              className="atelier-pro-btn atelier-pro-btn--text"
-              onClick={cycleBackdrop}
-            >
-              {backdrop === 'checker'
-                ? t('preview.backdropChecker')
-                : backdrop === 'dark'
-                  ? t('preview.backdropDark')
-                  : t('preview.backdropLight')}
-            </button>
-          </AppTooltip>
-          <button
-            type="button"
-            className="atelier-pro-btn atelier-pro-btn--text"
-            onClick={handleReset}
-          >
-            {t('preview.resetView')}
-          </button>
+              <AppTooltip content={t('preview.cycleBackdrop')}>
+                <button
+                  type="button"
+                  className="atelier-pro-btn atelier-pro-btn--text"
+                  onClick={cycleBackdrop}
+                >
+                  {backdrop === 'checker'
+                    ? t('preview.backdropChecker')
+                    : backdrop === 'dark'
+                      ? t('preview.backdropDark')
+                      : t('preview.backdropLight')}
+                </button>
+              </AppTooltip>
+              <button
+                type="button"
+                className="atelier-pro-btn atelier-pro-btn--text"
+                onClick={handleReset}
+              >
+                {t('preview.resetView')}
+              </button>
+            </>
+          )}
         </div>
 
         {naturalSize ? (
