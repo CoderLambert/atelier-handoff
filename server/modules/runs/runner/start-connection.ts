@@ -1,8 +1,9 @@
 /**
  * @file 构造单次运行所需的运行时工具权限、系统提示词与 SDK 连接启动参数，并入队首轮提示词。
- * @implementation 项目记忆选定后独立选择个人默认值，记录记忆组装与输入流读取两个时点。
- * @updated 2027-01-01T01:21:00+08:00
+ * @implementation 项目习惯优先于个人默认值，只在 SDK 消费原创消息后安排经授权的异步提炼。
+ * @updated 2027-01-01T01:48:00+08:00
  */
+import type { LearningState } from '#shared/memory/learning.js';
 import type { PersonalMemory } from '#shared/memory/personal.js';
 import { selectPersonalMemory, createPersonalMemoryService } from '#server/modules/memory/index.js';
 import { matchReasonSchema } from '#shared/run/memory.js';
@@ -34,8 +35,43 @@ export function bindRunMemory(
   store: AgentRunContext['store'],
   runId: string,
   projectId: string | null,
+  learning?: AgentRunContext['learning'],
 ) {
   return {
+    readLearning: projectId ? () => store.repos.memoryLearning.read(projectId) : undefined,
+    observe:
+      projectId && learning
+        ? (run: Run, messageId: string, signal: AbortSignal) => {
+            const { prompt: text, sessionId: session, id, createdAt } = run;
+            const current = () => {
+              const origin = store.get('sessions', session);
+              const message = store.get('messages', messageId);
+              return (
+                id === runId &&
+                projectId === run.projectId &&
+                origin.projectId === projectId &&
+                origin.status === 'active' &&
+                !origin.memoryDisabled &&
+                !origin.fork &&
+                !origin.origin &&
+                !origin.inheritedMessages?.length &&
+                !origin.agentRevisionId &&
+                message.role === 'user' &&
+                message.runId === id &&
+                message.sessionId === session &&
+                message.text === text &&
+                message.createdAt === createdAt
+              );
+            };
+            setImmediate(() => {
+              void learning.observe(
+                projectId,
+                { text, session, created: Date.parse(createdAt), current },
+                signal,
+              );
+            });
+          }
+        : undefined,
     readPersonal: projectId ? () => createPersonalMemoryService(store).read(projectId) : undefined,
     recordMemory: (memoryTrace: NonNullable<Run['memoryTrace']>) =>
       store.update('runs', runId, { memoryTrace }),
@@ -83,6 +119,8 @@ export async function startRunRuntimeSession(params: {
   turn: LiveTurnCoordinator;
   onTimeout: () => void;
   pluginHooks?: PluginRunHooks;
+  readLearning?: () => LearningState | null;
+  observe?: ReturnType<typeof bindRunMemory>['observe'];
   readPersonal?: () => PersonalMemory;
   recordMemory?: (trace: NonNullable<Run['memoryTrace']>) => void;
   signal: AbortSignal;
@@ -219,26 +257,45 @@ export async function startRunRuntimeSession(params: {
   const projectInstructions = loadRules ? projectInstructionContext(workingDirectory) : '';
   let trace: Run['memoryTrace'];
   let projectMemory = '';
+  const eligible =
+    !run.retryOf &&
+    !run.purpose &&
+    !run.scheduleMeta &&
+    !run.sideChat &&
+    !run.literalInitialPrompt &&
+    !run.channelRouteRevision &&
+    !run.agent &&
+    !run.advisor &&
+    !run.attachmentIds.length &&
+    !run.contextPaths.length &&
+    !run.extensions?.length &&
+    !hasSelectedSkill &&
+    run.prompt === inputText;
+  let learning: LearningState | null | undefined;
+  if (
+    !signal.aborted &&
+    !workspaceFree &&
+    !proposal &&
+    !run.memoryDisabled &&
+    !run.purpose &&
+    !run.scheduleMeta &&
+    !run.channelRouteRevision &&
+    !run.sideChat
+  ) {
+    try {
+      learning = params.readLearning?.();
+    } catch {
+      /* Skip unavailable optional storage. */
+    }
+  }
+  const observe = Boolean(learning?.route && eligible && promptMessageId && params.observe);
   const pluginPromptContext = await pluginHooks?.beforePromptAssemble(
     {
       inputText,
       resumeExisting,
       projectInstructions,
       taskText: run.prompt,
-      learn:
-        !run.retryOf &&
-        !run.purpose &&
-        !run.scheduleMeta &&
-        !run.sideChat &&
-        !run.literalInitialPrompt &&
-        !run.channelRouteRevision &&
-        !run.agent &&
-        !run.advisor &&
-        !run.attachmentIds.length &&
-        !run.contextPaths.length &&
-        !run.extensions?.length &&
-        !hasSelectedSkill &&
-        run.prompt === inputText,
+      learn: eligible && !learning?.route,
       onMemory: (value, included) => {
         projectMemory = included ?? '';
         trace = value;
@@ -246,17 +303,35 @@ export async function startRunRuntimeSession(params: {
     },
     signal,
   );
+  const context = {
+    run,
+    task: run.prompt,
+    projectMemory,
+    projectRules: () =>
+      loadRules ? projectInstructions : projectInstructionContext(workingDirectory),
+  };
+  const local = learning;
+  const learned = local?.choices.length
+    ? selectPersonalMemory({
+        ...context,
+        project: true,
+        read: () => ({
+          choices: local.choices,
+          revision: local.version,
+          projectRevision: 0,
+          enabled: true,
+        }),
+      })
+    : undefined;
   const personal =
     params.readPersonal && !signal.aborted && !workspaceFree && !proposal
-      ? selectPersonalMemory({
-          read: params.readPersonal,
-          run,
-          task: run.prompt,
-          projectMemory,
-          projectRules: () =>
-            loadRules ? projectInstructions : projectInstructionContext(workingDirectory),
-        })
+      ? selectPersonalMemory({ ...context, read: params.readPersonal, overrides: local?.choices })
       : undefined;
+  if (learned)
+    trace = {
+      ...(trace ?? { status: 'checked', entries: [], omitted: 0, sdkRead: false }),
+      learned: learned.trace,
+    };
   if (personal) {
     trace = {
       ...(trace ?? { status: 'checked', entries: [], omitted: 0, sdkRead: false }),
@@ -272,9 +347,14 @@ export async function startRunRuntimeSession(params: {
       }
     }
   };
+  const included =
+    learned?.body ||
+    personal?.body ||
+    trace?.status === 'legacy' ||
+    trace?.entries.some(({ reason }) => matchReasonSchema.safeParse(reason).success);
   turn.enqueueInitialPrompt(
     buildInitialPrompt({
-      personalContext: personal?.body,
+      personalContext: [learned?.body, personal?.body].filter(Boolean).join('\n') || undefined,
       pluginPromptContext,
       native,
       mode: run.mode,
@@ -298,10 +378,12 @@ export async function startRunRuntimeSession(params: {
     images,
     promptMessageId,
     run.literalInitialPrompt,
-    personal?.body ||
-      trace?.status === 'legacy' ||
-      trace?.entries.some(({ reason }) => matchReasonSchema.safeParse(reason).success)
-      ? () => record(true)
+    included || observe
+      ? () => {
+          if (included) record(true);
+          if (observe && promptMessageId && !signal.aborted)
+            params.observe?.(run, promptMessageId, signal);
+        }
       : undefined,
   );
   record(false);

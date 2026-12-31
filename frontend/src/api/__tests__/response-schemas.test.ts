@@ -1,7 +1,7 @@
 /**
  * @file 验证核心前端响应契约 Schema 对服务端真实载荷与兼容边界的解析行为。
- * @implementation 覆盖规则复核、个人偏好、Extension、AgentCard 与 ConfigInfo 结构化响应校验，确保历史存储或非表单约束载荷不被误拒。
- * @updated 2027-01-01T01:35:00+08:00
+ * @implementation 覆盖项目学习、规则复核、个人偏好、Extension、AgentCard 与 ConfigInfo 结构化响应校验，确保历史存储或非表单约束载荷不被误拒。
+ * @updated 2027-01-01T01:49:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -17,6 +17,7 @@ import { extensionMutationItemResponseSchema } from '@/use-query/extensions/use-
 import { lspDocumentHighlightSchema } from '@shared/lsp';
 import { PLUGIN_WS_SUBPROTOCOL, pluginWsTicketResponseSchema } from '@shared/plugins';
 import { lspDocumentHighlightsResponseSchema } from '../lsp';
+import { learningViewResponseSchema } from '../memory-learning';
 import { personalMemoryResponseSchema, personalPreviewResponseSchema } from '../personal-memory';
 import { ruleReviewPreviewResponseSchema, ruleReviewResultResponseSchema } from '../rule-review';
 import { configInfoSchema } from '../types';
@@ -713,6 +714,33 @@ test('rule review keeps extended evidence fields, rejecting duplicates and unkno
       ...result,
       findings: [{ ...result.findings[0], relation: 'write' }],
     }).success,
+    false,
+  );
+});
+
+test('project learning allows response metadata and rejects unknown behaviors', () => {
+  const item = {
+    choice: 'conclusion',
+    sessions: 2,
+    explicit: false,
+    expiresAt: 123,
+    signal: 'routine',
+    extra: 1,
+  };
+  const data = {
+    revision: 2,
+    enabled: true,
+    model: 'model',
+    route: 'a'.repeat(64),
+    reauthorize: false,
+    remaining: 3,
+    choices: [],
+    candidates: [item],
+    extra: 1,
+  };
+  assert.deepEqual(learningViewResponseSchema.parse(data), data);
+  assert.equal(
+    learningViewResponseSchema.safeParse({ ...data, choices: ['unsafe'] }).success,
     false,
   );
 });

@@ -1,7 +1,7 @@
 /**
  * @file 编排智能体运行生命周期、实时输入插入与取消控制。
- * @implementation 从原 server/infra/agent/agent.ts 拆分至 runs/runner；单次运行执行委托给 execute-run.ts。
- * @updated 2026-12-29T00:42:00-08:00
+ * @implementation 透传可选学习观察器到普通运行，保持侧聊隔离与现有取消策略。
+ * @updated 2027-01-01T01:48:00+08:00
  */
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '#shared/run/bash-execution.js';
@@ -26,6 +26,7 @@ import type { AttachmentImages, LiveInput, LiveRun, Runner } from './types.js';
 export type { AttachmentImages, LiveInput, Runner } from './types.js';
 
 export class AgentRunner implements Runner {
+  learning?: Runner['learning'];
   tickets?: RunMcpToolHost['tickets'];
   branchOrchestration?: RunMcpToolHost['branchOrchestration'];
   pluginLifecycle?: RunMcpToolHost['pluginLifecycle'];
@@ -76,6 +77,7 @@ export class AgentRunner implements Runner {
           })
         : executeAgentRun(
             {
+              learning: this.learning,
               store: this.store,
               permissions: this.permissions,
               files: this.files,

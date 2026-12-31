@@ -1,8 +1,10 @@
 /**
  * @file 宿主个人偏好与项目规则复核路由。
- * @implementation 组合个人偏好和规则复核，校验当前项目和请求，响应断开取消预览，保存前复核项目状态，禁止插件传入项目原文。
- * @updated 2027-01-01T01:34:00+08:00
+ * @implementation 组合个人偏好、项目学习与规则复核，保存前校验作用域和确认动作。
+ * @updated 2027-01-01T01:48:00+08:00
  */
+import { learningActionSchema } from '#shared/memory/learning.js';
+import type { MemoryLearning } from '#server/modules/memory/index.js';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import { savePersonalMemorySchema } from '#shared/memory/personal.js';
@@ -16,7 +18,10 @@ import type { RouteHandler } from '../types.js';
 export function createMemoryRoutes(
   deps: Parameters<typeof createProjectPreview>[0] &
     Parameters<typeof createReviewRoutes>[0] & {
-      store: Parameters<typeof createPersonalMemoryService>[0];
+      store: Parameters<typeof createPersonalMemoryService>[0] & {
+        repos: Pick<import('#server/store.js').Store['repos'], 'memoryLearning'>;
+      };
+      learning: MemoryLearning;
       isShuttingDown: () => boolean;
     },
   resolveProjectRoot: (id: string) => string | null,
@@ -31,7 +36,9 @@ export function createMemoryRoutes(
       parts[0] !== 'api' ||
       parts[1] !== 'projects' ||
       !projectId ||
-      (parts[3] !== 'personal-memory' && parts[3] !== 'memory-review')
+      (parts[3] !== 'personal-memory' &&
+        parts[3] !== 'memory-review' &&
+        parts[3] !== 'memory-learning')
     )
       return false;
     const check = () => {
@@ -39,6 +46,14 @@ export function createMemoryRoutes(
       if (!resolveProjectRoot(projectId)) throw new AppError('NOT_FOUND', '项目不存在。', 404);
     };
     check();
+    if (parts[3] === 'memory-learning') {
+      if (parts.length !== 4) return false;
+      if (method === 'GET') return json(res, deps.learning.read(projectId));
+      if (method !== 'PUT') return false;
+      const action = learningActionSchema.parse(await body(req, 4096));
+      check();
+      return json(res, deps.learning.apply(projectId, action));
+    }
     if (parts[3] === 'memory-review') return reviews(context);
     if (parts.length === 4 && method === 'GET') return json(res, service.read(projectId));
     if (parts.length === 4 && method === 'PUT') {
@@ -53,7 +68,13 @@ export function createMemoryRoutes(
         const result = await preview(projectId, signal);
         signal.throwIfAborted();
         check();
-        return json(res, result);
+        const local = deps.store.repos.memoryLearning.read(projectId)?.choices ?? [];
+        return json(
+          res,
+          local.length
+            ? { available: true, choices: [...new Set([...local, ...result.choices])] }
+            : result,
+        );
       });
     }
     return false;

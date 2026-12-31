@@ -1,7 +1,7 @@
 /**
  * @file 本轮项目及个人记忆的可核验证据。
- * @implementation 区分宿主组装与 SDK 输入流消费，只存受限原因、个人配置版本和项目指纹，不持久化记忆或触发词。
- * @updated 2027-01-01T01:21:00+08:00
+ * @implementation 项目学习与个人默认分开记版本和选项顺序，不存正文。
+ * @updated 2027-01-01T01:48:00+08:00
  */
 import { z } from 'zod';
 
@@ -20,6 +20,10 @@ const decisionSchema = z.strictObject({
   reason: z.union([matchReasonSchema, omissionReasonSchema, z.literal('covered')]),
 });
 
+const preferenceTrace = z.strictObject({
+  revision: z.int().nonnegative(),
+  entries: z.array(z.strictObject({ reason: z.enum(['default', 'covered', 'exception']) })).max(7),
+});
 export const memoryTraceSchema = z.strictObject({
   status: z.enum([
     'checked',
@@ -33,13 +37,7 @@ export const memoryTraceSchema = z.strictObject({
   entries: z.array(decisionSchema).max(64),
   omitted: z.int().nonnegative(),
   sdkRead: z.boolean(),
-  personal: z
-    .strictObject({
-      revision: z.int().nonnegative(),
-      entries: z
-        .array(z.strictObject({ reason: z.enum(['default', 'covered', 'exception']) }))
-        .max(7),
-    })
-    .optional(),
+  personal: preferenceTrace.optional(),
+  learned: preferenceTrace.optional(),
 });
 export type MemoryTrace = z.infer<typeof memoryTraceSchema>;

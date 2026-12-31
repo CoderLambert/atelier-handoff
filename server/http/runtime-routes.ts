@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
- * @implementation 按领域绑定宿主端口，个人偏好和规则复核先于通用项目路由匹配。
- * @updated 2027-01-01T01:34:00+08:00
+ * @implementation 个人偏好、项目学习及规则复核优先于通用项目路由。
+ * @updated 2027-01-01T01:48:00+08:00
  */
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
 import type {
@@ -81,8 +81,8 @@ import { createTextEnhancementRoutes } from './text-enhancement-routes.js';
 import { createVoiceRoutes } from './voice-routes.js';
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import type { RouteHandler } from './types.js';
-
 export function buildRuntimeRoutes(deps: {
+  learning: Parameters<typeof createMemoryRoutes>[0]['learning'];
   store: Store;
   projects: ProjectService;
   projectRoute: RouteHandler;

@@ -1,7 +1,7 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
- * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记至 v36 个人偏好迁移。
- * @updated 2027-01-01T01:21:00+08:00
+ * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记至 v37 项目学习迁移。
+ * @updated 2027-01-01T01:45:00+08:00
  */
 import SQLite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
@@ -72,17 +72,19 @@ import { applyBranchOrchestrationV22 } from './migrations/apply-branch-orchestra
 import { applyAstRulePreferences } from './migrations/apply-ast-rule-preferences.js';
 import { applyGitCommitReviews } from './migrations/apply-git-commit-reviews.js';
 import { applyPersonalMemory } from './migrations/apply-personal-memory.js';
+import { applyMemoryLearning } from './migrations/apply-memory-learning.js';
 import { ticketsRepository } from './repositories/tickets.js';
 import { pluginsRepository } from './repositories/plugins.js';
 import { branchOrchestrationRepository } from './repositories/branch-orchestration.js';
 import { createAstRulePreferencesRepository } from './repositories/ast-rule-preferences.js';
 import { createGitCommitReviewsRepository } from './repositories/git-commit-reviews.js';
 import { createPersonalMemoryRepository } from './repositories/personal-memory.js';
+import { createMemoryLearningRepository } from './repositories/memory-learning.js';
 
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
 
-export const LATEST_SCHEMA_VERSION = 36;
+export const LATEST_SCHEMA_VERSION = 37;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export function openWorkbenchDatabase(path: string) {
@@ -233,6 +235,7 @@ export function openWorkbenchDatabase(path: string) {
       },
     },
     { version: 36, apply: () => applyPersonalMemory(native.exec.bind(native)) },
+    { version: 37, apply: () => applyMemoryLearning(native.exec.bind(native)) },
   ];
   const repos = {
     appConfig: appConfigRepository(orm),
@@ -266,6 +269,7 @@ export function openWorkbenchDatabase(path: string) {
     astRulePreferences: createAstRulePreferencesRepository(orm),
     gitCommitReviews: createGitCommitReviewsRepository(orm),
     personalMemory: createPersonalMemoryRepository(orm),
+    memoryLearning: createMemoryLearningRepository(orm),
   };
   return {
     db,
