@@ -1,7 +1,7 @@
 /**
  * @file 注册 Skill 工具绑定、包脚本和运行选中的 MCP 工具。
- * @implementation 在调用期间与发现层共用连接及授权复核，通过统一 MCP 执行器接入绑定与外部工具，并为外部 MCP 生成语义工具名、清洗后 searchHint 及非共享只读注解。
- * @updated 2026-12-31T18:55:00+08:00
+ * @implementation 保留绑定和外部工具的来源与版本，与发现层共用授权复核，通过统一 MCP 执行器接入绑定与外部工具，并为外部 MCP 生成语义工具名、清洗后 searchHint 及非共享只读注解。
+ * @updated 2027-01-01T02:18:00+08:00
  */
 import { existsSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
@@ -43,6 +43,8 @@ export function registerSkillBindings(host: ExtensionToolHost, registration: Too
     new AppError('SKILL_TOOL_UNAVAILABLE', 'Skill 工具未授权、已变更或当前运行模式不可用。', 403);
   for (const [index, { skill, binding }] of skillBindings.entries()) {
     const toolName = `skill_tool_${index}_${binding.name}`;
+    const source = { sourceKind: 'skill', ownerId: skill.id, localName: binding.name } as const;
+    const revision = String(skill.version);
     const verifyBinding = () => {
       verifyCurrent();
       const current = getExtension(skill.id);
@@ -85,6 +87,8 @@ export function registerSkillBindings(host: ExtensionToolHost, registration: Too
             verifyBinding();
             return executeHttpBinding(binding, value, toolSignal(), verifyBinding);
           },
+          undefined,
+          { source, revision, access: 'read' },
         ),
       );
     } else if (binding.kind === 'command') {
@@ -129,6 +133,8 @@ export function registerSkillBindings(host: ExtensionToolHost, registration: Too
               throw new AppError('COMMAND_FAILED', `PDF 文本提取失败：${result.output}`);
             return result;
           },
+          undefined,
+          { source, revision, access: 'approval' },
         ),
       );
     } else {
@@ -162,10 +168,11 @@ export function registerSkillBindings(host: ExtensionToolHost, registration: Too
         unavailable();
         continue;
       }
+      const publicDescription = `Bound MCP tool ${initial.service.name}/${binding.tool}. ${initial.definition.description}`;
       mcpTools.push(
         custom(
           toolName,
-          `Bound MCP tool ${initial.service.name}/${binding.tool}. ${initial.definition.description} Input JSON Schema: ${JSON.stringify(initial.definition.inputSchema ?? {})}`,
+          `${publicDescription} Input JSON Schema: ${JSON.stringify(initial.definition.inputSchema ?? {})}`,
           { arguments: z.record(z.string(), z.unknown()) },
           ({ arguments: args }, id) =>
             invokeCheckedMcp(host, {
@@ -184,6 +191,13 @@ export function registerSkillBindings(host: ExtensionToolHost, registration: Too
                   throw bindingUnavailable();
               },
             }),
+          undefined,
+          {
+            source,
+            revision: revision + '.' + initial.service.version,
+            access: initial.grant.access,
+            publicDescription,
+          },
         ),
       );
     }
@@ -404,7 +418,8 @@ export function registerExtensionTools(host: ExtensionToolHost, registration: To
     for (const [toolIndex, selected] of server.allowedTools.entries()) {
       const definition = server.tools.find((tool) => tool.name === selected.name);
       if (!definition) continue;
-      const description = `${server.name}/${selected.name} — ${definition.description}
+      const publicDescription = `${server.name}/${selected.name} — ${definition.description}`;
+      const description = `${publicDescription}
 Input JSON Schema: ${JSON.stringify(definition.inputSchema ?? {})}`;
       mcpTools.push(
         custom(
@@ -432,6 +447,12 @@ Input JSON Schema: ${JSON.stringify(definition.inputSchema ?? {})}`;
             ...(selected.access === 'read' && !shared
               ? { annotations: { readOnlyHint: true } }
               : {}),
+          },
+          {
+            source: { sourceKind: 'external-mcp', ownerId: server.id, localName: selected.name },
+            revision: String(server.version),
+            publicDescription,
+            access: shared ? 'approval' : selected.access,
           },
         ),
       );

@@ -1,7 +1,7 @@
 /**
  * @file 核对工作台动作、LSP 工具与宿主 SDK 权限。
- * @implementation 真实注册器配合空执行器检查装配及裁剪，权限矩阵独立验证，避免将 SDK 能力误认为 Agent 工具。
- * @updated 2027-01-01T02:00:46+08:00
+ * @implementation 复用离线审计宿主，真实注册器配合空执行器检查装配及裁剪，权限矩阵独立验证，避免将 SDK 能力误认为 Agent 工具。
+ * @updated 2027-01-01T02:22:00+08:00
  */
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -30,7 +30,7 @@ function capture(register: (registration: ToolRegistration) => void) {
   register(registration);
   return registration.mcpTools.map((t) => ({ name: t.name, hasHandler: handlers.has(t) }));
 }
-function workbench(enabled: boolean, projectId: string | null) {
+export function createInventoryHost(enabled: boolean, projectId: string | null) {
   const host: RunMcpToolHost = {
     run: {
       id: 'inventory',
@@ -85,6 +85,11 @@ function workbench(enabled: boolean, projectId: string | null) {
     storage: '',
     executePackage: unexpected,
   };
+  return host;
+}
+
+function workbench(enabled: boolean, projectId: string | null) {
+  const host = createInventoryHost(enabled, projectId);
   return capture((registration) => registerWorkbenchActionTools(host, registration));
 }
 
