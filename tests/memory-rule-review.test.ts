@@ -1,8 +1,9 @@
 /**
  * @file 检验宿主规则复核的授权、快照一致性与非执行边界。
  * @implementation 使用本地结构化替身验证六种关系、来源绑定、失效、取消与敏感信息拒绝。
- * @updated 2027-01-01T01:31:00+08:00
+ * @updated 2027-01-01T01:42:00+08:00
  */
+import { EventEmitter, once } from 'node:events';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ruleReviewRequestSchema, ruleReviewResultSchema } from '#shared/memory/rule-review.js';
@@ -158,19 +159,19 @@ test('revalidate before and after review; no spend on stale, empty or sensitive 
 test('concurrent duplicates, aborted calls and late answers are not applied', async () => {
   const f = fixture();
   const { revision } = await f.preview();
-  const gate = Promise.withResolvers<void>();
-  const waiting = Promise.withResolvers<void>();
+  const gate = new EventEmitter();
+  const waiting = once(gate, 'started');
   const controller = new AbortController();
   f.config.answer = async () => {
-    waiting.resolve();
-    await gate.promise;
+    gate.emit('started');
+    await once(gate, 'release');
     return valid;
   };
   const request = f.analyze(revision, controller.signal);
-  await waiting.promise;
+  await waiting;
   await assert.rejects(f.analyze(revision));
   controller.abort();
-  gate.resolve();
+  gate.emit('release');
   await assert.rejects(request);
   await assert.rejects(f.analyze(revision, controller.signal));
   assert.equal(f.calls(), 1);
