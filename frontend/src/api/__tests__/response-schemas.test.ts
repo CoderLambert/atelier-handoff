@@ -1,7 +1,7 @@
 /**
  * @file 验证核心前端响应契约 Schema 对服务端真实载荷与兼容边界的解析行为。
- * @implementation 覆盖个人偏好、Extension、AgentCard 与 ConfigInfo 结构化响应校验，确保历史存储或非表单约束载荷不被误拒。
- * @updated 2027-01-01T01:19:00+08:00
+ * @implementation 覆盖规则复核、个人偏好、Extension、AgentCard 与 ConfigInfo 结构化响应校验，确保历史存储或非表单约束载荷不被误拒。
+ * @updated 2027-01-01T01:35:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -18,6 +18,7 @@ import { lspDocumentHighlightSchema } from '@shared/lsp';
 import { PLUGIN_WS_SUBPROTOCOL, pluginWsTicketResponseSchema } from '@shared/plugins';
 import { lspDocumentHighlightsResponseSchema } from '../lsp';
 import { personalMemoryResponseSchema, personalPreviewResponseSchema } from '../personal-memory';
+import { ruleReviewPreviewResponseSchema, ruleReviewResultResponseSchema } from '../rule-review';
 import { configInfoSchema } from '../types';
 import {
   attachmentResponseSchema,
@@ -671,6 +672,47 @@ test('personal preferences preserve response extensions and reject unknown behav
   );
   assert.equal(
     personalPreviewResponseSchema.safeParse({ ...preview, available: 0 }).success,
+    false,
+  );
+});
+
+test('rule review keeps extended evidence fields, rejecting duplicates and unknown judgments', () => {
+  const revision = '4'.repeat(64);
+  const item = {
+    id: 'e1',
+    source: 'AGENTS.md',
+    scope: 'project',
+    kind: 'project',
+    paths: [],
+    line: 2,
+    excerpt: 'Use npm.',
+    extra: 42,
+  };
+  const preview = {
+    revision,
+    partial: false,
+    sensitive: false,
+    model: 'default',
+    evidence: [item],
+    extra: 1,
+  };
+  const result = {
+    revision,
+    suggestion: 'Use npm.',
+    findings: [{ evidenceId: 'e1', relation: 'duplicate', explanation: 'same tool', extra: 42 }],
+    extra: 1,
+  };
+  assert.deepEqual(ruleReviewPreviewResponseSchema.parse(preview), preview);
+  assert.deepEqual(ruleReviewResultResponseSchema.parse(result), result);
+  assert.equal(
+    ruleReviewPreviewResponseSchema.safeParse({ ...preview, evidence: [item, item] }).success,
+    false,
+  );
+  assert.equal(
+    ruleReviewResultResponseSchema.safeParse({
+      ...result,
+      findings: [{ ...result.findings[0], relation: 'write' }],
+    }).success,
     false,
   );
 });

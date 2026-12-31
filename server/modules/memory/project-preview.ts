@@ -1,7 +1,7 @@
 /**
- * @file 只读预览项目工作台中可选的通用偏好。
+ * @file 为只读项目记忆预览及规则顾问提供插件授权检查。
  * @implementation 复核指定插件的信任摘要和项目启用状态，旧条目只输出宿主能识别的目录 ID。
- * @updated 2027-01-01T01:20:00+08:00
+ * @updated 2027-01-01T01:33:00+08:00
  */
 import { z } from 'zod';
 import { projectMemoryPluginId } from '#shared/run/memory.js';
@@ -23,25 +23,45 @@ export function previewChoices(raw: unknown): PersonalPreview {
   return { available: true, choices: [...choices] };
 }
 
+type Installed = NonNullable<ReturnType<PluginLifecycleService['getInstalled']>>;
+type Preferences = ReturnType<PluginLifecycleService['readPreferences']>;
+
+export function approvedProjectMemoryDigest(
+  lifecycle: {
+    getInstalled(
+      id: string,
+    ):
+      | Pick<
+          Installed,
+          'id' | 'packageDigest' | 'trustLevel' | 'trustedApprovedDigest' | 'grantedPermissions'
+        >
+      | undefined;
+    readPreferences(): Pick<Preferences, 'allowTrustedHostPlugins'>;
+    isEnabled: PluginLifecycleService['isEnabled'];
+  },
+  projectId: string,
+) {
+  const item = lifecycle.getInstalled(projectMemoryPluginId);
+  if (
+    !item?.packageDigest ||
+    item.id !== projectMemoryPluginId ||
+    item.trustLevel !== 'trusted-host' ||
+    item.trustedApprovedDigest !== item.packageDigest ||
+    !item.grantedPermissions.includes('backend-worker') ||
+    !lifecycle.readPreferences().allowTrustedHostPlugins ||
+    !lifecycle.isEnabled(projectMemoryPluginId, projectId)
+  )
+    return;
+  return item.packageDigest;
+}
+
 export function createProjectPreview(deps: {
   pluginLifecycle: PluginLifecycleService;
   externalPluginWorkerHost?: ExternalPluginWorkerHost;
 }) {
   const { pluginLifecycle: lifecycle, externalPluginWorkerHost: host } = deps;
   return async (projectId: string, signal: AbortSignal): Promise<PersonalPreview> => {
-    const approvedDigest = () => {
-      const item = lifecycle.getInstalled(projectMemoryPluginId);
-      if (
-        !item?.packageDigest ||
-        item.trustLevel !== 'trusted-host' ||
-        item.trustedApprovedDigest !== item.packageDigest ||
-        !item.grantedPermissions.includes('backend-worker') ||
-        !lifecycle.readPreferences().allowTrustedHostPlugins ||
-        !lifecycle.isEnabled(item.id, projectId)
-      )
-        return;
-      return item.packageDigest;
-    };
+    const approvedDigest = () => approvedProjectMemoryDigest(lifecycle, projectId);
     const expectedDigest = approvedDigest();
     const unavailable = { available: false, choices: [] };
     if (!host || !expectedDigest || signal.aborted) return unavailable;

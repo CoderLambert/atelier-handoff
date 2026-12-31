@@ -1,8 +1,9 @@
 /**
  * @file 定义宿主暴露给插件的共享 UI 原语、代码编辑器与文件查看器注册契约。
- * @implementation 描述 DiffBlock、CodeViewer、CodeEditor、SchemaViewer、FilePreview、LogStreamViewer 及基础控件的 Props 契约。
- * @updated 2026-12-30T08:22:00-08:00
+ * @implementation 描述 DiffBlock、CodeViewer、CodeEditor、SchemaViewer、FilePreview、LogStreamViewer 及可选宿主规则顾问的 Props 契约。
+ * @updated 2027-01-01T01:34:00+08:00
  */
+import type { RuleReviewProps } from '#shared/memory/rule-review.js';
 import type { AstFixStep } from '#shared/code-actions/ast-fix.js';
 import type { LspDiagnostic, LspLocation, LspRange, LspTextEdit } from '#shared/lsp/index.js';
 
@@ -166,6 +167,7 @@ export interface AtelierHostButtonProps {
   readonly className?: string;
   readonly title?: string;
   readonly 'aria-label'?: string;
+  readonly 'aria-pressed'?: boolean;
   readonly onClick?: (event: unknown) => void;
   readonly children?: unknown;
 }
@@ -364,6 +366,7 @@ export interface AtelierHostLogStreamViewerProps {
 }
 
 export interface AtelierHostUiPrimitives {
+  readonly RuleReview?: (props: RuleReviewProps) => unknown;
   readonly DiffBlock: (props: AtelierHostDiffBlockProps) => unknown;
   readonly CodeViewer: (props: AtelierHostCodeViewerProps) => unknown;
   readonly CodeEditor: (props: AtelierHostCodeEditorProps) => unknown;

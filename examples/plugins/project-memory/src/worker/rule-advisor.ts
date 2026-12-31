@@ -1,7 +1,7 @@
 /**
  * @file 对照项目记忆、规则和本地 Skill 的只读证据排序。
- * @implementation 有界词项匹配只提示可能的关系；保留路径与行号，排除自身、代码块与敏感片段。
- * @updated 2026-12-31T23:54:00+08:00
+ * @implementation 有界词项匹配要求短标识符按整词命中，仅提示可能的关系；保留路径与行号，排除自身、代码块与敏感片段。
+ * @updated 2027-01-01T01:36:00+08:00
  */
 import {
   ruleAdviceSchema,
@@ -78,7 +78,10 @@ function compare(draft: string, title: string) {
     for (const clause of text.split(/[。；;，,!?！？]|\.\s/u)) {
       const part = clause.trim();
       if (!part) continue;
-      const shared = keywords.filter((t) => part.includes(t));
+      const identifiers = new Set(part.match(/[a-z0-9_.-]+/gu) ?? []);
+      const shared = keywords.filter((t) =>
+        /^[a-z0-9_.-]+$/u.test(t) ? identifiers.has(t) : part.includes(t),
+      );
       const embedded = target.length >= 4 && part.includes(target);
       const opposite =
         negative.test(target) !== negative.test(part) &&
@@ -88,7 +91,7 @@ function compare(draft: string, title: string) {
       if (
         embedded ||
         shared.length >= 2 ||
-        shared.some((t) => t.length >= 5 && /^[a-z0-9_.-]+$/iu.test(t))
+        shared.some((t) => t.length >= 3 && /^[a-z][a-z0-9_.-]+$/iu.test(t))
       )
         score = Math.max(score, (embedded ? 80 : 0) + shared.length * 10);
     }
