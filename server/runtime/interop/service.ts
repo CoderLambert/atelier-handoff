@@ -1,12 +1,16 @@
 /**
  * @file 组合显式启用的原生引擎及只读能力探测。
- * @implementation 启动时固定本机可执行文件与配置身份，按项目查询可见模型。探测不创建会话，取消和关停时回收所有短连接。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 启动时分开固定 Codex 与 ACP 的配置身份，限制探测并发，仅传递公开能力，取消及关闭回收短连接。
+ * @updated 2027-01-01T03:19:21+08:00
  */
 import { isAbsolute } from 'node:path';
 import { fingerprint } from '#server/infra/attachments/files.js';
 import { peerReader } from '#server/infra/agent/interop-channel/peer.js';
 import {
+  createAcpFactory,
+  acpProfileId,
+  inspectAcp,
+  createDispatchHost,
   createCodexFactory,
   probeCodex,
   lspTools,
@@ -22,6 +26,7 @@ function configured(enabled: boolean): CodexProfile | undefined {
     return;
   return {
     executable,
+    pluginReads: process.env.ATELIER_CODEX_PLUGINS === '1',
     profileId: fingerprint(JSON.stringify([executable, home, HOME])),
     env: { HOME, CODEX_HOME: home, PATH: '/usr/bin:/bin' },
   };
@@ -41,9 +46,21 @@ export function unavailable(engine: InteropEngine['engine'], reason: string): In
 
 export function createInteropRuntime(enabled: boolean) {
   const profile = configured(enabled);
-  const factories: EngineFactories = profile ? { codex: createCodexFactory(profile) } : {};
+  const { ATELIER_ACP_BIN: executable, ATELIER_ACP_HOME: home } = process.env;
+  const acp =
+    enabled && executable && home && isAbsolute(executable) && isAbsolute(home)
+      ? {
+          executable,
+          home,
+          profileId: fingerprint(JSON.stringify([acpProfileId, executable, home])),
+        }
+      : undefined;
+  const factories: EngineFactories = {
+    ...(profile && { codex: createCodexFactory(profile) }),
+    ...(acp && { acp: createAcpFactory({ ...acp, createDispatchHost }) }),
+  };
   const shutdown = new AbortController();
-  const pending = new Set<Promise<string[]>>();
+  const pending = new Set<Promise<unknown>>();
   async function inspect(
     cwd: string,
     signal: AbortSignal,
@@ -68,6 +85,7 @@ export function createInteropRuntime(enabled: boolean) {
         approvalModes: ['readonly', 'approval'],
         nativePolicy: 'read_only',
         capabilities: { resume: true, steer: true, approvals: true, mcp: ['stdio'] },
+        pluginReads: root && profile.pluginReads === true,
         tools: [...(root ? lspTools : []), ...(terminal ? terminalTools : [])],
       };
     } catch (error) {
@@ -91,6 +109,37 @@ export function createInteropRuntime(enabled: boolean) {
   return {
     factories,
     profileId: profile?.profileId,
+    acpProfileId: acp?.profileId,
+    async inspectAcp(signal: AbortSignal, root: boolean): Promise<InteropEngine> {
+      if (!acp) return unavailable('acp', 'disabled');
+      if (!root) return unavailable('acp', 'unsupported_scope');
+      if (pending.size >= 4) return unavailable('acp', 'busy');
+      const task = inspectAcp(
+        acp,
+        AbortSignal.any([signal, shutdown.signal, AbortSignal.timeout(15000)]),
+      );
+      pending.add(task);
+      const {
+        engine,
+        available,
+        reason,
+        models,
+        approvalModes,
+        nativePolicy,
+        tools,
+        capabilities,
+      } = await task.finally(() => pending.delete(task));
+      return {
+        engine,
+        available,
+        reason,
+        models,
+        approvalModes,
+        nativePolicy,
+        tools,
+        capabilities,
+      };
+    },
     inspect,
     async close() {
       shutdown.abort();

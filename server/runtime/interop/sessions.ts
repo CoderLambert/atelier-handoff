@@ -1,7 +1,7 @@
 /**
  * @file 按当前项目和受控引擎创建会话并读取可用目标。
- * @implementation 只在原会话创建事务内写入绑定和模型。查询及异步探测完成后复核项目、工作树与会话归属。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 按引擎独立探测与校验配置归属，在原会话事务内写入绑定和模型，异步后复核项目与工作树。
+ * @updated 2027-01-01T03:19:21+08:00
  */
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
 import { AppError } from '#shared/errors.js';
@@ -72,12 +72,19 @@ export function interopSessions(deps: SessionPorts) {
     const terminal =
       deps.terminals.capabilities().supported &&
       deps.pluginLifecycle.isEnabled('atelier.terminal', projectId);
-    const codex =
+    const root = !selected?.scope.worktreeId;
+    const [codex, acp] = await Promise.all([
       selected?.engine === 'codex' &&
       interop.profileId &&
       store.interop.binding(selected.sessionId)?.profileId !== interop.profileId
         ? unavailable('codex', 'profile_changed')
-        : await interop.inspect(cwd, signal, terminal, !selected?.scope.worktreeId);
+        : interop.inspect(cwd, signal, terminal, root),
+      selected?.engine === 'acp' &&
+      interop.acpProfileId &&
+      store.interop.binding(selected.sessionId)?.profileId !== interop.acpProfileId
+        ? unavailable('acp', 'profile_changed')
+        : interop.inspectAcp(signal, root),
+    ]);
     signal.throwIfAborted();
     if (project(projectId).path !== path) stale();
     const latest = sessionId ? target(projectId, sessionId) : undefined;
@@ -102,12 +109,13 @@ export function interopSessions(deps: SessionPorts) {
         ...(deps.nativeExecution ? ['trusted' as const] : []),
       ],
     };
-    return { engines: [claude, codex, unavailable('acp', 'disabled')], target: latest };
+    return { engines: [claude, codex, acp], target: latest };
   }
   async function create(input: InteropCreate, signal: AbortSignal) {
     const { projectId, engine, draftId } = input;
     const { path } = project(projectId);
     const external = engine !== 'claude';
+    const profileId = engine === 'acp' ? interop.acpProfileId : interop.profileId;
     const choice = external
       ? (await inspect(projectId, undefined, signal)).engines.find((e) => e.engine === engine)
       : undefined;
@@ -123,7 +131,7 @@ export function interopSessions(deps: SessionPorts) {
           external &&
           !store.interop.createBinding({
             engine,
-            profileId: interop.profileId,
+            profileId,
             sessionId: created.id,
             scope: requireConsumerWorkspace(store, created.id, projectId),
             generation: 0,
@@ -146,7 +154,7 @@ export function interopSessions(deps: SessionPorts) {
     if (
       current.engine !== engine ||
       (model && saved.draft.model !== model) ||
-      (external && store.interop.binding(session.id)?.profileId !== interop.profileId)
+      (external && store.interop.binding(session.id)?.profileId !== profileId)
     )
       throw new AppError('IDEMPOTENCY_CONFLICT', '草稿编号已被使用。', 409);
     return { target: current };

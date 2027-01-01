@@ -1,8 +1,9 @@
 /**
  * @file 提供同项目会话的受控委派、消息和终态查询。
- * @implementation 信封只含显式数据。按当前主运行查找持久所有者，独立审批并限制一层、单轮和消息预算。
- * @updated 2027-01-01T02:57:00+08:00
+ * @implementation 模型操作按实时主运行和任务代次验证，向用户端口单独提供调度器归属校验与取消。
+ * @updated 2027-01-01T03:22:44+08:00
  */
+import type { Options } from './ports.js';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { AppError, type RunEvent } from '#shared/types.js';
@@ -20,7 +21,6 @@ import {
 import { createScheduler } from './scheduler.js';
 import {
   collaborationInputs as inputs,
-  type Options,
   type Task,
   type CollaborationCall,
   type Action,
@@ -266,6 +266,9 @@ export function createCollaboration(options: Options) {
     return receipt(lookup(call, taskId, 'cancel').task);
   }
   return {
+    busy: scheduler.busy,
+    assignment: scheduler.assignment,
+    stopOwned: scheduler.stopOwned,
     list,
     delegate,
     send,

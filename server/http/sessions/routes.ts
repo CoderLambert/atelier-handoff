@@ -1,7 +1,7 @@
 /**
  * @file 注册会话读取、生命周期、消息与附件路由。
- * @implementation 先处理列表和分支创建，再验证会话就绪后将子路径交给各自适配器。
- * @updated 2026-12-07T06:06:00-06:00
+ * @implementation 校验会话就绪和归属后仅投影绑定的引擎种类，原生线程和配置留在服务端。
+ * @updated 2027-01-01T03:19:21+08:00
  */
 import { z } from 'zod';
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
@@ -128,8 +128,10 @@ export function createSessionRoutes({
         ? await worktrees.sessionWorkspace(records.session, scope)
         : undefined;
       store.get('sessions', id);
+      const engine = store.repos.interop.binding(id)?.engine;
       return json(res, {
         ...records,
+        ...(engine && { session: { ...records.session, engine } }),
         project: project ?? null,
         ...(workspace ? { workspace } : {}),
         ...(!scope || store.sideChats.get(id) ? { canFork: false } : {}),

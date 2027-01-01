@@ -1,7 +1,7 @@
 /**
  * @file 定义单个可信连接与工具派发器的服务端端口。
- * @implementation 引擎身份、目录、权限和记录器由运行时注入，传输侧只持有调用、取消和断开入口。
- * @updated 2027-01-01T02:24:43+08:00
+ * @implementation 在可信端注入连接、工具授权、只读目标回信资格与独立审批，不接收模型声明的角色。
+ * @updated 2027-01-01T03:22:44+08:00
  */
 import { z } from 'zod';
 import { engineBindingSchema, identifier } from '#shared/sessions/interop/binding.js';
@@ -64,6 +64,8 @@ export interface DispatchHost {
     args: Record<string, unknown>,
     context: ToolExecutionContext,
   ): Promise<string>;
+  /** True only for the main thread of the current confirmed read-only delegation. */
+  hasReplyGrant?(): boolean;
   /** Only select 'handler' for audited tools that already enforce host.approve before their side effect. */
   prepareApproval?(
     tool: ToolDescriptor,

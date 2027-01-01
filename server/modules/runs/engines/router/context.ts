@@ -1,7 +1,7 @@
 /**
  * @file 为可信外部引擎工厂提供单轮工作区与受控工具宿主。
- * @implementation 请求信号按异步上下文隔离，执行与审批后复查代次、授权、目录和插件开关，仅接入已提供的服务。
- * @updated 2027-01-01T02:46:00+08:00
+ * @implementation 外部引擎按代次绑定协作工具和逐次审批，沿用插件开关、工作区及取消状态复核。
+ * @updated 2027-01-01T03:22:44+08:00
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { pluginServices } from '#server/modules/runs/runner/plugin-services.js';
@@ -108,6 +108,7 @@ export function createEngineContext(
         storage: store.directory,
         executePackage: unsupported,
         lsp: ctx.lsp,
+        collaboration: ctx.collaboration?.(run, binding.engine, approve),
         terminals: ctx.terminals,
       };
     },

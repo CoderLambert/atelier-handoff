@@ -1,8 +1,9 @@
 /**
  * @file 注册受控引擎发现及会话创建接口。
- * @implementation 复用本机配对与写入令牌门禁，严格解析请求，客户端断开时取消探测。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 在配对与令牌门禁内提供引擎探测、会话创建及独立协作查询和取消路由。
+ * @updated 2027-01-01T03:24:58+08:00
  */
+import { createCollaborationRoutes } from './collaboration.js';
 import { z } from 'zod';
 import { identifier } from '#shared/sessions/interop/binding.js';
 import {
@@ -17,6 +18,7 @@ import type { RouteHandler } from '../types.js';
 
 const query = z.strictObject({ projectId: identifier, sessionId: identifier.optional() });
 export function createInteropRoutes(sessions: {
+  collaboration: Parameters<typeof createCollaborationRoutes>[0];
   inspect(
     projectId: string,
     sessionId: string | undefined,
@@ -24,8 +26,11 @@ export function createInteropRoutes(sessions: {
   ): Promise<z.infer<typeof interopEnginesSchema>>;
   create(input: InteropCreate, signal: AbortSignal): Promise<z.infer<typeof interopCreatedSchema>>;
 }): RouteHandler {
-  return async ({ url, res, req, method }) => {
+  const collaboration = createCollaborationRoutes(sessions.collaboration);
+  return async (context) => {
+    const { url, res, req, method } = context;
     if (!url.pathname.startsWith('/api/interop/')) return false;
+    if (url.pathname.startsWith('/api/interop/collaboration')) return collaboration(context);
     const controller = new AbortController();
     const cancel = () => controller.abort();
     res.once('close', cancel);

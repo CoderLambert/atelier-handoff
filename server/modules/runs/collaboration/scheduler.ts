@@ -1,14 +1,15 @@
 /**
  * @file 将委派队列接到现有消息运行、执行槽与停止控制。
- * @implementation 保留用户队列优先权，在创建目标运行的同一事务认领，按确切回执关联终态，超时只停止所属任务。
- * @updated 2027-01-01T02:57:00+08:00
+ * @implementation 只按当前调度任务与真实回执确认子运行身份及用户取消归属，保留执行槽、队列和超时清理。
+ * @updated 2027-01-01T03:22:44+08:00
  */
+import type { Options } from './ports.js';
 import { isDeepStrictEqual } from 'node:util';
 import { AppError, activeStatuses, type RunEvent } from '#shared/types.js';
 import { ResourceScope } from '#server/infra/lifecycle/resource-scope.js';
 import { checkFiles, bindClaude, deny, verify, type participant } from './policy.js';
 import { reserve } from './reservation.js';
-import type { Options, Grant, Owner, Envelope } from './types.js';
+import type { Grant, Owner, Envelope } from './types.js';
 
 type Job = {
   owner: Owner;
@@ -199,6 +200,23 @@ export function createScheduler(options: Options) {
       return closed;
     },
     receipt,
+    assignment(runId: string, sessionId: string) {
+      for (const job of jobs.values()) {
+        if (
+          job.owner.targetSessionId === sessionId &&
+          !job.stopping &&
+          Date.parse(job.grant.content.deadline) > Date.now() &&
+          receipt(job.owner) === runId
+        )
+          return job.owner;
+      }
+    },
+    stopOwned(projectId: string, sessionId: string, taskId: string) {
+      const job = jobs.get(taskId);
+      if (!job || job.owner.sourceSessionId !== sessionId || job.owner.projectId !== projectId)
+        deny();
+      cancel(job, 'cancelled');
+    },
     busy: (sessionId: string) =>
       messageQueue.hasPending(sessionId) ||
       execution.sameSessionRunning(sessionId) ||

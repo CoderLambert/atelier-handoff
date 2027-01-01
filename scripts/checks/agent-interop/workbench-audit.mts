@@ -1,8 +1,9 @@
 /**
  * @file 核对工作台动作、LSP 工具与宿主 SDK 权限。
- * @implementation 真实注册器配合离线宿主检查五项必需 LSP 工具和工作台动作的装配及裁剪，独立验证 SDK 权限矩阵。
- * @updated 2027-01-01T02:40:18+08:00
+ * @implementation 核对工作台动作、LSP 处理器、协作父子角色与关闭时的内置工具注册结果，以及 SDK 权限矩阵。
+ * @updated 2027-01-01T03:22:44+08:00
  */
+import { buildRunToolCatalog } from '#server/modules/runs/capabilities/catalog/index.js';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { allWorkbenchActions } from '#shared/actions/index.js';
@@ -178,6 +179,43 @@ export function auditWorkbench() {
     captured,
     diagnostics.map((d) => d.name),
   );
+  const expected = [
+    'agent_list',
+    'agent_delegate',
+    'agent_send',
+    'agent_status',
+    'agent_wait',
+    'agent_result',
+    'agent_cancel',
+  ];
+  const reply = ['agent_send', 'agent_status', 'agent_result'];
+  function collaborationTools(mode: 'parent' | 'child' | 'off') {
+    const host = createInventoryHost(true, 'inventory');
+    host.allowed = (capability) => capability === 'read';
+    if (mode === 'parent') host.run.mode = 'edit';
+    if (mode !== 'off')
+      host.collaboration = {
+        can: (action) => mode === 'parent' || reply.includes('agent_' + action),
+        invoke: unexpected,
+      };
+    return [...buildRunToolCatalog(host).tools.values()].flatMap(({ descriptor, handler }) => {
+      const { publicName: name, source, access } = descriptor;
+      if (!expected.includes(name) && source.ownerId !== 'atelier.collaboration') return [];
+      if (
+        source.ownerId !== 'atelier.collaboration' ||
+        source.sourceKind !== 'builtin' ||
+        source.localName !== name ||
+        access !==
+          (['agent_delegate', 'agent_send', 'agent_cancel'].includes(name) ? 'approval' : 'read')
+      )
+        failures.push({ owner: 'collaboration', name, reason: 'policy-mismatch' });
+      return [{ name, hasHandler: typeof handler === 'function', access }];
+    });
+  }
+  const collaboration = collaborationTools('parent');
+  verify('collaboration', collaboration, expected);
+  verify('collaboration:reply', collaborationTools('child'), reply);
+  verify('collaboration:off', collaborationTools('off'), []);
   const sdk = Object.entries(PLUGIN_CAPABILITY_MATRIX).map(([id, descriptor]) => {
     const context = {
       pluginId: 'community.inventory',
@@ -216,5 +254,5 @@ export function auditWorkbench() {
       invocation: 'unverified',
     };
   });
-  return { actions, sdk, diagnostics, failures };
+  return { actions, sdk, diagnostics, collaboration, failures };
 }
