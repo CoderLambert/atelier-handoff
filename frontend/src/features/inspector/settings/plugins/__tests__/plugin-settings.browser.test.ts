@@ -1,7 +1,7 @@
 /**
  * @file 验证三段式 ActivityRail 双语义高亮与「设置 → 工作台插件」管理页交互。
- * @implementation 通过 Playwright component project 与回环服务测试主视图 aria-current vs 右侧工具 aria-pressed 语义隔离、设置页插件开关实时联动左栏、核心模块锁定及 409 CONFIRMATION_REQUIRED 二次确认弹窗。
- * @updated 2026-12-30T23:59:00+08:00
+ * @implementation 通过 Playwright component project 与回环服务测试主视图 aria-current vs 右侧工具 aria-pressed 语义隔离、设置页插件开关实时联动左栏、核心模块锁定、409 二次确认弹窗及 Orca 卡片本机安装预览。
+ * @updated 2027-01-01T02:14:31+08:00
  */
 import {
   applyPluginPreferencePatch,
@@ -106,6 +106,13 @@ test('three-group ActivityRail isolates main-view aria-current from right-panel 
         });
         return;
       }
+      if (url.pathname === '/api/plugins/external/preview' && req.method === 'POST') {
+        expect(await readJsonBody(req)).toEqual({ source: 'local:orca/draw' });
+        sendJsonResponse(res, 404, {
+          error: { code: 'ORCA_PACKAGE_NOT_FOUND', message: 'Missing package' },
+        });
+        return;
+      }
       if (url.pathname === '/api/schedules') {
         sendJsonResponse(res, 200, { items: [] });
         return;
@@ -174,6 +181,15 @@ test('three-group ActivityRail isolates main-view aria-current from right-panel 
       () => !document.querySelector('button[data-plugin-id="atelier.terminal"]'),
     );
     expect(patches.some((p) => p.pluginId === 'atelier.terminal' && p.confirm === true)).toBe(true);
+    await expect(page.locator('[data-orca-plugin]')).toHaveCount(3);
+    await page.locator('[data-install-orca-plugin="orca.excalidraw"]').click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('heading')).toContainText('Excalidraw');
+    await expect(dialog.getByRole('tablist')).toHaveCount(0);
+    await expect(dialog.getByRole('alert')).toContainText(
+      'node --import tsx scripts/orca/build.mts',
+    );
+    await expect(dialog.locator('[data-single-confirm-install]')).toBeDisabled();
     expect(mounted.pageErrors).toEqual([]);
   } finally {
     await mounted.close();

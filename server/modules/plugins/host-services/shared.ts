@@ -1,7 +1,7 @@
 /**
  * @file 宿主插件能力适配器的共享路径解析、安全断言与原子写入辅助函数。
  * @implementation 提供项目根目录解析、非根路径与 .claude 顶层保护断言、资源作用域匹配以及 O_NOFOLLOW 临时文件原子写入，供 plugin-host 各子适配器复用。
- * @updated 2026-12-26T07:25:00-06:00
+ * @updated 2027-01-01T03:05:03+08:00
  */
 import { realpath } from 'node:fs/promises';
 import { relative, sep } from 'node:path';
@@ -60,9 +60,14 @@ export function assertNotTopLevelClaudeDir(relPath: string): void {
   }
 }
 
-export async function atomicWriteNoFollow(targetPath: string, payload: Buffer): Promise<void> {
+export async function atomicWriteNoFollow(
+  targetPath: string,
+  payload: Buffer,
+  createOnly = false,
+): Promise<void> {
   await atomicWriteRegularFileNoFollow(targetPath, payload, {
     mode: 0o600,
     tempPrefix: '.atelier-plugin-tmp',
+    createOnly,
   });
 }

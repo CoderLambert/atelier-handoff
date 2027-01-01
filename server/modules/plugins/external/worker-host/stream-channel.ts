@@ -1,11 +1,13 @@
 /**
  * @file 外部插件 Tier 2 多路复用流式通道控制器。
- * @implementation 负责 trusted-host 权限校验、stream.open 建连、256 KiB Credit 窗口 ack 确认与 stream.cancel 取消。
- * @updated 2026-12-26T00:46:00-08:00
+ * @implementation 建连前后复核受信权限和进程版本，负责 stream.open 建连、256 KiB Credit 窗口 ack 确认与 stream.cancel 取消。
+ * @updated 2027-01-01T03:08:55+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
 import {
+  assertWorkerRevision,
+  assertWorkerMethodOrigin,
   sendSafe,
   type ActiveWorker,
   type ActiveWorkerStream,
@@ -47,7 +49,17 @@ export function createWorkerStreamChannel(options: {
       throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
     }
 
+    assertWorkerMethodOrigin(lifecycle, pluginId, request.method);
     const worker = await ensureWorker(pluginId, normalizedProjectId);
+    const latest = assertWorkerRevision(lifecycle, pluginId, normalizedProjectId, worker);
+    if (
+      !worker.isTier2 ||
+      latest.trustLevel !== 'trusted-host' ||
+      latest.packageDigest !== record.packageDigest ||
+      latest.installDir !== record.installDir
+    )
+      throw new AppError('PLUGIN_PACKAGE_CHANGED', '插件流式通道版本已变更，请重试。', 409);
+    assertWorkerMethodOrigin(lifecycle, pluginId, request.method);
     const streamId = request.streamId?.trim() || `stream-${randomUUID()}`;
     if (worker.streams.has(streamId)) {
       throw new AppError('INVALID_INPUT', `流标识符「${streamId}」已处于打开状态。`, 409);

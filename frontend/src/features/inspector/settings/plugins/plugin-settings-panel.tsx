@@ -1,7 +1,7 @@
 /**
  * @file 渲染「设置 → 工作台插件」管理面板。
  * @implementation 编排作用域切换与插件分组，委托 usePluginSettingsActions 与 settings-panel/* 子组件渲染卡片与弹窗。
- * @updated 2026-12-26T06:33:00-08:00
+ * @updated 2027-01-01T03:07:32+08:00
  */
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import type { ExternalPluginPreviewResponse } from '@shared/plugins';
@@ -211,6 +211,8 @@ export function PluginSettingsPanel() {
       )}
 
       <ExternalPluginsSection
+        projects={projects}
+        activeProjectId={activeProjectId}
         externalPlugins={buckets.external}
         installedCount={installed.length}
         installedById={installedById}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Orca 插件发现与接入"
+  short_description: "搜索官方和社区 Orca 插件，核验权限并指导在 Atelier 或 Orca 中安装"
+  default_prompt: "用 $orca-plugin-finder 找到适合我当前工作的 Orca 插件，说明可用范围、权限和安装步骤。"

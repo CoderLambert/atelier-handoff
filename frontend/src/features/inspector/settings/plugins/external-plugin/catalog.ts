@@ -1,13 +1,22 @@
 /**
  * @file 外部插件官方示例目录与错误格式化工具。
- * @implementation 定义官方示例插件清单（OFFICIAL_PLUGIN_EXAMPLES）及统一的外部插件错误信息格式化函数。
- * @updated 2026-12-26T06:30:00-08:00
+ * @implementation 定义官方示例插件清单（OFFICIAL_PLUGIN_EXAMPLES）、已预览的本机 Orca 包识别和缺包本地化错误信息。
+ * @updated 2027-01-01T02:34:33+08:00
  */
-import type { PluginTrustLevel } from '@shared/plugins';
+import { orcaPackages } from '@shared/plugins/orca-catalog';
+import type { ExternalPluginPreviewResponse, PluginTrustLevel } from '@shared/plugins';
 import { ApiError } from '@/api/client';
-import { translateError } from '@/i18n';
+import { translateDynamic, translateError } from '@/i18n';
+
+export function findLocalOrcaPackage(preview?: ExternalPluginPreviewResponse) {
+  if (preview?.source.kind !== 'local') return undefined;
+  return orcaPackages.find((entry) => entry.id === preview.manifest.id);
+}
 
 export function formatExternalPluginError(error: unknown, fallback: string): string {
+  if (error instanceof ApiError && error.code === 'ORCA_PACKAGE_NOT_FOUND') {
+    return translateDynamic('plugins', 'external.orca.missing');
+  }
   if (error instanceof ApiError && error.message.trim()) {
     return error.message;
   }

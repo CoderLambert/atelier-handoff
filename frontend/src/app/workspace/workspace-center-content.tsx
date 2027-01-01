@@ -1,8 +1,9 @@
 /**
  * @file 渲染工作区中心区域的主视图切换（设置、代理、定时任务、扩展、运行/产物与会话区）。
  * @implementation 会话元信息随当前会话投射进顶栏操作区，工作树异常仍在正文前展示；其他页面保持原分派与懒加载。
- * @updated 2027-01-01T02:14:35+08:00
+ * @updated 2027-01-01T03:16:59+08:00
  */
+import { SettingsDraftProvider } from './settings-draft-provider';
 import { SessionControlSlot } from '@components/session-controls/session-control-slot';
 import { lazy, Suspense, type ReactNode } from 'react';
 import type { WorkspaceLayout } from '@shared/workspace/workspace-layout';
@@ -121,17 +122,19 @@ export function WorkspaceCenterContent({
       {isReadyError ? <WorkspaceErrorBanner error={readyError} onRetry={onRetryReady} /> : null}
       <Suspense fallback={loading}>
         {view === 'settings' && (
-          <Settings
-            section={section}
-            onSectionChange={onSectionChange}
-            onBack={() => onOpenView('chat')}
-            layout={{
-              layout,
-              pending: layoutPending,
-              error: layoutError,
-              onApply: onApplyLayout,
-            }}
-          />
+          <SettingsDraftProvider>
+            <Settings
+              section={section}
+              onSectionChange={onSectionChange}
+              onBack={() => onOpenView('chat')}
+              layout={{
+                layout,
+                pending: layoutPending,
+                error: layoutError,
+                onApply: onApplyLayout,
+              }}
+            />
+          </SettingsDraftProvider>
         )}
         {view === 'agents' ? (
           <div className="react-collections">

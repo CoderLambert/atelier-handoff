@@ -1,8 +1,9 @@
 /**
  * @file 为 xterm 解析工作台主题及 ANSI 色板。
  * @implementation 提供 TokyoNight 暗色终端画布与完整 ANSI 色板及严格等宽 Nerd Font Mono 字体栈，避免浅色工作台下暗色 TUI 透明背景割裂。
- * @updated 2026-12-26T02:26:00-06:00
+ * @updated 2027-01-01T03:07:32+08:00
  */
+import { activeTerminalColors } from '@/theme/plugin-themes';
 import type { ITheme } from '@xterm/xterm';
 
 /*!
@@ -72,5 +73,6 @@ export function resolveTerminalTheme(_container?: HTMLElement): ITheme {
   return {
     ...darkAnsi,
     ...TOKYO_NIGHT_SURFACE,
+    ...activeTerminalColors(),
   };
 }

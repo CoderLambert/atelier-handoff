@@ -1,7 +1,7 @@
 /**
  * @file 验证 Linux 单次 MCP 代理及运行授权边界。
  * @implementation 真实 SDK 客户端经受监督的引擎替身启动代理，检查同用户抢连、拒绝、取消及断开。
- * @updated 2027-01-01T02:44:51+08:00
+ * @updated 2027-01-01T03:05:03+08:00
  */
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -462,10 +462,19 @@ test(
       await rm(root, { force: true, recursive: true });
     });
     const data = runtime(root);
+    const orcaPackages = process.env.ATELIER_TEST_ORCA_PACKAGES;
+    const nativeTool = orcaPackages
+      ? { name: 'orca_scene_read', arguments: { path: 'fixture.excalidraw' } }
+      : tool;
+    if (orcaPackages) {
+      const { installOrcaFixture } = await import('./orca-fixture.js');
+      Object.assign(data.runHost, await installOrcaFixture(t, root, orcaPackages));
+      data.runHost.event = () => {};
+    }
     const bridge = await openStdioBridge({
       engine,
       host: data.host,
-      allow: (descriptor) => descriptor.publicName === tool.name,
+      allow: (descriptor) => descriptor.publicName === nativeTool.name,
       ttlMs: 20000,
       proxyEntry: process.env.ATELIER_TEST_MCP_PROXY,
     });
@@ -508,16 +517,17 @@ test(
       }),
     );
     const list = await rpc('mcpServerStatus/list', { threadId: thread.id, serverName: 'atelier' });
-    assert.match(JSON.stringify(list), /terminal_list/);
+    assert.ok(JSON.stringify(list).includes(nativeTool.name));
     assert.doesNotMatch(JSON.stringify(list), /terminal_input/);
     const result = await rpc('mcpServer/tool/call', {
       threadId: thread.id,
       server: 'atelier',
-      tool: tool.name,
-      arguments: {},
+      tool: nativeTool.name,
+      arguments: nativeTool.arguments,
     });
     assert.match(JSON.stringify(result), /succeeded/);
-    assert.deepEqual(data.reads, ['inventory']);
+    if (orcaPackages) assert.match(JSON.stringify(result), /Orca scene from disk/);
+    else assert.deepEqual(data.reads, ['inventory']);
     bridge.close();
     await bridge.closed;
   },
