@@ -1,7 +1,7 @@
 /**
  * @file 验收会话页在短窗口和 Git 并排时的消息空间与输入体验。
  * @implementation 在隔离项目按 CSS 像素读取实际滚动视口，检查输入增长、收起及恢复。
- * @updated 2027-01-01T18:52:00+08:00
+ * @updated 2027-01-01T19:22:00+08:00
  */
 import { execFileSync } from 'node:child_process';
 import { appendFile } from 'node:fs/promises';
@@ -19,6 +19,25 @@ async function preserveRepository(page: Page) {
       if (saved === null) localStorage.removeItem('atelier.git.repository');
       else localStorage.setItem('atelier.git.repository', saved);
     }, previous);
+}
+
+// SG05 默认在宽屏桌面端自动展开 Git；本用例显式测试收起/展开两种布局，需先将目标项目分屏 Git 状态置为关闭。
+async function seedClosedGit(page: Page, projectId: string, sessionId: string) {
+  await page.evaluate(
+    ({ projectId: pid, sessionId: sid }) => {
+      localStorage.setItem(
+        `atelier.sessionGrid.v1:${pid}`,
+        JSON.stringify({
+          version: 1,
+          projectId: pid,
+          root: { kind: 'pane', id: 'p1', tabs: [sid], active: sid },
+          focus: 'p1',
+          git: { open: false, target: null },
+        }),
+      );
+    },
+    { projectId, sessionId },
+  );
 }
 
 const sizes = [
@@ -50,6 +69,7 @@ test('session viewport preserves room for messages and expands drafts', async ({
     '-m',
     'Initialize the workspace',
   );
+  await seedClosedGit(page, project.id, project.sessionId);
   await hostShell.openSession(project.sessionId);
   const editor = page.locator('#prompt-input');
   const messages = page.locator('.main .chat-conversation');
@@ -142,12 +162,15 @@ test('session header tracks a replayed run, survives resizing and releases focus
   const data = z
     .looseObject({ session: z.looseObject({ id: z.literal(sessionId) }) })
     .parse(seed.json);
+  const bootstrapRes = await pageApiRequest<Record<string, unknown>>(page, '/api/bootstrap');
+  expect(bootstrapRes.ok).toBe(true);
+  const bootstrapData = { ...(bootstrapRes.json ?? {}) };
+  delete bootstrapData.sessionTranscriptVersion;
   await page.route('**/api/bootstrap', async (route) => {
-    const response = await route.fetch();
-    const json = (await response.json()) as Record<string, unknown>;
-    delete json.sessionTranscriptVersion;
-    await route.fulfill({ response, json });
+    if (route.request().method() !== 'GET') return route.continue();
+    await route.fulfill({ json: bootstrapData });
   });
+  await seedClosedGit(page, first.id, sessionId);
   await page.route('**' + endpoint, async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
     await route.fulfill({
