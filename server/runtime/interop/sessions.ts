@@ -1,8 +1,9 @@
 /**
  * @file 按当前项目和受控引擎创建会话并读取可用目标。
  * @implementation 按注册表核对配置和模型，校验原生分叉代次，在事务内绑定身份并复核归属。
- * @updated 2027-01-01T20:25:00+08:00
+ * @updated 2027-01-01T20:57:22+08:00
  */
+import type { CodexForkInput } from '#shared/sessions/interop/codex.js';
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
 import { localEngineIds } from '#shared/sessions/interop/local.js';
 import { AppError } from '#shared/errors.js';
@@ -171,10 +172,28 @@ export function interopSessions(deps: SessionPorts) {
       throw new AppError('IDEMPOTENCY_CONFLICT', '草稿编号已被使用。', 409);
     return { target: current };
   }
+  type Action = 'fork' | 'usage' | 'skills' | 'extensions';
+  const pendingForks = new Set<string>();
   async function command(
     sessionId: string,
-    action: 'fork' | 'usage' | 'skills' | 'extensions',
+    action: Action,
     signal: AbortSignal,
+    input?: CodexForkInput,
+  ) {
+    if (action !== 'fork') return runCommand(sessionId, action, signal);
+    if (pendingForks.has(sessionId)) throw new AppError('ENGINE_BUSY', '分支正在创建中。', 409);
+    pendingForks.add(sessionId);
+    try {
+      return await runCommand(sessionId, action, signal, input);
+    } finally {
+      pendingForks.delete(sessionId);
+    }
+  }
+  async function runCommand(
+    sessionId: string,
+    action: Action,
+    signal: AbortSignal,
+    input?: CodexForkInput,
   ) {
     const source = store.get('sessions', sessionId);
     const projectId = source.projectId;
@@ -220,7 +239,12 @@ export function interopSessions(deps: SessionPorts) {
     verify();
     if (action === 'extensions') return { extensions: result.extensions };
     if (action === 'skills') return { skills: result.skills ?? [] };
-    if (action === 'usage') return { usage: result.usage };
+    if (action === 'usage')
+      return {
+        usage: result.usage,
+        lifetimeTokens: result.lifetimeTokens,
+        activeDays: result.activeDays,
+      };
     const nativeSessionId = result.threadId;
     if (!nativeSessionId || nativeSessionId === binding.nativeSessionId) stale();
     const fork = await deps.lifecycle.create({ projectId, memoryDisabled: true }, (created) => {
@@ -243,6 +267,8 @@ export function interopSessions(deps: SessionPorts) {
         draft: {
           ...created.draft,
           model: source.draft.model,
+          text: input?.question ?? '',
+          codexOrigin: { sessionId, side: input?.side ?? false },
           mode: 'readonly',
           executionPreference: 'project-v1',
         },

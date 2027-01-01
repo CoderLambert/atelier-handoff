@@ -1,7 +1,7 @@
 /**
  * @file 选择跨引擎目标并展示委派状态与回信。
- * @implementation 保留来源会话明确选择的 Codex 权限与强度，审批、委派与取消仍走独立请求。
- * @updated 2027-01-01T19:34:49+08:00
+ * @implementation 委派采用来源草稿的 Codex 模式、权限与强度。审批和取消独立请求。
+ * @updated 2027-01-01T20:10:22+08:00
  */
 import { useId, useState } from 'react';
 import type { Draft } from '@shared/types';
@@ -75,7 +75,11 @@ export function Collaboration({ projectId, sessionId, engine, draft, busy }: Sou
           text: t('instructions', { payload }),
           model: draft.model,
           ...(engine === 'codex'
-            ? { codexAccess: draft.codexAccess, codexEffort: draft.codexEffort }
+            ? {
+                codexMode: draft.codexMode,
+                codexAccess: draft.codexAccess,
+                codexEffort: draft.codexEffort,
+              }
             : {}),
           mode: 'edit',
           executionPreference: 'project-v1',

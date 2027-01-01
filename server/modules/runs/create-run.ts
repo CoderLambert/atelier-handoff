@@ -1,7 +1,7 @@
 /**
  * @file 接收消息并创建会话运行。
- * @implementation 按绑定选择原生引擎或 Claude 路由，事务内复核诊断目标、权限与执行槽，委派独立认领且不覆盖草稿或转入普通队列。
- * @updated 2027-01-01T19:34:27+08:00
+ * @implementation 规范化计划命令后按绑定选择原生引擎或 Claude 路由，事务内复核诊断目标、权限与执行槽，委派独立认领且不覆盖草稿或转入普通队列。
+ * @updated 2027-01-01T20:13:00+08:00
  */
 import { codexPreferencesSchema } from '#shared/sessions/interop/codex.js';
 import { randomUUID } from 'node:crypto';
@@ -32,7 +32,7 @@ import { resolveConsumerRunScope } from '#server/infra/store/consumer-scope.js';
 import { requireScheduleDispatch } from './schedule-dispatch.js';
 import { queuedIntent, sessionMessageInput } from './message-input.js';
 import { preparePlanInput } from './plan/input.js';
-import { prepareEngineScope, externalConfig } from './engines/router/admission.js';
+import { codexInput, prepareEngineScope, externalConfig } from './engines/router/admission.js';
 import { assertSideChatInput, prepareSideChatPolicy } from './side-chat/policy.js';
 import {
   buildRunRecord,
@@ -111,7 +111,8 @@ export function createRunStarter({
     const validateChannelRoute = channelRoute
       ? () => requireChannelQueueRoute(store, channelRoute, sessionId)
       : undefined;
-    const rawInput = intent?.request ?? sessionMessageInput.parse(raw);
+    const parsed = intent?.request ?? sessionMessageInput.parse(raw);
+    const rawInput = codexInput(store.repos.interop, sessionId, parsed);
     const input = rawInput.permissionTier
       ? { ...rawInput, ...permissionTierToExecutionFields(rawInput.permissionTier) }
       : rawInput;

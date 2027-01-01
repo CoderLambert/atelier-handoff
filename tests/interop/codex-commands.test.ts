@@ -1,7 +1,7 @@
 /**
  * @file 验证 Codex 技能、原生协作模式、额度和分叉。
  * @implementation 进程替身复核受控启动、目录来源、原生请求格式和跨页活动轮次，禁止以文本拼接模拟分叉。验证扩展目录与项目绑定。
- * @updated 2027-01-01T20:27:00+08:00
+ * @updated 2027-01-01T20:57:22+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile, readFile, symlink } from 'node:fs/promises';
@@ -12,6 +12,8 @@ import { createCodexAuthority } from '#server/modules/runs/engines/codex/authori
 import { probeCodexModels } from '#server/modules/runs/engines/codex/profile.js';
 import { codexCommand } from '#server/modules/runs/engines/codex/commands.js';
 import { openCodexSession } from '#server/modules/runs/engines/codex/session.js';
+
+import { localResponses } from '../../scripts/linux/interop/fixtures.mjs';
 
 const fake = String.raw`
 import {createInterface} from 'node:readline';
@@ -60,7 +62,16 @@ for await(const line of createInterface({input:process.stdin})){
   assert.ok(experimental);
   writeFileSync('input',JSON.stringify(params));
   send({turn:{id:'U',status:'completed'}});break;
- case 'account/rateLimits/read':send({accountId:'private',rateLimits:{primary:{usedPercent:23,windowDurationMins:300},secondary:{usedPercent:45,windowDurationMins:10080}}});break;
+ case 'account/usage/read':
+  assert.deepEqual(params,{});
+  if(scenario==='missing'||scenario==='limitsOnly'){console.log(JSON.stringify({id,error:{code:-32601,message:'Unsupported'}}));break;}
+  if(scenario==='zero'){send({summary:{lifetimeTokens:0},dailyUsageBuckets:[]});break;}
+  if(scenario==='legacy'){send({summary:{lifetimeTokens:null},dailyUsageBuckets:null});break;}
+  send({summary:{lifetimeTokens:156},dailyUsageBuckets:[{startDate:'2026-12-27',tokens:0},{startDate:'2026-12-28',tokens:123},{startDate:'2026-12-28',tokens:33}],threadUsage:{threadId:'private'}});break;
+ case 'account/rateLimits/read':
+  if(scenario==='missing'||scenario==='tokensOnly'){console.log(JSON.stringify({id,error:{code:-32600,message:'Unavailable'}}));break;}
+  if(scenario==='invalid'){send({rateLimits:{primary:{usedPercent:'x'}}});break;}
+  send({accountId:'private',rateLimits:{primary:{usedPercent:23,windowDurationMins:300},secondary:{usedPercent:45,windowDurationMins:10080}}});break;
  case 'thread/read':send({thread:{...meta,id:params.threadId,cwd:params.threadId==='wrong'?'/wrong':cwd}});break;
  case 'thread/turns/list':
   send({data:[{id:'last',status:params.cursor&&params.threadId==='busy'?'inProgress':'completed'}],nextCursor:params.cursor?null:'more'});break;
@@ -72,7 +83,7 @@ for await(const line of createInterface({input:process.stdin})){
  }
 }
 `;
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, scenario = 'normal') {
   const cwd = await mkdtemp(join(tmpdir(), 'codex-commands-'));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const home = join(cwd, 'home'),
@@ -82,7 +93,11 @@ async function fixture(t: TestContext) {
   await mkdir(root, { recursive: true });
   await mkdir(join(cache, 'disabled/1.0.0/skills'), { recursive: true });
   await symlink(join(cache, 'demo'), join(cache, 'evil'));
-  await writeFile(executable, '#!' + process.execPath + '\n' + fake, { mode: 0o700 });
+  await writeFile(
+    executable,
+    '#!' + process.execPath + '\nconst scenario=' + JSON.stringify(scenario) + ';\n' + fake,
+    { mode: 0o700 },
+  );
   const profile = {
     profileId: 'test',
     executable,
@@ -93,12 +108,16 @@ async function fixture(t: TestContext) {
   return { run, root, cwd, profile };
 }
 
-test('Codex commands return safe skill descriptions and usage windows only', async (t) => {
+test('Codex commands return safe skill descriptions, usage windows and account totals only', async (t) => {
   const { run } = await fixture(t);
   assert.deepEqual(await run('skills'), {
     skills: [{ name: 'demo:example', description: 'hello' }],
   });
-  assert.deepEqual(await run('usage'), { usage: '5h · 23% / 7d · 45%' });
+  assert.deepEqual(await run('usage'), {
+    usage: '5h · 23% / 7d · 45%',
+    lifetimeTokens: 156,
+    activeDays: 1,
+  });
 });
 test('Codex fork verifies source scope and all turn pages before requesting a new thread', async (t) => {
   const { run } = await fixture(t);
@@ -323,3 +342,128 @@ test('third-party MCP rejects arguments containing sensitive nested fields befor
     turn.close();
   }
 });
+
+test('Codex usage keeps available fields, distinguishes zero from missing and rejects total failure', async (t) => {
+  for (const scenario of ['limitsOnly', 'legacy', 'tokensOnly', 'invalid', 'zero', 'missing']) {
+    const { run } = await fixture(t, scenario);
+    if (scenario === 'missing') {
+      await assert.rejects(run('usage'), /usage_unavailable/);
+      continue;
+    }
+    const result = await run('usage');
+    if (scenario === 'limitsOnly' || scenario === 'legacy')
+      assert.deepEqual(result, { usage: '5h · 23% / 7d · 45%' });
+    else if (scenario === 'zero')
+      assert.deepEqual(result, { usage: '5h · 23% / 7d · 45%', lifetimeTokens: 0, activeDays: 0 });
+    else assert.deepEqual(result, { lifetimeTokens: 156, activeDays: 1 });
+  }
+});
+test('Codex collaboration mode uses the run snapshot unless a command overrides it', async (t) => {
+  const { cwd, profile } = await fixture(t);
+  const session = await openCodexSession({
+    ...profile,
+    cwd,
+    codexMode: 'plan',
+    codexEffort: 'high',
+    binding: {
+      engine: 'codex',
+      generation: 1,
+      sessionId: 's',
+      nativeSessionId: null,
+      scope: { kind: 'workspace', projectId: 'p' },
+    },
+  });
+  t.after(() => session.close());
+  for (const [text, mode] of [
+    ['hello', 'plan'],
+    ['/default hello', 'default'],
+    ['next', 'plan'],
+  ] as const) {
+    for await (const event of session.run('r', {
+      type: 'start',
+      text,
+      model: 'test',
+      messageId: 'm',
+    }))
+      assert.notEqual(event.payload.type, 'warning');
+    const request: unknown = JSON.parse(await readFile(join(cwd, 'input'), 'utf8'));
+    assert.deepEqual(request, {
+      threadId: 'source',
+      model: 'test',
+      effort: 'high',
+      clientUserMessageId: 'm',
+      input: [{ type: 'text', text: text.replace('/default ', '') }],
+      collaborationMode: {
+        mode,
+        settings: { model: 'test', developer_instructions: null, reasoning_effort: 'high' },
+      },
+    });
+  }
+});
+test(
+  'real Codex forks preserve prior turns and plan mode without resending the original prompt',
+  { skip: !process.env.ATELIER_TEST_CODEX_BIN, timeout: 30000 },
+  async (t) => {
+    const executable = process.env.ATELIER_TEST_CODEX_BIN;
+    assert.ok(executable && executable.startsWith('/'));
+    const cwd = await mkdtemp(join(tmpdir(), 'codex-fork-'));
+    const home = join(cwd, 'profile');
+    const local = await localResponses();
+    t.after(async () => {
+      local.close();
+      await rm(cwd, { recursive: true, force: true });
+    });
+    await mkdir(home);
+    await writeFile(join(home, 'config.toml'), local.config);
+    const options = {
+      env: { HOME: cwd, CODEX_HOME: home, PATH: '/usr/bin:/bin' },
+      profileId: 'test',
+      executable,
+    };
+    const signal = AbortSignal.timeout(25000);
+    const run = async (nativeSessionId: string | null, text: string, mode: 'plan' | 'default') => {
+      const session = await openCodexSession({
+        ...options,
+        cwd,
+        signal,
+        codexMode: mode,
+        binding: {
+          engine: 'codex',
+          generation: 1,
+          sessionId: 's',
+          nativeSessionId,
+          scope: { kind: 'workspace', projectId: 'p' },
+        },
+      });
+      try {
+        local.steps.push({ text: 'reply-' + text });
+        let terminal;
+        for await (const event of session.run(
+          'r',
+          { type: 'start', text, model: 'gpt-5.4', messageId: 'm-' + text },
+          signal,
+        ))
+          terminal = event.payload;
+        assert.deepEqual(terminal, { type: 'finished', status: 'completed' });
+        return { id: session.binding.nativeSessionId, history: session.history };
+      } finally {
+        await session.close();
+      }
+    };
+    const parent = await run(null, 'parent-unique', 'plan');
+    const { threadId } = await codexCommand(options, cwd, parent.id, 'fork', signal);
+    assert.ok(threadId && threadId !== parent.id);
+    assert.equal(local.requests.length, 1);
+    const child = await run(threadId, 'branch-only', 'plan');
+    assert.equal(child.id, threadId);
+    assert.equal(child.history.length, 1);
+    assert.equal(local.requests.length, 2);
+    assert.match(local.requests[1] ?? '', /reply-parent-unique/);
+    assert.match(local.requests[1] ?? '', /Plan Mode/);
+    const resumed = await run(parent.id, 'parent-again', 'default');
+    assert.equal(resumed.history.length, 1);
+    assert.doesNotMatch(local.requests[2] ?? '', /branch-only/);
+    assert.match(local.requests[2] ?? '', /<collaboration_mode># Collaboration Mode: Default/);
+    await assert.rejects(codexCommand(options, cwd, null, 'usage', signal), /usage_unavailable/);
+  },
+);

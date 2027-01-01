@@ -1,7 +1,7 @@
 /**
  * @file 验证跨引擎工具装配与用户可见的委派授权范围。
  * @implementation 核对扩展项目隔离、原生权限队列、工具来源、配置开关、显式回信与隔离的本地引擎调用。
- * @updated 2027-01-01T20:25:00+08:00
+ * @updated 2027-01-01T20:57:22+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -285,6 +285,11 @@ test('paired runtime without the separate switch exposes no collaboration histor
       );
       await f.request('interop/codex?sessionId=' + sessionId, undefined, 409);
       await f.request('interop/codex', { sessionId, action: 'fork' }, 409);
+      await f.request(
+        'sessions/' + sessionId + '/messages',
+        { text: 'invalid', idempotencyKey: randomUUID(), codexMode: 'plan' },
+        409,
+      );
       await f.request('interop/codex', { sessionId, action: 'fork', threadId: 'injected' }, 400);
       await f.request('interop/codex', { sessionId, action: 'usage', cwd: '/tmp/other' }, 400);
       assert.deepEqual(await f.view(sessionId), {
@@ -499,11 +504,28 @@ test(
             },
             status,
           );
+        await send({ text: '/plan' }, 409);
+        await send({ text: '/default answer', codexMode: 'plan' }, 409);
         await send({ mode: 'readonly' }, 409);
         await send({ permissionTier: 'approval' }, 409);
         const runId = z.object({ run: z.object({ id: z.uuid() }) }).parse(await send({})).run.id;
         await until(() => plan.requests.length > 0 || !!f.store.get('runs', runId).endedAt, 20000);
         assert.equal(f.store.get('runs', runId).config.codexAccess, 'full-access');
+        const planned = z
+          .object({
+            queuedMessage: z.object({
+              id: z.uuid(),
+              codexMode: z.literal('plan'),
+              insertion: z.string().optional(),
+            }),
+          })
+          .parse(await send({ text: '/plan analyze' })).queuedMessage;
+        assert.notEqual(planned.insertion, 'live');
+        await f.request(
+          endpoint + '/message-queue/' + planned.id + '/insert',
+          { runId, mode: 'live' },
+          409,
+        );
         const { queuedMessage } = z
           .object({
             queuedMessage: z.object({
@@ -558,6 +580,54 @@ test(
         await mkdir(join(root, 'profile'));
         await f.request('interop/codex', action, 409);
         assert.equal(plan.requests.length, 0);
+      } finally {
+        await f.close();
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  'Codex fork stores a side question with provenance and resumes only the parent history',
+  { skip: !process.env.ATELIER_TEST_CODEX_BIN, timeout: 45000 },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'atelier-codex-side-'));
+    try {
+      const plan = script('claude', 'success');
+      const f = await fixture(root, plan, false);
+      try {
+        const sessionId = await f.create('codex');
+        const action = { sessionId, action: 'fork', side: true, question: 'check independently' };
+        await f.request('interop/codex', action, 409);
+        await f.request('interop/codex', { ...action, side: false }, 400);
+        const send = async (id: string, text: string) => {
+          const run = z.object({ run: z.object({ id: z.uuid() }) }).parse(
+            await f.request('sessions/' + id + '/messages', {
+              text,
+              idempotencyKey: randomUUID(),
+              codexAccess: 'read-only',
+            }),
+          ).run;
+          await until(() => !!f.store.get('runs', run.id).endedAt, 18000);
+          assert.equal(f.store.get('runs', run.id).status, 'completed');
+        };
+        await send(sessionId, 'parent-reference-36');
+        const fork = z
+          .object({ sessionId: z.uuid() })
+          .parse(await f.request('interop/codex', action)).sessionId;
+        assert.notEqual(fork, sessionId);
+        const draft = () => f.store.get('sessions', fork).draft;
+        assert.equal(draft().text, action.question);
+        assert.equal(draft().mode, 'readonly');
+        assert.deepEqual(draft().codexOrigin, { sessionId, side: true });
+        assert.equal(plan.requests.length, 1);
+        await send(fork, action.question);
+        assert.deepEqual(draft().codexOrigin, { sessionId, side: true });
+        assert.match(plan.requests.at(-1)?.body ?? '', /parent-reference-36/);
+        await send(sessionId, 'resume-parent');
+        assert.doesNotMatch(plan.requests.at(-1)?.body ?? '', /check independently/);
       } finally {
         await f.close();
       }

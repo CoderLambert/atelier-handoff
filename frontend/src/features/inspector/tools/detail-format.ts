@@ -1,9 +1,10 @@
 /**
  * @file 将已记录工具参数和回执转换为工具详情展示数据。
- * @implementation 从参数和回执提取摘要、输出与日志字段，识别 Read 图片，并依据原生 Bash 执行阶段生成状态与提示。
- * @updated 2027-01-01T14:00:00+08:00
+ * @implementation 校验 Codex 标识后展示命令和原文，保留 Bash、Read 与搜索工具的专用解析及状态。
+ * @updated 2027-01-01T20:20:25+08:00
  */
 import { transcriptToolBinding } from '@/use-query/sessions/transcript-receipt';
+import { parseNativeTool } from '@shared/sessions/interop/native-tool';
 import { getTranslator } from '@/i18n';
 import type { ToolCall } from '@shared/types';
 import { toolOutputFilename } from '@shared/tools/tool-output-download';
@@ -16,6 +17,7 @@ export interface ToolTextSection {
 }
 export interface ToolInputView {
   name: string;
+  codex?: true;
   isCommand: boolean;
   target: string;
   command?: string;
@@ -134,6 +136,29 @@ function exitCode(value: RecordValue, keys: string[]): number | null | undefined
 }
 
 export function toolInputView(tool: ToolCall): ToolInputView {
+  const native = parseNativeTool(tool.name, tool.inputSummary);
+  if (native) {
+    const t = getTranslator('inspector');
+    const isCommand = tool.name === 'commandExecution';
+    const name = isCommand
+      ? t('tool.codexShell')
+      : tool.name === 'fileChange'
+        ? t('tool.codexFiles')
+        : tool.name === 'webSearch'
+          ? t('tool.codexSearch')
+          : tool.name === 'mcpToolCall'
+            ? t('tool.codexMcp')
+            : tool.name;
+    return {
+      name,
+      codex: true,
+      isCommand,
+      target: singleLine(native.summary),
+      command: isCommand ? nonempty(native.summary) : undefined,
+      parameters: isCommand ? '' : native.summary,
+      rawInput: false,
+    };
+  }
   const name = tool.name.replace(/^mcp__atelier__/, '');
   const isCommand = name === 'Bash' || name === 'run_command';
   const parsed = parse(tool.inputSummary);
@@ -274,7 +299,15 @@ export function formatWebSearchBadge(
 export function toolOutputView(tool: ToolCall): ToolOutputView {
   if (isReadImageOutput(tool)) return { sections: [], truncated: false, image: true };
   const t = getTranslator('inspector');
-  const { name, isCommand } = toolInputView(tool);
+  const { name, isCommand, codex } = toolInputView(tool);
+  // CLI output is literal. Even valid JSON may be a command's verbatim stdout.
+  if (codex)
+    return {
+      sections: tool.output
+        ? [{ label: isCommand ? t('tool.mergedOutput') : t('tool.result'), text: tool.output }]
+        : [],
+      truncated: tool.outputTruncated === true,
+    };
   const parsed = parse(tool.output);
   const result = record(parsed);
   const webSearch = extractWebSearchDiagnostics(name, parsed);
