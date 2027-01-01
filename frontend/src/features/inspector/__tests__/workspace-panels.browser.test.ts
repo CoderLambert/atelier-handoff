@@ -1,7 +1,7 @@
 /**
  * @file 验证浏览器与终端面板的工作区交互。
  * @implementation 通过 Playwright component project 与原生桥替身检查共享宽度、全屏、收起后的路由与焦点，以及原生槽位的坐标去重、无关变化过滤和弹窗遮挡。
- * @updated 2026-12-30T23:59:00+08:00
+ * @updated 2027-01-01T18:00:00+08:00
  */
 import { readFileSync } from 'node:fs';
 import type { ServerResponse } from 'node:http';
@@ -104,7 +104,20 @@ const ENTRY_CODE = `
   import { RouterProvider } from '@tanstack/react-router';
   import { TooltipProvider } from '@components/ui/tooltip';
   import { workspaceRouter } from '@/app/workspace/router';
+  import { saveGrid } from '@/app/workspace/session-grid/model';
   import { store } from '@/app/store';
+  saveGrid({
+    version: 1,
+    projectId: ${JSON.stringify(projectId)},
+    root: {
+      kind: 'pane',
+      id: 'main',
+      tabs: [${JSON.stringify(sessionId)}],
+      active: ${JSON.stringify(sessionId)},
+    },
+    focus: 'main',
+    git: { open: false, target: null },
+  });
   window.fixtureRouter = workspaceRouter;
   window.nativeLayouts = [];
   if (!new URLSearchParams(location.search).has('web')) {
