@@ -1,10 +1,11 @@
 /**
  * @file 定义工作区、会话导航、统一快捷入口与高危确认的双语词条。
  * @implementation 词条通过稳定语义键与动态参数映射到工作区视图、分屏标签、Git 面板切换、快捷入口浮层及运行状态反馈。
- * @updated 2027-01-01T16:45:00+08:00
+ * @updated 2027-01-01T18:48:00+08:00
  */
 export const workbench = {
   'grid.presets': ['分屏布局', 'Session layout'],
+  'grid.short': ['分屏', 'Split'],
   'grid.one': ['单栏', 'Single pane'],
   'grid.two': ['左右双栏', 'Two columns'],
   'grid.three': ['三栏', 'Three columns'],

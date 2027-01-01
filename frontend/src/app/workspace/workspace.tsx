@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
  * @implementation 接入按项目恢复的分屏和单一焦点会话，复用工作台面板切换和快捷键宿主、诊断交接预览，保持右侧工具在插槽作用域之外。
- * @updated 2027-01-01T16:46:00+08:00
+ * @updated 2027-01-01T19:02:00+08:00
  */
 import { useSessionGrid } from './session-grid/use-session-grid';
 import { workspacePanelBindings } from './workspace-panel-bindings';
@@ -112,7 +112,6 @@ export default function Workspace() {
       !drawer,
   });
   const { gitBoard, gitBusy, openGit, schedulePanel, openSchedule, openBrowser } = panel;
-  const browserActive = panel.activePanel === 'browser';
   const terminalActive = panel.activePanel === 'terminal';
   const upgradeAgent = useUpgradeSessionAgent();
   useLayoutEffect(() => {
@@ -192,7 +191,7 @@ export default function Workspace() {
   const { browserPanel, terminalPanel } = buildWorkspacePanelSlots({
     previewProject,
     browserEnabled: isPluginEnabled(HOST_PLUGIN_IDS.browser),
-    browserActive,
+    browserActive: panel.activePanel === 'browser',
     rightCollapsed: panel.rightCollapsed,
     desktop,
     sessionId,
@@ -212,7 +211,6 @@ export default function Workspace() {
     snapshot.project.id !== channelAssistantProjectId &&
     !snapshot.session.creatingFork,
   );
-  const sessionTitle = snapshot?.session.title;
   const rightDockedOpen = Boolean(panel.activePanel) && !panel.rightCollapsed && !panel.fullWindow;
   const { effectiveLeftCollapsed, toggleLeft, leftDrawer } = useSoftCollapse({
     width,
@@ -314,6 +312,7 @@ export default function Workspace() {
     bootstrap: ready.data,
     project,
     sessionId,
+    snapshotSession: snapshot?.session,
     openSession: nav.openSession,
     openDraft: nav.openDraft,
     panel,
@@ -437,7 +436,7 @@ export default function Workspace() {
                     view={view}
                     sessionId={sessionId}
                     snapshot={snapshot}
-                    sessionTitle={sessionTitle}
+                    sessionTitle={snapshot?.session.title}
                     sessionContentId={sessionContentId}
                     tab={tab}
                     numberFormat={numberFormat}

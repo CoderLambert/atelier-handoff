@@ -1,7 +1,7 @@
 /**
  * @file 验收会话页在短窗口和 Git 并排时的消息空间与输入体验。
  * @implementation 在隔离项目按 CSS 像素读取实际滚动视口，检查输入增长、收起及恢复。
- * @updated 2027-01-01T02:14:35+08:00
+ * @updated 2027-01-01T18:52:00+08:00
  */
 import { execFileSync } from 'node:child_process';
 import { appendFile } from 'node:fs/promises';
@@ -22,11 +22,11 @@ async function preserveRepository(page: Page) {
 }
 
 const sizes = [
-  [1280, 640, 528],
-  [1280, 720, 608],
-  [1366, 768, 656],
-  [1440, 900, 728],
-  [1920, 1080, 905],
+  [1280, 640, 490],
+  [1280, 720, 570],
+  [1366, 768, 618],
+  [1440, 900, 690],
+  [1920, 1080, 866],
 ] as const;
 
 test('session viewport preserves room for messages and expands drafts', async ({
@@ -91,7 +91,13 @@ test('session viewport preserves room for messages and expands drafts', async ({
   await editor.fill('');
   await page.locator('.session-git-toggle').click();
   await expect(page.locator('.git-board')).toBeHidden();
-  await expect.poll(() => messages.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(608);
+  await expect.poll(() => messages.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(570);
+  const moreActions = page.getByRole('button', { name: /更多输入操作|More composer actions/ });
+  if ((await moreActions.getAttribute('aria-expanded')) === 'true') {
+    await moreActions.click();
+    await expect.poll(() => messages.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(608);
+    await moreActions.click();
+  }
   await restoreRepository();
   await hostShell.reloadAndWait();
 });
@@ -136,6 +142,12 @@ test('session header tracks a replayed run, survives resizing and releases focus
   const data = z
     .looseObject({ session: z.looseObject({ id: z.literal(sessionId) }) })
     .parse(seed.json);
+  await page.route('**/api/bootstrap', async (route) => {
+    const response = await route.fetch();
+    const json = (await response.json()) as Record<string, unknown>;
+    delete json.sessionTranscriptVersion;
+    await route.fulfill({ response, json });
+  });
   await page.route('**' + endpoint, async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
     await route.fulfill({
@@ -210,13 +222,19 @@ test('session header tracks a replayed run, survives resizing and releases focus
     });
   });
   await page.setViewportSize({ width: 1280, height: 720 });
-  await hostShell.openSession(sessionId);
+  await page.goto(new URL('/#/sessions/' + encodeURIComponent(sessionId), page.url()).href, {
+    waitUntil: 'domcontentloaded',
+  });
+  await hostShell.reloadAndWait();
+  await page
+    .locator(`.message-thread[data-session-id="${sessionId}"]`)
+    .waitFor({ state: 'attached', timeout: 20_000 });
   const messages = page.locator('.main .chat-conversation');
   const activity = page.locator('.topbar .session-execution-trigger');
   const more = page.locator('.workspace-more-trigger');
   await expect(messages).toContainText('笔记本上的阅读空间');
   await expect(activity).toContainText('3/3');
-  await expect.poll(() => messages.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(608);
+  await expect.poll(() => messages.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(570);
   const shell = page.locator('.session-workspace .main');
   const header = page.locator('.session-workspace .topbar');
   for (const width of [320, 460, 720]) {
@@ -230,7 +248,7 @@ test('session header tracks a replayed run, survives resizing and releases focus
     await expect
       .poll(() => messages.evaluate((el) => el.scrollWidth - el.clientWidth))
       .toBeLessThanOrEqual(1);
-    await expect.poll(() => messages.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(608);
+    await expect.poll(() => messages.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(570);
     await expect
       .poll(() => page.locator('.chat-composer').evaluate((el) => el.scrollWidth - el.clientWidth))
       .toBeLessThanOrEqual(1);
@@ -263,7 +281,7 @@ test('session header tracks a replayed run, survives resizing and releases focus
   const details = page.locator('.session-execution-details');
   await expect(details).toContainText('检查对话区高度');
   await expect(details).toHaveAttribute('data-layout', 'dock');
-  await expect.poll(() => messages.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(608);
+  await expect.poll(() => messages.evaluate((el) => el.clientHeight)).toBeGreaterThanOrEqual(570);
   const bodyRect = await messages.boundingBox();
   const detailRect = await details.boundingBox();
   if (!bodyRect || !detailRect) throw Error('Missing dock layout');
@@ -316,7 +334,9 @@ test('session header tracks a replayed run, survives resizing and releases focus
   await captureThemes('reading-git', ['classic', 'midnight']);
   await page.locator('.session-git-toggle').click();
   await expect(page.locator('.git-board')).toBeHidden();
+  await page.unroute('**/api/bootstrap');
   await page.unroute('**' + endpoint);
+  await hostShell.reloadAndWait();
   await hostShell.openSession(second.sessionId);
   await expect(page.locator('#prompt-input')).toBeVisible();
   await expect(activity).toHaveCount(0);

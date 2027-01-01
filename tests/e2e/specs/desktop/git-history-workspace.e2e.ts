@@ -1,7 +1,7 @@
 /**
  * @file 在隔离 Git 仓库和真实会话中验收提交历史工作区。
  * @implementation 通过宿主入口串联分支检索、四个容器边界、摘要、完整审查、引用及分支对比，不向模型发送消息。
- * @updated 2027-01-01T00:56:00+08:00
+ * @updated 2027-01-01T19:14:00+08:00
  */
 import { execFileSync } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
@@ -89,6 +89,17 @@ test('Git history preserves selection across dock, review, comparison and draft 
   const themes = ['classic', 'midnight'] as const;
   await captureThemes('history-docked', themes);
   await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.clientWidth)).toBe(1920);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      }),
+  );
   const resize = async (delta: number) => {
     const grip = await page.locator('#resize-inspector').boundingBox();
     if (!grip) throw new Error('Missing Git splitter');

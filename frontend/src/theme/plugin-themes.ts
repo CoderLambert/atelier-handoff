@@ -1,7 +1,7 @@
 /**
  * @file 管理已安装 Orca 插件贡献的颜色主题。
  * @implementation 从工作区当前启用的清单派生可选项，保存选择并在停用或切换内置皮肤时恢复工作台与终端。
- * @updated 2027-01-01T03:07:32+08:00
+ * @updated 2027-01-01T18:52:00+08:00
  */
 import { useSyncExternalStore } from 'react';
 import type { OrcaTheme } from '@shared/plugins/orca-conversion';
@@ -31,17 +31,18 @@ export function subscribePluginThemes(notify: () => void) {
     listeners.delete(notify);
   };
 }
-function render() {
+function render(forceBase = false) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+  const hadOrcaTheme = Boolean(root.dataset.orcaTheme) || replaced.size > 0;
   for (const [key, prior] of replaced) {
     if (prior) root.style.setProperty(key, prior);
     else root.style.removeProperty(key);
   }
   replaced.clear();
   const active = options.find((o) => o.key === selected);
-  root.dataset.theme = active ? (active.theme.mode === 'dark' ? 'midnight' : 'obsidian') : base;
   if (active) {
+    root.dataset.theme = active.theme.mode === 'dark' ? 'midnight' : 'obsidian';
     root.dataset.orcaTheme = active.key;
     const colors = {
       ...active.theme.tokens,
@@ -53,13 +54,18 @@ function render() {
       replaced.set(key, root.style.getPropertyValue(key));
       root.style.setProperty(key, color);
     }
-  } else delete root.dataset.orcaTheme;
+  } else {
+    delete root.dataset.orcaTheme;
+    if (forceBase || hadOrcaTheme) {
+      root.dataset.theme = base;
+    }
+  }
   snapshot = { options, active };
   for (const notify of listeners) notify();
 }
 export function applyBaseTheme(theme: UiTheme) {
   base = theme;
-  render();
+  render(true);
 }
 export function selectPluginTheme(key?: string) {
   if (key && !options.some((o) => o.key === key)) return;

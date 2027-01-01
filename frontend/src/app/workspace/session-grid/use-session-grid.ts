@@ -1,11 +1,11 @@
 /**
  * @file 将单项目会话布局与工作台路由、工具偏好联动。
- * @implementation 路由定位已有标签，分栏动作只导航到可用会话，按项目持久化并保留未完成加载的引用。
- * @updated 2027-01-01T16:46:00+08:00
+ * @implementation 路由定位已有标签，分栏动作只导航到可用会话，在 bootstrap 刷新前合并当前快照会话避免挂载抖动，按项目持久化并保留未完成加载的引用。
+ * @updated 2027-01-01T19:02:00+08:00
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { Bootstrap } from '@/api/types';
-import type { Project } from '@shared/types';
+import type { Project, Session } from '@shared/types';
 import type { useWorkspacePanel } from '@/app/panels/use-workspace-panel';
 import {
   loadGrid,
@@ -32,6 +32,7 @@ export function useSessionGrid({
   bootstrap,
   project,
   sessionId,
+  snapshotSession,
   openSession,
   openDraft,
   panel,
@@ -42,16 +43,20 @@ export function useSessionGrid({
   bootstrap?: Bootstrap;
   project?: Project;
   sessionId?: string;
+  snapshotSession?: Session;
   openSession: (id: string) => void;
   openDraft: (id: string) => Promise<void>;
   panel: ReturnType<typeof useWorkspacePanel>;
   gitEnabled: boolean;
   width: number;
 }) {
-  const sessions = useMemo(
-    () => new Map(bootstrap?.sessions.map((s) => [s.id, s])),
-    [bootstrap?.sessions],
-  );
+  const sessions = useMemo(() => {
+    const map = new Map(bootstrap?.sessions.map((s) => [s.id, s]));
+    if (snapshotSession && snapshotSession.id === sessionId && !map.has(snapshotSession.id)) {
+      map.set(snapshotSession.id, snapshotSession);
+    }
+    return map;
+  }, [bootstrap?.sessions, sessionId, snapshotSession]);
   const projectId = project?.id;
   const ctx = useMemo<GridContext | undefined>(
     () =>
@@ -74,17 +79,23 @@ export function useSessionGrid({
     () => ctx && (state?.layout.projectId === ctx.projectId ? state.layout : loadGrid(ctx)),
     [ctx, state],
   );
+  const routeReady = !sessionId || ctx?.sessionAccess(sessionId) === 'available';
   const layout = useMemo(() => {
     if (!ctx || !base) return;
-    if (sessionId && (state?.route !== sessionId || state.layout.projectId !== projectId))
+    if (
+      sessionId &&
+      routeReady &&
+      (state?.route !== sessionId || state.layout.projectId !== projectId)
+    )
       return routeGrid(base, ctx, sessionId);
     return reduceGrid(base, { type: 'reconcile' }, ctx);
-  }, [base, ctx, projectId, sessionId, state]);
+  }, [base, ctx, projectId, routeReady, sessionId, state]);
   useEffect(() => {
     if (!layout) return;
-    if (state?.layout !== layout || state.route !== sessionId)
-      setState({ layout, route: sessionId });
-  }, [layout, sessionId, state]);
+    const nextRoute = routeReady ? sessionId : state?.route;
+    if (state?.layout !== layout || state.route !== nextRoute)
+      setState({ layout, route: nextRoute });
+  }, [layout, routeReady, sessionId, state]);
   useEffect(() => {
     if (layout) saveGrid(layout);
   }, [layout]);

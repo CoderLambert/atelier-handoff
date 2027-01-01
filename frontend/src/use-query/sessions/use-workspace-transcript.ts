@@ -1,7 +1,7 @@
 /**
  * @file 为工作台对话选择互斥的新旧读取路径。
  * @implementation 可见范围按窗口主键补齐控制资料，隐藏范围释放窗口和正文订阅。
- * @updated 2027-01-01T16:17:27+08:00
+ * @updated 2027-01-01T18:52:00+08:00
  */
 import { useWindowText } from './transcript-bodies';
 import { useEffect, useMemo, useRef } from 'react';
@@ -66,8 +66,7 @@ export function useWorkspaceTranscript(
 ) {
   const client = useQueryClient();
   const selected = bootstrap?.sessions.find((s) => s.id === sessionId);
-  const projectId =
-    selected?.projectId === null ? null : (contextProjectId ?? selected?.projectId ?? null);
+  const projectId = selected !== undefined ? selected.projectId : (contextProjectId ?? null);
   const enabled = supportsSessionTranscript(bootstrap) && !!sessionId;
   const visible = visibility !== 'hidden';
   const legacy = useSessionSnapshot(bootstrap && !enabled && visible ? sessionId : undefined);

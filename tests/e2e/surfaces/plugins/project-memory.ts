@@ -1,7 +1,7 @@
 /**
  * @file 封装 community.project-memory 插件工作台（memory-studio）的语义化交互对象。
  * @implementation 负责从会话页的更多导航操作打开 Project Memory 面板、创建并保存记忆条目，以及断言重载后数据仍由 Worker 持久落盘。
- * @updated 2027-01-01T02:31:00+08:00
+ * @updated 2027-01-01T19:16:00+08:00
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
@@ -21,6 +21,10 @@ export class ProjectMemorySurface {
   }
 
   async showIndicator(): Promise<Locator> {
+    await this.page
+      .locator('.message-thread')
+      .first()
+      .waitFor({ state: 'attached', timeout: 20_000 });
     const more = this.page.getByRole('button', { name: /更多导航操作|More navigation actions/ });
     await expect(more).toBeVisible();
     if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
