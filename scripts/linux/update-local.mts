@@ -2,7 +2,7 @@
  * @file 编排 Linux 用户级菜单版更新。
  * @implementation 选定源码快照，复用已验证候选，并交给独立用户服务完成安全切换。
  * 获取串行锁时写入 owner 并自动回收无存活进程的遗留锁，终止信号在交接前释放锁。
- * @updated 2026-12-08T16:09:00+08:00
+ * @updated 2027-01-01T18:15:00+08:00
  */
 import { lstat, mkdtemp, readFile, readlink, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -40,7 +40,7 @@ const { values } = parseArgs({
 async function main() {
   if (values.help) {
     console.log(`npm run desktop:update-local -- [options]
-  Local defaults: .local/desktop-update.json (data, profile, optional include and buildNode)
+  Local defaults: .local/desktop-update.json (data, profile, optional include, buildNode and buildShunt)
   --data ABSOLUTE_PATH    Existing application data directory
   --profile ABSOLUTE_PATH Existing Electron profile
   --ref REVISION          Build an explicit commit, ignoring local edits
@@ -68,7 +68,7 @@ async function main() {
     values['desktop-id'] === 'atelier-deepseek'
       ? await loadLocalUpdateConfig(root)
       : undefined;
-  const { data, profile, include, buildNode } = localUpdateOptions(
+  const { data, profile, include, buildNode, buildShunt } = localUpdateOptions(
     config,
     values,
     process.env.ATELIER_DATA_DIR,
@@ -116,6 +116,7 @@ async function main() {
   const source = await sourceSelection(root, values.ref, include);
   if (buildNode && !process.env.ATELIER_BUILD_NODE && !process.env.ATELIER_NODE_BINARY)
     process.env.ATELIER_BUILD_NODE = buildNode;
+  if (buildShunt && !process.env.ATELIER_BUILD_SHUNT) process.env.ATELIER_BUILD_SHUNT = buildShunt;
   await privateDirectory(metadata);
   const lock = join(metadata, 'lock');
   const begun = Date.now();

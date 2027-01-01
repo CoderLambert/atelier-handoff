@@ -1,7 +1,7 @@
 /**
  * @file 解析本机桌面更新默认参数。
  * @implementation 从 Git 忽略的私有配置读取安装目标和显式源码清单，保留命令行优先级。
- * @updated 2026-11-29T23:30:00+08:00
+ * @updated 2027-01-01T18:15:00+08:00
  */
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
@@ -12,6 +12,7 @@ const schema = z.strictObject({
   data: absolutePath,
   profile: absolutePath,
   buildNode: absolutePath.optional(),
+  buildShunt: absolutePath.optional(),
   include: z.array(z.string().min(1)).max(256).optional(),
 });
 
@@ -38,5 +39,6 @@ export function localUpdateOptions(
     profile: args.profile ?? config?.profile,
     include: args.include ?? (args.ref === undefined ? config?.include : undefined) ?? [],
     buildNode: config?.buildNode,
+    buildShunt: config?.buildShunt,
   };
 }
