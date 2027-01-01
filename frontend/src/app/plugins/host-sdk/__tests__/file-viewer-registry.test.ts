@@ -1,7 +1,7 @@
 /**
  * @file 宿主通用文件查看器注册表与扩展名默认偏好持久化单测。
  * @implementation 验证按扩展名/自定义 matcher 解析、优先级排序、插件卸载自动清理、订阅通知与 localStorage 默认查看器读写。
- * @updated 2027-01-01T03:11:25+08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -156,5 +156,27 @@ test('editable drawing registration requires the workspace write grant and match
   assert.equal(
     registry.getForFile('example.excalidraw').some((v) => v.editableText),
     false,
+  );
+});
+
+test('binary registration becomes read-only without write access and unregisters cleanly', () => {
+  const registry = createFileViewerRegistry({ storage: null });
+  const registration = {
+    id: 'sheet',
+    label: 'Sheet',
+    binary: 'editable' as const,
+    extensions: ['xlsx'],
+    render: () => null,
+  };
+  registry.register('p.read', registration);
+  const dispose = registry.register('p.write', registration, true);
+  assert.deepEqual(
+    registry.getForFile('book.XLSX').map((v) => v.binary),
+    ['readonly', 'editable'],
+  );
+  dispose();
+  assert.deepEqual(
+    registry.getForFile('book.xlsx').map((v) => v.pluginId),
+    ['p.read'],
   );
 });

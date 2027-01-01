@@ -1,7 +1,7 @@
 /**
  * @file 封装 CodeViewerSurface 激活标签页的流式/普通文件加载、外部只读文件读取与媒体文件 stat 同步。
  * @implementation 按 projectId 与 filePath 隔离异步竞态，优先通过 loadTabFileFast 直读并单次原子提交内容与元数据，自动取消过期 worker 流订阅。
- * @updated 2026-12-28T13:28:00-08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import {
   useEffect,
@@ -31,6 +31,7 @@ export interface UseActiveTabLoaderOptions {
   readonly reloadNonce: number;
   readonly isMediaPreviewActive: boolean;
   readonly isCustomViewerActive: boolean;
+  readonly binaryViewer: boolean;
   readonly isLoaded: boolean;
   readonly isDirty: boolean;
   readonly fileMeta: ReturnType<typeof classifyEditorFile>;
@@ -96,7 +97,7 @@ export function useActiveTabLoader(opts: UseActiveTabLoaderOptions): void {
     const isExplicitReload = reloadNonce !== lastReloadNonceRef.current;
     lastReloadNonceRef.current = reloadNonce;
 
-    if (!filePath) {
+    if (!filePath || opts.binaryViewer) {
       setStreaming(false);
       setStatPending(false);
       setError('');
@@ -352,6 +353,7 @@ export function useActiveTabLoader(opts: UseActiveTabLoaderOptions): void {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     filePath,
+    opts.binaryViewer,
     isMediaPreviewActive,
     isCustomViewerActive,
     fileMeta.isMedia,

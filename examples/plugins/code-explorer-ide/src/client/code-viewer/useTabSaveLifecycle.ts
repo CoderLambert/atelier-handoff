@@ -1,10 +1,11 @@
 /**
  * @file 封装 CodeViewerSurface 的单文件保存、全量保存、409 冲突记录与脏标签关闭确认流程。
  * @implementation 复用 runSaveAllDirtyTabs 与 editorTabs 共享缓冲区，保持乐观并发 mtimeMs 校验。
- * @updated 2026-12-26T19:22:00-08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { AtelierHostSDK } from '@atelier/plugin-sdk';
+import { saveBinaryDraft } from './binary-document';
 import { getEditorTab, runSaveAllDirtyTabs } from '../editor-tabs-store';
 import type { PluginMessageKey } from '../i18n';
 import { basename, type EditorTabsActions } from '../types';
@@ -87,21 +88,25 @@ export function useTabSaveLifecycle(opts: UseTabSaveLifecycleOptions) {
         return next;
       });
       try {
-        const res = await saveFn({
-          path: targetPath,
-          content: textToSave,
-          ...(forceOverwrite || targetTab?.mtimeMs === undefined
-            ? {}
-            : { expectedMtimeMs: targetTab.mtimeMs }),
-          projectId,
-        });
+        const binary = editorTabs.getBuffer(targetPath)?.binary;
+        const res = binary
+          ? await saveBinaryDraft(sdk, editorTabs, projectId, targetPath, t)
+          : await saveFn({
+              path: targetPath,
+              content: textToSave,
+              ...(forceOverwrite || targetTab?.mtimeMs === undefined
+                ? {}
+                : { expectedMtimeMs: targetTab.mtimeMs }),
+              projectId,
+            });
         if (targetPath === filePath && loadGenRef.current !== saveGen) return false;
         if (res.ok) {
           if (targetPath === filePath) savedInCurrentLoadRef.current = true;
-          editorTabs.markSaved(targetPath, textToSave, {
-            mtimeMs: res.data.mtimeMs,
-            fileSize: res.data.bytesWritten,
-          });
+          if (!binary)
+            editorTabs.markSaved(targetPath, textToSave, {
+              mtimeMs: res.data.mtimeMs,
+              fileSize: res.data.bytesWritten,
+            });
           if (!silent) {
             sdk.ui.toast({
               message: `Saved ${basename(targetPath)}`,
@@ -120,7 +125,7 @@ export function useTabSaveLifecycle(opts: UseTabSaveLifecycleOptions) {
                 res.message ||
                 'File was modified on disk (for example by an Agent or external tool).',
               currentMtimeMs:
-                typeof res.details?.currentMtimeMs === 'number'
+                'details' in res && typeof res.details?.currentMtimeMs === 'number'
                   ? res.details.currentMtimeMs
                   : undefined,
             },
@@ -160,6 +165,7 @@ export function useTabSaveLifecycle(opts: UseTabSaveLifecycleOptions) {
       setSaving,
       statPending,
       streaming,
+      t,
     ],
   );
 
@@ -237,9 +243,19 @@ export function useTabSaveLifecycle(opts: UseTabSaveLifecycleOptions) {
   ]);
 
   const handleRequestCloseTab = useCallback(
-    (targetPath: string) => {
-      const targetTab = getEditorTab(editorTabs.state, targetPath);
-      if (targetTab?.isDirty) {
+    async (targetPath: string) => {
+      const before = editorTabs.getBuffer(targetPath);
+      if (!before) return;
+      const flush = before.binary?.flush;
+      const flushed = before.isDirty || !flush || (await flush().catch(() => false));
+      const targetTab = editorTabs.getBuffer(targetPath);
+      if (
+        !targetTab ||
+        projectId !== sdk.context.getActiveProjectId() ||
+        targetTab.binary?.flush !== flush
+      )
+        return;
+      if (!flushed || targetTab.isDirty) {
         setPendingClosePath(targetPath);
         if (targetPath !== filePath) {
           editorTabs.setActiveTab(targetPath);
@@ -249,7 +265,7 @@ export function useTabSaveLifecycle(opts: UseTabSaveLifecycleOptions) {
       if (pendingClosePath === targetPath) setPendingClosePath(null);
       editorTabs.closeTab(targetPath, targetPath === filePath ? cursorRef.current : undefined);
     },
-    [cursorRef, editorTabs, filePath, pendingClosePath, setPendingClosePath],
+    [cursorRef, editorTabs, filePath, pendingClosePath, projectId, sdk, setPendingClosePath],
   );
 
   const handleSaveAndClose = useCallback(async () => {
@@ -260,7 +276,7 @@ export function useTabSaveLifecycle(opts: UseTabSaveLifecycleOptions) {
       return;
     }
     const ok = await saveTabContent(pendingClosePath, targetTab.draftContent, false);
-    if (ok) {
+    if (ok && !editorTabs.getBuffer(pendingClosePath)?.isDirty) {
       editorTabs.closeTab(
         pendingClosePath,
         pendingClosePath === filePath ? cursorRef.current : undefined,

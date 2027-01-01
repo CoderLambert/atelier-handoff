@@ -1,12 +1,13 @@
 /**
  * @file Analyzes Orca package compatibility without executing upstream code.
  * @implementation Reads bounded manifest metadata, follows declared entries and summarizes distinct observed requirements with conservative conversion estimates.
- * @updated 2027-01-01T03:05:03+08:00
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { z } from 'zod';
 import { parseExpression } from '@babel/parser';
 import * as t from '@babel/types';
 import { AppError } from '#shared/errors.js';
+import type { OrcaEditorKind } from '#shared/plugins/orca-editors.js';
 import type { OrcaAnalysis } from '#shared/plugins/orca-analysis.js';
 import { convertOrca } from '../conversion/convert.js';
 import { Evidence } from './evidence.js';
@@ -63,9 +64,12 @@ const contribution = z.object({
   ui: z.string().optional(),
   contentKind: z.string().optional(),
 });
-export function analyzeOrca(files: ReadonlyMap<string, Buffer>): OrcaAnalysis {
+export function analyzeOrca(
+  files: ReadonlyMap<string, Buffer>,
+  reviewedEditor?: OrcaEditorKind,
+): OrcaAnalysis {
   const m = load(files),
-    evidence = new Evidence(m.id),
+    evidence = new Evidence(m.id, reviewedEditor),
     entries: string[] = [];
   const execution = m.execution ?? 'unknown';
   const capabilities = [
@@ -92,7 +96,7 @@ export function analyzeOrca(files: ReadonlyMap<string, Buffer>): OrcaAnalysis {
     files,
     'https://github.com/inspection/source/tree/' + '0'.repeat(40),
   );
-  const converted = conversion.kind !== 'unsupported';
+  const converted = Boolean(reviewedEditor) || conversion.kind !== 'unsupported';
   const lines = contributionLines(files.get(manifestFile));
   for (const key of contributes) {
     const line = lines.get(key) ?? 1;
@@ -102,9 +106,9 @@ export function analyzeOrca(files: ReadonlyMap<string, Buffer>): OrcaAnalysis {
       evidence.add('contributes.' + key, converted ? 'covered' : 'missing', manifestFile, line);
       continue;
     }
-    const status = key === 'panels' ? 'covered' : 'review';
+    const status = key === 'panels' || reviewedEditor ? 'covered' : 'review';
     evidence.add('contributes.' + key, status, manifestFile, line);
-    if (key === 'customEditors') evidence.warnings.add('adapter_limited');
+    if (key === 'customEditors' && !reviewedEditor) evidence.warnings.add('adapter_limited');
     if (!Array.isArray(items)) {
       evidence.uncertain('missing_entry', manifestFile, line, 'source:' + key);
       continue;
@@ -118,7 +122,7 @@ export function analyzeOrca(files: ReadonlyMap<string, Buffer>): OrcaAnalysis {
       if (item.data.ui && item.data.ui !== 'html')
         evidence.add('ui:' + item.data.ui, 'missing', manifestFile, line);
       if (item.data.contentKind === 'bytes')
-        evidence.add('document:bytes', 'missing', manifestFile, line);
+        evidence.add('document:bytes', reviewedEditor ? 'covered' : 'missing', manifestFile, line);
       entries.push(item.data.entry);
     }
   }
@@ -150,7 +154,7 @@ export function analyzeOrca(files: ReadonlyMap<string, Buffer>): OrcaAnalysis {
     !converted ||
     evidence.warnings.size > 0 ||
     !requirements.length ||
-    requirements.some((r) => r.status !== 'covered');
+    requirements.some((r) => r.status === 'missing' || r.status === 'review');
   return {
     id: m.id,
     name: m.name,

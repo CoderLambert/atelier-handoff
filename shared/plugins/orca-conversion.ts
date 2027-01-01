@@ -1,9 +1,16 @@
 /**
  * @file Defines the safe color-only Atelier projection of Orca themes.
- * @implementation Validates both CSS semantic keys and xterm palette keys at the package boundary.
- * @updated 2027-01-01T03:05:03+08:00
+ * @implementation Defines reviewed editor kinds, scope labels and validated theme palettes for Orca conversions.
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { z } from 'zod';
+export const orcaEditorKindSchema = z.enum(['sqlite-browser', 'image-markup', 'spreadsheet']);
+
+export const orcaEditorScopeKeys = {
+  'sqlite-browser': 'market.editor.sqlite',
+  'image-markup': 'market.editor.image',
+  spreadsheet: 'market.editor.spreadsheet',
+} as const satisfies Record<z.infer<typeof orcaEditorKindSchema>, string>;
 export const orcaUiColorKeys = [
   '--ui-background',
   '--ui-foreground',

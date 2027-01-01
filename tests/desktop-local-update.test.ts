@@ -1,7 +1,7 @@
 /**
  * @file 验证本机更新的候选、正常退出和 SQLite 快照边界。
  * @implementation 用临时目录和真实 Unix socket 测试繁忙、重试、文件变更及历史校验，不操作日用安装。
- * @updated 2026-12-29T23:31:00+08:00
+ * @updated 2027-01-01T16:51:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -13,6 +13,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
 import { promisify } from 'node:util';
 import { build } from 'esbuild';
+import { classifyOverlay } from '../scripts/linux/local-update/build.mjs';
 import { bindLocalUpdate } from '../desktop/host/lifecycle/local-update.mjs';
 import { localUpdateSocketName } from '../shared/desktop/local-update.js';
 import {
@@ -32,6 +33,36 @@ import {
   checkPreserved,
   controlDesktop,
 } from '../scripts/linux/local-update/runtime.mjs';
+
+test('explicit plugin overlays allow source files and only the tracked client entry bundle', () => {
+  const root = 'examples/plugins/code-explorer-ide/';
+  const manifest = root + 'atelier-plugin.json';
+  assert.deepEqual(classifyOverlay(root + 'src/client/nested/Example.tsx'), {
+    manifest,
+    trackedOnly: false,
+  });
+  assert.deepEqual(classifyOverlay(root + 'src/client/registration.ts'), {
+    manifest,
+    trackedOnly: false,
+  });
+  assert.deepEqual(classifyOverlay(root + 'dist/client/index.mjs'), {
+    manifest,
+    trackedOnly: true,
+  });
+  for (const path of [
+    'dist/client/other.mjs',
+    'dist/worker/index.mjs',
+    'src/dist/bundle.ts',
+    'src/client/../x.ts',
+    'src/.secret.ts',
+    'src/node_modules/x.ts',
+    'src/client/index.mjs',
+    'src/client\\x.ts',
+    'atelier-plugin.json',
+  ]) {
+    assert.throws(() => classifyOverlay(root + path), /supported release source/u);
+  }
+});
 
 async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'at-update-'));

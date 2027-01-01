@@ -1,9 +1,10 @@
 /**
  * @file Orca 市场目录及锁定源码分析的共享响应契约。
- * @implementation 单独报告每个目录源的缓存状态，并为每个候选保留发行提交和内容哈希。
- * @updated 2027-01-01T02:42:00+08:00
+ * @implementation Defines pinned market releases, reviewed editor projections and installation feedback.
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { z } from 'zod';
+import { orcaEditorKindSchema } from './orca-conversion.js';
 import { orcaAnalysisSchema } from './orca-analysis.js';
 const source = z.enum(['official', 'community']);
 const pinnedUrl = z
@@ -35,6 +36,7 @@ export const orcaMarketSchema = z.object({
   ),
 });
 const conversion = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('editor'), editor: orcaEditorKindSchema }),
   z.object({ kind: z.literal('theme') }),
   z.object({ kind: z.literal('panel') }),
   z.object({ kind: z.literal('mcp'), text: z.string() }),

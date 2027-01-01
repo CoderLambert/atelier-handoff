@@ -62,3 +62,19 @@ node --import tsx --test scripts/orca/generator/*.test.mts
 桌面回归使用隔离 HOME、数据根和 Git 项目。先证明确认前无法安装，再安装三包。白板画出矩形后关闭重开，同时校验存储 ID 和画布像素。脚本先取消再运行，核对实际副作用和计算结果，停止长任务后核验子进程退出。Git 检查工作区差异和提交详情。最后卸载三包并检查安装入口恢复。失败保留临时目录与错误阶段。
 
 市场回归需要可用的 GitHub API 额度。在工作树根目录运行 `node --import tsx scripts/smoke/orca-generated.mts <输出目录>` 验证草稿交接与实际安装、点击、卸载。追加 `--offline` 可用固定响应复验已生成的包，跳过联网取源。
+
+## 开发二进制文件编辑器适配
+
+市场从 [已审发行列表](../shared/plugins/orca-editors.ts) 匹配官方来源、路径和提交，读取 [原件锁](../server/modules/plugins/orca/editor-release.ts) 中指定的文件，检查长度、SHA-256 和清单。发布者提供的名字和后缀不能自行注册文件处理器。预览和安装都需要通过同一组检查。发布新版本须重审入口、资源许可与文件操作范围，并更新原件锁，不能只替换提交号。
+
+Code Explorer 向匹配的查看器交付当前标签的文档副本。每个页面的消息端口绑定窗口、握手令牌和当前版本，用户保存时先刷新编辑器，完成编码后由工作台复核写入资格。保存使用二进制专用入口，限制目标后缀和文件格式、大小、磁盘修改时间与路径。不会把 Base64 作为文本推给 LSP。图片与工作簿使用上游自带的编解码器，SQLite 仅读取快照。三个沙箱不接收工作区目录访问令牌。
+
+维护时先构建 Code Explorer，再构建桌面。隔离试用命令如下，实际联网访问目录和固定下载地址。可设置环境变量 ATELIER_ORCA_EDITOR_KINDS 为 sqlite-browser、image-markup、spreadsheet 中的一项，或用英文逗号连接多项。
+
+```bash
+npm run build:plugins
+npm run desktop:build
+node --import tsx scripts/smoke/orca-custom-editors.mts
+```
+
+若已将官方三个插件目录按上述名称放在同一父目录，可指定 ATELIER_ORCA_EDITOR_ORIGINALS 为该父目录，运行 `node --import tsx --test tests/orca-editor-release.test.ts tests/binary-editor-file-save.test.ts`，验证固定原件和二进制写入限制。不要把原包、真实项目文件或用户数据目录提交到仓库。

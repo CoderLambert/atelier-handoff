@@ -1,8 +1,10 @@
 /**
  * @file Selects the explicitly requested native or Orca GitHub package protocol.
- * @implementation Maintains distinct digest domains and prevents collision or replacement of converted plugin identities by other sources.
- * @updated 2027-01-01T02:49:00+08:00
+ * @implementation Separates installer protocols and rejects editor contributions outside verified immutable releases.
+ * @updated 2027-01-01T16:51:18+08:00
  */
+import { reviewedOrcaEditor } from '#shared/plugins/orca-editors.js';
+import type { ExternalPluginManifestFile } from '#shared/plugins/external-manifest.js';
 import { AppError } from '#shared/errors.js';
 import type { ExternalPluginSource, ExternalPluginInstallRequest } from '#shared/plugins/index.js';
 import type { GithubRead } from '../orca/github-read.js';
@@ -41,7 +43,23 @@ export function checkOrcaIdentity(
   id: string,
   incoming: ExternalPluginSource,
   existing?: ExternalPluginSource,
+  manifest?: ExternalPluginManifestFile,
 ) {
+  if (
+    manifest?.contributes.orcaEditor &&
+    !reviewedOrcaEditor({
+      id,
+      manifest,
+      source: incoming,
+      trustLevel: manifest.trustLevel,
+      grantedPermissions: manifest.permissions,
+    })
+  )
+    throw new AppError(
+      'PLUGIN_SOURCE_CONFLICT',
+      'Editor contribution requires a reviewed Orca release',
+      409,
+    );
   const converted = incoming.kind === 'github' && incoming.orca;
   if (!converted && id.startsWith('orca-converted.'))
     throw new AppError('PLUGIN_SOURCE_CONFLICT', 'Plugin id belongs to the Orca converter', 409);

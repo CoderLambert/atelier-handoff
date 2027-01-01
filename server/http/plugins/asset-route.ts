@@ -1,10 +1,12 @@
 /**
  * @file 提供受控外部插件静态资源只读路由（/plugin-assets/:pluginId/:versionKey/*）。
- * @implementation 每次读取前校验已安装记录（受信插件仅允许固定 Orca 沙箱资源并复核项目、总开关与摘要）、启用态、版本号匹配、realpath 根目录归属与 O_NOFOLLOW/maxBytes 原子读取；严格校验 Host 与 x-forwarded-proto 构造 CSP 防注入，显式返回支持 Origin: null 下 ESM/字体加载的 CORS 头且禁止凭据透传。
- * @updated 2027-01-01T03:07:32+08:00
+ * @implementation Checks installation, enablement, version and safe paths; verifies original editor bytes and applies their scoped frame policy.
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import type { IncomingMessage } from 'node:http';
 import { basename, extname, join, sep } from 'node:path';
+import { reviewedOrcaEditor } from '#shared/plugins/orca-editors.js';
+import { injectOrcaEditorFrame, orcaEditorCsp } from './orca-editor-asset.js';
 import { orcaPackages } from '#shared/plugins/orca-catalog.js';
 import { AppError, isErrnoException } from '#shared/errors.js';
 import {
@@ -12,7 +14,7 @@ import {
   resolveRealPath,
   statFileEntry,
 } from '#server/infra/platform/fs-safe.js';
-import type { PluginLifecycleService } from '#server/modules/plugins/index.js';
+import { assertEditorAsset, type PluginLifecycleService } from '#server/modules/plugins/index.js';
 import type { RouteHandler } from '../types.js';
 import { injectPluginShellRuntimeHtml } from './shell-runtime-inject.js';
 
@@ -251,14 +253,20 @@ export function createExternalPluginAssetRoute(lifecycle: PluginLifecycleService
       record.trustLevel === 'sandboxed' &&
       ((record.source.kind === 'local' && pluginId.startsWith('orca-generated.')) ||
         (record.source.kind === 'github' && record.source.orca));
-    const csp = derived
-      ? "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
-      : isTrusted
-        ? `${sandboxCsp}; sandbox allow-scripts; frame-src 'none'; worker-src 'none'`
-        : sandboxCsp;
+    const editor = reviewedOrcaEditor(record);
+    if (editor && content) assertEditorAsset(editor.kind, relSegments.join('/'), content);
+    const csp = editor
+      ? orcaEditorCsp(editor.kind, assetOriginPrefix)
+      : derived
+        ? "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
+        : isTrusted
+          ? `${sandboxCsp}; sandbox allow-scripts; frame-src 'none'; worker-src 'none'`
+          : sandboxCsp;
 
     const contentType =
-      MIME_BY_EXT[extname(realCandidate).toLowerCase()] ?? 'application/octet-stream';
+      editor?.kind === 'sqlite-browser' && extname(realCandidate) === '.wasm'
+        ? 'application/wasm'
+        : (MIME_BY_EXT[extname(realCandidate).toLowerCase()] ?? 'application/octet-stream');
 
     // Sandboxed iframes without allow-same-origin send Origin: null for ESM/fonts;
     // explicitly set ACAO: * + CORP: cross-origin and NEVER send Access-Control-Allow-Credentials.
@@ -269,7 +277,7 @@ export function createExternalPluginAssetRoute(lifecycle: PluginLifecycleService
     res.setHeader('Content-Security-Policy', csp);
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', contentType);
-    res.writeHead(200);
+    let responseBody: Buffer | string | undefined = content;
     if (content) {
       const normalizedRelPath = relSegments.join('/');
       const normalizedEntry = record.manifest.uiEntry.replace(/^\.?\//u, '');
@@ -279,10 +287,12 @@ export function createExternalPluginAssetRoute(lifecycle: PluginLifecycleService
         method === 'GET' &&
         extname(realCandidate).toLowerCase() === '.html' &&
         normalizedRelPath === normalizedEntry;
-      res.end(isEntryHtml ? injectPluginShellRuntimeHtml(content.toString('utf8')) : content);
-    } else {
-      res.end();
+      if (editor && normalizedRelPath === normalizedEntry) {
+        responseBody = await injectOrcaEditorFrame(editor.kind, content.toString('utf8'), realRoot);
+      } else if (isEntryHtml) responseBody = injectPluginShellRuntimeHtml(content.toString('utf8'));
     }
+    res.writeHead(200);
+    res.end(responseBody);
     return true;
   };
 }

@@ -1,7 +1,7 @@
 /**
  * @file 构造面向 Tier 2 受信宿主插件的 sdk.workbench.diagnostics 与受控文件保存桥接实现。
  * @implementation 统一执行插件 disposed 短路、默认项目上下文回退与切项目失活保护、ApiError 到 WorkbenchActionResult 的规范映射，并在插件卸载或主动退订时即时释放诊断订阅句柄。
- * @updated 2026-12-28T14:06:00-08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import type {
   AtelierHostWorkbenchDiagnosticsApi,
@@ -302,23 +302,25 @@ export function createWorkbenchDiagnosticsBridge(deps: WorkbenchDiagnosticsBridg
 
   const saveFileContent = (
     request: SaveWorkspaceFileRequest,
-  ): Promise<WorkbenchActionResult<SaveProjectFileResponse>> =>
-    runGuarded(
+  ): Promise<WorkbenchActionResult<SaveProjectFileResponse>> => {
+    const { path, content, expectedMtimeMs, expectedVersion } = request;
+    if (request.encoding && (expectedMtimeMs === undefined || !expectedVersion)) {
+      return Promise.resolve({
+        ok: false,
+        reason: 'invalid-target',
+        message: 'Missing binary document version.',
+      });
+    }
+    const input =
+      request.encoding && expectedMtimeMs !== undefined && expectedVersion
+        ? { path, content, encoding: request.encoding, expectedMtimeMs, expectedVersion }
+        : { path, content, expectedMtimeMs };
+    return runGuarded(
       request.projectId,
-      (projectId) =>
-        apiClient.saveFile(
-          projectId,
-          {
-            path: request.path,
-            content: request.content,
-            ...(request.expectedMtimeMs !== undefined
-              ? { expectedMtimeMs: request.expectedMtimeMs }
-              : {}),
-          },
-          deps.signal,
-        ),
+      (projectId) => apiClient.saveFile(projectId, input, deps.signal),
       { verifyActiveProjectOnResolve: false },
     );
+  };
 
   return { diagnostics, readFileContent, prefetchFileContent, saveFileContent };
 }

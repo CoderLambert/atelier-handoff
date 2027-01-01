@@ -1,7 +1,7 @@
 /**
  * @file Extracts Orca method, import and runtime requirements from JavaScript and TypeScript ASTs.
  * @implementation Traverses runtime nodes with lexical aliases, literal arguments, source locations and a shared work budget.
- * @updated 2027-01-01T03:05:03+08:00
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { parse } from '@babel/parser';
 import * as t from '@babel/types';
@@ -133,8 +133,9 @@ function observeCall(
     return;
   }
   if (name && unsafeBrowser.has(name)) {
-    evidence.warnings.add('unsupported_browser_api');
-    evidence.add('browser:' + name, 'missing', file, line);
+    const reviewed = name === 'Worker' && evidence.reviewedEditor === 'sqlite-browser';
+    if (!reviewed) evidence.warnings.add('unsupported_browser_api');
+    evidence.add('browser:' + name, reviewed ? 'covered' : 'missing', file, line);
     return;
   }
   if (name === 'adapter.git') {

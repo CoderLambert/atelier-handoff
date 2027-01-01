@@ -1,7 +1,7 @@
 /**
  * @file 实现共享文件缓冲区的加载、草稿更新、保存、外部变更与路径重命名/前缀关闭操作。
  * @implementation 保持多编辑器组共享同一 SharedFileBuffer，避免脏草稿分裂并同步更新所有引用叶节点。
- * @updated 2026-12-26T19:10:00-08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import { matchesPathOrPrefix, type RecentlyClosedTabEntry } from '../editor-tabs-store.js';
 import type { EditorGroupsState, SharedFileBuffer } from './types.js';
@@ -25,7 +25,7 @@ export function markBufferLoaded(
   },
 ): EditorGroupsState {
   const existing = state.buffers[filePath];
-  if (!existing) return state;
+  if (!existing || existing.binary) return state;
   const shouldOverwriteDraft = options?.forceReload || !existing.isDirty;
   const nextDraft = shouldOverwriteDraft ? content : existing.draftContent;
   const nextDirty = nextDraft !== content;
@@ -53,7 +53,7 @@ export function updateBufferStat(
   options: { readonly mtimeMs?: number; readonly fileSize?: number },
 ): EditorGroupsState {
   const existing = state.buffers[filePath];
-  if (!existing) return state;
+  if (!existing || existing.binary) return state;
   return {
     ...state,
     buffers: {
@@ -73,7 +73,7 @@ export function updateBufferDraft(
   nextDraft: string,
 ): EditorGroupsState {
   const existing = state.buffers[filePath];
-  if (!existing || existing.draftContent === nextDraft) return state;
+  if (!existing || existing.binary || existing.draftContent === nextDraft) return state;
   return {
     ...state,
     buffers: {
@@ -94,7 +94,7 @@ export function markBufferSaved(
   options?: { readonly mtimeMs?: number; readonly fileSize?: number },
 ): EditorGroupsState {
   const existing = state.buffers[filePath];
-  if (!existing) return state;
+  if (!existing || existing.binary) return state;
   return {
     ...state,
     buffers: {

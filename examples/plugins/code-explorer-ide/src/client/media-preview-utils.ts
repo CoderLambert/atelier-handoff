@@ -1,7 +1,7 @@
 /**
  * @file 提供 Code Explorer IDE 媒体/二进制文件类型分流、通用多查看器解析（Open With）与原始流 URL 构造工具。
  * @implementation 按扩展名精确识别图片、SVG、视频、音频、PDF 与 Markdown 文件，结合宿主 FileViewerRegistry 动态解析可用查看器与默认偏好。
- * @updated 2027-01-01T03:11:25+08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import type { AtelierHostFilePreviewProps, AtelierRegisteredFileViewer } from '@atelier/plugin-sdk';
 
@@ -294,6 +294,9 @@ const BINARY_FALLBACK_EXTENSIONS = new Set([
   'otf',
   'eot',
   'sqlite',
+  'sqlite3',
+  'db3',
+  'xlsb',
   'db',
   'wasm',
   'pyc',
@@ -382,6 +385,17 @@ export function resolveAvailableViewers(
     customViewer: viewer,
   }));
 
+  const binary = customOptions.filter((option) => option.customViewer?.binary);
+  if (binary.length) {
+    const others = customOptions.filter((option) => !option.customViewer?.binary);
+    return [
+      ...binary,
+      ...(info.isMedia
+        ? [{ id: BUILTIN_VIEWER_MEDIA, kind: 'media' as const }]
+        : [{ id: BUILTIN_VIEWER_CODE, kind: 'code' as const }]),
+      ...others,
+    ];
+  }
   if (info.supportsSourceToggle) {
     return [
       { id: BUILTIN_VIEWER_MEDIA, kind: 'media' },

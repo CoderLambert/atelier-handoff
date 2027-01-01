@@ -1,9 +1,33 @@
 /**
  * @file 设置中的 Orca 市场和兼容性分析双语文案。
- * @implementation 覆盖目录同步、搜索筛选、版本边界、静态证据和适配建议。
- * @updated 2027-01-01T03:07:32+08:00
+ * @implementation Defines pinned market releases, reviewed editor projections and installation feedback.
+ * @updated 2027-01-01T16:51:18+08:00
  */
 export const orcaMarket = {
+  'editor.documentChanged': ['文档已变更或当前只读。', 'The document changed or is now read-only.'],
+  'editor.exportUnavailable': [
+    '当前编辑器无法导出此格式。',
+    'This editor cannot export that format.',
+  ],
+  'editor.invalidRequest': [
+    '编辑器发送了无效的文档请求。',
+    'The editor sent an invalid document request.',
+  ],
+  'market.conditional': ['有条件支持', 'Conditionally supported'],
+  'market.reviewedRelease': ['已有审核版本', 'Reviewed release'],
+  'market.editorReviewed': ['已核验原包', 'Verified original package'],
+  'market.editor.sqlite': [
+    '仅读取当前打开的 .db、.sqlite、.sqlite3 或 .db3 文件，可浏览表和运行只读查询。',
+    'Reads the open .db, .sqlite, .sqlite3 or .db3 file for browsing tables and running read-only queries.',
+  ],
+  'market.editor.image': [
+    '可标注当前打开的 PNG、JPEG、WebP、GIF、BMP 或 AVIF 图片。仅 PNG 和 JPEG 支持原位保存。',
+    'Annotates the open PNG, JPEG, WebP, GIF, BMP or AVIF image. In-place saving is supported for PNG and JPEG.',
+  ],
+  'market.editor.spreadsheet': [
+    '可打开 .xlsx、.xlsm、.xlsb、.xls 和 .ods 工作簿。支持原位保存的格式为 .xlsx、.xlsm 和 .ods。',
+    'Opens .xlsx, .xlsm, .xlsb, .xls and .ods workbooks. In-place saving is supported for .xlsx, .xlsm and .ods.',
+  ],
   'market.version': ['v{{version}}', 'v{{version}}'],
   'market.urlHint': ['https://github.com/…', 'https://github.com/…'],
   'market.title': ['Orca 扩展市场', 'Orca marketplace'],

@@ -1,7 +1,7 @@
 /**
  * @file Orca 静态兼容性分析结果。
  * @implementation 统一入口证据、去重覆盖率、保守适配建议和可翻译的诊断码。
- * @updated 2027-01-01T03:05:03+08:00
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { z } from 'zod';
 export const orcaAnalysisSchema = z.object({
@@ -14,7 +14,7 @@ export const orcaAnalysisSchema = z.object({
   requirements: z.array(
     z.object({
       method: z.string(),
-      status: z.enum(['covered', 'missing', 'review']),
+      status: z.enum(['covered', 'conditional', 'missing', 'review']),
       file: z.string(),
       line: z.number().int().positive(),
     }),

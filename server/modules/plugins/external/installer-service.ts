@@ -1,7 +1,7 @@
 /**
  * @file 编排外部插件的两阶段预览安装、Tier 2 受信宿主高危确认与提权门禁、版本升级与数据可选清理卸载。
  * @implementation 落盘至 $ATELIER_DATA_DIR/plugins/<id>/<versionKey>/（目录 0o700、文件 0o600），持久化 64-hex packageDigest 与信任审批元数据，更新 installed_plugins 表并广播 plugins.catalog.updated SSE。
- * @updated 2027-01-01T03:11:25+08:00
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
@@ -119,7 +119,7 @@ export function createExternalPluginInstallerService(
     packageDigest: string;
   }): ExternalPluginPreviewResponse {
     const existing = repo.getInstalledRecord(input.manifest.id);
-    checkOrcaIdentity(input.manifest.id, input.source, existing?.source);
+    checkOrcaIdentity(input.manifest.id, input.source, existing?.source, input.manifest);
     const addedPermissions = diffAddedPermissions(input.manifest.permissions, existing);
     const trustLevel = input.manifest.trustLevel;
     const trustEscalation = existing?.trustLevel === 'sandboxed' && trustLevel === 'trusted-host';
@@ -216,7 +216,7 @@ export function createExternalPluginInstallerService(
     }
 
     const existing = repo.getInstalledRecord(manifest.id);
-    checkOrcaIdentity(manifest.id, source, existing?.source);
+    checkOrcaIdentity(manifest.id, source, existing?.source, manifest);
     const trustLevel = manifest.trustLevel;
     const addedPermissions = diffAddedPermissions(manifest.permissions, existing);
     const trustEscalation = existing?.trustLevel === 'sandboxed' && trustLevel === 'trusted-host';
