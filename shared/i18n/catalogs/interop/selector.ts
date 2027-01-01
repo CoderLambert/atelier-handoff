@@ -1,20 +1,43 @@
 /**
  * @file 提供会话引擎与协作的双语词条。
- * @implementation 提供原生权限的双语风险确认、推理强度与运行范围提示，保留现有命令与协作词条。
- * @updated 2027-01-01T20:10:00+08:00
+ * @implementation 提供原生权限的双语风险确认、推理强度与运行范围提示，说明扩展信任、命令、协作及只读文本限制。
+ * @updated 2027-01-01T21:45:00+08:00
  */
 export const interop = {
+  quickValue: ['{{label}} · {{value}}', '{{label}} · {{value}}'],
   codexPlaceholder: [
     '输入消息，键入 / 查看命令，或键入 $ 搜索技能…',
     'Type a message, / for commands or $ to search skills…',
   ],
   codexCommands: ['Codex 命令与技能', 'Codex commands and skills'],
-  side: ['在分支会话中起草问题', 'Draft a question in a fork'],
-  btw: ['在分支会话中起草临时问题', 'Draft a quick question in a fork'],
+  side: ['创建独立旁问分支，问题保留为草稿', 'Open a side branch with an unsent draft'],
+  sideBranch: [
+    '旁问分支 · 独立保存，可返回原会话',
+    'Side branch · Saved separately from the original chat',
+  ],
+  regularBranch: ['分支会话', 'Forked session'],
+  returnParent: ['返回原会话', 'Back to original'],
+  planEnabled: ['规划模式', 'Plan mode'],
+  defaultEnabled: ['默认模式', 'Default mode'],
+  leavePlan: ['切回默认模式', 'Switch to default'],
+  branchFailed: [
+    '未能确认新分支。已保留输入，请先检查会话列表，避免重复创建。',
+    'Could not confirm the fork. Your text was kept. Check the session list before retrying.',
+  ],
+  lifetimeTokens: ['累计 Token', 'Lifetime tokens'],
+  activeDays: ['统计期内活跃天数', 'Active days in reported period'],
+  rateWindows: ['额度窗口', 'Rate limits'],
+  notReported: ['未返回', 'Not reported'],
+  dismissUsage: ['收起用量', 'Dismiss usage'],
+  branchHint: [
+    '将创建独立保存的分支，问题仅写入草稿，不会自动发送。',
+    'Creates a saved branch. Your question stays in the draft until you send it.',
+  ],
+  btw: ['创建独立旁问分支，问题保留为草稿', 'Open a side branch with an unsent draft'],
   usage: ['查看账号用量', 'Check account usage'],
   fork: ['从当前对话新建分支会话', 'Fork the current conversation'],
-  plan: ['以规划模式发送下一条消息', 'Send the next message in plan mode'],
-  default: ['以默认模式发送下一条消息', 'Send the next message in default mode'],
+  plan: ['切换到规划模式，持续至手动更改', 'Use plan mode until changed'],
+  default: ['切换回默认模式', 'Switch back to default mode'],
   skillsError: [
     '无法加载 Codex 技能，请重新打开命令菜单。',
     'Could not load Codex skills. Reopen the command menu.',
@@ -104,9 +127,33 @@ export const interop = {
     'Sign in with the {{engine}} CLI, then check again.',
   ],
   modelsReady: ['可用 · {{total}} 个模型', 'Ready · {{total}} models'],
-  textOnly: [
-    '仅支持只读文字对话，无法使用工具或委派任务。',
-    'Read-only text chat. Tools and delegation are unavailable.',
+  openCodeText: [
+    '仅支持只读文字对话。OpenCode 通过 ACP 续聊，可换模型或停止。不支持命令、@ 文件引用、工具、扩展或插话。列出的模型可能需要登录。',
+    'Read-only OpenCode chat over ACP. Resume, switch models or stop. Commands, @file references, tools, extensions and steering are unavailable. Listed models may require sign-in.',
+  ],
+  piText: [
+    '仅支持只读文字对话。Pi 通过 RPC 恢复本地历史，可换模型或停止。不支持命令、工具、扩展或插话。列出的模型可能需要登录。',
+    'Read-only Pi chat over RPC. Resume local history, switch models or stop. Commands, tools, extensions and steering are unavailable. Listed models may require sign-in.',
+  ],
+  textCommand: [
+    '只读会话不执行命令。请移除开头的 / 或 ! 后再发送。',
+    'Read-only chats cannot run commands. Remove the leading / or ! to send.',
+  ],
+  textReference: [
+    'OpenCode 只读会话无法读取 @ 引用。请直接粘贴文本。',
+    'Read-only OpenCode chats cannot read @ references. Paste the text directly.',
+  ],
+  textTooLong: [
+    '文本超过 512 KiB，请分段发送。',
+    'Text exceeds 512 KiB. Send it in smaller parts.',
+  ],
+  historyMissing: [
+    '无法确认原生会话历史。请新建会话，原对话记录会保留。',
+    'Native history could not be verified. Start a new session. This transcript will be kept.',
+  ],
+  modelGone: [
+    '所选模型不可用。请重新检测并选择其他模型。',
+    'The selected model is unavailable. Check again and select another model.',
   ],
   copilotLabel: ['ACP · GitHub Copilot CLI', 'ACP · GitHub Copilot CLI'],
   copilotHome: [
@@ -179,6 +226,49 @@ export const interop = {
     '使用输入栏的模型和权限选项调整 Claude。',
     'Use the composer to change Claude models and permissions.',
   ],
+  codexExtensions: ['Codex 原生扩展', 'Codex extensions'],
+  codexTrusted: ['显式信任', 'Explicitly trusted'],
+  codexIsolated: ['自动隔离', 'Auto-isolated'],
+  codexTrustUnknown: ['信任状态未知', 'Trust unknown'],
+  codexTrustedInfo: [
+    '已信任此项目和专用配置。读取清单或运行任务时，插件、MCP 服务和已信任的钩子可能在模型沙箱外执行代码。',
+    'This project and its dedicated profile are trusted. Listing extensions or running tasks may execute plugins, MCP servers and trusted hooks outside the model sandbox.',
+  ],
+  codexIsolatedInfo: [
+    '使用隔离配置，不自动信任项目扩展。',
+    'The isolated profile does not automatically trust project extensions.',
+  ],
+  codexUnknownInfo: [
+    '引擎未报告信任状态。请先核对本机配置，扩展可能在模型沙箱外执行代码。',
+    'The engine did not report trust status. Check the local profile first. Extensions may run code outside the model sandbox.',
+  ],
+  codexNoHostTools: [
+    '此权限下没有可请求的工作台工具。',
+    'No workbench tools are available with these permissions.',
+  ],
+  codexExtensionsRead: ['读取清单', 'Load list'],
+  codexExtensionsLoading: ['正在读取…', 'Loading…'],
+  codexExtensionsRefresh: ['刷新清单', 'Refresh list'],
+  codexExtensionsRetry: ['重试读取', 'Retry loading'],
+  codexExtensionsFailure: [
+    '无法读取扩展清单，请检查 Codex 会话和本机配置后重试。',
+    'Could not load extensions. Check the Codex session and local profile, then retry.',
+  ],
+  codexReported: [
+    '以下是 Codex 报告的名称。列出某项不代表已启用或已获授权。',
+    'Names reported by Codex. A listing does not confirm activation or approval.',
+  ],
+  codexSkillsList: ['技能', 'Skills'],
+  codexPluginsList: ['插件', 'Plugins'],
+  codexMcpList: ['MCP 服务', 'MCP servers'],
+  codexHooksList: ['钩子', 'Hooks'],
+  codexHookManaged: ['由策略管理', 'Managed'],
+  codexHookTrusted: ['已信任', 'Trusted'],
+  codexHookUntrusted: ['未信任', 'Untrusted'],
+  codexHookModified: ['已修改', 'Modified'],
+  codexListSkipped: ['隔离模式下未读取', 'Not queried in isolation'],
+  codexListUnavailable: ['无法读取', 'Unavailable'],
+  codexListEmpty: ['未列出任何项', 'None listed'],
   policy: [
     '原生沙箱只读。引擎和工作台分别请求审批。',
     'The native sandbox is read-only. Engine and workbench approvals are separate.',
@@ -266,5 +356,35 @@ export const interop = {
   instructions: [
     '请调用 agent_delegate({{payload}})。只委派一次。收到 taskId 后重复调用 agent_wait({taskId, timeoutMs:30000}) 直至结束，再调用 agent_result({taskId}) 汇报回信。在此之前保持当前运行，不要改用其他工具执行该任务。',
     'Call agent_delegate({{payload}}) once. With the returned taskId, repeat agent_wait({taskId, timeoutMs:30000}) until the task ends, then call agent_result({taskId}) and report replies. Keep this run open until then. Do not substitute another tool.',
+  ],
+  sidePane: ['Codex 旁问', 'Codex side question'],
+  sidePaneCommand: ['在右侧打开旁问', 'Open a side question on the right'],
+  sidePaneHint: ['在右侧分屏中发送问题。', 'Send the question in the right split.'],
+  sidePaneClose: ['关闭旁问', 'Close side question'],
+  sidePanePromote: ['转为独立会话', 'Open as a separate session'],
+  sidePanePromoteFailed: [
+    '未确认会话转换，请重试。',
+    'Could not confirm the conversion. Try again.',
+  ],
+  sidePaneLoading: ['正在打开旁问…', 'Opening the side question…'],
+  sidePaneFailed: [
+    '未能打开旁问。已保留输入。',
+    'Could not open the side question. Your text was kept.',
+  ],
+  sidePaneNoHistory: [
+    '完成至少一轮回复后再打开旁问。',
+    'Finish at least one reply before opening a side question.',
+  ],
+  sidePaneBusy: [
+    '请使用 /side 打开并处理旁问中的草稿或运行。',
+    'Use /side to reopen the side question and handle its draft or active turn.',
+  ],
+  sidePaneAccess: [
+    '此旁问未使用只读权限。请先用 /side 打开旁问，再确认权限并手动发送。',
+    'This side question is outside read-only mode. Use /side to open it, confirm access, and send manually.',
+  ],
+  sidePaneContext: [
+    '旁问沿用创建时的主会话上下文。转为独立会话后，可新建旁问。',
+    'This side question keeps the main chat context from when it was opened. Open it as a separate session to start another side question.',
   ],
 } as const;

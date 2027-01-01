@@ -1,7 +1,7 @@
 /**
  * @file 约束受控会话工厂与每轮独占的驱动端口。
  * @implementation 输入、回执及能力从跨引擎协议推导。工具域身份、审批与进程清理由可信宿主和驱动分别负责。
- * @updated 2027-01-01T02:45:00+08:00
+ * @updated 2027-01-01T20:35:00+08:00
  */
 import type { z } from 'zod';
 import type {
@@ -24,6 +24,7 @@ export interface EngineSession {
   binding: Binding;
   capabilities: z.infer<typeof engineCapabilitiesSchema>;
   run(runId: string, input: Input, signal: AbortSignal): AsyncIterable<EngineEvent>;
+  stopChild?(threadId: string, itemId: string): Promise<void>;
   steer?(input: Input): Promise<void>;
   // Only the trusted driver can attest the native request type and scope.
   prepareApproval?(request: Request): 'command' | 'mcp' | undefined;

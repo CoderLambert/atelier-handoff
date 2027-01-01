@@ -1,10 +1,20 @@
 /**
  * @file 验证本机探测、配置隔离和启停持久化。
- * @implementation 验证本机配置隔离、旧偏好升级、按引擎启停及未配对限制。
- * @updated 2027-01-01T16:47:00+08:00
+ * @implementation 验证显式扩展信任、本机配置隔离、旧偏好升级、按引擎启停及未配对限制。
+ * @updated 2027-01-01T20:25:00+08:00
  */
+import { trustedProject } from '#server/runtime/interop/trusted-project.js';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync } from 'node:fs';
+import {
+  chmodSync,
+  renameSync,
+  symlinkSync,
+  mkdtempSync,
+  writeFileSync,
+  readFileSync,
+  mkdirSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -162,3 +172,39 @@ test(
     }
   },
 );
+
+test('operator extension trust excludes personal profiles, aliases and replaced directory identities', () => {
+  const root = mkdtempSync(join(tmpdir(), 'atelier-trust-'));
+  try {
+    const user = join(root, 'user'),
+      project = join(root, 'project'),
+      profile = join(root, 'profile'),
+      alias = join(root, 'alias');
+    for (const dir of [user, project, profile, join(user, '.codex'), join(project, 'child')])
+      mkdirSync(dir, { mode: 0o700 });
+    symlinkSync(profile, alias);
+    assert.throws(() => trustedProject(join(user, '.codex'), profile, user));
+    const other = join(user, 'personal');
+    const initial = trustedProject(project, profile, user, other);
+    symlinkSync(profile, other);
+    assert.equal(initial.valid(project), false);
+    symlinkSync(join(user, '.codex'), join(project, '.codex'));
+    assert.throws(() => trustedProject(project, profile, user));
+    rmSync(join(project, '.codex'));
+    const trust = trustedProject(project, profile, user);
+    assert.equal(trust.valid(project), true);
+    assert.equal(trust.valid(join(project, 'child')), false);
+    for (const path of [user, project, join(project, 'child'), join(user, '.codex'), alias])
+      assert.throws(() => trustedProject(project, path, user));
+    assert.throws(() => trustedProject(project, profile, user, alias));
+    chmodSync(profile, 0o777);
+    assert.equal(trust.valid(project), false);
+    chmodSync(profile, 0o700);
+    renameSync(project, join(root, 'prior'));
+    mkdirSync(project, { mode: 0o700 });
+    assert.equal(trust.valid(project), false);
+    assert.notEqual(trustedProject(project, profile, user).key, trust.key);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

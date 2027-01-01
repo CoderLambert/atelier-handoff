@@ -43,6 +43,10 @@ export function acceptedMessageChanges(
           draft: {
             ...emptyDraft(),
             ...codexPreferencesSchema.parse(latest.draft),
+            ...(latest.draft.codexOrigin && { codexOrigin: latest.draft.codexOrigin }),
+            ...(!retryOf &&
+              !preservePreferences &&
+              request.codexMode && { codexMode: request.codexMode }),
             mode: requestSetsMode ? request.mode : latest.draft.mode,
             ...((retryOf ? latest.draft.executionPreference : request.executionPreference)
               ? { executionPreference: retryOf ? latest.draft.executionPreference : executor }

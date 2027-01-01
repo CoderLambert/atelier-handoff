@@ -1,7 +1,7 @@
 /**
  * @file 审阅引擎、模型和新会话摘要。
- * @implementation 按注册表展示本机引擎，保留摘要并就地修复，新建与协作目标使用独立草稿编号，回读成功后只向空白新草稿写入经确认的文本。
- * @updated 2027-01-01T16:17:00+08:00
+ * @implementation 按项目探测模型与原生扩展风险，创建或修复目标引擎并保留用户摘要。
+ * @updated 2027-01-01T21:32:00+08:00
  */
 import { useId, useState } from 'react';
 import { localEngineIds } from '@shared/sessions/interop/local';
@@ -17,6 +17,7 @@ import { useUpdateSessionDraft } from '@/use-query/sessions/use-update-session-d
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
 import { LocalEnginesPanel } from '@components/session-controls/local-engines';
 import { Unavailable } from '@components/session-controls/engine-status';
+import { CodexExtensionPanel } from './codex-extensions';
 import { EngineTools, ModelField, engineNames } from './controls';
 
 type Engine = InteropEngine['engine'];
@@ -41,7 +42,7 @@ export function NewSession({
   const [selected, setSelected] = useState<string>();
   const [summary, setSummary] = useState('');
   const [conflict, setConflict] = useState(false);
-  const engines = useEngines(projectId, undefined, true);
+  const engines = useEngines(projectId, undefined, true, engine);
   const entry = engines.data?.engines.find((e) => e.engine === engine);
   const model = selected && entry?.models.includes(selected) ? selected : entry?.models[0];
   const reason = engines.isError
@@ -52,7 +53,8 @@ export function NewSession({
   const cache = useWorkspaceCache();
   const pending = create.isPending || save.isPending;
   function submit() {
-    if (!entry?.available || !model || !entry.models.includes(model) || pending) return;
+    if (engines.isError || !entry?.available || !model || !entry.models.includes(model) || pending)
+      return;
     const last = create.variables;
     const draftId =
       last?.engine === engine && last.model === model ? last.draftId : crypto.randomUUID();
@@ -107,13 +109,17 @@ export function NewSession({
           }}
         />
       )}
-      {engines.isFetching ? (
+      {engines.isLoading ? (
         <p role="status">{t('busy')}</p>
       ) : engines.isError || !entry?.available || !entry.models.length ? (
         engine === 'claude' ? (
           <div className="flex items-center justify-between gap-2">
             <Unavailable reason={reason} />
-            <Button variant="outline" size="sm" onClick={() => void engines.refetch()}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void engines.refetch({ cancelRefetch: false })}
+            >
               {t('refresh')}
             </Button>
           </div>
@@ -122,6 +128,7 @@ export function NewSession({
         )
       ) : (
         <>
+          {entry.engine === 'codex' && <CodexExtensionPanel trusted={entry.codexTrusted} />}
           <ModelField entry={entry} model={model} onChange={setSelected} disabled={pending} />
           {!collaboration && <EngineTools entry={entry} mode="readonly" />}
         </>
@@ -155,12 +162,7 @@ export function NewSession({
       <Button
         className="self-end"
         disabled={
-          pending ||
-          engines.isFetching ||
-          engines.isError ||
-          !entry?.available ||
-          !model ||
-          !entry.models.includes(model)
+          pending || engines.isError || !entry?.available || !model || !entry.models.includes(model)
         }
         onClick={submit}
       >

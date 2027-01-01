@@ -1,7 +1,7 @@
 /**
  * @file 组合会话消息、待处理队列、任务清单和输入界面。
  * @implementation 协调消息、队列、聚焦与外部会话输入，向工作区提供可独立挂载的时间线；仅已绑定的外部会话装载探测守卫并按统一插话规则隐藏队列插入。
- * @updated 2027-01-01T18:28:00+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import {
   SessionControlSlot,
@@ -30,7 +30,7 @@ import { permissionKeys } from '@/use-query/permissions/keys';
 import { useRunStopPending } from '@/use-query/runs/use-stop-run';
 import { sessionKeys } from '@/use-query/sessions/keys';
 import type { ChatLinkOpener } from './chat-web-link-dialog';
-import { Composer, type DraftChange } from './composer/composer';
+import { Composer, type ComposerProps, type DraftChange } from './composer/composer';
 import type { ComposerEditorHandle } from './editor';
 import type { SideChatToggleProps } from './side-chat-toggle';
 import { appendInlineQuote, findActiveRun, isDirectoryAvailable } from './composer/policy';
@@ -81,6 +81,8 @@ export interface ChatProps {
   onRetry: (runId: string) => void;
   onTrace: (runId: string) => void;
   onOpenSession?: (sessionId: string) => void;
+  onOpenCodexSide?: ComposerProps['onOpenCodexSide'];
+  codexSideQuestion?: ComposerProps['codexSideQuestion'];
   onOpenSchedule?: (taskId: string) => void;
   onForkMessage?: (messageId: string) => void;
   onRewindMessage?: (messageId: string, expectedHeadId: string) => Promise<void>;
@@ -440,6 +442,8 @@ function SessionChat(props: ChatProps) {
           sideChatToggle={props.sideChatToggle}
           newSession={props.newSession}
           onOpenSession={props.onOpenSession}
+          onOpenCodexSide={props.onOpenCodexSide}
+          codexSideQuestion={props.codexSideQuestion}
           draft={draft}
           commands={commandsEnabled ? commands : undefined}
           inputRef={inputRef}

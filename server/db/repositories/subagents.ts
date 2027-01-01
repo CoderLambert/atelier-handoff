@@ -1,7 +1,7 @@
 /**
  * @file 使用 Drizzle 保存并终结会话子任务。
  * @implementation 通过唯一标识、运行归属与状态谓词实现幂等写入，恢复时一次终结遗留运行中任务。
- * @updated 2026-11-27T21:25:00+08:00
+ * @updated 2027-01-01T20:35:00+08:00
  */
 import { and, eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
@@ -36,6 +36,17 @@ export function subagentRepository(db: BetterSQLite3Database): SubagentRepositor
       )
         throw new AppError('SUBAGENT_CONFLICT', '子任务标识已用于其他任务。', 409);
       return false;
+    },
+    progress(id, runId, summary) {
+      const row = db
+        .update(subagents)
+        .set({ summary })
+        .where(
+          and(eq(subagents.id, id), eq(subagents.runId, runId), eq(subagents.status, 'running')),
+        )
+        .returning()
+        .get();
+      return row ? decodeSubagent(row) : undefined;
     },
     finish(id, runId, status, summary, endedAt) {
       const row = db

@@ -1,7 +1,7 @@
 /**
  * @file 验证跨引擎工具装配与用户可见的委派授权范围。
- * @implementation 核对原生权限队列、工具来源、配置开关、显式回信与隔离的本地引擎调用。
- * @updated 2027-01-01T19:40:00+08:00
+ * @implementation 核对扩展项目隔离、原生权限队列、工具来源、配置开关、显式回信与隔离的本地引擎调用。
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -9,7 +9,7 @@ import { collaborationViewSchema } from '#shared/sessions/interop/collaboration.
 
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile, rename } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -158,7 +158,12 @@ function script(
     replyId,
   };
 }
-async function fixture(root: string, plan: ReturnType<typeof script>, enabled: boolean) {
+async function fixture(
+  root: string,
+  plan: ReturnType<typeof script>,
+  enabled: boolean,
+  trusted = false,
+) {
   const executable = process.env.ATELIER_TEST_CODEX_BIN;
   const pairing = randomUUID();
   const model = 'fixture-session-evidence-resume';
@@ -203,6 +208,7 @@ async function fixture(root: string, plan: ReturnType<typeof script>, enabled: b
       SHELL: '/bin/sh',
       ATELIER_CODEX_BIN: executable ?? join(root, 'missing'),
       ATELIER_CODEX_HOME: profile,
+      ...(trusted && { ATELIER_CODEX_TRUSTED_PROJECT: project }),
       ...(enabled && { ATELIER_INTEROP_COLLABORATION: '1' }),
     };
     await writeFile(join(profile, 'config.toml'), local.config);
@@ -279,6 +285,11 @@ test('paired runtime without the separate switch exposes no collaboration histor
       );
       await f.request('interop/codex?sessionId=' + sessionId, undefined, 409);
       await f.request('interop/codex', { sessionId, action: 'fork' }, 409);
+      await f.request(
+        'sessions/' + sessionId + '/messages',
+        { text: 'invalid', idempotencyKey: randomUUID(), codexMode: 'plan' },
+        409,
+      );
       await f.request('interop/codex', { sessionId, action: 'fork', threadId: 'injected' }, 400);
       await f.request('interop/codex', { sessionId, action: 'usage', cwd: '/tmp/other' }, 400);
       assert.deepEqual(await f.view(sessionId), {
@@ -470,7 +481,17 @@ test(
       const plan = script('claude', 'cancel');
       const f = await fixture(root, plan, false);
       try {
-        const endpoint = 'sessions/' + (await f.create('codex'));
+        const sessionId = await f.create('codex');
+        const isolated = await f.request('interop/codex', { sessionId, action: 'extensions' });
+        z.object({
+          extensions: z.object({
+            trusted: z.literal(false),
+            plugins: z.null(),
+            hooks: z.null(),
+            mcp: z.null(),
+          }),
+        }).parse(isolated);
+        const endpoint = 'sessions/' + sessionId;
         const send = (opts: Record<string, unknown>, status?: number) =>
           f.request(
             endpoint + '/messages',
@@ -483,11 +504,28 @@ test(
             },
             status,
           );
+        await send({ text: '/plan' }, 409);
+        await send({ text: '/default answer', codexMode: 'plan' }, 409);
         await send({ mode: 'readonly' }, 409);
         await send({ permissionTier: 'approval' }, 409);
         const runId = z.object({ run: z.object({ id: z.uuid() }) }).parse(await send({})).run.id;
         await until(() => plan.requests.length > 0 || !!f.store.get('runs', runId).endedAt, 20000);
         assert.equal(f.store.get('runs', runId).config.codexAccess, 'full-access');
+        const planned = z
+          .object({
+            queuedMessage: z.object({
+              id: z.uuid(),
+              codexMode: z.literal('plan'),
+              insertion: z.string().optional(),
+            }),
+          })
+          .parse(await send({ text: '/plan analyze' })).queuedMessage;
+        assert.notEqual(planned.insertion, 'live');
+        await f.request(
+          endpoint + '/message-queue/' + planned.id + '/insert',
+          { runId, mode: 'live' },
+          409,
+        );
         const { queuedMessage } = z
           .object({
             queuedMessage: z.object({
@@ -503,6 +541,125 @@ test(
           { runId, mode: 'live' },
           409,
         );
+      } finally {
+        await f.close();
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  'explicit extension profiles are scoped to one project and cannot be switched by clients',
+  { skip: !process.env.ATELIER_TEST_CODEX_BIN, timeout: 45000 },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'atelier-extensions-'));
+    try {
+      const plan = script('claude', 'success');
+      const f = await fixture(root, plan, false, true);
+      try {
+        const sessionId = await f.create('codex');
+        const action = { action: 'extensions', sessionId };
+        await f.request('interop/codex', { ...action, trusted: true }, 400);
+        const out = await f.request('interop/codex', action);
+        z.object({
+          extensions: z.object({ trusted: z.literal(true), skills: z.array(z.string()) }),
+        }).parse(out);
+        assert.ok(!JSON.stringify(out).includes(root));
+        const path = join(root, 'other');
+        await mkdir(path);
+        const projectId = z
+          .object({ project: z.object({ id: z.uuid() }) })
+          .parse(await f.request('projects', { path })).project.id;
+        const engines = z
+          .object({ engines: z.array(z.object({ engine: z.string(), available: z.boolean() })) })
+          .parse(await f.request('interop/engines?projectId=' + projectId)).engines;
+        assert.equal(engines.find((engine) => engine.engine === 'codex')?.available, false);
+        await rename(join(root, 'profile'), join(root, 'moved'));
+        await mkdir(join(root, 'profile'));
+        await f.request('interop/codex', action, 409);
+        assert.equal(plan.requests.length, 0);
+      } finally {
+        await f.close();
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  'Codex side fork inherits completed history without interrupting the active parent turn',
+  { skip: !process.env.ATELIER_TEST_CODEX_BIN, timeout: 45000 },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'atelier-codex-side-'));
+    try {
+      const plan = script('claude', 'success');
+      const next = plan.next;
+      let holding = false;
+      plan.next = (engine, body) => {
+        if (!holding && engine === 'codex' && body.includes('unfinished-parent-tail-165')) {
+          holding = true;
+          return { hold: true } as const;
+        }
+        return next(engine, body);
+      };
+      const f = await fixture(root, plan, false);
+      try {
+        const sessionId = await f.create('codex');
+        const action = { sessionId, action: 'fork', side: true, question: 'check independently' };
+        await f.request('interop/codex', action, 409);
+        await f.request('interop/codex', { ...action, side: false }, 400);
+        const start = async (id: string, text: string) =>
+          z.object({ run: z.object({ id: z.uuid() }) }).parse(
+            await f.request('sessions/' + id + '/messages', {
+              text,
+              idempotencyKey: randomUUID(),
+              codexAccess: 'read-only',
+            }),
+          ).run;
+        const send = async (id: string, text: string) => {
+          const run = await start(id, text);
+          await until(() => !!f.store.get('runs', run.id).endedAt, 18000);
+          assert.equal(f.store.get('runs', run.id).status, 'completed');
+        };
+        await send(sessionId, 'parent-reference-36');
+        const parent = await start(sessionId, 'unfinished-parent-tail-165');
+        await until(() => holding, 18000);
+        assert.equal(f.store.get('runs', parent.id).status, 'running');
+        await f.request('interop/codex', { action: 'fork', sessionId }, 409);
+        const fork = z
+          .object({ sessionId: z.uuid() })
+          .parse(await f.request('interop/codex', action)).sessionId;
+        assert.notEqual(fork, sessionId);
+        const draft = () => f.store.get('sessions', fork).draft;
+        assert.equal(draft().text, action.question);
+        assert.equal(draft().mode, 'readonly');
+        assert.deepEqual(draft().codexOrigin, { sessionId, side: true, pane: true });
+        assert.equal(draft().codexAccess, 'read-only');
+        const listIds = async () =>
+          z
+            .object({ items: z.array(z.object({ id: z.string() })) })
+            .parse(await f.request('sessions'))
+            .items.map(({ id }) => id);
+        assert.ok(!(await listIds()).includes(fork));
+        const reopen = () => f.request('interop/codex', { sessionId, action: 'fork', side: true });
+        assert.deepEqual(await reopen(), { sessionId: fork });
+        await f.request('interop/codex', { ...action, question: 'would overwrite' }, 409);
+        assert.equal(plan.requests.length, 1);
+        await send(fork, action.question);
+        assert.deepEqual(draft().codexOrigin, { sessionId, side: true, pane: true });
+        assert.match(plan.requests.at(-1)?.body ?? '', /parent-reference-36/);
+        assert.doesNotMatch(plan.requests.at(-1)?.body ?? '', /unfinished-parent-tail-165/);
+        assert.equal(f.store.get('runs', parent.id).status, 'running');
+        await f.request('runs/' + parent.id + '/stop', {});
+        await until(() => !!f.store.get('runs', parent.id).endedAt, 18000);
+        await f.request('interop/codex', { sessionId: fork, action: 'promote-side' });
+        assert.deepEqual(draft().codexOrigin, { sessionId, side: true });
+        assert.ok((await listIds()).includes(fork));
+        await send(sessionId, 'resume-parent');
+        assert.doesNotMatch(plan.requests.at(-1)?.body ?? '', /check independently/);
       } finally {
         await f.close();
       }

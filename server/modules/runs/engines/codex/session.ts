@@ -1,7 +1,7 @@
 /**
  * @file 为单个 Atelier 会话和代次打开原生 Codex 线程。
- * @implementation 在握手和配置核验后注入单轮受控服务。按线程恢复历史并以原生字段发送技能与协作模式，等 turn/start 确认目标后再投递先到的通知。按轮校验原生线程权限和模型强度。
- * @updated 2027-01-01T20:10:00+08:00
+ * @implementation 在握手和配置核验后注入单轮受控服务。按线程恢复历史并以原生字段发送技能与协作模式，等 turn/start 确认目标后再投递先到的通知。按轮校验原生线程权限和模型强度。可信项目核验生效的 MCP 配置。子任务停止仅通过当前活动轮次投递。
+ * @updated 2027-01-01T20:59:23+08:00
  */
 import { z } from 'zod';
 import {
@@ -34,8 +34,11 @@ async function initialize(
 ) {
   const { cwd, binding } = options;
   await handshake(transport, true);
+  const models =
+    host || options.trustedRoot
+      ? await inspectProfile(transport, cwd, options.personal, options.trustedRoot)
+      : [];
   if (host) {
-    const models = await inspectProfile(transport, cwd, options.personal);
     const model = models.find((item) => item.model === host.model);
     if (!model) throw new Error('model_unavailable');
     if (options.codexEffort && !model.efforts.includes(options.codexEffort))
@@ -107,7 +110,8 @@ export async function openCodexSession(options: CodexOptions) {
   const early: CodexMessage[] = [];
   const transport = startCodexTransport({
     ...config,
-    controlled: Boolean(options.host),
+    controlled: Boolean(options.host || config.trustedRoot),
+    validateTrust: options.validateTrust,
     nativeShell: config.codexAccess !== undefined,
     executable: config.executable ?? 'codex',
     signal: options.signal,
@@ -171,6 +175,7 @@ export async function openCodexSession(options: CodexOptions) {
             turnId: result.turn.id,
           },
           timeoutMs,
+          config.cwd,
           options.host?.authority.begin(threadId, result.turn.id),
         );
         opening = false;
@@ -199,6 +204,10 @@ export async function openCodexSession(options: CodexOptions) {
       run,
       approvalKind: (requestId: string, itemId: string, summary: string) =>
         active?.approvalKind(requestId, itemId, summary),
+      async stopChild(threadId: string, itemId: string) {
+        if (!active) throw new Error('inactive_turn');
+        await active.stopChild(threadId, itemId);
+      },
       async steer(input: Input) {
         if (!active) throw new Error('inactive_turn');
         await active.steer(input);

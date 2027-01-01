@@ -1,7 +1,7 @@
 /**
  * @file 按会话和轮次展示子代理任务、工具结果与审批入口。
- * @implementation 按分组展示状态、耗时及各分支最近的工具活动，提供单独停止、审批和工具详情入口。
- * @updated 2026-12-29T22:40:00-08:00
+ * @implementation 按会话及运行分组展示实时进度、终态和历史工具，单项停止仅作用于尚未结束的活动子任务。
+ * @updated 2027-01-01T20:36:00+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useEffect, useState } from 'react';
@@ -73,11 +73,9 @@ export function SubagentProgress({
   onTrace?: () => void;
 }) {
   const { t, locale } = useUiTranslation('inspector');
-  const active = activeStatuses.includes(run.status);
+  const active = activeStatuses.includes(run.status) && !run.endedAt;
   const ticking =
-    active &&
-    !run.endedAt &&
-    groups.some(({ subagent }) => subagent?.status === 'running' && !subagent.endedAt);
+    active && groups.some(({ subagent }) => subagent?.status === 'running' && !subagent.endedAt);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!ticking) return;
@@ -97,7 +95,7 @@ export function SubagentProgress({
           subagent && (end || (active && subagent.status === 'running'))
             ? (end ? Date.parse(end) : now) - Date.parse(subagent.startedAt)
             : null;
-        const running = active && subagent?.status === 'running';
+        const running = active && subagent?.status === 'running' && !subagent.endedAt;
         const latestTool = running
           ? tools.reduce<ToolCall | undefined>((latest, tool) => {
               const at = tool.endedAt ?? tool.startedAt;
@@ -133,6 +131,14 @@ export function SubagentProgress({
               {pending.length ? (
                 <Badge variant="warning">{t('subagents.pending', { count: pending.length })}</Badge>
               ) : null}
+              {running && subagent.summary && (
+                <span
+                  className="basis-full truncate pl-6 text-muted-foreground group-open/subagent:hidden"
+                  data-subagent-preview
+                >
+                  {subagent.summary}
+                </span>
+              )}
               {running && latestTool && lastActivity ? (
                 <AppTooltip content={formatDate(lastActivity, locale)}>
                   <time
@@ -155,17 +161,20 @@ export function SubagentProgress({
                     ? t('subagents.explore')
                     : t('subagents.execute')
                   : t('subagents.task')}{' '}
-                {t('subagents.toolProgress', {
-                  finished: tools.filter((tool) => tool.endedAt).length.toLocaleString(locale),
-                  total: tools.length.toLocaleString(locale),
-                })}
+                {tools.length > 0 &&
+                  t('subagents.toolProgress', {
+                    finished: tools.filter((tool) => tool.endedAt).length.toLocaleString(locale),
+                    total: tools.length.toLocaleString(locale),
+                  })}
               </p>
-              {active && run.status !== 'stopping' && subagent?.status === 'running' ? (
+              {running && run.status !== 'stopping' ? (
                 <StopSubagentAction key={id} run={run} subagent={subagent} />
               ) : null}
               {subagent?.summary ? (
                 <div>
-                  <p className="mb-1 text-xs font-medium">{t('subagents.summary')}</p>
+                  <p className="mb-1 text-xs font-medium">
+                    {t(subagent.status === 'completed' ? 'subagents.summary' : 'subagents.latest')}
+                  </p>
                   <p className="max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs leading-6 [overflow-wrap:anywhere]">
                     {subagent.summary}
                   </p>
@@ -223,9 +232,9 @@ export function SubagentProgress({
                     onOutput={onToolOutput ? () => onToolOutput(tool) : undefined}
                   />
                 ))
-              ) : (
+              ) : !subagent?.summary ? (
                 <p className="text-xs text-muted-foreground">{t('subagents.noTools')}</p>
-              )}
+              ) : null}
             </div>
           </details>
         );

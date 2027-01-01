@@ -1,8 +1,9 @@
 /**
  * @file 组装自动发现及显式配置的原生引擎及只读能力探测。
  * @implementation 为各驱动绑定独立配置、超时与取消信号，按权限投影模型、技能、额度与分支。
- * @updated 2027-01-01T19:34:27+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
+import { trustedProject } from './trusted-project.js';
 import { textRegistry, type TextEngine } from './registry.js';
 import type { LocalAction } from '#shared/sessions/interop/local.js';
 import { identifier } from '#shared/sessions/interop/binding.js';
@@ -27,7 +28,10 @@ import {
 } from '#server/modules/runs/index.js';
 import type { InteropEngine } from '#shared/sessions/interop/http.js';
 
-function configured(enabled: boolean, discover: boolean): CodexProfile | undefined {
+function configured(
+  enabled: boolean,
+  discover: boolean,
+): (CodexProfile & { trust?: ReturnType<typeof trustedProject> }) | undefined {
   const { HOME, ATELIER_CODEX_BIN, ATELIER_CODEX_HOME } = process.env;
   if (!enabled || !HOME || !isAbsolute(HOME)) return;
   const personal = discover && ATELIER_CODEX_BIN === undefined && ATELIER_CODEX_HOME === undefined;
@@ -35,14 +39,29 @@ function configured(enabled: boolean, discover: boolean): CodexProfile | undefin
   const executable = locate?.() ?? ATELIER_CODEX_BIN;
   const home = personal ? process.env.CODEX_HOME || join(HOME, '.codex') : ATELIER_CODEX_HOME;
   if (!home || !executable || ![home, executable].every(isAbsolute)) return;
+  const root = process.env.ATELIER_CODEX_TRUSTED_PROJECT;
+  let trust: ReturnType<typeof trustedProject> | undefined;
+  if (root !== undefined) {
+    if (personal || !ATELIER_CODEX_HOME || !ATELIER_CODEX_BIN) return;
+    try {
+      trust = trustedProject(root, home, HOME, process.env.CODEX_HOME);
+    } catch {
+      return;
+    }
+  }
   return {
+    trust,
+    trustedRoot: trust?.root,
+    validateTrust: trust?.valid,
     get executable() {
       return locate?.() ?? executable;
     },
     personal,
     pluginReads: process.env.ATELIER_CODEX_PLUGINS === '1',
     get profileId() {
-      return fingerprint(JSON.stringify([this.executable, home, HOME]));
+      return fingerprint(
+        JSON.stringify([this.executable, home, HOME, ...(trust ? [trust.key] : [])]),
+      );
     },
     env: { HOME, CODEX_HOME: home, PATH: '/usr/bin:/bin' },
   };
@@ -108,7 +127,7 @@ export function createInteropRuntime(enabled: boolean, data?: string) {
     },
     (key, signal) =>
       key === 'codex'
-        ? inspect(data ?? '/', signal, false, true)
+        ? inspect(profile?.trustedRoot ?? data ?? '/', signal, false, true)
         : key === 'acp'
           ? inspectCopilot(signal, true)
           : inspectText(key, signal, true),
@@ -123,6 +142,13 @@ export function createInteropRuntime(enabled: boolean, data?: string) {
     ...(profile && {
       codex: async (context) => {
         await check('codex');
+        if (
+          profile.trust &&
+          (context.binding.scope.kind !== 'workspace' ||
+            context.binding.scope.worktreeId ||
+            !profile.trust.valid(context.workingDirectory))
+        )
+          throw new Error('unsupported_profile');
         return createCodexFactory(profile)(context);
       },
     }),
@@ -143,6 +169,8 @@ export function createInteropRuntime(enabled: boolean, data?: string) {
   ): Promise<InteropEngine> {
     await controls.ready;
     if (!profile || !controls.enabled('codex')) return unavailable('codex', 'disabled');
+    if (profile.trust && (!root || !profile.trust.valid(cwd)))
+      return unavailable('codex', 'unsupported_profile');
     if (!controls.present('codex')) return unavailable('codex', 'missing_cli');
     if (pending.size >= 4) return unavailable('codex', 'busy');
     try {
@@ -154,9 +182,11 @@ export function createInteropRuntime(enabled: boolean, data?: string) {
       });
       pending.add(task);
       const codexModels = await task.finally(() => pending.delete(task));
+      if (profile.trust && !profile.trust.valid(cwd)) throw new Error('unsupported_profile');
       return {
         engine: 'codex',
         available: true,
+        codexTrusted: !!profile.trust,
         codexModels,
         models: codexModels.map((item) => item.model),
         approvalModes: ['readonly', 'approval'],
@@ -253,17 +283,23 @@ export function createInteropRuntime(enabled: boolean, data?: string) {
     };
   }
   return {
+    trustedRoot: profile?.trustedRoot,
     factories,
     local: controls.local,
+    get inspectionRevision() {
+      return controls.revision;
+    },
     async command(
       cwd: string,
       threadId: string | null,
-      action: 'fork' | 'usage' | 'skills',
+      action: 'fork' | 'side-fork' | 'usage' | 'skills' | 'extensions',
       signal: AbortSignal,
     ) {
       await check('codex');
       if (!profile || pending.size >= 6 || shutdown.signal.aborted)
         throw new AppError('ENGINE_BUSY', '引擎正在忙，请稍后重试。', 409);
+      if (profile.trust && !profile.trust.valid(cwd))
+        throw new AppError('ENGINE_UNAVAILABLE', '原生扩展仅限已信任项目。', 409);
       const task = codexCommand(
         profile,
         cwd,
@@ -275,9 +311,11 @@ export function createInteropRuntime(enabled: boolean, data?: string) {
       try {
         const result = await task;
         await check('codex');
+        if (profile.trust && !profile.trust.valid(cwd)) throw new Error('unsupported_profile');
         signal.throwIfAborted();
         return result;
-      } catch {
+      } catch (error) {
+        if (error instanceof AppError && error.code === 'CODEX_SIDE_NO_HISTORY') throw error;
         throw new AppError(
           'CODEX_COMMAND_FAILED',
           '无法执行 Codex 操作，请核对登录状态和会话。',

@@ -1,7 +1,7 @@
 /**
  * @file 定义会话输入、原生轮次的有序通知与审批回复。
- * @implementation 将厂商消息归一为严格判别联合，按会话、运行、代次、轮次和请求标识定位回复。
- * @updated 2027-01-01T01:51:12+08:00
+ * @implementation 限制操作摘要与输出长度，将厂商消息和可选缓存计数归一为严格判别联合，按会话、运行、代次、轮次和请求标识定位回复。
+ * @updated 2027-01-01T21:00:37+08:00
  */
 import { z } from 'zod';
 import { engineBindingSchema, identifier } from './binding.js';
@@ -25,12 +25,45 @@ const approvalRef = {
   origin: z.enum(['native', 'atelier']),
 };
 const tokenCount = z.int().nonnegative().nullable();
+export const subagentStateSchema = z.strictObject({
+  type: z.literal('subagent.state'),
+  itemId: identifier,
+  threadId: identifier,
+  action: z.enum([
+    'spawnAgent',
+    'sendInput',
+    'resumeAgent',
+    'wait',
+    'closeAgent',
+    'sendMessage',
+    'followupTask',
+    'interruptAgent',
+    'listAgents',
+  ]),
+  status: z.enum([
+    'pendingInit',
+    'running',
+    'interrupted',
+    'completed',
+    'errored',
+    'shutdown',
+    'notFound',
+  ]),
+  message: z.string().max(2000).optional(),
+});
 const payload = z.discriminatedUnion('type', [
+  subagentStateSchema,
   z.strictObject({ type: z.literal('started') }),
   z.strictObject({ type: z.literal('message.delta'), itemId: identifier, text: z.string() }),
-  z.strictObject({ type: z.literal('operation.started'), itemId: identifier, name: identifier }),
+  z.strictObject({
+    type: z.literal('operation.started'),
+    itemId: identifier,
+    name: identifier,
+    summary: z.string().max(3800).optional(),
+  }),
   z.strictObject({
     type: z.literal('operation.finished'),
+    output: z.string().max(128000).optional(),
     itemId: identifier,
     status: z.enum(['succeeded', 'failed', 'denied', 'canceled']),
   }),
@@ -43,6 +76,8 @@ const payload = z.discriminatedUnion('type', [
     type: z.literal('usage'),
     inputTokens: tokenCount,
     outputTokens: tokenCount,
+    cacheReadTokens: tokenCount.optional(),
+    cacheCreationTokens: tokenCount.optional(),
     costUsd: z.number().nonnegative().nullable(),
   }),
   z.strictObject({ type: z.literal('warning'), message: z.string().min(1) }),

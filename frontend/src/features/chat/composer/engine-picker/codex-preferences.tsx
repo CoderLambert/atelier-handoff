@@ -1,9 +1,9 @@
 /**
  * @file 设置 Codex 下一次提交的原生权限、模型及推理强度。
  * @implementation 根据模型能力显示档位，允许将旧强度恢复为默认值。新增权限经明确确认后写入草稿，当前运行和队列不变。
- * @updated 2027-01-01T20:10:00+08:00
+ * @updated 2027-01-01T22:32:00+08:00
  */
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import type { Draft, Run } from '@shared/types';
 import { codexAccessSchema, type CodexAccess } from '@shared/sessions/interop/codex';
 import type { InteropEngine } from '@shared/sessions/interop/http';
@@ -30,6 +30,7 @@ import { useUiTranslation } from '@/i18n';
 import type { DraftChange } from '../../hooks/use-composer-attachments';
 import { accessLabel, effortLabel } from '../../interop/codex-labels';
 import { ModelField } from './controls';
+import { useCodexPreferences } from './use-codex-preferences';
 
 const descriptions = {
   'read-only': 'codexReadInfo',
@@ -52,31 +53,8 @@ export function CodexPreferences({
 }) {
   const { t } = useUiTranslation('interop');
   const id = useId();
-  const [confirm, setConfirm] = useState<CodexAccess>();
-  const model = entry.codexModels?.find((item) => item.model === draft.model);
-  const access = draft.codexAccess ?? 'read-only';
-  function change(update: (current: Draft) => Partial<Draft>) {
-    if (disabled) return;
-    onDraftChange((current) => {
-      const patch = update(current);
-      const codexAccess = patch.codexAccess ?? current.codexAccess ?? 'read-only';
-      return {
-        ...current,
-        ...patch,
-        codexAccess,
-        mode: codexAccess === 'read-only' ? 'readonly' : 'edit',
-        executionPreference: 'project-v1',
-        approvalMode: undefined,
-        effort: undefined,
-      };
-    });
-  }
-  function setAccess(next: CodexAccess) {
-    if (next === access) return;
-    if (next === 'read-only' || (next === 'auto' && access === 'full-access'))
-      change(() => ({ codexAccess: next }));
-    else setConfirm(next);
-  }
+  const preferences = useCodexPreferences({ entry, draft, disabled, onDraftChange });
+  const { model, access } = preferences;
   return (
     <>
       {run && (
@@ -97,26 +75,14 @@ export function CodexPreferences({
           entry={entry}
           model={draft.model}
           disabled={disabled}
-          onChange={(next) => {
-            const target = entry.codexModels?.find((item) => item.model === next);
-            change((current) => ({
-              model: next,
-              codexEffort:
-                current.codexEffort && target?.efforts.includes(current.codexEffort)
-                  ? current.codexEffort
-                  : undefined,
-            }));
-          }}
+          onChange={preferences.selectModel}
         />
         <Field>
           <FieldLabel htmlFor={id}>{t('codexEffort')}</FieldLabel>
           <Select
             value={draft.codexEffort ?? 'default'}
             disabled={disabled || (!model?.efforts.length && !draft.codexEffort)}
-            onValueChange={(value) => {
-              const effort = model?.efforts.find((item) => item === value);
-              if (value === 'default' || effort) change(() => ({ codexEffort: effort }));
-            }}
+            onValueChange={preferences.selectEffort}
           >
             <SelectTrigger id={id} className="w-full">
               <SelectValue placeholder={t('codexDefault')}>
@@ -144,7 +110,7 @@ export function CodexPreferences({
         <SegmentedRadioGroup
           ariaLabel={t('codexAccess')}
           value={access}
-          onChange={setAccess}
+          onChange={preferences.selectAccess}
           disabled={disabled}
           options={codexAccessSchema.options.map((value) => ({
             value,
@@ -153,38 +119,59 @@ export function CodexPreferences({
         />
         <FieldDescription>{t(descriptions[access])}</FieldDescription>
       </Field>
-      <Dialog
-        open={!!confirm}
-        onOpenChange={(open) => {
-          if (!open) setConfirm(undefined);
-        }}
-      >
-        {confirm && (
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{t('codexConfirm', { access: t(accessLabel(confirm)) })}</DialogTitle>
-              <DialogDescription>
-                {t(descriptions[confirm])} {t('codexScope')}
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setConfirm(undefined)}>
-                {t('codexCancel')}
-              </Button>
-              <Button
-                variant={confirm === 'full-access' ? 'destructive' : 'default'}
-                disabled={disabled}
-                onClick={() => {
-                  change(() => ({ codexAccess: confirm }));
-                  setConfirm(undefined);
-                }}
-              >
-                {t('codexAccept')}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        )}
-      </Dialog>
+      <CodexAccessConfirmation
+        access={preferences.confirm}
+        disabled={disabled}
+        onCancel={preferences.cancelAccess}
+        onConfirm={preferences.confirmAccess}
+      />
     </>
+  );
+}
+
+export function CodexAccessConfirmation({
+  access,
+  disabled,
+  onCancel,
+  onConfirm,
+  onCloseAutoFocus,
+}: {
+  access?: CodexAccess;
+  disabled: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
+  const { t } = useUiTranslation('interop');
+  return (
+    <Dialog
+      open={!!access}
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+    >
+      {access && (
+        <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
+          <DialogHeader>
+            <DialogTitle>{t('codexConfirm', { access: t(accessLabel(access)) })}</DialogTitle>
+            <DialogDescription>
+              {t(descriptions[access])} {t('codexScope')}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={onCancel}>
+              {t('codexCancel')}
+            </Button>
+            <Button
+              variant={access === 'full-access' ? 'destructive' : 'default'}
+              disabled={disabled}
+              onClick={onConfirm}
+            >
+              {t('codexAccept')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      )}
+    </Dialog>
   );
 }

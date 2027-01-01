@@ -1,8 +1,9 @@
 /**
  * @file 生成不含工具输入、输出与审批凭据的时间线摘要。
  * @implementation 仅保留固定字段及经过工具类型与格式核实的展示元数据。
- * @updated 2027-01-01T13:00:00+08:00
+ * @updated 2027-01-01T20:18:00+08:00
  */
+import { parseNativeTool } from '#shared/sessions/interop/native-tool.js';
 import { z } from 'zod';
 import type { ToolCall } from '#shared/run/types.js';
 import type { TranscriptEntry } from '#shared/sessions/performance/projection.js';
@@ -71,6 +72,9 @@ export function projectTranscriptTool(tool: ToolCall, fields: EntryFields): Tool
     toolCallId: tool.id,
     runId: tool.runId,
     name: transcriptTextPreview(tool.name, 256),
+    ...(parseNativeTool(tool.name, tool.inputSummary) && {
+      label: JSON.stringify({ native: 'codex', summary: '' }),
+    }),
     status: tool.status,
     startedAt: tool.startedAt,
     endedAt: tool.endedAt,

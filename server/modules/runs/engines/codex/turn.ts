@@ -1,7 +1,7 @@
 /**
  * @file 管理 Codex 当前轮次的事件顺序、交互与取消回执。
- * @implementation 按线程和原生轮次筛选通知，关联受控 MCP 项目，溢出、断线与终态撤销本轮授权。向路由传递已核对的原生审批类型。
- * @updated 2027-01-01T19:35:00+08:00
+ * @implementation 按线程和原生轮次筛选通知，关联受控 MCP 项目，溢出、断线与终态撤销本轮授权。在确认归属后投影本轮原生操作、增量和结果。仅转发已确认子轮的状态。
+ * @updated 2027-01-01T20:35:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -14,6 +14,8 @@ import type { CodexMessage } from '#server/infra/agent/codex/transport.js';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import { ResourceScope } from '#server/infra/lifecycle/resource-scope.js';
 import type { CodexTurnAuthority } from './authority.js';
+import { createChildren } from './children.js';
+import { createOperations } from './operations.js';
 import { createApprovals, rejectRequest } from './approvals.js';
 import { nativeId, turn, type Input, type Transport } from './types.js';
 
@@ -32,22 +34,7 @@ function failureCode(raw: unknown) {
   return 'codex_request_failed';
 }
 const context = z.object({ threadId: z.string(), turnId: z.string().nullish() });
-const op = z.object({
-  item: z.object({
-    type: nativeId,
-    id: nativeId,
-    status: z.string().optional(),
-    changes: z
-      .array(
-        z.object({
-          path: z.string(),
-          kind: z.object({ move_path: z.string().nullish() }).optional(),
-        }),
-      )
-      .optional(),
-    error: z.object({ message: z.string() }).nullish(),
-  }),
-});
+const nativeItem = z.object({ item: z.looseObject({ type: nativeId, id: nativeId }) });
 const usage = z.object({
   tokenUsage: z.object({
     last: z.object({ inputTokens: z.int().nonnegative(), outputTokens: z.int().nonnegative() }),
@@ -61,6 +48,7 @@ export function createTurn(
   threadId: string,
   route: EngineTurn,
   timeoutMs: number,
+  cwd: string,
   authority?: CodexTurnAuthority,
 ) {
   const scope = new ResourceScope();
@@ -86,6 +74,15 @@ export function createTurn(
     if (canceling) sendInterrupt();
   }
   const files = new Map<string, string>();
+  const children = createChildren(
+    transport,
+    threadId,
+    route.turnId,
+    cwd,
+    emit,
+    () => !done && !canceling,
+  );
+  const operations = createOperations(emit, files);
   const approvals = createApprovals(transport, route, emit, files, authority);
   function emit(payload: EngineEvent['payload']) {
     if (done) return;
@@ -118,6 +115,14 @@ export function createTurn(
   function receive(message: CodexMessage) {
     const { method, params, id } = message;
     const owner = context.safeParse(params);
+    if (
+      !done &&
+      !canceling &&
+      id === undefined &&
+      owner.success &&
+      owner.data.threadId !== threadId
+    )
+      children.childEvent(owner.data.threadId, method, params);
     if (done || !owner.success || owner.data.threadId !== threadId)
       return rejectRequest(transport, message);
     if (id !== undefined) {
@@ -167,38 +172,27 @@ export function createTurn(
       emit({ type: 'message.delta', itemId: value.itemId, text: value.delta });
     } else if (method === 'thread/tokenUsage/updated') {
       emit({ type: 'usage', ...usage.parse(params).tokenUsage.last, costUsd: null });
-    } else if (method === 'item/started' || method === 'item/completed') {
-      const { item } = op.parse(params);
-      if (authority && !canceling && item.type === 'mcpToolCall') {
-        if (method === 'item/started')
-          authority.started(z.object({ item: z.unknown() }).parse(params).item);
+    } else if (
+      method === 'item/started' ||
+      method === 'item/completed' ||
+      method === 'item/commandExecution/outputDelta' ||
+      method === 'item/fileChange/outputDelta' ||
+      method === 'item/fileChange/patchUpdated'
+    ) {
+      let item;
+      try {
+        item = operations(method, params);
+      } catch {
+        emit({ type: 'finished', status: 'interrupted', reason: 'invalid_frame' });
+        void transport.close('invalid_frame');
+        return;
+      }
+      if (!canceling && (item?.type === 'subAgentActivity' || item?.type === 'collabAgentToolCall'))
+        children.parentEvent(method, nativeItem.parse(params).item);
+      if (authority && !canceling && item?.type === 'mcpToolCall') {
+        if (method === 'item/started') authority.started(nativeItem.parse(params).item);
         else authority.finished(item.id);
       }
-      if (item.type === 'fileChange') {
-        if (method === 'item/started' && item.changes?.length) {
-          const paths = item.changes
-            .map((entry) => [entry.path, entry.kind?.move_path].filter(Boolean).join(' → '))
-            .join('\n');
-          if (files.size < 128 && paths.length <= 4096) files.set(item.id, paths);
-        } else files.delete(item.id);
-      }
-      if (['userMessage', 'agentMessage', 'reasoning', 'plan'].includes(item.type)) return;
-      if (method === 'item/started')
-        emit({ type: 'operation.started', itemId: item.id, name: item.type });
-      else
-        emit({
-          type: 'operation.finished',
-          itemId: item.id,
-          status:
-            item.status === 'declined' ||
-            (item.type === 'mcpToolCall' && item.error?.message === 'user rejected MCP tool call')
-              ? 'denied'
-              : item.status === 'cancelled' || item.status === 'canceled'
-                ? 'canceled'
-                : item.status === 'completed' || item.status === undefined
-                  ? 'succeeded'
-                  : 'failed',
-        });
     } else if (method === 'error') {
       const detail = z.object({ error: z.unknown() }).parse(params);
       failure = failureCode(detail.error) ?? 'codex_request_failed';
@@ -258,6 +252,7 @@ export function createTurn(
     steer,
     interrupt,
     events,
+    stopChild: children.stopChild,
     reply: approvals.reply,
     approvalKind: approvals.approvalKind,
     disconnect(reason: string) {

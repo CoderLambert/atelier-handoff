@@ -1,7 +1,7 @@
 /**
  * @file 组合会话对话、历史轮次和审批与输出弹窗。
  * @implementation 选择虚拟时间线或旧轮次，协调尾部首挂载、目标跳转及审批弹窗。非焦点分屏使用只读简明行与独立滚动位置。
- * @updated 2027-01-01T18:28:00+08:00
+ * @updated 2027-01-01T22:16:00+08:00
  */
 import { memo, useId, useMemo, useState } from 'react';
 import {
@@ -257,7 +257,9 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
               {turns.map((turn) => renderTurn(turn))}
             </>
           )}
-          {!turns.length && !inheritedMessages?.length ? (
+          {!snapshot.session.draft.codexOrigin?.pane &&
+          !turns.length &&
+          !inheritedMessages?.length ? (
             <ConversationWelcome
               sideChat={props.sideChat}
               hasProject={Boolean(snapshot.project)}

@@ -1,9 +1,10 @@
 /**
  * @file 将 OpenCode 单次文本请求映射到有界的会话事件。
- * @implementation 恢复历史不进入本轮，按会话过滤，权限请求和工具事件均拒绝，取消超时关闭连接。
- * @updated 2027-01-01T16:20:00+08:00
+ * @implementation 恢复历史不进入本轮，按会话过滤，权限请求和工具事件均拒绝，解析本轮计数，取消超时关闭连接。
+ * @updated 2027-01-01T20:45:00+08:00
  */
-import { acceptsText } from '../router/text-policy.js';
+import { promptUsage } from '../router/native-usage.js';
+import { acceptsText } from '#shared/sessions/interop/text-policy.js';
 import { randomUUID } from 'node:crypto';
 import type { ClientConnection, SessionNotification } from '@agentclientprotocol/sdk';
 import { ResourceScope } from '#server/infra/lifecycle/resource-scope.js';
@@ -105,7 +106,10 @@ export function createTurn(
     emit({ type: 'started' });
     void connection.agent
       .request('session/prompt', { sessionId, prompt: [{ type: 'text', text: input.text }] })
-      .then(({ stopReason }) => {
+      .then((response) => {
+        const { stopReason } = response;
+        const usage = promptUsage(response);
+        if (!done && !cancelling && usage) emit(usage);
         if (stopReason === 'cancelled') emit({ type: 'finished', status: 'stopped' });
         else if (cancelling) interrupt('cancel_unconfirmed');
         else if (stopReason === 'end_turn') emit({ type: 'finished', status: 'completed' });

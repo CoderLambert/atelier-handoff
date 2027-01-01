@@ -1,7 +1,7 @@
 /**
  * @file 提供工作详情的通用展示与格式化。
- * @implementation 翻译运行和审批状态，组合语义徽章、字段及反馈组件，并格式化操作和时间。
- * @updated 2026-11-23T18:25:00+08:00
+ * @implementation 翻译运行、子任务进度与审批状态，组合语义徽章、字段及反馈组件，并格式化操作和时间。
+ * @updated 2027-01-01T20:36:00+08:00
  */
 import { useUiTranslation, getTranslator, translateError } from '@/i18n';
 import type { ReactNode } from 'react';
@@ -207,6 +207,7 @@ export function eventName(type: string) {
     'harness.progress': t('trace.progress'),
     'harness.stalled': t('trace.stalled'),
     'subagent.started': t('event.subagentStarted'),
+    'subagent.progress': t('event.subagentProgress'),
     'subagent.finished': t('event.subagentFinished'),
     'permission.requested': t('status.awaitingPermission'),
     'permission.resolved': t('event.approvalResolved'),

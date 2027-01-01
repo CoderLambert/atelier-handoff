@@ -1,7 +1,7 @@
 /**
  * @file 为已绑定的 Codex 会话提供斜杠命令与原生技能补全。
- * @implementation 监听当前草稿，仅按需读取目录。分叉和用量在本机处理，模式和技能显式补全文本，未知命令不作为普通问题投递。
- * @updated 2027-01-01T16:31:19+08:00
+ * @implementation 独立命令只更新模式或创建分支，带正文提交保存模式并保留历史前缀，分支失败保留输入。
+ * @updated 2027-01-01T23:22:35+08:00
  */
 import {
   useState,
@@ -13,6 +13,8 @@ import {
   type Ref,
   type KeyboardEvent,
 } from 'react';
+import { CodexCommandStatus, type Usage } from './codex-command-status';
+import { ApiError } from '@/api/client';
 import { useCodexAction } from '@/use-query/interop/use-codex-action';
 import { useCodexCommands } from '@/use-query/interop/use-codex-commands';
 import { useUiTranslation } from '@/i18n';
@@ -26,6 +28,11 @@ export interface CodexHandle {
 }
 const commands = ['side', 'btw', 'fork', 'usage', 'plan', 'default'] as const;
 const noop = () => () => {};
+const sideErrors: Record<string, 'sidePaneNoHistory' | 'sidePaneBusy' | 'sidePaneAccess'> = {
+  CODEX_SIDE_NO_HISTORY: 'sidePaneNoHistory',
+  CODEX_SIDE_BUSY: 'sidePaneBusy',
+  CODEX_SIDE_CONFIRM: 'sidePaneAccess',
+};
 export function CodexCommands({
   ref,
   props,
@@ -40,11 +47,11 @@ export function CodexCommands({
   composing: boolean;
 }) {
   const { t } = useUiTranslation('interop');
-  const { getDraft, onDraftChange, snapshot, onOpenSession } = props;
+  const { getDraft, onDraftChange, snapshot, onOpenSession, onOpenCodexSide } = props;
   const text = useSyncExternalStore(props.subscribeDraft ?? noop, () => getDraft().text);
   const [hidden, hide] = useState('');
   const [cursor, setCursor] = useState({ text: '', index: 0 });
-  const [notice, setNotice] = useState('');
+  const [usage, setUsage] = useState<Usage>();
   const [error, setError] = useState('');
   const id = useId();
   const mounted = useRef(false);
@@ -64,7 +71,15 @@ export function CodexCommands({
   const word = query.trimEnd().slice(1).toLowerCase();
   const rows = [
     ...(query.startsWith('/')
-      ? commands.map((name) => ({ label: '/' + name, description: t(name) }))
+      ? commands
+          .filter((name) => {
+            if (name === 'side' || name === 'btw') return !!onOpenCodexSide;
+            return name !== 'fork' || !!onOpenSession;
+          })
+          .map((name) => ({
+            label: '/' + name,
+            description: t(name === 'side' || name === 'btw' ? 'sidePaneCommand' : name),
+          }))
       : []),
     ...(open ? (catalog.data?.skills ?? []) : []).map((skill) => ({
       label: '$' + skill.name,
@@ -78,44 +93,77 @@ export function CodexCommands({
   useLayoutEffect(() => {
     hide('');
     setError('');
-    if (text) setNotice('');
+    if (text) setUsage(undefined);
   }, [text]);
-  function replace(value: string) {
+  function replace(value: string, focus = true) {
     onDraftChange((previous) => ({ ...previous, text: value, composerReferences: undefined }));
     input?.setText(value, { start: value.length, end: value.length }, []);
-    input?.focus();
+    if (focus) input?.focus();
   }
-  function execute(kind: 'usage' | 'fork', question?: string) {
+  function execute(
+    kind: 'usage' | 'fork',
+    {
+      side = false,
+      question,
+      fromMenu = false,
+    }: { side?: boolean; question?: string; fromMenu?: boolean } = {},
+  ) {
     if (lock.current || disabled) return;
-    if (kind === 'fork' && !onOpenSession) {
+    if (kind === 'fork' && !(side ? onOpenCodexSide : onOpenSession)) {
       setError(t('actionFailed'));
       return;
     }
     lock.current = true;
-    hide(text);
+    if (fromMenu) replace('', !side);
+    else hide(text);
     setError('');
-    setNotice('');
-    action.mutate(
-      { action: kind, question },
-      {
-        onSuccess(result) {
-          if (!mounted.current) return;
-          if (getDraft().text === text) replace('');
-          if (result.sessionId) onOpenSession?.(result.sessionId);
-          if (result.usage) setNotice(result.usage);
-        },
-        onError() {
-          setError(t('actionFailed'));
-        },
-        onSettled() {
-          lock.current = false;
-        },
+    setUsage(undefined);
+    action.mutate(kind === 'usage' ? { action: kind } : { action: kind, side, question }, {
+      onSuccess(result) {
+        if (!mounted.current) return;
+        if (result.kind === 'fork' && side) {
+          if (!onOpenCodexSide?.(result.id, result.draft, question)) {
+            setError(t('sidePaneBusy'));
+            return;
+          }
+        }
+        if (!fromMenu && getDraft().text === text) replace('', !side);
+        if (result.kind === 'fork' && !side) onOpenSession?.(result.id);
+        if (result.kind === 'usage') setUsage(result.data);
       },
-    );
+      onError(failure) {
+        const code = failure instanceof ApiError ? failure.code : undefined;
+        setError(
+          t(
+            (code && Object.hasOwn(sideErrors, code) ? sideErrors[code] : undefined) ??
+              (side ? 'sidePaneFailed' : kind === 'fork' ? 'branchFailed' : 'actionFailed'),
+          ),
+        );
+      },
+      onSettled() {
+        lock.current = false;
+      },
+    });
   }
-  function choose(label: string) {
+  function mode(codexMode: 'plan' | 'default', clear: boolean) {
+    onDraftChange((previous) => ({
+      ...previous,
+      codexMode,
+      ...(clear ? { text: '', composerReferences: undefined } : {}),
+    }));
+    if (clear) {
+      input?.setText('', undefined, []);
+      input?.focus();
+    }
+  }
+  function choose(label: string, complete = false, fromMenu = true) {
     if (lock.current || disabled || getDraft().text !== text) return;
-    if (label === '/usage' || label === '/fork') execute(label === '/usage' ? 'usage' : 'fork');
+    if (complete) replace(prefix + label + ' ');
+    else if (label === '/plan' || label === '/default')
+      mode(label === '/plan' ? 'plan' : 'default', true);
+    else if (label === '/side' || label === '/btw') execute('fork', { side: true, fromMenu });
+    else if (label === '/usage' || label === '/fork')
+      execute(label === '/usage' ? 'usage' : 'fork', { fromMenu });
     else replace(prefix + label + ' ');
   }
   useImperativeHandle(ref, () => ({
@@ -129,7 +177,7 @@ export function CodexCommands({
           index: (index + (key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length,
         });
       else if (rows[index] && (key === 'Enter' || key === 'Tab')) {
-        if (!event.repeat) choose(rows[index].label);
+        if (!event.repeat) choose(rows[index].label, key === 'Tab');
       } else return false;
       event.preventDefault();
       event.stopPropagation();
@@ -140,20 +188,33 @@ export function CodexCommands({
       if (lock.current) return true;
       if (!line.startsWith('/') && !line.startsWith('$')) return false;
       if (!ready || disabled || value !== getDraft().text) return true;
-      if (/^\/(?:plan|default)\s+\S/u.test(line) || /^\$\S+\s/u.test(line)) return false;
+      const command = /^\/(plan|default)\s+\S/u.exec(line);
+      if (command) {
+        mode(command[1] === 'plan' ? 'plan' : 'default', false);
+        return false;
+      }
+      if (/^\$\S+\s/u.test(line)) return false;
       const match = /^\/(side|btw)\s+([\s\S]+)$/u.exec(line);
       if (match?.[2]?.trim()) {
-        execute('fork', match[2].trim());
+        execute('fork', { side: true, question: match[2].trim() });
         return true;
       }
       const row = rows.find((item) => item.label === line.trim());
-      if (row) choose(row.label);
+      if (row) choose(row.label, false, false);
       else setError(t('unknownCommand'));
       return true;
     },
   }));
   return (
     <>
+      <CodexCommandStatus
+        props={props}
+        usage={usage}
+        dismiss={() => setUsage(undefined)}
+        disabled={disabled || action.isPending}
+        setDefault={() => mode('default', false)}
+        sideInput={/^\s*\/(side|btw)\s/u.test(text)}
+      />
       {open && (
         <div className="mx-auto mb-2 flex max-h-64 max-w-(--chat-content-max-width) flex-col gap-1 overflow-auto rounded-lg border bg-popover p-1 text-popover-foreground">
           <div
@@ -196,12 +257,12 @@ export function CodexCommands({
           {error}
         </p>
       )}
-      {(notice || action.isPending) && (
+      {action.isPending && (
         <p
           role="status"
           className="mx-auto mb-2 max-h-40 max-w-(--chat-content-max-width) overflow-auto text-sm whitespace-pre-wrap"
         >
-          {notice || t('actionPending')}
+          {t('actionPending')}
         </p>
       )}
     </>
