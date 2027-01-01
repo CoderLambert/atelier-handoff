@@ -1,8 +1,9 @@
 /**
  * @file 管理单个 Codex app-server 的 stdio 生命周期。
- * @implementation 在握手前安装有界 JSONL 解码器，将受监督进程交给本轮通道核验，统一清理超时和进程组。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 在握手前安装有界 JSONL 解码器，将受监督进程交给本轮通道核验，统一清理超时和进程组，支持本机引擎配置与隔离。
+ * @updated 2027-01-01T13:40:15+08:00
  */
+import { personalOverrides } from './personal.js';
 import { spawn } from 'node:child_process';
 import { z } from 'zod';
 import { hasErrorCode, sleepAbortable } from '#shared/utils/async.js';
@@ -50,6 +51,7 @@ export function startCodexTransport(options: {
   cwd: string;
   env: NodeJS.ProcessEnv;
   timeoutMs: number;
+  personal?: boolean;
   controlled?: boolean;
   signal?: AbortSignal;
   receive: (message: CodexMessage, bytes: number) => void;
@@ -61,6 +63,8 @@ export function startCodexTransport(options: {
         'features.' + name + '=false',
       ])
     : [];
+  if (options.personal && options.env.CODEX_HOME)
+    optionsForHost.push(...personalOverrides(options.env.CODEX_HOME, options.cwd));
   const child = spawn(options.executable, ['app-server', '--stdio', ...optionsForHost], {
     ...spawnDetachedOption(),
     cwd: options.cwd,

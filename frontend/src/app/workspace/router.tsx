@@ -1,7 +1,7 @@
 /**
  * @file 定义工作区导航、路由加载和缺省页面。
- * @implementation 装配哈希路由，并用界面语言展示加载及未找到状态。
- * @updated 2026-12-07T07:24:00-06:00
+ * @implementation 装配含本机引擎设置的哈希路由，并用界面语言展示加载及未找到状态。
+ * @updated 2027-01-01T13:39:00+08:00
  */
 import { lazy, Suspense } from 'react';
 import {
@@ -68,6 +68,7 @@ const routeTree = root.addChildren([
     },
   }),
   page('/settings/models'),
+  page('/settings/engines'),
   page('/settings/voice'),
   page('/settings/task-planning'),
   page('/settings/layout'),

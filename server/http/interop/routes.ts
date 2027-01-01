@@ -1,7 +1,7 @@
 /**
  * @file 注册受控引擎发现及会话创建接口。
- * @implementation 在配对与令牌门禁内提供引擎探测、会话创建及独立协作查询和取消路由。
- * @updated 2027-01-01T03:24:58+08:00
+ * @implementation 在配对与令牌门禁内提供引擎探测、会话创建及独立协作查询和取消路由，支持本机引擎配置与隔离。
+ * @updated 2027-01-01T13:40:15+08:00
  */
 import { createCollaborationRoutes } from './collaboration.js';
 import { z } from 'zod';
@@ -12,12 +12,19 @@ import {
   interopCreatedSchema,
   interopEnginesSchema,
 } from '#shared/sessions/interop/http.js';
+import {
+  localActionSchema,
+  localEnginesSchema,
+  type LocalAction,
+  type LocalEngines,
+} from '#shared/sessions/interop/local.js';
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
 
 const query = z.strictObject({ projectId: identifier, sessionId: identifier.optional() });
 export function createInteropRoutes(sessions: {
+  local(signal: AbortSignal, input?: LocalAction): Promise<LocalEngines>;
   collaboration: Parameters<typeof createCollaborationRoutes>[0];
   inspect(
     projectId: string,
@@ -35,6 +42,10 @@ export function createInteropRoutes(sessions: {
     const cancel = () => controller.abort();
     res.once('close', cancel);
     try {
+      if (url.pathname === '/api/interop/local' && (method === 'GET' || method === 'POST')) {
+        const input = method === 'POST' ? localActionSchema.parse(await body(req)) : undefined;
+        return json(res, localEnginesSchema.parse(await sessions.local(controller.signal, input)));
+      }
       if (method === 'GET' && url.pathname === '/api/interop/engines') {
         const { projectId, sessionId } = query.parse(Object.fromEntries(url.searchParams));
         return json(

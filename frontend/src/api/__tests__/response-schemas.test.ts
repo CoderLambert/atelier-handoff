@@ -1,10 +1,11 @@
 /**
  * @file 验证核心前端响应契约 Schema 对服务端真实载荷与兼容边界的解析行为。
- * @implementation 覆盖当前引擎、旧会话及未知引擎边界，并回归记忆和其他前端响应契约。
- * @updated 2027-01-01T09:44:43+08:00
+ * @implementation 覆盖本机引擎状态、当前引擎、旧会话及未知引擎边界，并回归记忆和其他前端响应契约。
+ * @updated 2027-01-01T13:39:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { localEnginesSchema } from '@shared/sessions/interop/local';
 import {
   agentMutationResponseSchema,
   agentsResponseSchema,
@@ -809,4 +810,25 @@ test('history reads tolerate metadata and require explicit source verification',
     valid: true,
     extra: true,
   });
+});
+
+test('local engine status keeps response extensions but requires explicit sign-in capability', () => {
+  const entry = {
+    engine: 'codex',
+    source: 'automatic',
+    installed: true,
+    enabled: true,
+    available: false,
+    reason: 'login_required',
+    models: [],
+    loginPending: false,
+    canLogin: true,
+    extension: true,
+  };
+  const response = { engines: [entry], extension: true };
+  assert.deepEqual(localEnginesSchema.parse(response), response);
+  assert.equal(
+    localEnginesSchema.safeParse({ engines: [{ ...entry, canLogin: undefined }] }).success,
+    false,
+  );
 });

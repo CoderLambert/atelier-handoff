@@ -1,7 +1,7 @@
 /**
  * @file 验证工作区焦点信号、布局覆盖释放与导航/会话恢复的纯状态流转。
- * @implementation 使用隔离 Redux store 与纯函数测试聚焦请求确认/清理、并发布局覆盖释放、启动路由回退及删除会话落点。
- * @updated 2026-12-15T12:45:00+08:00
+ * @implementation 使用隔离 Redux store 与纯函数测试聚焦请求确认/清理、并发布局覆盖释放、引擎设置路由、启动路由回退及删除会话落点。
+ * @updated 2027-01-01T13:39:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -221,6 +221,7 @@ test('route view, tab, and settings section helpers classify paths deterministic
   assert.equal(settingsSection('/settings/notifications'), 'notifications');
   assert.equal(settingsSection('/settings/diagnostics'), 'diagnostics');
   assert.equal(settingsSection('/settings/models'), 'models');
+  assert.equal(settingsSection('/settings/engines'), 'engines');
   assert.equal(settingsSection('/settings/voice'), 'voice');
   assert.equal(currentView('/settings/voice'), 'settings');
 });

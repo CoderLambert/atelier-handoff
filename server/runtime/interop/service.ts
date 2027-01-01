@@ -1,9 +1,12 @@
 /**
- * @file 组合显式启用的原生引擎及只读能力探测。
- * @implementation 启动时分开固定 Codex 与 ACP 的配置身份，限制探测并发，仅传递公开能力，取消及关闭回收短连接。
- * @updated 2027-01-01T03:19:21+08:00
+ * @file 组装自动发现及显式配置的原生引擎及只读能力探测。
+ * @implementation 启动时分开固定 Codex 与 ACP 的配置身份，限制探测并发，仅传递公开能力，取消及关闭回收短连接，支持本机引擎配置与隔离。
+ * @updated 2027-01-01T13:40:15+08:00
  */
-import { isAbsolute } from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import { AppError } from '#shared/errors.js';
+import { localControls, systemCli } from './local.js';
+import { join, isAbsolute } from 'node:path';
 import { fingerprint } from '#server/infra/attachments/files.js';
 import { peerReader } from '#server/infra/agent/interop-channel/peer.js';
 import {
@@ -20,14 +23,23 @@ import {
 } from '#server/modules/runs/index.js';
 import type { InteropEngine } from '#shared/sessions/interop/http.js';
 
-function configured(enabled: boolean): CodexProfile | undefined {
-  const { ATELIER_CODEX_BIN: executable, ATELIER_CODEX_HOME: home, HOME } = process.env;
-  if (!enabled || !home || !HOME || !executable || ![home, HOME, executable].every(isAbsolute))
-    return;
+function configured(enabled: boolean, discover: boolean): CodexProfile | undefined {
+  const { HOME, ATELIER_CODEX_BIN, ATELIER_CODEX_HOME } = process.env;
+  if (!enabled || !HOME || !isAbsolute(HOME)) return;
+  const personal = discover && ATELIER_CODEX_BIN === undefined && ATELIER_CODEX_HOME === undefined;
+  const locate = personal ? systemCli(HOME, 'codex') : undefined;
+  const executable = locate?.() ?? ATELIER_CODEX_BIN;
+  const home = personal ? process.env.CODEX_HOME || join(HOME, '.codex') : ATELIER_CODEX_HOME;
+  if (!home || !executable || ![home, executable].every(isAbsolute)) return;
   return {
-    executable,
+    get executable() {
+      return locate?.() ?? executable;
+    },
+    personal,
     pluginReads: process.env.ATELIER_CODEX_PLUGINS === '1',
-    profileId: fingerprint(JSON.stringify([executable, home, HOME])),
+    get profileId() {
+      return fingerprint(JSON.stringify([this.executable, home, HOME]));
+    },
     env: { HOME, CODEX_HOME: home, PATH: '/usr/bin:/bin' },
   };
 }
@@ -44,20 +56,71 @@ export function unavailable(engine: InteropEngine['engine'], reason: string): In
   };
 }
 
-export function createInteropRuntime(enabled: boolean) {
-  const profile = configured(enabled);
-  const { ATELIER_ACP_BIN: executable, ATELIER_ACP_HOME: home } = process.env;
+export function createInteropRuntime(enabled: boolean, data?: string) {
+  const discover = !!data && enabled && process.platform === 'linux' && process.arch === 'x64';
+  const profile = configured(enabled, discover);
+  const automatic =
+    discover &&
+    process.env.ATELIER_ACP_BIN === undefined &&
+    process.env.ATELIER_ACP_HOME === undefined;
+  const locate = automatic ? systemCli(process.env.HOME ?? '/', 'copilot') : undefined;
+  const executable = locate?.() ?? process.env.ATELIER_ACP_BIN;
+  const home = automatic && data ? join(data, 'copilot-home') : process.env.ATELIER_ACP_HOME;
   const acp =
     enabled && executable && home && isAbsolute(executable) && isAbsolute(home)
       ? {
-          executable,
+          get executable() {
+            return locate?.() ?? executable;
+          },
           home,
-          profileId: fingerprint(JSON.stringify([acpProfileId, executable, home])),
+          get profileId() {
+            return fingerprint(JSON.stringify([acpProfileId, this.executable, home]));
+          },
         }
       : undefined;
+  const controls = localControls(
+    data,
+    {
+      ...(profile && {
+        codex: {
+          home: profile.env.CODEX_HOME,
+          get executable() {
+            return profile.executable;
+          },
+          automatic: !!profile.personal,
+        },
+      }),
+      ...(acp && {
+        acp: {
+          home: acp.home,
+          get executable() {
+            return acp.executable;
+          },
+          automatic,
+        },
+      }),
+    },
+    (key, signal) =>
+      key === 'codex' ? inspect(data ?? '/', signal, false, true) : inspectCopilot(signal, true),
+  );
+  async function check(key: 'codex' | 'acp') {
+    await controls.ready;
+    if (!controls.enabled(key) || !controls.present(key))
+      throw new AppError('ENGINE_UNAVAILABLE', '该引擎已停用。', 409);
+  }
   const factories: EngineFactories = {
-    ...(profile && { codex: createCodexFactory(profile) }),
-    ...(acp && { acp: createAcpFactory({ ...acp, createDispatchHost }) }),
+    ...(profile && {
+      codex: async (context) => {
+        await check('codex');
+        return createCodexFactory(profile)(context);
+      },
+    }),
+    ...(acp && {
+      acp: async (context) => {
+        await check('acp');
+        return createAcpFactory({ ...acp, createDispatchHost })(context);
+      },
+    }),
   };
   const shutdown = new AbortController();
   const pending = new Set<Promise<unknown>>();
@@ -67,7 +130,9 @@ export function createInteropRuntime(enabled: boolean) {
     terminal: boolean,
     root: boolean,
   ): Promise<InteropEngine> {
-    if (!profile) return unavailable('codex', 'disabled');
+    await controls.ready;
+    if (!profile || !controls.enabled('codex')) return unavailable('codex', 'disabled');
+    if (!controls.present('codex')) return unavailable('codex', 'missing_cli');
     if (pending.size >= 4) return unavailable('codex', 'busy');
     try {
       peerReader().close();
@@ -106,43 +171,51 @@ export function createInteropRuntime(enabled: boolean) {
       );
     }
   }
+  async function inspectCopilot(signal: AbortSignal, root: boolean): Promise<InteropEngine> {
+    await controls.ready;
+    if (!acp || !controls.enabled('acp')) return unavailable('acp', 'disabled');
+    if (!root) return unavailable('acp', 'unsupported_scope');
+    if (pending.size >= 4) return unavailable('acp', 'busy');
+    if (automatic) {
+      if (!controls.present('acp')) return unavailable('acp', 'missing_cli');
+      try {
+        await mkdir(acp.home, { recursive: true, mode: 0o700 });
+      } catch {
+        return unavailable('acp', 'unsafe_profile');
+      }
+    }
+    const task = inspectAcp(
+      acp,
+      AbortSignal.any([signal, shutdown.signal, AbortSignal.timeout(15000)]),
+    );
+    pending.add(task);
+    const { engine, available, reason, models, approvalModes, nativePolicy, tools, capabilities } =
+      await task.finally(() => pending.delete(task));
+    return {
+      engine,
+      available,
+      reason,
+      models,
+      approvalModes,
+      nativePolicy,
+      tools,
+      capabilities,
+    };
+  }
   return {
     factories,
-    profileId: profile?.profileId,
-    acpProfileId: acp?.profileId,
-    async inspectAcp(signal: AbortSignal, root: boolean): Promise<InteropEngine> {
-      if (!acp) return unavailable('acp', 'disabled');
-      if (!root) return unavailable('acp', 'unsupported_scope');
-      if (pending.size >= 4) return unavailable('acp', 'busy');
-      const task = inspectAcp(
-        acp,
-        AbortSignal.any([signal, shutdown.signal, AbortSignal.timeout(15000)]),
-      );
-      pending.add(task);
-      const {
-        engine,
-        available,
-        reason,
-        models,
-        approvalModes,
-        nativePolicy,
-        tools,
-        capabilities,
-      } = await task.finally(() => pending.delete(task));
-      return {
-        engine,
-        available,
-        reason,
-        models,
-        approvalModes,
-        nativePolicy,
-        tools,
-        capabilities,
-      };
+    local: controls.local,
+    get profileId() {
+      return profile?.profileId;
     },
+    get acpProfileId() {
+      return acp?.profileId;
+    },
+    inspectAcp: inspectCopilot,
     inspect,
     async close() {
       shutdown.abort();
+      await controls.close();
       await Promise.allSettled(pending);
     },
   };

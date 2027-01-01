@@ -1,7 +1,7 @@
 /**
  * @file 定义可恢复的工作区位置及会话身份解析。
- * @implementation 通过固定页面和会话路由白名单校验位置，允许终端面板路由和语音设置页并拒绝额外子路径，导出共享 schema。
- * @updated 2026-12-15T12:10:00+08:00
+ * @implementation 通过固定页面和会话路由白名单校验位置，允许终端面板路由及本机引擎、语音设置页并拒绝额外子路径，导出共享 schema。
+ * @updated 2027-01-01T13:39:00+08:00
  */
 import { z } from 'zod';
 
@@ -17,6 +17,7 @@ const pages = [
   '/agents',
   '/schedules',
   '/settings/models',
+  '/settings/engines',
   '/settings/voice',
   '/settings/task-planning',
   '/settings/layout',

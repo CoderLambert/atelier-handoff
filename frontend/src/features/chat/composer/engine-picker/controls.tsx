@@ -1,7 +1,7 @@
 /**
  * @file 呈现引擎模型、工作台权限与工具范围。
- * @implementation 复用选择控件，只提供运行时报告的模型和当前档位允许的工具。
- * @updated 2027-01-01T09:44:43+08:00
+ * @implementation 将状态提示交给共享组件，复用选择控件，只提供运行时报告的模型和当前档位允许的工具。
+ * @updated 2027-01-01T13:39:00+08:00
  */
 import { useId } from 'react';
 import { useUiTranslation } from '@/i18n';
@@ -18,33 +18,6 @@ import {
 import { visibleTools } from '../../interop/selection';
 
 export const engineNames = { claude: 'Claude', codex: 'Codex', acp: 'ACP' } as const;
-
-export function Unavailable({ reason }: { reason?: string }) {
-  const { t } = useUiTranslation('interop');
-  switch (reason) {
-    case 'missing_cli':
-      return <p role="status">{t('missingCli')}</p>;
-    case 'login_required':
-      return <p role="status">{t('loginRequired')}</p>;
-    case 'disabled':
-      return <p role="status">{t('disabled')}</p>;
-    case 'unsupported_version':
-      return <p role="status">{t('unsupportedVersion')}</p>;
-    case 'unsupported_profile':
-      return <p role="status">{t('unsupportedProfile')}</p>;
-    case 'profile_changed':
-      return <p role="status">{t('profileChanged')}</p>;
-    case 'no_models':
-      return <p role="status">{t('noModels')}</p>;
-    case 'mcp_conflict':
-      return <p role="status">{t('mcpConflict')}</p>;
-    case 'interop_peer_unavailable':
-      return <p role="status">{t('interopPeerUnavailable')}</p>;
-
-    default:
-      return <p role="status">{t(reason === 'busy' ? 'probeBusy' : 'unavailable')}</p>;
-  }
-}
 
 export function ModelField({
   entry,
