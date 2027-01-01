@@ -1,7 +1,7 @@
 /**
  * @file 组装自动发现及显式配置的原生引擎及只读能力探测。
  * @implementation 为各驱动绑定独立配置、超时与取消信号，按权限投影模型、技能、额度与分支。
- * @updated 2027-01-01T20:25:00+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import { trustedProject } from './trusted-project.js';
 import { textRegistry, type TextEngine } from './registry.js';
@@ -286,10 +286,13 @@ export function createInteropRuntime(enabled: boolean, data?: string) {
     trustedRoot: profile?.trustedRoot,
     factories,
     local: controls.local,
+    get inspectionRevision() {
+      return controls.revision;
+    },
     async command(
       cwd: string,
       threadId: string | null,
-      action: 'fork' | 'usage' | 'skills' | 'extensions',
+      action: 'fork' | 'side-fork' | 'usage' | 'skills' | 'extensions',
       signal: AbortSignal,
     ) {
       await check('codex');
@@ -311,7 +314,8 @@ export function createInteropRuntime(enabled: boolean, data?: string) {
         if (profile.trust && !profile.trust.valid(cwd)) throw new Error('unsupported_profile');
         signal.throwIfAborted();
         return result;
-      } catch {
+      } catch (error) {
+        if (error instanceof AppError && error.code === 'CODEX_SIDE_NO_HISTORY') throw error;
         throw new AppError(
           'CODEX_COMMAND_FAILED',
           '无法执行 Codex 操作，请核对登录状态和会话。',

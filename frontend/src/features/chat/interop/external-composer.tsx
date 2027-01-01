@@ -1,7 +1,7 @@
 /**
  * @file 为外部引擎会话装载能力探测与输入守卫。
  * @implementation 只在已绑定外部引擎的会话中加载，失效或未确认的权限与模型及不支持的文本均禁止键盘和按钮发送。
- * @updated 2027-01-01T20:45:00+08:00
+ * @updated 2027-01-01T21:32:00+08:00
  */
 import { useSyncExternalStore } from 'react';
 import { textIssue } from '@shared/sessions/interop/text-policy';
@@ -18,7 +18,7 @@ export default function ExternalComposer(props: ComposerProps) {
   const { t } = useUiTranslation('interop');
   const projectId = snapshot.project?.id ?? '';
   const archived = session.status === 'archived';
-  const inspection = useEngines(projectId, session.id, !archived);
+  const inspection = useEngines(projectId, session.id, !archived, session.engine ?? 'claude');
   const selected = inspectActive(
     inspection.data,
     projectId,
@@ -41,11 +41,18 @@ export default function ExternalComposer(props: ComposerProps) {
     allowed || archived
       ? props.modeNotice
       : t(
-          inspection.isFetching
+          inspection.isLoading
             ? 'busy'
             : inspection.isError || !selected?.available
               ? 'unavailable'
               : (issue ?? 'invalidDraft'),
         );
-  return <Composer {...props} externalAllowed={allowed} modeNotice={notice} />;
+  return (
+    <Composer
+      {...props}
+      quickEntry={inspection.isError ? undefined : selected}
+      externalAllowed={allowed}
+      modeNotice={notice}
+    />
+  );
 }

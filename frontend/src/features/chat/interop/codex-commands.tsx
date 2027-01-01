@@ -1,7 +1,7 @@
 /**
  * @file 为已绑定的 Codex 会话提供斜杠命令与原生技能补全。
  * @implementation 独立命令只更新模式或创建分支，带正文提交保存模式并保留历史前缀，分支失败保留输入。
- * @updated 2027-01-01T20:11:00+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import {
   useState,
@@ -14,6 +14,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { CodexCommandStatus, type Usage } from './codex-command-status';
+import { ApiError } from '@/api/client';
 import { useCodexAction } from '@/use-query/interop/use-codex-action';
 import { useCodexCommands } from '@/use-query/interop/use-codex-commands';
 import { useUiTranslation } from '@/i18n';
@@ -27,6 +28,11 @@ export interface CodexHandle {
 }
 const commands = ['side', 'btw', 'fork', 'usage', 'plan', 'default'] as const;
 const noop = () => () => {};
+const sideErrors: Record<string, 'sidePaneNoHistory' | 'sidePaneBusy' | 'sidePaneAccess'> = {
+  CODEX_SIDE_NO_HISTORY: 'sidePaneNoHistory',
+  CODEX_SIDE_BUSY: 'sidePaneBusy',
+  CODEX_SIDE_CONFIRM: 'sidePaneAccess',
+};
 export function CodexCommands({
   ref,
   props,
@@ -41,7 +47,7 @@ export function CodexCommands({
   composing: boolean;
 }) {
   const { t } = useUiTranslation('interop');
-  const { getDraft, onDraftChange, snapshot, onOpenSession } = props;
+  const { getDraft, onDraftChange, snapshot, onOpenSession, onOpenCodexSide } = props;
   const text = useSyncExternalStore(props.subscribeDraft ?? noop, () => getDraft().text);
   const [hidden, hide] = useState('');
   const [cursor, setCursor] = useState({ text: '', index: 0 });
@@ -65,7 +71,15 @@ export function CodexCommands({
   const word = query.trimEnd().slice(1).toLowerCase();
   const rows = [
     ...(query.startsWith('/')
-      ? commands.map((name) => ({ label: '/' + name, description: t(name) }))
+      ? commands
+          .filter((name) => {
+            if (name === 'side' || name === 'btw') return !!onOpenCodexSide;
+            return name !== 'fork' || !!onOpenSession;
+          })
+          .map((name) => ({
+            label: '/' + name,
+            description: t(name === 'side' || name === 'btw' ? 'sidePaneCommand' : name),
+          }))
       : []),
     ...(open ? (catalog.data?.skills ?? []) : []).map((skill) => ({
       label: '$' + skill.name,
@@ -81,14 +95,14 @@ export function CodexCommands({
     setError('');
     if (text) setUsage(undefined);
   }, [text]);
-  function replace(value: string) {
+  function replace(value: string, focus = true) {
     onDraftChange((previous) => ({ ...previous, text: value, composerReferences: undefined }));
     input?.setText(value, { start: value.length, end: value.length }, []);
-    input?.focus();
+    if (focus) input?.focus();
   }
   function execute(kind: 'usage' | 'fork', side = false, question?: string) {
     if (lock.current || disabled) return;
-    if (kind === 'fork' && !onOpenSession) {
+    if (kind === 'fork' && !(side ? onOpenCodexSide : onOpenSession)) {
       setError(t('actionFailed'));
       return;
     }
@@ -99,12 +113,24 @@ export function CodexCommands({
     action.mutate(kind === 'usage' ? { action: kind } : { action: kind, side, question }, {
       onSuccess(result) {
         if (!mounted.current) return;
-        if (getDraft().text === text) replace('');
-        if (result.kind === 'fork') onOpenSession?.(result.id);
-        else setUsage(result.data);
+        if (result.kind === 'fork' && side) {
+          if (!onOpenCodexSide?.(result.id, result.draft, question)) {
+            setError(t('sidePaneBusy'));
+            return;
+          }
+        }
+        if (getDraft().text === text) replace('', !side);
+        if (result.kind === 'fork' && !side) onOpenSession?.(result.id);
+        if (result.kind === 'usage') setUsage(result.data);
       },
-      onError() {
-        setError(t(kind === 'fork' ? 'branchFailed' : 'actionFailed'));
+      onError(failure) {
+        const code = failure instanceof ApiError ? failure.code : undefined;
+        setError(
+          t(
+            (code && Object.hasOwn(sideErrors, code) ? sideErrors[code] : undefined) ??
+              (side ? 'sidePaneFailed' : kind === 'fork' ? 'branchFailed' : 'actionFailed'),
+          ),
+        );
       },
       onSettled() {
         lock.current = false;

@@ -1,17 +1,22 @@
 /**
  * @file 定义 Codex 命令、技能目录与公开结果。
  * @implementation 限定动作，不传递原生线程、凭证或技能路径。
- * @updated 2027-01-01T20:57:22+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import { z } from 'zod';
 import { identifier } from './binding.js';
 export const codexQuerySchema = z.strictObject({ sessionId: identifier });
-export const codexOriginSchema = z.strictObject({ sessionId: identifier, side: z.boolean() });
+export const codexOriginSchema = z.strictObject({
+  sessionId: identifier,
+  side: z.boolean(),
+  pane: z.literal(true).optional(),
+});
 export type CodexOrigin = z.infer<typeof codexOriginSchema>;
 export const codexActionSchema = z
   .discriminatedUnion('action', [
     codexQuerySchema.extend({ action: z.literal('usage') }),
     codexQuerySchema.extend({ action: z.literal('extensions') }),
+    codexQuerySchema.extend({ action: z.literal('promote-side') }),
     codexQuerySchema.extend({
       action: z.literal('fork'),
       side: z.boolean().optional(),
