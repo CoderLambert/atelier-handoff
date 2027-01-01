@@ -1,7 +1,7 @@
 /**
  * @file 定义浏览器视图、下载记录和云端任务轮次的双语文案。
- * @implementation 在同一词条中提供中英文，支持项目状态、辅助名称和进度参数。
- * @updated 2027-01-02T00:08:15+08:00
+ * @implementation 统一中英文浏览器文案，预填失败时提示人工核对。
+ * @updated 2027-01-02T02:45:04+08:00
  */
 export const browser = {
   'desktop.label': ['桌面浏览器', 'Desktop browser'],
@@ -319,7 +319,7 @@ export const browser = {
   'cloudSessions.status.prefilled': ['已预填就绪', 'Prefilled'],
   'cloudSessions.status.sent': ['已自动发送', 'Sent'],
   'cloudSessions.status.needsHumanAuth': ['需要人工登录/验证', 'Needs sign-in'],
-  'cloudSessions.status.fallbackClipboard': ['已降级剪贴板', 'Clipboard fallback'],
+  'cloudSessions.status.fallbackClipboard': ['需手动核对', 'Manual review required'],
   'cloudSessions.status.failed': ['启动失败', 'Failed'],
   'cloudTurns.newSession': ['新建会话', 'New session'],
   'cloudTurns.trackedSessions': ['任务记录', 'Tracked sessions'],
@@ -509,7 +509,7 @@ export const browser = {
   'branchWaves.status.running': ['运行中', 'Running'],
   'branchWaves.status.needsHumanAuth': ['待登录', 'Needs auth'],
   'branchWaves.status.needsApproval': ['待审批', 'Needs approval'],
-  'branchWaves.status.fallbackClipboard': ['已降级剪贴板', 'Clipboard fallback'],
+  'branchWaves.status.fallbackClipboard': ['需手动核对', 'Manual review required'],
   'branchWaves.status.readyForVerify': ['待验收', 'Ready to verify'],
   'branchWaves.status.verifying': ['验收中', 'Verifying'],
   'branchWaves.status.verified': ['已验收', 'Verified'],

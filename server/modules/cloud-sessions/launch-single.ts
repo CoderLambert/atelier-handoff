@@ -1,7 +1,7 @@
 /**
  * @file 编排单个云端 Web 会话的标签打开、模式切换、语义输入与预填/自动发送流程。
- * @implementation 校验写操作源白名单与登录墙，执行任务模式切换诊断透出、输入框去重注入与陈旧引用自愈，支持预填与自动发送及会话 URL 捕获。
- * @updated 2027-01-01T22:00:00+08:00
+ * @implementation 校验网页来源，传递波次草稿范围，按预填核对结果返回状态。
+ * @updated 2027-01-02T02:45:04+08:00
  */
 import { observeGemini, geminiFailureReason, submitGeminiPrompt } from './gemini-submission.js';
 import { launchGeminiTask } from './gemini-legacy-launch.js';
@@ -128,6 +128,7 @@ export async function launchCloudSession(
           attempts: request.maxInputAttempts,
           pollMs: pollIntervalMs,
           prefillOnly: true,
+          wavePrefills: request.wavePrefills,
           firstObservation,
           beforeClick: () => undefined,
         });
@@ -150,7 +151,10 @@ export async function launchCloudSession(
           tabId,
           promptText,
           status,
-          message: '请核对 Gemini 网页状态，提示词可复制。',
+          message:
+            geminiFailureReason(error) === 'draft_present'
+              ? '已有其他草稿，未覆盖，请人工核对。'
+              : '请核对 Gemini 网页状态，提示词可复制。',
         };
       }
     }

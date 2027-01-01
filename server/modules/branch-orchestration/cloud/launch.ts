@@ -1,7 +1,7 @@
 /**
  * @file 分支编排云端任务批量发射协调器。
- * @implementation 负责 launchCloudTasks 的串行依赖/路径冲突/Git Preflight 门禁、inFlightLaunch 互斥锁、单任务故障隔离发射与逐项状态持久化。
- * @updated 2027-01-01T22:00:00+08:00
+ * @implementation 保留预检和逐项持久化，将同波次已确认的预填提示词传给后续标签。
+ * @updated 2027-01-02T02:45:04+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -289,6 +289,20 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
           writeOrigins: provider.writeOrigins,
           navigationOrigins: provider.navigationOrigins,
         });
+        const wavePrefills = new Map<string, string>();
+        for (const task of allTasks) {
+          const binding = task.cloudBinding;
+          if (
+            task.status === 'prefilled' &&
+            binding?.tabId &&
+            binding.providerId === provider.id &&
+            binding.launchMode === 'prefill' &&
+            binding.sessionKind === 'task' &&
+            !binding.sessionUrl &&
+            !binding.turnCount
+          )
+            wavePrefills.set(task.promptText, binding.tabId);
+        }
         results = [];
         for (let i = 0; i < launchTasks.length; i += 1) {
           signal?.throwIfAborted();
@@ -299,7 +313,9 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
           if (!reqTask) continue;
           let item: CloudSessionLaunchResultItem;
           try {
-            const launched = await launchCloudSession(reqTask, driver);
+            const launched = await launchCloudSession({ ...reqTask, wavePrefills }, driver);
+            if (launched.status === 'prefilled' && launched.tabId)
+              wavePrefills.set(reqTask.promptText, launched.tabId);
             item = { ...launched };
           } catch (error) {
             if (signal?.aborted) throw error;
