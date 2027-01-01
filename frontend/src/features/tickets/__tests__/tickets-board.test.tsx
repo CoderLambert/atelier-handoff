@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { TooltipProvider } from '@components/ui/tooltip';
 import type { TicketDetail } from '@shared/tickets/types';
 import { TicketCard } from '../ticket-card';
 import { TicketColumn } from '../ticket-column';
@@ -86,25 +87,29 @@ const fixedNow = Date.parse('2026-12-29T15:40:00.000Z');
 
 test('TicketColumn renders quick-add button in backlog header and contextual empty hint', () => {
   const html = renderToStaticMarkup(
-    createElement(TicketColumn, {
-      status: 'backlog',
-      label: '待办',
-      dotClass: 'is-backlog',
-      items: [],
-      projectNames,
-      nowMs: fixedNow,
-      selectedTicketId: null,
-      busy: false,
-      dragOver: false,
-      emptyHint: '先登记需求与验收标准，随时启动执行',
-      onNewTicket: noop,
-      onSelect: noop,
-      onQuickAction: noop,
-      onDragStart: noop,
-      onDragOver: noop,
-      onDragLeave: noop,
-      onDrop: noop,
-    }),
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(TicketColumn, {
+        status: 'backlog',
+        label: '待办',
+        dotClass: 'is-backlog',
+        items: [],
+        projectNames,
+        nowMs: fixedNow,
+        selectedTicketId: null,
+        busy: false,
+        dragOver: false,
+        emptyHint: '先登记需求与验收标准，随时启动执行',
+        onNewTicket: noop,
+        onSelect: noop,
+        onQuickAction: noop,
+        onDragStart: noop,
+        onDragOver: noop,
+        onDragLeave: noop,
+        onDrop: noop,
+      }),
+    ),
   );
 
   assert.match(html, /tickets-column-add-btn/);
@@ -143,26 +148,30 @@ test('TicketColumn renders filtered empty state with clear-filters button when h
 
 test('TicketColumn renders collapsed vertical rail when done column is collapsed', () => {
   const html = renderToStaticMarkup(
-    createElement(TicketColumn, {
-      status: 'done',
-      label: '已完成',
-      dotClass: 'is-done',
-      items: [],
-      projectNames,
-      nowMs: fixedNow,
-      selectedTicketId: null,
-      busy: false,
-      dragOver: true,
-      collapsible: true,
-      collapsed: true,
-      onToggleCollapse: noop,
-      onSelect: noop,
-      onQuickAction: noop,
-      onDragStart: noop,
-      onDragOver: noop,
-      onDragLeave: noop,
-      onDrop: noop,
-    }),
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(TicketColumn, {
+        status: 'done',
+        label: '已完成',
+        dotClass: 'is-done',
+        items: [],
+        projectNames,
+        nowMs: fixedNow,
+        selectedTicketId: null,
+        busy: false,
+        dragOver: true,
+        collapsible: true,
+        collapsed: true,
+        onToggleCollapse: noop,
+        onSelect: noop,
+        onQuickAction: noop,
+        onDragStart: noop,
+        onDragOver: noop,
+        onDragLeave: noop,
+        onDrop: noop,
+      }),
+    ),
   );
 
   assert.match(html, /is-collapsed-rail/);
@@ -172,17 +181,21 @@ test('TicketColumn renders collapsed vertical rail when done column is collapsed
 
 test('TicketCard marks dragging state, tabular timestamp, and compact stage segments', () => {
   const html = renderToStaticMarkup(
-    createElement(TicketCard, {
-      ticket: buildTicket({ status: 'in_progress' }),
-      projectName: 'atelier-handoff',
-      nowMs: fixedNow,
-      selected: true,
-      dragging: true,
-      busy: false,
-      onSelect: noop,
-      onQuickAction: noop,
-      onDragStart: noop,
-    }),
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(TicketCard, {
+        ticket: buildTicket({ status: 'in_progress' }),
+        projectName: 'atelier-handoff',
+        nowMs: fixedNow,
+        selected: true,
+        dragging: true,
+        busy: false,
+        onSelect: noop,
+        onQuickAction: noop,
+        onDragStart: noop,
+      }),
+    ),
   );
 
   assert.match(html, /is-dragging/);

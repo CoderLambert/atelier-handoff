@@ -218,7 +218,7 @@ test('chat markdown code blocks and tables enforce single-frame tokens, layout, 
   );
 
   // Overlay clearance: bottom padding cushion, sticky scroll-to-bottom at 12px, TurnNavigator z-index >= 4
-  assert.match(chatCss, /\.chat-conversation \.message-thread\s*\{[^}]*padding:\s*12px 0 48px;/);
+  assert.match(chatCss, /\.chat-conversation \.message-thread\s*\{[^}]*padding:\s*8px 0 16px;/);
   assert.match(chatCss, /\.chat-conversation \.new-messages\s*\{[^}]*bottom:\s*12px;/);
   assert.match(turnNavCss, /\.chat-turn-nav-anchor\s*\{[^}]*z-index:\s*4;/);
 

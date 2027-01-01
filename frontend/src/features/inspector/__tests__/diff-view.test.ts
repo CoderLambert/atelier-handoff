@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { TooltipProvider } from '@components/ui/tooltip';
 import { DiffView } from '../diff-view';
 import { parsePermissionPatch, type PermissionDiff } from '../diff-model';
 
@@ -20,7 +21,9 @@ const preview = (values: Partial<PermissionDiff>): PermissionDiff => ({
   ...values,
 });
 const render = (values: Partial<PermissionDiff>) =>
-  renderToStaticMarkup(createElement(DiffView, { preview: preview(values) }));
+  renderToStaticMarkup(
+    createElement(TooltipProvider, null, createElement(DiffView, { preview: preview(values) })),
+  );
 
 test('approval diff keeps old and new line numbers across context and separate hunks', () => {
   const patch = parsePermissionPatch(

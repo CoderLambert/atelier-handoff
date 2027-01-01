@@ -1,7 +1,7 @@
 /**
  * @file 验证终端快捷命令 query hooks 的单次 JSON 序列化、跨项目前缀缓存失效与 api() body 类型防呆。
  * @implementation 使用 happy-dom 挂载真实 React hooks 与 QueryClient，通过拦截 fetch 校验请求体可被服务端共享 Zod Schema 直接解析，并验证全局/内置变更触发 ['terminal', 'quick-commands'] 前缀失效。
- * @updated 2026-12-25T09:22:00-08:00
+ * @updated 2027-01-01T17:45:00+08:00
  */
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
@@ -125,6 +125,10 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  // Drain any pending @tanstack/query-core notifyManager setTimeout(0) callbacks before tearing down window
+  await act(async () => {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  });
   for (const root of mountedRoots) {
     await act(async () => {
       root.unmount();
@@ -133,8 +137,15 @@ afterEach(async () => {
   for (const client of activeClients) {
     client.clear();
   }
+  await act(async () => {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  });
   mountedRoots = [];
   activeClients = [];
+  if (happyWindow) {
+    await happyWindow.happyDOM.close();
+    happyWindow = null;
+  }
   globalThis.fetch = originalFetch;
   if (originalWindow === undefined) {
     Reflect.deleteProperty(globalThis, 'window');
@@ -164,10 +175,6 @@ afterEach(async () => {
     });
   }
   Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', originalActFlag);
-  if (happyWindow) {
-    happyWindow.close();
-    happyWindow = null;
-  }
 });
 
 describe('terminal quick-commands query hooks', () => {

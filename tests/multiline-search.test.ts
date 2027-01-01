@@ -19,6 +19,10 @@ const SEARCH_SURFACE_PATH = resolve(
   process.cwd(),
   'examples/plugins/code-explorer-ide/src/client/WorkspaceSearchSurface.tsx',
 );
+const SEARCH_FORM_PATH = resolve(
+  process.cwd(),
+  'examples/plugins/code-explorer-ide/src/client/workspace-search/WorkspaceSearchForm.tsx',
+);
 const SEARCH_INPUT_CONTROLS_PATH = resolve(
   process.cwd(),
   'examples/plugins/code-explorer-ide/src/client/search/SearchInputControls.tsx',
@@ -133,9 +137,10 @@ test('search-utils supports multiline search and replace across LF and CRLF file
 });
 
 test('WorkspaceSearchSurface uses textarea for search and replace inputs so multiline paste is preserved', () => {
-  const surfaceSrc = readFileSync(SEARCH_SURFACE_PATH, 'utf8');
+  const surfaceSrc =
+    readFileSync(SEARCH_SURFACE_PATH, 'utf8') + '\n' + readFileSync(SEARCH_FORM_PATH, 'utf8');
   assert.match(surfaceSrc, /<ClearableCodeInput[\s\S]*?inputRef=\{searchInputRef\}/);
   assert.match(surfaceSrc, /<ClearableCodeInput[\s\S]*?inputRef=\{replaceInputRef\}/);
   const controlsSrc = readFileSync(SEARCH_INPUT_CONTROLS_PATH, 'utf8');
-  assert.match(controlsSrc, /<textarea[\s\S]*?ref=\{inputRef\}/);
+  assert.match(controlsSrc, /<(?:textarea|HostTextarea)[\s\S]*?ref=\{inputRef\}/);
 });

@@ -597,7 +597,20 @@ components:
     Badge: stubEl('span'),
     Input: (props: Record<string, unknown>) =>
       React.createElement('input', { value: String(props.value ?? ''), readOnly: true }),
-    Switch: stubEl('input'),
+    Switch: (props: Record<string, unknown>) =>
+      React.createElement('input', {
+        type: 'checkbox',
+        checked: Boolean(props.checked),
+        readOnly: true,
+      }),
+    Checkbox: (props: Record<string, unknown>) =>
+      React.createElement('input', {
+        type: 'checkbox',
+        checked: Boolean(props.checked),
+        readOnly: true,
+      }),
+    Textarea: (props: Record<string, unknown>) =>
+      React.createElement('textarea', { value: String(props.value ?? ''), readOnly: true }),
     CodeViewer: stubEl('pre'),
     SchemaViewer: stubEl('div'),
   } as never;
@@ -950,6 +963,8 @@ test('Exporters redact URL query secrets, userinfo, template URL queries, and ra
     Badge: stubEl('span'),
     Input: stubEl('input'),
     Switch: stubEl('input'),
+    Checkbox: stubEl('input'),
+    Textarea: stubEl('textarea'),
     CodeViewer: stubEl('pre'),
     SchemaViewer: stubEl('div'),
   } as never;
@@ -1169,6 +1184,8 @@ paths:
     Badge: stubEl('span'),
     Input: stubEl('input'),
     Switch: stubEl('input'),
+    Checkbox: stubEl('input'),
+    Textarea: stubEl('textarea'),
     CodeViewer: stubEl('pre'),
     SchemaViewer: stubEl('div'),
   } as never;

@@ -241,7 +241,14 @@ test('P0-3 static contract: manifest, CSS tokens, zero native dialogs, and Monac
   );
   assert.ok(manifest.contributes.commands.some((c) => c.id === 'quick-open'));
 
-  const quickOpenSrc = readFileSync(join(PLUGIN_ROOT, 'src/client/QuickOpenPalette.tsx'), 'utf-8');
+  const quickOpenDir = join(PLUGIN_ROOT, 'src/client/quick-open');
+  const quickOpenSrc = [
+    readFileSync(join(PLUGIN_ROOT, 'src/client/QuickOpenPalette.tsx'), 'utf-8'),
+    ...readdirSync(quickOpenDir)
+      .filter((f) => f.endsWith('.ts') || f.endsWith('.tsx'))
+      .sort()
+      .map((f) => readFileSync(join(quickOpenDir, f), 'utf-8')),
+  ].join('\n');
   assert.equal(/\bwindow\.(prompt|confirm|alert)\b/.test(quickOpenSrc), false);
   assert.ok(quickOpenSrc.includes('role="dialog"'));
   assert.ok(quickOpenSrc.includes('role="listbox"'));

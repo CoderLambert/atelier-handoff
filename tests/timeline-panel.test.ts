@@ -369,10 +369,19 @@ test('FileTreeSidebar mounts TimelinePanel alongside OutlinePanel', () => {
     'utf8',
   );
   assert.match(sidebarSrc, /<TimelinePanel\b/);
-  const timelineSrc = readFileSync(
-    resolve(process.cwd(), 'examples/plugins/code-explorer-ide/src/client/TimelinePanel.tsx'),
-    'utf8',
-  );
+  const timelineSrc = [
+    readFileSync(
+      resolve(process.cwd(), 'examples/plugins/code-explorer-ide/src/client/TimelinePanel.tsx'),
+      'utf8',
+    ),
+    readFileSync(
+      resolve(
+        process.cwd(),
+        'examples/plugins/code-explorer-ide/src/client/timeline-panel/CommitDiffModal.tsx',
+      ),
+      'utf8',
+    ),
+  ].join('\n');
   assert.match(timelineSrc, /'git\.log'/);
   assert.match(timelineSrc, /'git\.commitDiff'/);
   assert.match(timelineSrc, /timeline\.diffBinary/);

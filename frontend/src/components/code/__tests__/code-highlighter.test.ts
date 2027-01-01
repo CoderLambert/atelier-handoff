@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { TooltipProvider } from '@components/ui/tooltip';
 import { resolveCodeLanguage, tokenizeLine, tryParseJson } from '../code-highlighter';
 import { CodeViewer } from '../code-viewer';
 import { JsonTreeView } from '../json-tree-view';
@@ -62,10 +63,14 @@ test('tokenizeLine classifies JSON, HTTP headers, YAML, HTML, and TS tokens', ()
 
 test('CodeViewer renders highlighted formatted JSON with Tree/Pretty controls and JsonTreeView renders collapsible nodes', () => {
   const codeHtml = renderToStaticMarkup(
-    React.createElement(CodeViewer, {
-      code: '{"type":"object","count":2,"ok":true,"empty":null}',
-      language: 'json',
-    }),
+    React.createElement(
+      TooltipProvider,
+      null,
+      React.createElement(CodeViewer, {
+        code: '{"type":"object","count":2,"ok":true,"empty":null}',
+        language: 'json',
+      }),
+    ),
   );
   assert.ok(codeHtml.includes('text-sky-700'));
   assert.ok(codeHtml.includes('text-emerald-700'));
@@ -103,10 +108,14 @@ test('tokenizeLine preserves TS private fields, highlights shell comments, and c
 
 test('CodeViewer hides JSON tree controls for scalar JSON and JsonTreeView caps huge arrays', () => {
   const scalarHtml = renderToStaticMarkup(
-    React.createElement(CodeViewer, {
-      code: '42',
-      language: 'json',
-    }),
+    React.createElement(
+      TooltipProvider,
+      null,
+      React.createElement(CodeViewer, {
+        code: '42',
+        language: 'json',
+      }),
+    ),
   );
   assert.equal(scalarHtml.includes('role="group"'), false);
 
