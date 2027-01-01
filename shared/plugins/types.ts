@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台插件系统的跨端纯序列化清单契约、挂载点贡献结构与正交状态模型。
  * @implementation 零 UI/Node/Electron 导入，统一建模内置源码插件（core/builtin）与外部独立安装插件（Tier 1 沙箱与 Tier 2 受信宿主）的共享声明字段。
- * @updated 2026-12-29T05:55:00-08:00
+ * @updated 2027-01-01T03:05:03+08:00
  */
 import type { PluginEditorExtensionContribution } from '../editor-extensions/contributions.js';
 import type { UiMessageKey, WorkbenchPanelId } from '../actions/types.js';
@@ -187,6 +187,7 @@ export interface PluginWorkerToolParamSpec {
 }
 
 export interface PluginWorkerToolContribution {
+  readonly mcpOnly?: true;
   readonly name: string;
   readonly description: string;
   readonly method: string;

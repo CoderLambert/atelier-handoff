@@ -1,8 +1,9 @@
 /**
  * @file 提供工作台主题选择与带有视觉微缩预览的弹出列表。
  * @implementation 支持黑曜工作室、工坊经典与暖纸书卷的实时切换，展示各主题迷你窗口预览与双语说明。
- * @updated 2026-11-23T13:15:00+08:00
+ * @updated 2027-01-01T03:07:32+08:00
  */
+import { selectPluginTheme, usePluginThemes } from '@/theme/plugin-themes';
 import { Check, ChevronDown } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@components/ui/popover';
@@ -39,6 +40,7 @@ export function ThemePicker({
   children?: ReactNode;
 }) {
   const { t } = useUiTranslation('inspector');
+  const { active, options } = usePluginThemes();
   const { theme, setTheme } = useUiTheme();
   const [open, setOpen] = useState(false);
 
@@ -76,7 +78,8 @@ export function ThemePicker({
   ];
 
   const matched = themes.find((entry) => entry.id === theme);
-  const currentTitle = matched ? t(matched.titleKey) : t('layout.themeObsidian');
+  const currentTitle =
+    active?.theme.title ?? (matched ? t(matched.titleKey) : t('layout.themeObsidian'));
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -101,8 +104,28 @@ export function ThemePicker({
       <PopoverContent align={align} side={side} className="theme-picker-popover-content">
         <div className="theme-picker-popover-header">{t('layout.themeSelectTitle')}</div>
         <div className="theme-picker-list" role="listbox" aria-label={t('layout.themeLabel')}>
+          {options.map(({ key, theme: contribution, plugin }) => (
+            <button
+              type="button"
+              role="option"
+              key={key}
+              className="theme-picker-item"
+              data-orca-theme-option={key}
+              aria-selected={active?.key === key}
+              onClick={() => {
+                selectPluginTheme(key);
+                setOpen(false);
+              }}
+            >
+              <span className="theme-picker-item-copy">
+                <span className="theme-picker-item-title">{contribution.title}</span>
+                <span className="theme-picker-item-desc">{plugin}</span>
+              </span>
+              {active?.key === key && <Check aria-hidden="true" className="size-4" />}
+            </button>
+          ))}
           {themes.map((entry) => {
-            const isSelected = theme === entry.id;
+            const isSelected = !active && theme === entry.id;
             return (
               <button
                 key={entry.id}

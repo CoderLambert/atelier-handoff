@@ -1,7 +1,7 @@
 /**
  * @file 将已安装并启用的外部插件声明式 workerTools 自动映射为当前会话的受控 MCP 工具。
  * @implementation 注册期保留来源与包摘要，按 run.mode 与 access（默认 approval）裁剪并为 read 工具透传 readOnlyHint；执行期统一 64 KiB 入参校验与返回值封顶、host.approve 审批、TOCTOU 二次复检（启用态/权限/packageDigest）、toolSignal 取消绑定与 mcp.call_started/finished 审计事件。
- * @updated 2027-01-01T02:18:00+08:00
+ * @updated 2027-01-01T03:05:03+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -23,6 +23,7 @@ import {
   type ExternalPluginMcpHost,
   type ExternalPluginMcpToolExtras,
 } from './mcp-governance.js';
+import { MCP_WORKER_TOOL_ORIGIN } from './worker-host/types.js';
 import type { ExternalPluginWorkerHost } from './worker-host.js';
 
 export interface ExternalWorkerToolRegistrationHost extends ExternalPluginMcpHost {
@@ -218,6 +219,7 @@ export function registerExternalPluginWorkerTools(
                   projectId,
                   signal: host.toolSignal(),
                   expectedDigest,
+                  ...(tool.mcpOnly ? { origin: MCP_WORKER_TOOL_ORIGIN } : {}),
                 });
                 return result === undefined ? null : result;
               },

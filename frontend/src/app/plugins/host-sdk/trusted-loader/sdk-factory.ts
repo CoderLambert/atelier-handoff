@@ -1,7 +1,7 @@
 /**
  * @file 构造冻结版 AtelierHostSDK 实例供 Tier 2 受信宿主插件使用。
  * @implementation 隔离项目记忆复核组件，封装 context、storage、worker、ui（含 focusSlot）、workbench、commands 与 events 子 API，并施加 disposed 短路与资源绑定保护。
- * @updated 2027-01-01T01:34:00+08:00
+ * @updated 2027-01-01T03:11:25+08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -204,7 +204,14 @@ export function createFrozenPluginSdk(
       registration: Parameters<NonNullable<AtelierHostSDK['ui']['registerFileViewer']>>[0],
     ) => {
       if (disposables.isDisposed) return NOOP_DISPOSE;
-      return bindDisposable(disposables, deps.fileViewerRegistry.register(plugin.id, registration));
+      return bindDisposable(
+        disposables,
+        deps.fileViewerRegistry.register(
+          plugin.id,
+          registration,
+          grantedPermissions.has('workspace-fs:write'),
+        ),
+      );
     },
     getFileViewers: (filePath: string) => deps.fileViewerRegistry.getForFile(filePath),
     subscribeFileViewers: (listener: () => void) => {

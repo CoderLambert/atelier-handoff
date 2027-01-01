@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/i18n/en-core.ts
  * @implementation Code Explorer IDE 英文核心界面文案词典。
- * @updated 2026-12-27T10:40:00-06:00
+ * @updated 2027-01-01T03:11:25+08:00
  */
 
 export const EN_CORE_MESSAGES = {
@@ -161,6 +161,7 @@ export const EN_CORE_MESSAGES = {
   'editor.svgViewModeAria': 'SVG view mode',
   'editor.svgPreviewMode': 'Preview',
   'editor.svgSourceMode': 'Source',
+  'editor.loadingDocument': 'Loading document…',
   'editor.mediaLoading': 'Loading media preview...',
   'editor.mediaUnavailable': 'Host file preview component is unavailable.',
   'editor.openWith': 'Open With',

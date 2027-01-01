@@ -1,7 +1,7 @@
 /**
  * @file 宿主通用文件查看器注册表与扩展名默认偏好持久化单测。
  * @implementation 验证按扩展名/自定义 matcher 解析、优先级排序、插件卸载自动清理、订阅通知与 localStorage 默认查看器读写。
- * @updated 2026-12-22T19:05:00-08:00
+ * @updated 2027-01-01T03:11:25+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -133,4 +133,28 @@ test('registry isolates corrupt storage, throwing match predicates, and throwing
   });
   assert.doesNotThrow(() => registry.unregisterPlugin('p.good'));
   assert.equal(notified, 1);
+});
+
+test('editable drawing registration requires the workspace write grant and matches only its formats', () => {
+  const registry = createFileViewerRegistry({ storage: null });
+  const registration = {
+    id: 'drawing',
+    label: 'Drawing',
+    editableText: true as const,
+    match: (path: string) => /\.excalidraw(?:\.json)?$/iu.test(path),
+    render: () => null,
+  };
+  registry.register('without-write', registration);
+  const remove = registry.register('with-write', registration, true);
+  for (const path of ['example.excalidraw', 'example.Excalidraw.JSON']) {
+    const viewers = registry.getForFile(path);
+    assert.equal(viewers.find((v) => v.pluginId === 'without-write')?.editableText, undefined);
+    assert.equal(viewers.find((v) => v.pluginId === 'with-write')?.editableText, true);
+  }
+  assert.deepEqual(registry.getForFile('other.json'), []);
+  remove();
+  assert.equal(
+    registry.getForFile('example.excalidraw').some((v) => v.editableText),
+    false,
+  );
 });

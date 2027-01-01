@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/i18n/zh-core.ts
  * @implementation Code Explorer IDE 中文核心界面文案词典。
- * @updated 2026-12-27T10:40:00-06:00
+ * @updated 2027-01-01T03:11:25+08:00
  */
 
 export const ZH_CORE_MESSAGES = {
@@ -153,6 +153,7 @@ export const ZH_CORE_MESSAGES = {
   'editor.svgViewModeAria': 'SVG 视图模式',
   'editor.svgPreviewMode': '预览',
   'editor.svgSourceMode': '源码',
+  'editor.loadingDocument': '正在加载文档…',
   'editor.mediaLoading': '正在加载媒体预览...',
   'editor.mediaUnavailable': '当前宿主环境暂不支持文件预览组件。',
   'editor.openWith': '打开方式',
