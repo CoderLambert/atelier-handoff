@@ -1,7 +1,7 @@
 # ADR: 统一动态子代理注册表（SubagentRegistry）、权限交集门禁与主对话 `@agent-` 引用架构
 
 - **日期**：2026-12-30
-- **状态**：2026-12-31 修订提案，ATELIER-1。下方「现行决策」取代原稿冲突条款；未实施，非授权变更。
+- **状态**：2026-12-31 修订提案，ATELIER-1。下方「现行决策」取代原稿冲突条款；W1 只读目录已启动，非授权变更。
 - **关联工程规格**：`docs/dynamic-subagent-registry-design.md`
 - **关联实施计划**：`docs/superpowers/plans/2026-12-30-dynamic-subagent-registry.md`
 - **前置 ADR**：

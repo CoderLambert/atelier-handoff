@@ -1,6 +1,6 @@
 # ATELIER-1 · 动态子代理实施计划与验收
 
-2026-12-31 修订，**尚未开工**。[工程规格](../../dynamic-subagent-registry-design.md)说明产品行为，[现行 ADR](../../decisions/2026-12-30-dynamic-subagent-registry.md)记录选择与回退。历史 `b51ad429` 的三波次 JSON 假设 SDK 0.3.332、跨轮粘性激活和提前移除顾问，已撤出执行入口；历史版本可用 `git show b51ad429:docs/superpowers/plans/2026-12-30-dynamic-subagent-registry.md` 查阅，不可直接导入。
+2026-12-31 修订，**W1 只读目录已开工**（`agent/subagent-registry/feat/w1-contracts`，Base `origin/main@d0f90e40`，未合入）。[工程规格](../../dynamic-subagent-registry-design.md)说明产品行为，[现行 ADR](../../decisions/2026-12-30-dynamic-subagent-registry.md)记录选择与回退。历史 `b51ad429` 的三波次 JSON 假设 SDK 0.3.332、跨轮粘性激活和提前移除顾问，已撤出执行入口；历史版本可用 `git show b51ad429:docs/superpowers/plans/2026-12-30-dynamic-subagent-registry.md` 查阅，不可直接导入。
 
 ## 一、启动条件
 
@@ -11,6 +11,8 @@
 ## 二、交付顺序与职责
 
 ### W1 · 原生配置契约与只读注册表
+
+本地进展：[验证记录](../../../openspec/roadmaps/build-atelier-desktop/task-logs/2026-12-31.md)。目录、工具预览、版本与任务回执 Schema 已实现；`sdkName` 为拟装配名，不等于已注册。原文保留夹具通过，真实 CLI 双向往返、具体业务操作输入输出与执行期授权未验收。以下为合入验收清单，不能用定向测试代替全量回归。
 
 - [ ] `shared/subagents/` 定义原生元数据投影、来源与版本、短引用、诊断、目录、操作与任务引用。Zod 单源推导；原文不得经严格 DTO 反序列化后整体写回。`shared/agents.ts` 与 `server/infra/agent/profiles.ts` 只承担 Profile 桥接。定义原名、引用别名与 SDK 名的映射及冲突错误。
 - [ ] `server/modules/subagents/` 分离文件读取、注册、内置定义和权限编译。安全读取项目与用户文件，叠加已有 Profile、内置角色；就近目录优先，检测重名、越界、路径替换和内容版本。缓存不缓存授权。`GET /api/projects/:projectId/subagents?mode=readonly|edit` 由 `server/http/agents/routes.ts` 组合，返回预览和诊断，不返回原始指令、凭据或绝对路径。

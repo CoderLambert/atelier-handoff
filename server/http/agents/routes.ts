@@ -1,11 +1,13 @@
 /**
  * @file 提供项目智能体的配置和版本操作及 GitHub 公开智能体检索预览 HTTP 接口。
- * @implementation 按路径匹配项目智能体 CRUD/版本操作及 /api/agents/github/search、/api/agents/github/preview，复用领域服务校验配置。
- * @updated 2026-12-11T07:16:00-08:00
+ * @implementation 项目根从宿主解析；按项目预览子代理目录，保留智能体 CRUD、版本与 GitHub 检索。
+ * @updated 2026-12-31T21:30:00+08:00
  */
 import { z } from 'zod';
 import { githubAgentPreviewInputSchema } from '#shared/agents/github-import.js';
 import { AppError } from '#shared/errors.js';
+import { modeSchema } from '#shared/agents.js';
+import { listSubagents } from '#server/modules/subagents/index.js';
 import { previewGithubAgent, searchGithubAgents } from '#server/infra/agent/github-import.js';
 import type { AgentProfiles } from '#server/infra/agent/profiles.js';
 import { body } from '../body.js';
@@ -16,6 +18,7 @@ const baseRevision = z.object({ baseRevisionId: z.string().uuid() });
 
 export function createAgentRoutes(
   agents: Pick<AgentProfiles, 'list' | 'create' | 'card' | 'update' | 'archive' | 'duplicate'>,
+  resolveProjectRoot: (projectId: string) => string | null,
 ): RouteHandler {
   return async ({ req, res, parts, method, url }) => {
     if (method === 'GET' && url.pathname === '/api/agents/github/search') {
@@ -48,6 +51,24 @@ export function createAgentRoutes(
     }
 
     const [api, projects, projectId, resource, id, action] = parts;
+    if (
+      api === 'api' &&
+      projects === 'projects' &&
+      projectId &&
+      resource === 'subagents' &&
+      parts.length === 4 &&
+      method === 'GET'
+    ) {
+      if (url.searchParams.size > 1 || (url.searchParams.size && !url.searchParams.has('mode')))
+        throw new AppError('INVALID_INPUT', '请求字段无效。', 400);
+      const mode = modeSchema.parse(url.searchParams.get('mode') ?? 'readonly');
+      const projectRoot = resolveProjectRoot(projectId);
+      if (!projectRoot) throw new AppError('NOT_FOUND', '项目不存在。', 404);
+      return json(
+        res,
+        await listSubagents({ projectId, projectRoot, mode, profiles: agents.list(projectId) }),
+      );
+    }
     if (
       api !== 'api' ||
       projects !== 'projects' ||
