@@ -1,306 +1,63 @@
-# 统一动态子代理注册与主对话 `@agent-` 引用 — 工程任务拆分与波次验收计划（终审可执行版）
+# ATELIER-1 · 动态子代理实施计划与验收
 
-> **关联 ADR**：`docs/decisions/2026-12-30-dynamic-subagent-registry.md`  
-> **关联设计规格**：`docs/dynamic-subagent-registry-design.md`  
-> **日期**：2026-12-30  
-> **执行铁律**：严格 TDD（RED → GREEN → REFACTOR）、单文件单一职责（严禁 `*-and-*` 复合文件名、`server/http/** <= 350` 行、不向 `server/app.ts` 271/280 行与 `server/http/runtime-routes.ts` 349/350 行净增行数、`picker.tsx` 先抽离减负保持 `<= 540` 行）、严守 `ROOT_FILE_ALLOWLIST`；每个 PR 独立可编译可合并，合并前必过 `npm run format:check && npm run check && npm run check:headers -- --base main && npm test`。
+2026-12-31 修订，**尚未开工**。[工程规格](../../dynamic-subagent-registry-design.md)说明产品行为，[现行 ADR](../../decisions/2026-12-30-dynamic-subagent-registry.md)记录选择与回退。历史 `b51ad429` 的三波次 JSON 假设 SDK 0.3.332、跨轮粘性激活和提前移除顾问，已撤出执行入口；历史版本可用 `git show b51ad429:docs/superpowers/plans/2026-12-30-dynamic-subagent-registry.md` 查阅，不可直接导入。
 
----
+## 一、启动条件
 
-## 1. Wave 依赖图（DAG）、分支命名与正交文件边界矩阵
+- Plane 主单 `[atelier:agent-subagent-registry]`。仅启动 W1，实施时从最新 `origin/main` 复核 SHA、工作树和关联 PR；规划分支 `agent/subagent-registry/feat/w1-contracts`。不从 MCP 工作树带入未提交改动。每个切片按四段式分支命名，按验收结果推进，不预先创建新单。
+- 当前 `package.json`：SDK `0.3.358`、`yaml` `2.8.3`、Zod `4.6.7`。开工重查版本和类型，记录 CLI 精确版本、操作系统、开关与夹具。隔离项目、临时 HOME 和数据根，不读个人定义、不使用真实密钥。先用固定响应回环，不自行发起付费调用。
+- 基线命令：`node --import tsx --test tests/subagents.test.ts tests/subagent-sdk-probe.test.ts tests/native-subagent-insertion-sdk.test.ts tests/agent-profiles.test.ts`。此前在 `c61acf39` 工作树 14/14，不是下列增量的验收。先写失败用例，再实现最小切片并回归。非原生限制、提案态放权、存储迁移和插件授权须在对应阶段前单独评审确认。
 
-```text
-[Wave 1: PR 1A · feat/subagent-w1/t01-subagent-contracts-registry]
-(跨端 Zod v4 契约 + 四源 SubagentRegistry + 软链/保留名门禁 + 权限交集编译器 + GET /api/projects/:id/subagents)
-          │
-          ├──────────────────────────────────────────────────────────┐
-          ▼                                                          ▼
-[Wave 2: PR 1B · feat/subagent-w2/t02-runtime-dynamic-dispatch]    [Wave 2: PR 2A · feat/subagent-w2/t03-composer-agent-mentions]
-(SDK 0.3.332 探针 + SubagentRun/hooks.ts 实例级白名单 +            (TanStack Query 目录 + Lexical kind:'agent' + @ 双分区 selectedKey
- 粘性挂载 + snippet-architect 迁出 Advisor 闭环)                    防跳项 + turn-parts 历史气泡徽章 + 审批卡子代理身份展示)
-          │                                                          │
-          └────────────────────────────┬─────────────────────────────┘
-                                       ▼
-             [Wave 3: PR 3A · feat/subagent-w3/t04-profiles-bridge-agents-popover]
-             (AgentProfiles slug/allowAutoDelegate UI 桥接 + /agents 快捷入口 +
-              输入框「子代理 (N)」透明化浮层 + Snippet Studio AI 编写切换 + 双主题无头验收)
-```
+## 二、交付顺序与职责
 
-> **并行正交校验**：Wave 2 中 `PR 1B`（纯服务端运行时 `server/**` + `tests/**`）与 `PR 2A`（纯前端输入器/气泡 `frontend/**` + `shared/i18n/**`）的 `exclusivePaths` 与 `sharedAppendPaths` **100% 零交集**，可在双 Worktree 中完全并行推进，零合并冲突。
+### W1 · 原生配置契约与只读注册表
 
-| 波次 / PR（推荐 3 段分支名）                                                | 独占新增/修改路径边界（`exclusivePaths`）                                                                                                                                                                                                                                                                                                                                                                                                        | 共享追加/注册路径（`sharedAppendPaths`）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | 热点行数守卫与核心验收门禁                                                                                                    |
-| :-------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------- |
-| **Wave 1 · PR 1A**<br>`feat/subagent-w1/t01-subagent-contracts-registry`    | `shared/subagents/schema.ts`, `shared/subagents/mentions.ts`, `shared/subagents/index.ts`, `server/modules/subagents/types.ts`, `server/modules/subagents/builtins.ts`, `server/modules/subagents/file-loader.ts`, `server/modules/subagents/tool-compiler.ts`, `server/modules/subagents/registry.ts`, `server/modules/subagents/index.ts`, `tests/subagent-registry.test.ts`                                                                   | `shared/run/subagents.ts`（+2 可选字段）, `shared/agents.ts`（+2 可选字段）, `server/infra/agent/profiles.ts`（`agentConfig` 放行 `slug`/`allowAutoDelegate`）, `server/http/agents/routes.ts`（78 → ~125 行，≤350）, `server/http/runtime-routes.ts`（仅同行传参，保持 ≤349 行）                                                                                                                                                                                                                                                                                                      | `tests/subagent-registry.test.ts`, `npm run check:architecture`, `tsc --noEmit`                                               |
-| **Wave 2 · PR 1B**<br>`feat/subagent-w2/t02-runtime-dynamic-dispatch`       | `server/infra/agent/subagent-run.ts`, `server/modules/runs/sdk/tool-options.ts`, `server/modules/runs/sdk/subagent-scope.ts`, `server/modules/runs/mcp-tools/snippet-tools.ts`, `server/modules/advisors/builtins/snippet-architect.md`（下线移除）, `tests/dynamic-subagents-sdk-probe.test.ts`, `tests/dynamic-subagent-execution.test.ts`                                                                                                     | `server/modules/runs/tools/hooks.ts`（按实例 `allowsTool` 校验，保持 ≤530 行）, `server/modules/runs/prepare-run-scope.ts`, `server/modules/runs/runner/execute-run.ts`（`matchesToolGate` 补 `agentId` 并委托 `subagent-scope.ts`，保持 ≤548 行）, `server/modules/runs/runner/start-connection.ts`, `server/modules/advisors/registry.ts`（同步移除 `snippet-architect` 内置引用，若有静态列表）, `tests/advisors.test.ts`                                                                                                                                                           | `tests/dynamic-subagents-sdk-probe.test.ts`, `tests/dynamic-subagent-execution.test.ts`, `npm run check`, `npm test`          |
-| **Wave 2 · PR 2A**<br>`feat/subagent-w2/t03-composer-agent-mentions`        | `frontend/src/use-query/subagents/keys.ts`, `frontend/src/use-query/subagents/use-project-subagents.ts`, `frontend/src/use-query/subagents/index.ts`, `frontend/src/features/chat/editor/types.ts`, `frontend/src/features/chat/editor/reference-node.ts`, `frontend/src/features/extensions/picker/at-mentions.ts`, `frontend/src/features/extensions/picker/at-mentions.test.ts`, `frontend/src/features/inspector/subagent-progress-model.ts` | `frontend/src/use-query/projects/use-search-project-files.ts`（`keepPreviousData`）, `frontend/src/features/extensions/picker/picker.tsx`（抽离后降至 ≤535 行，上限 580）, `frontend/src/features/extensions/picker/completion-menu.tsx`, `frontend/src/features/extensions/picker/types.ts`, `frontend/src/features/chat/styles/composer.css`, `frontend/src/features/chat/transcript/turn-parts.tsx`（保持 ≤545 行）, `frontend/src/features/chat/transcript/turn-parts-mentions.test.ts`, `frontend/src/features/inspector/subagents.test.ts`, `shared/i18n/catalogs/extensions.ts` | `tsc -p frontend/tsconfig.json`, `npm run check:query`, `npm run check:ui`, `npm run check:i18n`, `npm run test:frontend`     |
-| **Wave 3 · PR 3A**<br>`feat/subagent-w3/t04-profiles-bridge-agents-popover` | `frontend/src/features/chat/subagents/subagents-popover.tsx`, `frontend/src/features/chat/subagents/subagent-status-pill.tsx`, `frontend/src/features/chat/subagents/index.ts`, `frontend/src/features/chat/subagents/subagents-popover.test.ts`                                                                                                                                                                                                 | `frontend/src/features/agents/**`（智能体编辑表单补齐 `slug` 与「允许主对话自动按需委派」开关 + 一键复制 `@agent-<slug>`）, `frontend/src/features/chat/composer/composer.tsx`（保持 ≤255 行，上限 260）, `frontend/src/features/chat/composer/use-composer-controller.ts`, `frontend/src/app/workspace/overlays.tsx`（Snippet Studio `onAskAi` 切为 `@agent-snippet-architect `）, `shared/i18n/catalogs/chat.ts`, `shared/i18n/catalogs/extensions.ts`                                                                                                                               | `npm run format:check`, `npm run check`, `npm run check:headers -- --base main`, `npm test`, 无头 Chromium 明暗双主题截图验收 |
+- [ ] `shared/subagents/` 定义原生元数据投影、来源与版本、短引用、诊断、目录、操作与任务引用。Zod 单源推导；原文不得经严格 DTO 反序列化后整体写回。`shared/agents.ts` 与 `server/infra/agent/profiles.ts` 只承担 Profile 桥接。定义原名、引用别名与 SDK 名的映射及冲突错误。
+- [ ] `server/modules/subagents/` 分离文件读取、注册、内置定义和权限编译。安全读取项目与用户文件，叠加已有 Profile、内置角色；就近目录优先，检测重名、越界、路径替换和内容版本。缓存不缓存授权。`GET /api/projects/:projectId/subagents?mode=readonly|edit` 由 `server/http/agents/routes.ts` 组合，返回预览和诊断，不返回原始指令、凭据或绝对路径。
+- [ ] 先冻结请求关联、身份快照、必要工具、结果证据和授权边界。校验 Profile 的 mode、capabilities、MCP 版本、别名拒绝与缺必要工具。工具预估不是授权。W1 不开启编辑、委派、外部服务或数据库迁移。
+- [ ] 首批测试 `tests/subagent-registry.test.ts` 和原生往返夹具：嵌套目录、文件名不同于 name、合法原名超短别名长度、手写中文描述、列表与字符串、缺省与空值、保留名、无 name 文档、非法 YAML、重复键、软链、超限、相同大小时间戳替换、跨项目隔离。损坏单项不拖垮目录。
 
----
+### W2 · 创建、委派与规划协作
 
-## 2. 分波次实施细则与 TDD 测试矩阵
+**W2A：对话和手动创建。**
 
-### Wave 1 · PR 1A：跨端契约、四源 `SubagentRegistry` 与安全权限交集编译器
+- [ ] 主对话提出 `draft` / `revise`，与 `/agents` 表单、源码编辑共享 `validate` / `preview` / `apply` / `reload`。项目和用户范围明确分开。确认关联目标、草稿摘要和基线；只读或提案只生成草稿。安全新建不可覆盖既有目标，更新与撤回必须匹配版本。个人目录无授权时只给预览或可复制内容。
+- [ ] 覆盖一句话生成、连续改稿后手改、同名另存、脏编辑器、取消、旧确认重放、写入期间外部修改、失败后保留草稿、写入成功刷新失败只重读。外部手写无需模型。验证保存回读、下一次派发可见与无损往返。`frontend/src/features/agents/` 复用现有配置面板，服务端状态走 `frontend/src/use-query/subagents/`。
 
-#### Step 1A.1 — 跨端 Zod v4 契约与显式 `@agent-` 解析纯函数（TDD）
+**W2B：原生派发与目标验收。**
 
-- **目标文件**：`shared/subagents/{schema,mentions,index}.ts`、`shared/run/subagents.ts`、`shared/agents.ts`。
-- **实施要点**：
-  1. 使用 `zod@4.6.7`（`z.strictObject` / `z.int()`）定义 `subagentSlugSchema`、`subagentCatalogItemSchema`、`subagentCatalogIssueSchema`、`subagentCatalogResponseSchema`。
-  2. 在 `shared/subagents/mentions.ts` 实现纯函数 `extractExplicitSubagentMentions(text: string): string[]`（跳过 fenced code blocks 与行内反引号，提取去重后的 `@agent-<slug>` 列表）与 `estimateDescriptionTokens(text: string): number`。
-  3. 在 `shared/run/subagents.ts` 增量添加可选 `agentType?: string`、`displayName?: string`；在 `shared/agents.ts` 与 `server/infra/agent/profiles.ts` 增量支持可选 `slug`（带唯一性与保留名校验）和 `allowAutoDelegate`（默认 `false`）。
+- [ ] 先在 `tests/dynamic-subagents-sdk-probe.test.ts` 用真实 SDK 和本地网关验证：动态定义、角色 prompt 与任务 prompt、`model` 省略和显式值的实际请求、并发任务帧与首工具的先后、延迟与非延迟 MCP、取消等待审批。探针不符合假设时暂停对应能力，不放松门禁。
+- [ ] `server/infra/agent/subagent-run.ts`、`server/modules/runs/{sdk,tools,runner}` 绑定本轮角色版本和实例白名单。`reserve`、`started`、票据、审批与终态按实例关联。缺证不报达标、未派发不造记录；取消单支不影响其他任务。先复现再决定是否动 proposal 专有 `matchesToolGate`。
+- [ ] 存储专项：同步 Drizzle schema、迁移、仓储、共享解码和幂等判断。真实 SQLite 校验旧记录、重启、同名换源、版本变更、重复 ID 冲突和回退；显式请求与启动记录分开。
+- [ ] 主规划分两步：先支持普通任务计划关联；再验证专门 proposal 态只读调查。开关关闭仍拒绝。开启后测试不能提交计划、写文件、运行命令、调用写 MCP、递归委派或跨阶段继承权限。计划通过仅生成新执行请求，不复用调查授权。
 
-#### Step 1A.2 — 安全磁盘扫描器、`stat` 快照缓存与四源合并注册表（TDD）
+**W2C：输入器与历史。**
 
-- **目标文件**：`server/modules/subagents/{types,builtins,file-loader,tool-compiler,registry,index}.ts`、`tests/subagent-registry.test.ts`。
-- **实施要点**：
-  1. **`builtins.ts`**：定义 3 个内置保留子代理：
-     - `atelier-explore`（`invocation: 'auto'`, `kind: 'explore'`, `requestedModel: 'subagent'`）；
-     - `atelier-worker`（`invocation: 'auto'`, `kind: 'worker'`, `requestedModel: 'inherit'`）；
-     - `snippet-architect`（`invocation: 'auto'`, `kind: 'worker'`, `requestedModel: 'subagent'`, 复用原 `snippet-architect.md` 精炼 System Prompt，声明工具精确限定为 `snippet_list_packs`、`snippet_get_pack`、`snippet_validate`、`snippet_upsert`、`snippet_patch_items`、`snippet_delete`）。
-  2. **`file-loader.ts`**：
-     - 扫描 `<projectRoot>/.claude/agents/**/*.md` 与 `$ATELIER_USER_CLAUDE_AGENTS_DIR ?? ~/.claude/agents/**/*.md`；
-     - 逐级 `lstat` 拒绝任何符号链接目录或符号链接文件，核验 `realpath` 位于根目录内，使用 `readRegularFileNoFollow` 读取（单文件 `<= 64 KB`，单源最多 `64` 个 `.md`，深度 `<= 4`）；
-     - 基于目录与文件 `mtimeMs:size` 做内存缓存，零 `chokidar` 常驻句柄；
-     - 复用 `inspectMarkdown` 解析 YAML Frontmatter，剥离 `permissionMode`、`background`（非 `trusted` 时）、`mcpServers`、`hooks`。
-  3. **`tool-compiler.ts`**：实现设计文档第 4.1–4.2 节的 `compileSubagentTools()`（剔除 `Agent`/`Task`/`Skill`、重写受控 `WebFetch`/`WebSearch`、父会话 `readonly` 裁剪一切写工具与写 MCP）与 `resolveSubagentSdkModel()`（`'subagent'` → `undefined` 以激活 `CLAUDE_CODE_SUBAGENT_MODEL`；未知第三方 `modelId` 回退 `undefined` 并记录 `MODEL_FALLBACK`）。
-  4. **`registry.ts`**：按 `内置保留名拦截 → 项目文件 → AgentProfiles → 用户全局文件 → 内置底座` 合并，输出前端可读目录 `listForProject()` 与运行时快照 `resolveForRun()`。
-- **TDD 红灯测试矩阵（`tests/subagent-registry.test.ts`）**：
-  - ① `.claude/agents/atelier-explore.md` 与 `.claude/agents/snippet-architect.md` 同名覆盖被拒绝并产生 `RESERVED_SUBAGENT_NAME` issue；
-  - ② `.claude/agents/leak.md` 指向仓外文件的软链及 `.claude/agents` 目录软链均被拒绝并产生 `SYMLINK_REJECTED` issue；
-  - ③ 单个损坏 YAML 不影响其余子代理加载；修改 `.md` 内容后二次调用无需重启即时热更新；
-  - ④ 非 `trusted` 下自定义 `.md` 声明 `tools: [Read, WebFetch, Write, Bash, Agent], permissionMode: bypassPermissions`：在父会话 `readonly` 下精确裁剪为 `['Read', 'mcp__atelier__web_fetch']`，`Agent` 与 `permissionMode` 被彻底剥离；
-  - ⑤ 模型解析：`model: subagent` 编译为 `undefined`，`model: inherit` 编译为 `'inherit'`，未知网关模型安全回退并产出 `MODEL_FALLBACK`。
+- [ ] `frontend/src/features/extensions/picker/` 抽出候选与 `selectedKey`，`features/chat/editor/` 和 `transcript/` 支持结构化引用。空 `@` 和路径优先文件，角色前缀优先角色，异步文件结果不抢已选项。中文标点、多点名、重复、引用、代码、转义、旧草稿、排队版本变化分别测试。审批卡与历史使用派发时身份。手动角色下一轮不自动激活。
+- [ ] W2A/B/C 只在共享契约冻结且路径归属实查后并行；路由、共享契约、i18n、聊天入口和迁移统一串行整合。前端测试放所属目录直接子目录 `__tests__/`。不要用旧波次文件清单覆盖当前模块。
 
-#### Step 1A.3 — 复合挂载 `GET /api/projects/:id/subagents`
+### W3 · 垂直工具直调
 
-- **源码锚点**：`server/http/agents/routes.ts`（78 行）、`server/http/runtime-routes.ts`（349 行）。
-- **实施要点**：在 `createAgentRoutes(agents, subagents?)` 中匹配 `GET /api/projects/:projectId/subagents?mode=readonly|edit`，用 `subagentCatalogResponseSchema` 校验输出；`runtime-routes.ts` 保持 **≤ 349 行**。
+- [ ] 在运行时以薄服务复用角色解析与取消；业务域注册操作、Schema、可用角色、预算、必要能力、输出验收和对象版本。禁止额外父模型选角；结构不合格、过期、取消或对象已关闭时不回填。禁止用直调绕过权限或循环调用自身。
+- [ ] Snippet Studio：从面板生成片段预览，验证后单独确认保存；覆盖编辑冲突、拒绝、过期基线和只读态。验证旧 `advisorId: snippet-architect` 兼容后再迁移。Git：复用 `server/modules/git/commit-suggestion.ts` 的受限路径，生成标题正文不提交。审查同一 Diff 返回有证据的发现项，缺证据不标已验收。
 
----
+### W4 · Profile、业务绑定与插件接入
 
-### Wave 2 · PR 1B：运行时动态派发、`PreToolUse` 实例级门禁与 `snippet-architect` 闭环
+- [ ] 完成 Profile 双向使用、另存原生文件、授权操作绑定和独立会话。`/agents` 展示声明与生效差异、诊断、试用、手动与自动资格；导出不携带宿主授权。新角色版本重验权限。
+- [ ] 插件 SDK 仅按已授权操作、目标项目和输入上限调用；覆盖跨项目拒绝、权限撤销、超时、关闭、循环、防止未授权访问系统提示和原始配置。插件接入单独走构建与权限验收。
+- [ ] 按目标 Claude Code 版本补齐 managed、会话 `--agents`、附加目录、插件命名空间的兼容矩阵。未实现项标为待验或受限，不把成功解析 Markdown 当作全量运行兼容。
 
-#### Step 1B.1 — 真实 SDK `0.3.332` 动态子代理与 MCP 审批探针（TDD）
+## 三、最终验收清单
 
-- **目标文件**：`tests/dynamic-subagents-sdk-probe.test.ts`（参照 `tests/unified-approval-sdk-probe.test.ts` 回环 `/v1/messages` 网关）。
-- **实测锁定 3 项事实**：
-  1. `AgentDefinition` 省略 `model`（`undefined`）时，子代理请求确实发往 `CLAUDE_CODE_SUBAGENT_MODEL`，而主会话请求发往 `ANTHROPIC_MODEL`；
-  2. 自定义 `subagent_type: 'snippet-architect'` 调用顶层 `mcp__atelier__*` 工具时，`agentTaskFrames.started` 先于首个子代理 `PreToolUse` 到达，`event.agent_id` 准确映射；
-  3. 子代理挂起在 `requireManual: true` 审批期间调用 `subagents.stop(sdk, subagentId)`，仅取消该子代理审批卡，父运行正常收尾。
+| 用户旅程                     | 可复现的通过条件                                                                          | 证据层级                           |
+| ---------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------- |
+| 对话创建 → 手动补改 → 保存   | 原生文件只写一次，路径与 Diff 一致；取消零写入，试用另行触发                              | 隔离目录、受控审批、真实 DOM       |
+| 手写 → 表单 → CLI → 重新导入 | 原生 CLI 能识别；无修改逐字节相同；改单字段不丢正文、注释、未知键、换行和多行值           | 精确 CLI 版本、前后文件与语义差分  |
+| 高权限字段及未来字段         | 声明不丢失，预览零执行；生效差异可见，必需隔离不满足拒绝运行                              | 静态夹具、受控运行                 |
+| 点名两名专家，模型只派一个   | 未派发独立标记；同一角色连续处理 A、B 时目标不串                                          | SDK 回环、消息和任务记录           |
+| 主规划并行只读分析           | 结果归入对应步骤；写入拒绝，单支停止无串权，审批后重新计算权限                            | SDK 回环、权限轨迹                 |
+| 工具直调与用户同时编辑       | 无需打开聊天；迟到输出不覆盖新输入，业务写入需要独立授权                                  | 真实面板与受限网关                 |
+| 重启、撤权、旧记录           | 当时身份可追溯，不恢复授权；侧效应不自动重放                                              | 真实 SQLite 升级、恢复与回退       |
+| 真实模型质量                 | 分别记录模型、指定派发分子/分母、目标传递、交付证据、未达标与拒绝原因；越权和误报成功为零 | 独立授权后运行，不能用固定回包替代 |
 
-#### Step 1B.2 — 动态化 `SubagentRun`、`tool-options.ts` 与 `hooks.ts` 实例白名单
-
-- **源码锚点**：`server/infra/agent/subagent-run.ts:12-17,114-158`、`server/modules/runs/sdk/tool-options.ts:119-143`、`server/modules/runs/tools/hooks.ts:185-189`、`server/modules/runs/runner/execute-run.ts:433-434`。
-- **实施要点**：
-  1. `SubagentRun` 构造函数接收本轮已编译的 `allowedSubagents: ReadonlyMap<string, CompiledRunSubagent>`；`reserve()` 动态校验 `allowedSubagents.has(args.subagent_type)`，在 `Task` 中记录 `allowedTools: ReadonlySet<string>`、`agentType`、`displayName`，并在 `journal.startSubagent(...)` 落库 `agentType` 与 `displayName`。
-  2. `subagents.actor(sdkAgentId)` 返回 `{ id, kind, agentType, allowedTools }`；`hooks.ts:185` 改为 `if (actor && !actor.allowedTools.has(event.tool_name)) throw new Error('子任务未获此工具权限。');`（彻底解除只能用 `exploreTools`/`workerTools` 的硬编码限制，同时防止跨子代理工具串权）。
-  3. 修复 `execute-run.ts:434`：`matchesToolGate` 接收并透传 `agentId` 给 `appToolId(useId, agentId)`；将动态子代理会话粘性集合推导抽至 `server/modules/runs/sdk/subagent-scope.ts`，确保 `execute-run.ts` 总行数 **< 548 行**。
-  4. `buildRunSdkToolOptions` 接收字典序排好序的 `agents: Record<string, AgentDefinition>`。
-
-#### Step 1B.3 — 粘性激活、`<explicit_subagent_mention>` 路由与 `snippet-architect` 顾问迁出
-
-- **源码锚点**：`server/modules/runs/prepare-run-scope.ts`、`server/modules/runs/mcp-tools/snippet-tools.ts:62-70`、`server/modules/advisors/builtins/snippet-architect.md`。
-- **实施要点**：
-  1. 从当前会话已持久化的 `subagents` 记录提取历史 `agentType` 集合，并入本轮 `extractExplicitSubagentMentions(request.text)`（以及兼容转换旧请求 `request.advisorId === 'snippet-architect'`），形成单调只增的 `stickySubagentSlugs`。
-  2. 当本轮存在显式 `@agent-<slug>` 引用且目标子代理可用时，在 `resolvedInput` 消息层前置注入 `<explicit_subagent_mention>` 提示块。
-  3. 更新 `shouldRegisterSnippetTools`：当 `activeSubagentSlugs.has('snippet-architect')`、命中 `SNIPPET_INTENT_PATTERN` 或历史工具含 `snippet_` 时挂载 `snippet_*` MCP 工具。
-  4. 删除 `server/modules/advisors/builtins/snippet-architect.md` 并更新 `tests/advisors.test.ts` 计数/断言，新增 `tests/dynamic-subagent-execution.test.ts` 覆盖端到端委派、权限裁剪与旧 `advisorId` 兼容转发。
-
----
-
-### Wave 2 · PR 2A（与 PR 1B 并行）：前端 `@` 双分区 `selectedKey` 防跳项、Lexical 节点与气泡徽章
-
-#### Step 2A.1 — TanStack Query 子代理目录与文件搜索平滑防闪
-
-- **目标文件**：`frontend/src/use-query/subagents/{keys,use-project-subagents,index}.ts`、`frontend/src/use-query/projects/use-search-project-files.ts`。
-- **实施要点**：
-  1. 封装 `useProjectSubagents(projectId, mode, enabled)`，请求 `/api/projects/:id/subagents?mode=...`，使用 `subagentCatalogResponseSchema` 校验并声明 `meta: { refreshOnSseReconnect: true }`。
-  2. 为 `useSearchProjectFiles` 添加 `placeholderData: keepPreviousData`，消除连续输入时文件列表闪空导致的布局高度塌陷。
-
-#### Step 2A.2 — 抽离 `picker/at-mentions.ts`（`picker.tsx` 瘦身）与 Lexical `kind: 'agent'`（TDD）
-
-- **源码锚点**：`frontend/src/features/extensions/picker/picker.tsx`（**574/580 行**）、`frontend/src/features/chat/editor/{types,reference-node}.ts`。
-- **实施要点**：
-  1. 扩展 `ComposerEditorReferenceValue['kind']` 支持 `'agent'`，在 `composer.css` 补齐 `.composer-inline-agent` 语义色胶囊样式（使用语义 CSS 变量，零硬编码 `#hex`）。
-  2. 新建 `frontend/src/features/extensions/picker/at-mentions.ts` 承载 `@` 分区过滤、排序、`75ms` 非空防抖词计算与 `resolveAnchoredSelectionKey()` 纯函数，顺带将 `picker.tsx` 内原 `fileRows` 映射抽入该文件，使 `picker.tsx` 行数降至 **≤ 535 行**。
-  3. **TDD 测试矩阵（`picker/at-mentions.test.ts`）**：
-     - ① 输入 `@src/app`、`@foo.ts`、`@app:L12` 时子代理列表 100% 隐藏；
-     - ② 输入 `@` 或 `@app` 时文件分区排第一且默认 `selectedKey` 指向首个文件；
-     - ③ 输入 `@agent`、`@agent-snip` 或 `@snip` 时子代理置顶且默认高亮 `agent:snippet-architect`；
-     - ④ 模拟异步文件列表晚 50ms 到达插入顶部/底部时，已锁定的 `selectedKey` 不跳变（防 Enter 误选）。
-
-#### Step 2A.3 — 历史对话气泡 `@agent-<slug>` 徽章与审批卡子代理身份
-
-- **源码锚点**：`frontend/src/features/chat/transcript/turn-parts.tsx:118-158`、`frontend/src/features/inspector/subagent-progress-model.ts:25-45`。
-- **实施要点**：
-  1. 在 `turn-parts.tsx` 的 `renderMentionText` 优先识别 `@agent-([a-z0-9]+(?:-[a-z0-9]+)*)` 渲染 `.composer-agent-mention-badge`（`Bot` 图标 + `@agent-` + `<strong>{slug}</strong>`），在 `turn-parts-mentions.test.ts` 补充代码块内不误渲染、标点边界、与 `@README.md` 混排用例。
-  2. 在 `permissionSubagentSource` 透出 `subagent?.displayName` 与 `subagent?.agentType`，使子代理触发的人工审批卡清晰展示专职子代理名称。
-
----
-
-### Wave 3 · PR 3A：`AgentProfiles` UI 双向打通、`/agents` 透明化浮层与双主题验收
-
-#### Step 3A.1 — `AgentProfiles` 编辑表单扩展 `slug` 与主对话委派开关
-
-- **目标文件**：`frontend/src/features/agents/**`。
-- **实施要点**：
-  1. 在工作台「智能体」新建/编辑表单增加可选「主对话引用标识（`@agent-<slug>`）」（支持从英文名自动建议 kebab-case、实时校验保留词冲突）与「允许主对话自动按需委派」（Switch，默认关闭并附简明说明：关闭时仅在手动输入 `@agent-<slug>` 时调用，零日常 Token 开销）。
-  2. 智能体卡片增加一键「复制 `@agent-<slug>`」快捷按钮；保存/归档 Profile 时同步 `invalidateQueries({ queryKey: subagentKeys.project(projectId) })`。
-
-#### Step 3A.2 — `/agents` 斜杠命令与输入框「子代理 (N)」透明化浮层
-
-- **目标文件**：`frontend/src/features/chat/subagents/{subagents-popover,subagent-status-pill,index}.ts(x)`、`frontend/src/features/chat/composer/{composer.tsx,use-composer-controller.ts}`。
-- **实施要点**：
-  1. **严守 `composer.tsx <= 260` 行红线**：工具栏仅挂载单行 `<SubagentStatusPill ... />` 组件，所有浮层结构封装在 `frontend/src/features/chat/subagents/` 内；所有悬浮提示一律使用 `AppTooltip`（零原生 `title=`）。
-  2. 通过 `ExtensionPicker` 的 `extraShortcuts` 注入 `/agents` 快捷项，回车即打开同一 `SubagentsPopover` 并自动清空 `/agents` 临时输入。
-  3. 浮层完整展示：四源徽章、触发方式（自动 / 仅 `@`）、生效模型、裁剪后工具集、自动描述 Token 预算条、折叠 `issues[]` 告警，以及点击任意条目直接向 Lexical 光标处插入 `@agent-<slug> ` 引用节点。
-
-#### Step 3A.3 — Snippet Studio「AI 编写」切换与全量双主题真机/无头验收
-
-- **源码锚点**：`frontend/src/app/workspace/overlays.tsx:180-192`。
-- **实施要点**：
-  1. 将 `SnippetStudioDialog` 的 `onAskAi` 从写入 `advisorId: 'snippet-architect'` 更新为向目标会话草稿写入 `@agent-snippet-architect ${prompt}`（保留 `advisorId: undefined` 与项目下 `mode: 'edit'`）。
-  2. 补齐 `shared/i18n/catalogs/{chat,extensions}.ts` 中英文双语词条。
-  3. 构建并使用无头 Chromium 在 **Light / Dark 双主题** 与 **中 / 英双语** 下完成真实 DOM 渲染与截图核验：验证 `@` 弹层双分区、`@agent-snippet-architect` 输入框胶囊与消息气泡徽章、`/agents` 状态浮层无溢出截断且 Console 0 报错。
-
----
-
-## 3. 并行分支编排工作台可直接导入的波次 JSON
-
-> 按 `docs/branch-wave-task-splitting-guide.md` 规范生成，可直接复制粘贴至 Atelier「并行分支编排工作台 → 导入 JSON」（默认以 `planning` / `draft` 安全草稿态创建，待人工核对后按波次启动）：
-
-```json
-{
-  "defaultParentBranch": "main",
-  "designDocPath": "docs/dynamic-subagent-registry-design.md",
-  "devStandards": [
-    "严格 TDD（Red -> Green -> Refactor）：先编写失败单测确认红灯原因正确，再写最小实现至绿灯，严禁无测试提交行为变更。",
-    "严格 TypeScript 与 Schema-first SSOT：禁止 any、as never、@ts-ignore、非空断言 ! 与新增 as unknown as；跨端契约统一由 Zod v4（z.strictObject / z.int）单源推导。",
-    "严守架构与行数边界：统一用路径别名（#server/*、#shared/*、@/*、@features/*、@components/*、@shared/*），禁 ../../、禁 *-and-* 文件名、禁 export *；遵守 ROOT_FILE_ALLOWLIST 与行数红线（server/app.ts<=280、server/http/**<=350、picker.tsx<=580、composer.tsx<=260、新增业务源码<=550）。",
-    "UI 规范与双主题实测：涉及前端改动必读 DESIGN.md，复用 @components/ui/* 与 AppTooltip（零原生 title=、零硬编码 #hex），同步补齐中英双语 i18n，并用无头 Chromium 完成明暗双主题真实 DOM 渲染截图验收（Console 0 报错）。",
-    "全量门禁与独立审查：提交推送前跑通 npm run format:check、npm run check、npm run check:headers -- --base origin/main 与相关单测，更新变更文件 @file/@implementation/@updated 维护头，并完成独立代码审查清零 Critical/Important 问题。"
-  ],
-  "waves": [
-    {
-      "title": "Wave 1 · 跨端契约、四源 SubagentRegistry 与权限交集编译器",
-      "tasks": [
-        {
-          "id": "t01-subagent-contracts-registry",
-          "title": "跨端契约、四源 SubagentRegistry、安全磁盘加载与 GET /api/projects/:id/subagents",
-          "branchName": "feat/subagent-w1/t01-subagent-contracts-registry",
-          "exclusivePaths": [
-            "shared/subagents/**",
-            "server/modules/subagents/**",
-            "tests/subagent-registry.test.ts"
-          ],
-          "sharedAppendPaths": [
-            "shared/run/subagents.ts",
-            "shared/agents.ts",
-            "server/infra/agent/profiles.ts",
-            "server/http/agents/routes.ts",
-            "server/http/runtime-routes.ts"
-          ],
-          "verificationCommands": [
-            "node --import tsx --test tests/subagent-registry.test.ts",
-            "npm run check",
-            "npm run check:headers -- --base origin/main",
-            "npm run format:check"
-          ],
-          "promptText": "按 docs/dynamic-subagent-registry-design.md 第 2~4、6 节与计划 PR 1A 实施：1) 在 shared/subagents/ 建立 Zod v4 契约与 @agent-<slug> 提取纯函数，在 shared/run/subagents.ts 兼容扩展可选 agentType/displayName，在 shared/agents.ts 与 profiles.ts 扩展可选 slug/allowAutoDelegate；2) 在 server/modules/subagents/ 实现内置底座（atelier-explore, atelier-worker, snippet-architect）、逐级 lstat 防软链 .claude/agents 文件加载器（stat 快照缓存免 watcher）、系统保留名防覆盖拦截、工具别名重写（WebFetch->mcp__atelier__web_fetch）与父会话权限交集编译器、模型档位解析器（subagent->undefined 激活 CLAUDE_CODE_SUBAGENT_MODEL）；3) 在 server/http/agents/routes.ts 挂载 GET /api/projects/:id/subagents（保持 runtime-routes.ts <= 349 行）；4) 先写 tests/subagent-registry.test.ts 覆盖保留名劫持、软链越界、只读裁剪、模型回退与热生效，跑通全量门禁后提交并推送到目标分支。"
-        }
-      ]
-    },
-    {
-      "title": "Wave 2 · 后端动态派发门禁与前端 @agent- 引用并行落地",
-      "tasks": [
-        {
-          "id": "t02-runtime-dynamic-dispatch",
-          "title": "SDK 0.3.332 探针、运行时动态派发、hooks 实例白名单与 snippet-architect 迁出 Advisor",
-          "branchName": "feat/subagent-w2/t02-runtime-dynamic-dispatch",
-          "exclusivePaths": [
-            "server/infra/agent/subagent-run.ts",
-            "server/modules/runs/sdk/tool-options.ts",
-            "server/modules/runs/sdk/subagent-scope.ts",
-            "server/modules/runs/mcp-tools/snippet-tools.ts",
-            "server/modules/advisors/builtins/snippet-architect.md",
-            "tests/dynamic-subagents-sdk-probe.test.ts",
-            "tests/dynamic-subagent-execution.test.ts"
-          ],
-          "sharedAppendPaths": [
-            "server/modules/runs/tools/hooks.ts",
-            "server/modules/runs/prepare-run-scope.ts",
-            "server/modules/runs/runner/execute-run.ts",
-            "server/modules/runs/runner/start-connection.ts",
-            "server/modules/advisors/registry.ts",
-            "tests/advisors.test.ts"
-          ],
-          "verificationCommands": [
-            "node --import tsx --test tests/dynamic-subagents-sdk-probe.test.ts tests/dynamic-subagent-execution.test.ts tests/advisors.test.ts",
-            "npm run check",
-            "npm run check:headers -- --base origin/main",
-            "npm run format:check"
-          ],
-          "promptText": "按 docs/dynamic-subagent-registry-design.md 第 4 节与计划 PR 1B 实施：1) 编写 tests/dynamic-subagents-sdk-probe.test.ts 实测验证 SDK 0.3.332 自定义 agents 省略 model 命中 CLAUDE_CODE_SUBAGENT_MODEL、started 先于 PreToolUse 时序及子代理 MCP 审批单分支 stopTask 中止；2) 改造 SubagentRun 按本次 Run 编译白名单动态校验 subagent_type 并保存实例级 allowedTools/agentType/displayName；3) 将 hooks.ts:185 升级为 actor.allowedTools 精确校验，修复 execute-run.ts:434 matchesToolGate 漏传 agentId（保持 execute-run.ts < 548 行）；4) 实现会话单调粘性激活 stickySubagentSlugs 与 <explicit_subagent_mention> 注入，升级 shouldRegisterSnippetTools，下线 advisors/builtins/snippet-architect.md 并对旧 advisorId='snippet-architect' 透明兼容转发；5) 跑通全量门禁与单测后提交并推送到目标分支。"
-        },
-        {
-          "id": "t03-composer-agent-mentions",
-          "title": "前端 TanStack Query 目录、@ 双分区 selectedKey 防跳项、Lexical 节点与气泡徽章",
-          "branchName": "feat/subagent-w2/t03-composer-agent-mentions",
-          "exclusivePaths": [
-            "frontend/src/use-query/subagents/**",
-            "frontend/src/features/chat/editor/types.ts",
-            "frontend/src/features/chat/editor/reference-node.ts",
-            "frontend/src/features/extensions/picker/at-mentions.ts",
-            "frontend/src/features/extensions/picker/at-mentions.test.ts",
-            "frontend/src/features/inspector/subagent-progress-model.ts"
-          ],
-          "sharedAppendPaths": [
-            "frontend/src/use-query/projects/use-search-project-files.ts",
-            "frontend/src/features/extensions/picker/picker.tsx",
-            "frontend/src/features/extensions/picker/completion-menu.tsx",
-            "frontend/src/features/extensions/picker/types.ts",
-            "frontend/src/features/chat/styles/composer.css",
-            "frontend/src/features/chat/transcript/turn-parts.tsx",
-            "frontend/src/features/chat/transcript/turn-parts-mentions.test.ts",
-            "frontend/src/features/inspector/subagents.test.ts",
-            "shared/i18n/catalogs/extensions.ts"
-          ],
-          "verificationCommands": [
-            "npm run test:frontend",
-            "npm run check",
-            "npm run check:headers -- --base origin/main",
-            "npm run format:check"
-          ],
-          "promptText": "按 docs/dynamic-subagent-registry-design.md 第 5.1~5.2 节与计划 PR 2A 实施：1) 在 frontend/src/use-query/subagents/ 封装 useProjectSubagents（含 refreshOnSseReconnect: true），为 useSearchProjectFiles 增加 keepPreviousData；2) 扩展 ComposerReferenceNode 支持 kind: 'agent' 与语义色胶囊样式；3) 新建 picker/at-mentions.ts 抽离 @ 双分区过滤排序、非空 75ms 防抖及 selectedKey 锚定防跳项逻辑（将 picker.tsx 降至 <= 535 行），编写 at-mentions.test.ts 覆盖路径短路、默认文件置顶、@agent 置顶与异步文件返回不跳项；4) 在 turn-parts.tsx renderMentionText 支持 @agent-<slug> 历史消息徽章，并在 permissionSubagentSource 透出子代理 displayName/agentType；5) 跑通全量门禁、双语 i18n 与无头双主题渲染核验后提交并推送到目标分支。"
-        }
-      ]
-    },
-    {
-      "title": "Wave 3 · AgentProfiles 双向桥接、/agents 状态浮层与端到端收口",
-      "tasks": [
-        {
-          "id": "t04-profiles-bridge-agents-popover",
-          "title": "AgentProfiles slug UI 桥接、/agents 快捷入口、子代理透明化浮层与 Snippet Studio 接线",
-          "branchName": "feat/subagent-w3/t04-profiles-bridge-agents-popover",
-          "exclusivePaths": ["frontend/src/features/chat/subagents/**"],
-          "sharedAppendPaths": [
-            "frontend/src/features/agents/**",
-            "frontend/src/features/chat/composer/composer.tsx",
-            "frontend/src/features/chat/composer/use-composer-controller.ts",
-            "frontend/src/app/workspace/overlays.tsx",
-            "shared/i18n/catalogs/chat.ts",
-            "shared/i18n/catalogs/extensions.ts"
-          ],
-          "verificationCommands": [
-            "npm test",
-            "npm run check",
-            "npm run check:headers -- --base origin/main",
-            "npm run format:check"
-          ],
-          "promptText": "按 docs/dynamic-subagent-registry-design.md 第 5.3 节与计划 PR 3A 实施：1) 在工作台智能体配置表单补齐可选 slug（实时校验 kebab-case 与保留词）和 allowAutoDelegate 开关（默认 false）及一键复制 @agent-<slug>；2) 在 frontend/src/features/chat/subagents/ 实现 SubagentStatusPill 与 SubagentsPopover（展示四源徽章、触发模式、生效模型、裁剪后工具、描述 Token 预算、折叠 issues[] 及点击插入 @agent-<slug>），保持 composer.tsx <= 255 行且一律使用 AppTooltip；3) 经 ExtensionPicker extraShortcuts 零侵入挂载 /agents 命令；4) 将 overlays.tsx 中 SnippetStudioDialog onAskAi 切换为插入 @agent-snippet-architect ；5) 完成全量门禁、单测与无头 Chromium 明暗双主题 + 中英双语截图验收后提交并推送到目标分支。"
-        }
-      ]
-    }
-  ]
-}
-```
+每个切片检查受影响单测、格式、类型、架构与维护头。跨层或权限变更执行 `npm run check`、`npm test`、独立审查与失败差集；界面变更使用中英双语、明暗主题真实 DOM，核对键盘、焦点、错误恢复、不溢出和控制台。插件改动执行 `npm run build:plugins && npm run check:plugins`。仅主线合入且约定验收通过后关闭 ATELIER-1。
