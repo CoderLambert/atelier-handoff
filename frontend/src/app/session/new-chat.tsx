@@ -1,9 +1,10 @@
 /**
  * @file 在项目草稿页复用会话输入区。
- * @implementation 按项目恢复本地草稿，将首条消息成功的回执交还工作区导航并释放临时数据。
- * @updated 2026-12-14T23:06:00-08:00
+ * @implementation 普通首发成功后清理临时数据。显式创建另一引擎会话时只导航，保留项目草稿。
+ * @updated 2027-01-01T09:44:43+08:00
  */
 import { useCallback, useMemo, useState } from 'react';
+import { translateError, getTranslator } from '@/i18n';
 import type { Project } from '@shared/types';
 import type { Snapshot } from '@/api/types';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
@@ -74,6 +75,11 @@ export default function NewSessionChat({
       defaultModel={defaultModel}
       nativeExecution={nativeExecution}
       sendDraft={sendDraft}
+      onOpenSession={(id) =>
+        void onSent(draftKey, id).catch((error: unknown) =>
+          onError(translateError(error, getTranslator('interop')('createError'))),
+        )
+      }
       onSent={finish}
       onError={onError}
       onBindProject={!project ? onBindProject : undefined}

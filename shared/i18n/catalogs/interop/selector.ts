@@ -1,0 +1,136 @@
+/**
+ * @file 提供会话引擎与协作的双语词条。
+ * @implementation 按公开状态显示恢复建议，审阅后构造主智能体的委派请求。
+ * @updated 2027-01-01T09:44:43+08:00
+ */
+export const interop = {
+  open: ['会话引擎与协作 · {{engine}}', 'Session engine and collaboration · {{engine}}'],
+  nativeReason: ['{{engine}} 原生请求', '{{engine}} native request'],
+  delegateReason: [
+    '确认向目标会话委派一次只读运行及共享范围。',
+    'Confirm a read-only run in the target session and review what will be shared.',
+  ],
+  sendReason: [
+    '确认发送指定的协作消息与引用。',
+    'Confirm sending this collaboration message and its references.',
+  ],
+  cancelReason: [
+    '确认停止当前会话的指定委派任务。',
+    'Confirm stopping this delegated task from the current session.',
+  ],
+  placeholder: ['输入普通文字…', 'Type a plain text message…'],
+  title: ['会话引擎', 'Session engine'],
+  description: [
+    '切换引擎会在项目根目录新建会话，原草稿保留。',
+    'Changing engines creates a session at the project root and keeps your current draft.',
+  ],
+  current: ['当前会话', 'Current session'],
+  create: ['新建会话', 'New session'],
+  createOpen: ['创建并打开', 'Create and open'],
+  creating: ['正在创建…', 'Creating…'],
+  createError: [
+    '未能确认新会话。请检查会话列表或重试。',
+    'Could not confirm the new session. Check the session list or retry.',
+  ],
+  engine: ['引擎', 'Engine'],
+  model: ['模型', 'Model'],
+  mode: ['工作台权限', 'Workbench permissions'],
+  readonly: ['只读', 'Read only'],
+  edit: ['逐次审批', 'Ask for approval'],
+  source: ['等待审批 · {{source}}', 'Approval pending · {{source}}'],
+  native: ['引擎原生请求', 'Native engine request'],
+  host: ['工作台请求', 'Atelier request'],
+  status: ['当前使用 {{engine}} · {{model}}', 'Using {{engine}} · {{model}}'],
+  settings: [
+    '使用输入栏的模型和权限选项调整 Claude。',
+    'Use the composer to change Claude models and permissions.',
+  ],
+  policy: [
+    '原生沙箱只读。引擎和工作台分别请求审批。',
+    'The native sandbox is read-only. Engine and workbench approvals are separate.',
+  ],
+  plugins: ['只读插件工具按项目授权。', 'Read-only plugin tools require project access.'],
+  tools: ['可请求的工具', 'Requestable tools'],
+  none: ['当前权限下没有可用工具。', 'No tools available with these permissions.'],
+  summary: ['带入新草稿的摘要（可选）', 'Summary for the new draft (optional)'],
+  review: [
+    '只复制这里的文字，不会自动发送。',
+    'Only this text will be copied. It will not be sent automatically.',
+  ],
+  copy: ['引用最近的提问', 'Use latest prompt'],
+  copyDraft: ['复制当前草稿文字', 'Copy current draft text'],
+  busy: ['正在检测引擎…', 'Checking engines…'],
+  refresh: ['重新检测', 'Check again'],
+  unavailable: [
+    '引擎不可用，请检查配置后重试。',
+    'Engine unavailable. Check your settings and retry.',
+  ],
+  loginRequired: [
+    '尚未登录。请在专用 CLI 配置中登录后重试。',
+    'Sign in with the dedicated CLI profile, then try again.',
+  ],
+  missingCli: ['未找到 CLI，请检查安装路径。', 'CLI not found. Check the installation path.'],
+  disabled: ['未启用此引擎。', 'This engine is disabled.'],
+  unsupportedVersion: ['CLI 版本不兼容。', 'Incompatible CLI version.'],
+  unsupportedProfile: ['当前 CLI 配置不受支持。', 'Unsupported CLI profile.'],
+  mcpConflict: ['MCP 服务名称冲突。', 'An MCP server name is already in use.'],
+  profileChanged: [
+    '绑定配置已变化。请恢复原配置或新建会话。',
+    'Profile changed. Restore the original profile or start a new session.',
+  ],
+  noModels: ['没有可用模型。', 'No models available.'],
+  interopPeerUnavailable: [
+    '当前环境无法验证本地连接身份。',
+    'Local connection identity cannot be verified.',
+  ],
+  probeBusy: ['检测繁忙，请稍后重试。', 'Engine check busy. Try again later.'],
+  invalidDraft: [
+    '请检查模型、权限和草稿。此引擎只支持普通文字。',
+    'Check the model, permissions and draft. This engine only accepts plain text.',
+  ],
+  collaborator: ['协作', 'Collaboration'],
+  targets: ['目标会话', 'Target session'],
+  createTarget: ['新建 {{engine}} 目标', 'Create {{engine}} target'],
+  targetBusy: ['{{id}} · 忙碌', '{{id}} · Busy'],
+  targetPlaceholder: ['选择同项目会话', 'Choose a session in this project'],
+  task: ['任务摘要', 'Task summary'],
+  reviewTask: [
+    '请求当前主智能体委派给选定目标。委派和回信分别需要审批。',
+    'Ask the current agent to delegate to this target. Delegation and replies require separate approvals.',
+  ],
+  request: ['发送委派请求', 'Send delegation request'],
+  sent: ['请求已发送。请在会话中处理审批。', 'Request sent. Review approvals in the conversation.'],
+  sendError: [
+    '未能确认发送结果，请先核对会话。',
+    'Delivery unconfirmed. Check the conversation first.',
+  ],
+  collaborationError: ['无法读取协作状态。', 'Could not load collaboration status.'],
+  collaborationDisabled: ['当前环境未启用协作。', 'Collaboration is disabled in this environment.'],
+  unsupported: [
+    '仅项目根目录下的普通 Claude 和 Codex 会话可互相委派。',
+    'Only regular Claude and Codex sessions at the project root can delegate to each other.',
+  ],
+  approvalRequired: ['请先将当前会话设为逐次审批。', 'Set this session to ask for approval first.'],
+  waiting: [
+    '请等待本轮及排队消息完成。',
+    'Wait for the current run and queued messages to finish.',
+  ],
+  history: ['任务与回信', 'Tasks and replies'],
+  empty: ['还没有协作任务。', 'No tasks yet.'],
+  cancel: ['取消任务', 'Cancel task'],
+  cancelError: [
+    '未能确认取消，请刷新任务状态。',
+    'Cancellation unconfirmed. Refresh the task status.',
+  ],
+  queued: ['排队中', 'Queued'],
+  accepted: ['已接受', 'Accepted'],
+  running: ['运行中', 'Running'],
+  completed: ['已完成', 'Completed'],
+  cancelled: ['已取消', 'Cancelled'],
+  failed: ['失败', 'Failed'],
+  uncertain: ['结果待核对', 'Outcome uncertain'],
+  instructions: [
+    '请调用 agent_delegate({{payload}})。只委派一次。收到 taskId 后重复调用 agent_wait({taskId, timeoutMs:30000}) 直至结束，再调用 agent_result({taskId}) 汇报回信。在此之前保持当前运行，不要改用其他工具执行该任务。',
+    'Call agent_delegate({{payload}}) once. With the returned taskId, repeat agent_wait({taskId, timeoutMs:30000}) until the task ends, then call agent_result({taskId}) and report replies. Keep this run open until then. Do not substitute another tool.',
+  ],
+} as const;

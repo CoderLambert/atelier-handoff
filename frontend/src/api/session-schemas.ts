@@ -1,7 +1,7 @@
 /**
  * @file 提供前端 API 响应中会话、工作区、消息队列与快照的结构化校验 Schema。
- * @implementation 校验会话自动记忆停用、单轮草稿偏好与工作区快照，兼容无停用记录的旧会话。
- * @updated 2027-01-01T01:04:00+08:00
+ * @implementation 校验会话、运行和草稿响应。兼容缺少引擎标识的旧记录，拒绝未知引擎。
+ * @updated 2027-01-01T09:44:43+08:00
  */
 import { z } from 'zod';
 import { installedExternalPluginSchema, pluginPreferencesSchema } from '@shared/plugins';
@@ -16,6 +16,7 @@ import {
 } from '@shared/git/git-workbench';
 import { reasoningEfforts } from '@shared/providers/models';
 import type { BashExecution } from '@shared/run/bash-execution';
+import { interopTargetSchema } from '@shared/sessions/interop/http';
 import { approvalModeSchema } from '@shared/run/permission-tier';
 import type { Subagent } from '@shared/run/subagents';
 import type { ComposerReference } from '@shared/sessions/composer-references';
@@ -107,6 +108,7 @@ const sessionPlanModeWireSchema: z.ZodType<SessionPlanMode> = z.looseObject({
 });
 
 export const sessionSchema: z.ZodType<Session> = z.looseObject({
+  engine: interopTargetSchema.shape.engine.optional(),
   id: z.string(),
   projectId: z.string().nullable(),
   agentRevisionId: z.string().optional(),

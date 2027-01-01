@@ -1,7 +1,7 @@
 /**
  * @file 验证核心前端响应契约 Schema 对服务端真实载荷与兼容边界的解析行为。
- * @implementation 核对历史回忆、知识整理、Skill 建议、项目经验、学习、偏好、规则复核与既有前端契约的兼容性。
- * @updated 2027-01-01T02:25:00+08:00
+ * @implementation 覆盖当前引擎、旧会话及未知引擎边界，并回归记忆和其他前端响应契约。
+ * @updated 2027-01-01T09:44:43+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -383,6 +383,15 @@ test('Session, Snapshot, and message command response schemas accept full and le
 
   const parsedSession = sessionResponseSchema.parse({ session }).session;
   assert.equal(parsedSession.id, 'sess-1');
+  assert.equal(parsedSession.engine, undefined);
+  assert.equal(
+    sessionResponseSchema.parse({ session: { ...session, engine: 'codex' } }).session.engine,
+    'codex',
+  );
+  assert.equal(
+    sessionResponseSchema.safeParse({ session: { ...session, engine: 'other' } }).success,
+    false,
+  );
   assert.equal(
     'extraServerField' in parsedSession ? parsedSession.extraServerField : undefined,
     'preserved',
