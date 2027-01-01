@@ -1,11 +1,12 @@
 /**
  * @file 验证项目子代理从 HTTP 人工确认到安全新建和重载的边界。
  * @implementation 用真实请求守卫与隔离目录验证票据、个人配置别名、受限配置和写后回执；在同步后模拟匿名暂存被改写及目标抢占，核对其他写者的文件不受影响。
- * @updated 2027-01-01T00:34:00+08:00
+ * @updated 2027-01-02T13:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import {
   chmod,
+  link,
   mkdir,
   mkdtemp,
   open,
@@ -27,6 +28,9 @@ import test, { type TestContext } from 'node:test';
 import { z } from 'zod';
 import { createAgentRoutes } from '#server/http/agents/routes.js';
 import { createRequestHandler } from '#server/http/request-handler.js';
+import { replaceSubagentDescription } from '#shared/subagents/description.js';
+import { subagentManageResponseSchema } from '#shared/subagents/manage.js';
+import { subagentCatalogResponseSchema } from '#shared/subagents/schema.js';
 import { draftPreviewSchema } from '#shared/subagents/draft.js';
 
 const linux = { skip: process.platform !== 'linux' };
@@ -95,14 +99,17 @@ async function http(t: TestContext) {
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const address = server.address();
   assert.ok(address && typeof address !== 'string');
+  const endpoint = (project: string) =>
+    `http://127.0.0.1:${address.port}/api/projects/${project}/subagents`;
+  const headers = {
+    'content-type': 'application/json',
+    'x-atelier-token': 'local',
+    'x-atelier-desktop-pairing': 'window',
+  };
   const post = (path: string, body: unknown, project = 'a', token = 'local') =>
-    fetch(`http://127.0.0.1:${address.port}/api/projects/${project}/subagents/${path}`, {
+    fetch(`${endpoint(project)}/${path}`, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-atelier-token': token,
-        'x-atelier-desktop-pairing': 'window',
-      },
+      headers: { ...headers, 'x-atelier-token': token },
       body: JSON.stringify(body),
     });
   async function confirm(raw: unknown = input) {
@@ -112,7 +119,12 @@ async function http(t: TestContext) {
     return { input: raw, digest, confirmationId, confirmed: true };
   }
   const apply = (body: unknown, project = 'a') => post('apply?mode=edit', body, project);
-  return { ...dirs, roots, post, confirm, apply };
+  async function catalog(project = 'a') {
+    const response = await fetch(`${endpoint(project)}?mode=edit`, { headers });
+    assert.equal(response.status, 200);
+    return subagentCatalogResponseSchema.parse(await response.json()).items;
+  }
+  return { ...dirs, roots, post, confirm, apply, catalog };
 }
 
 test(
@@ -393,3 +405,182 @@ test(
     await assert.rejects(service.apply(body, context), { code: 'SUBAGENT_CONFIRMATION_INVALID' });
   },
 );
+
+test('description edits escape Unicode line separators without introducing new YAML fields', () => {
+  for (const separator of ['\u0085', '\u2028', '\u2029']) {
+    const markdown = '---\nname: reviewer\ndescription: Orig # retain\n---\nBody\n';
+    const edited = replaceSubagentDescription(markdown, 'Updated' + separator + 'tools: Bash');
+    assert.ok(!edited.includes(separator));
+    assert.ok(edited.endsWith('" # retain\n---\nBody\n'));
+    assert.ok(!replaceSubagentDescription(markdown, 'a' + separator + 'b').includes(separator));
+  }
+});
+
+const originalRole =
+  '\uFEFF---\r\nname: reviewer\r\ndescription: | # preserve\r\n  Orig\r\ntools: [Read, Bash]\r\nfuture: { mode: keep }\r\n---\r\nBody\r\n';
+
+test(
+  'confirmed management edits only description and restores original bytes',
+  linux,
+  async (t) => {
+    const { local, target, personal, catalog, post } = await http(t);
+    await mkdir(local, { recursive: true });
+    await writeFile(target, originalRole, { mode: 0o640 });
+    await writeFile(join(personal, 'private.md'), originalRole.replace('reviewer', 'personal'));
+    const items = await catalog();
+    const item = items.find(({ source }) => source === 'project_file');
+    const user = items.find(({ source }) => source === 'user_file');
+    assert.ok(item && user);
+    const read = { action: 'read', id: item.id, version: item.version };
+    const manage = (body: unknown) => post('manage?mode=edit', body);
+    assert.equal((await post('manage', read)).status, 403);
+    assert.equal((await post('manage?mode=edit', read, 'b')).status, 409);
+    assert.equal((await post('manage?mode=edit', read, 'a', 'wrong')).status, 403);
+    assert.equal(
+      (await manage({ action: 'read', id: user.id, version: user.version })).status,
+      409,
+    );
+    const snapshot = subagentManageResponseSchema.parse(await (await manage(read)).json());
+    assert.equal(snapshot.markdown, originalRole);
+    assert.equal(snapshot.withdrawal, 'none');
+    const markdown = replaceSubagentDescription(snapshot.markdown, 'Changed: value');
+    assert.equal(
+      markdown,
+      originalRole.replace('| # preserve\r\n  Orig', '"Changed: value" # preserve'),
+    );
+    const update = {
+      ...read,
+      version: snapshot.version,
+      action: 'update',
+      confirmed: true,
+      markdown,
+    };
+    const withdraw = { ...read, version: snapshot.version, action: 'withdraw', confirmed: true };
+    assert.equal((await manage(withdraw)).status, 409);
+    assert.equal((await manage({ ...update, confirmed: false })).status, 400);
+    for (const invalid of [
+      replaceSubagentDescription(originalRole, 'https://name:secret@example.com'),
+      markdown.replace('Read, Bash', 'Read, Edit, Bash'),
+      markdown.replace('future:', 'hooks:'),
+      markdown.replace('Body', 'New body'),
+      markdown.replace('reviewer', 'new-name'),
+    ]) {
+      assert.equal((await manage({ ...update, markdown: invalid })).status, 400);
+    }
+    assert.equal(await readFile(target, 'utf8'), originalRole);
+    const responses = await Promise.all([manage(update), manage(update)]);
+    assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+    assert.equal(await readFile(target, 'utf8'), markdown);
+    assert.equal((await stat(target)).mode & 0o777, 0o640);
+    const updated = (await catalog()).find(({ id }) => id === item.id);
+    assert.ok(updated);
+    const current = subagentManageResponseSchema.parse(
+      await (await manage({ ...read, version: updated.version })).json(),
+    );
+    assert.equal(current.withdrawal, 'restore');
+    assert.equal((await manage(withdraw)).status, 409);
+    const rollback = await manage({ ...withdraw, version: current.version });
+    assert.equal(rollback.status, 200);
+    assert.deepEqual(await rollback.json(), { markdown: originalRole });
+    assert.equal(await readFile(target, 'utf8'), originalRole);
+    assert.equal((await manage({ ...withdraw, version: current.version })).status, 409);
+  },
+);
+
+test('creation can be withdrawn only while exact authored definition remains', linux, async (t) => {
+  const { confirm, apply, target, catalog, post } = await http(t);
+  const manage = (body: unknown) => post('manage?mode=edit', body);
+  assert.equal((await apply(await confirm())).status, 200);
+  const item = (await catalog()).find(({ source }) => source === 'project_file');
+  assert.ok(item);
+  const read = { action: 'read', id: item.id, version: item.version };
+  const first = subagentManageResponseSchema.parse(await (await manage(read)).json());
+  assert.equal(first.withdrawal, 'remove');
+  assert.equal(
+    (await manage({ ...read, version: first.version, action: 'withdraw', confirmed: true })).status,
+    200,
+  );
+  assert.equal(existsSync(target), false);
+
+  assert.equal((await apply(await confirm())).status, 200);
+  const reopened = subagentManageResponseSchema.parse(await (await manage(read)).json());
+  assert.equal(reopened.withdrawal, 'remove');
+  await rm(target);
+  await writeFile(target, reopened.markdown);
+  assert.equal(
+    (await manage({ ...read, version: reopened.version, action: 'withdraw', confirmed: true }))
+      .status,
+    409,
+  );
+  const replacement = subagentManageResponseSchema.parse(await (await manage(read)).json());
+  assert.equal(replacement.withdrawal, 'none');
+  assert.equal(await readFile(target, 'utf8'), reopened.markdown);
+});
+
+test(
+  'directory replacement, symlinks and hardlinks invalidate management snapshots',
+  linux,
+  async (t) => {
+    const { local, target, personal, root, catalog, post } = await http(t);
+    await mkdir(local, { recursive: true });
+    await writeFile(target, originalRole);
+    const item = (await catalog()).find(({ source }) => source === 'project_file');
+    assert.ok(item);
+    const read = { action: 'read', id: item.id, version: item.version };
+    const manage = (body: unknown) => post('manage?mode=edit', body);
+    const snapshot = subagentManageResponseSchema.parse(await (await manage(read)).json());
+    const update = {
+      ...read,
+      version: snapshot.version,
+      action: 'update',
+      confirmed: true,
+      markdown: replaceSubagentDescription(originalRole, 'new description'),
+    };
+    await rename(local, join(root, 'moved'));
+    await mkdir(local);
+    await writeFile(target, originalRole);
+    assert.equal((await manage(update)).status, 409);
+    assert.equal(await readFile(target, 'utf8'), originalRole);
+    const replacement = subagentManageResponseSchema.parse(await (await manage(read)).json());
+    const other = join(personal, 'private.md');
+    await link(target, other);
+    assert.equal((await manage({ ...update, version: replacement.version })).status, 409);
+    await rm(target);
+    await symlink(other, target);
+    assert.equal((await manage({ ...update, version: replacement.version })).status, 409);
+    assert.equal(await readFile(other, 'utf8'), originalRole);
+  },
+);
+
+test('replacement raced during staging preserves external bytes', linux, async (t) => {
+  const { project, local, target, catalog, post } = await http(t);
+  await mkdir(local, { recursive: true });
+  await writeFile(target, originalRole);
+  const item = (await catalog()).find(({ source }) => source === 'project_file');
+  assert.ok(item);
+  const read = { action: 'read', id: item.id, version: item.version };
+  const manage = (body: unknown) => post('manage?mode=edit', body);
+  const snapshot = subagentManageResponseSchema.parse(await (await manage(read)).json());
+  const probe = await open(project);
+  const prototype = Object.getPrototypeOf(probe) as Pick<FileHandle, 'sync'>;
+  await probe.close();
+  const sync = prototype.sync;
+  t.mock.method(prototype, 'sync', async function (this: FileHandle) {
+    await sync.call(this);
+    await writeFile(target, 'external edit');
+  });
+  assert.equal(
+    (
+      await manage({
+        ...read,
+        version: snapshot.version,
+        action: 'update',
+        confirmed: true,
+        markdown: replaceSubagentDescription(originalRole, 'new description'),
+      })
+    ).status,
+    409,
+  );
+  assert.equal(await readFile(target, 'utf8'), 'external edit');
+  assert.deepEqual(await readdir(local), [input.file]);
+});

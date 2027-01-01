@@ -1,7 +1,7 @@
 /**
  * @file 构造单次运行所需的运行时工具权限、系统提示词与 SDK 连接启动参数，并入队首轮提示词。
- * @implementation 单独传递提案调查快照；普通本轮点名下发至父会话，实时插入时撤销旧轮次手动派发资格。
- * @updated 2027-01-02T00:57:40+08:00
+ * @implementation 单独传递提案调查快照；普通点名向父会话下发同批只读派发指引，实时插入时撤销旧轮次手动派发资格。
+ * @updated 2027-01-02T01:21:07+08:00
  */
 import type { LearningState } from '#shared/memory/learning.js';
 import type { PersonalMemory } from '#shared/memory/personal.js';
@@ -198,7 +198,11 @@ export async function startRunRuntimeSession(params: {
   const planGuidance = [
     planning.planGuidance,
     delegation?.requested.length &&
-      `本轮用户点名以下子代理，逐一调用 Agent，subagent_type 必须精确匹配：${delegation.requested.join('、')}。仅发送对应任务、范围和验收要求，不传聊天历史。以各自实际返回的报告为准，未启动须明确说明未派发，不得由父会话或其他角色冒充。`,
+      `本轮用户点名以下子代理，调用 Agent 时 subagent_type 必须精确匹配：${delegation.requested.join('、')}。相互独立的只读目标应在同一条助手回复中发出多条 Agent 工具调用；有依赖或写入范围重叠的目标按顺序派发。每条调用只发送当前任务、范围和验收要求，不传聊天历史或其他子任务的提示。以各自实际返回的报告为准，未启动须明确说明未派发，不得由父会话或其他角色冒充。`,
+    delegation &&
+      delegation.requested.length > 1 &&
+      run.mode === 'readonly' &&
+      '<use_parallel_tool_calls>For independent read-only targets, make all foreground Agent calls in a SINGLE assistant response. Do not wait for one result before sending the other. Keep dependent tasks sequential.</use_parallel_tool_calls>',
     delegation?.unavailable.length &&
       `本轮点名但不可用：${delegation.unavailable.join('、')}。请逐一说明未派发，禁止替代或冒充。`,
   ]

@@ -1,20 +1,34 @@
 /**
  * @file 在智能体面板摘要展示当前项目可见的原生文件角色。
- * @implementation 按文件来源过滤目录，展示版本和工具预览，扫描不完整或失败时提示手动刷新。
- * @updated 2027-01-01T01:00:00+08:00
+ * @implementation 按文件来源展示目录，提供项目文件的管理入口及扫描提示。
+ * @updated 2027-01-02T01:20:33+08:00
  */
 import { useUiTranslation } from '@/i18n';
+import { useRef, useState } from 'react';
 import type { useProjectSubagents } from '@/use-query/subagents/use-project-subagents';
+import { Button } from '@components/ui/button';
 import { FieldDescription, FieldError } from '@components/ui/field';
+import type { SubagentCatalogItem } from '@shared/subagents/schema';
+import { NativeManageDialog } from './native-manage-dialog';
 
 export function NativeCatalog({
   query,
+  projectId,
   search,
+  onSaved,
 }: {
   query: ReturnType<typeof useProjectSubagents>;
+  projectId: string;
   search: string;
+  onSaved: (notice: string) => void;
 }) {
   const { t } = useUiTranslation('extensions');
+  const [management, setManagement] = useState<{
+    item: SubagentCatalogItem;
+    action: 'update' | 'withdraw';
+    trigger: HTMLButtonElement;
+  }>();
+  const summary = useRef<HTMLElement>(null);
   const items =
     query.data?.items.filter(
       (item) =>
@@ -27,10 +41,10 @@ export function NativeCatalog({
       query.data.issues.some(
         (issue) => issue.source === 'project_file' || issue.source === 'user_file',
       ));
-  if (!items.length && !incomplete && !query.isError) return null;
+  if (!items.length && !incomplete && !query.isError && !management) return null;
   return (
     <details className="mb-4 rounded-lg border border-border p-3 text-sm">
-      <summary className="cursor-pointer font-medium">
+      <summary ref={summary} className="cursor-pointer font-medium">
         {t('agents.nativeCatalog', { total: items.length })}
       </summary>
       {query.isError ? (
@@ -49,9 +63,50 @@ export function NativeCatalog({
               {t('agents.nativeToolPreview', { tools: item.tools.join(', ') || '—' })} ·{' '}
               {item.version.slice(0, 12)}
             </FieldDescription>
+            {item.source === 'project_file' ? (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={query.isError}
+                  onClick={(event) =>
+                    setManagement({ item, action: 'update', trigger: event.currentTarget })
+                  }
+                >
+                  {t('agents.nativeEditDescription')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={query.isError}
+                  onClick={(event) =>
+                    setManagement({ item, action: 'withdraw', trigger: event.currentTarget })
+                  }
+                >
+                  {t('agents.nativeWithdraw')}
+                </Button>
+              </div>
+            ) : null}
           </li>
         ))}
       </ul>
+      {management ? (
+        <NativeManageDialog
+          projectId={projectId}
+          item={management.item}
+          action={management.action}
+          onClose={() => setManagement(undefined)}
+          onSaved={onSaved}
+          returnFocus={(event) => {
+            const target = management.trigger.isConnected ? management.trigger : summary.current;
+            if (!target) return;
+            event.preventDefault();
+            target.focus();
+          }}
+        />
+      ) : null}
     </details>
   );
 }

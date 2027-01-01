@@ -1,7 +1,7 @@
 /**
  * @file 提供项目智能体的配置和版本操作及 GitHub 公开智能体检索预览 HTTP 接口。
- * @implementation 宿主解析项目根；已认证 HTTP 入口支持子代理预览及显式确认新建，保留智能体 CRUD、版本与 GitHub 检索。
- * @updated 2026-12-31T22:25:00+08:00
+ * @implementation 宿主解析项目根；已认证 HTTP 入口支持子代理预览、确认新建和项目原生定义管理，保留智能体 CRUD、版本与 GitHub 检索。
+ * @updated 2027-01-02T13:00:00+08:00
  */
 import { z } from 'zod';
 import { githubAgentPreviewInputSchema } from '#shared/agents/github-import.js';
@@ -101,7 +101,9 @@ export function createAgentRoutes(
       projectId &&
       resource === 'subagents' &&
       ((parts.length === 4 && method === 'GET') ||
-        (parts.length === 5 && (id === 'preview' || id === 'apply') && method === 'POST'))
+        (parts.length === 5 &&
+          (id === 'preview' || id === 'apply' || id === 'manage') &&
+          method === 'POST'))
     ) {
       if (url.searchParams.size > 1 || (url.searchParams.size && !url.searchParams.has('mode')))
         throw new AppError('INVALID_INPUT', '请求字段无效。', 400);
@@ -122,7 +124,9 @@ export function createAgentRoutes(
         const result =
           id === 'apply'
             ? await creation.apply(raw, request)
-            : await creation.preview(raw, request);
+            : id === 'manage'
+              ? await creation.manage(raw, request)
+              : await creation.preview(raw, request);
         return controller.signal.aborted || json(res, result);
       } finally {
         res.off('close', cancel);
