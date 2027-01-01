@@ -1,7 +1,7 @@
 /**
  * @file 验证 Codex 宿主的会话授权、单次调用与真实 CLI 受控工具。
- * @implementation 使用临时数据、独立引擎配置与回环模型，验证身份关联、拒绝、实际终端和重启。
- * @updated 2027-01-01T03:21:00+08:00
+ * @implementation 使用临时数据、独立引擎配置与回环模型，验证身份关联、拒绝、实际终端、重启和原生权限切换。
+ * @updated 2027-01-01T19:36:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -654,6 +654,113 @@ test(
         ),
       );
       assert.equal(store.get('runs', runId).status, 'completed');
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+test(
+  'Codex changes native permissions on resume without changing the thread or host grants',
+  { skip: !process.env.ATELIER_TEST_CODEX_BIN, timeout: 60000 },
+  async (t) => {
+    const executable = process.env.ATELIER_TEST_CODEX_BIN;
+    assert.ok(executable?.startsWith('/'));
+    const root = await mkdtemp(join(tmpdir(), 'codex-access-'));
+    const local = await localResponses();
+    const previous = process.env;
+    t.after(async () => {
+      process.env = previous;
+      local.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    const home = join(root, 'home'),
+      profile = join(root, 'codex'),
+      project = join(root, 'project');
+    await Promise.all([home, profile, project].map((path) => mkdir(path)));
+    await writeFile(join(profile, 'config.toml'), local.config);
+    process.env = {
+      HOME: home,
+      SHELL: '/bin/bash',
+      PATH: '/usr/bin:/bin',
+      ATELIER_CODEX_BIN: executable,
+      ATELIER_CODEX_HOME: profile,
+    };
+    const f = await runtime(root);
+    try {
+      const {
+        project: { id: projectId },
+      } = z
+        .object({ project: z.object({ id: z.uuid() }) })
+        .parse(await f.request('projects', { path: project }));
+      const models = interopEnginesSchema
+        .parse(await f.request('interop/engines?projectId=' + projectId))
+        .engines.find((item) => item.engine === 'codex')?.codexModels;
+      const model = models?.find((item) => item.efforts.includes('high'))?.model;
+      assert.ok(model);
+      const alternate = models?.find(
+        (item) => item.model !== model && item.efforts.includes('medium'),
+      )?.model;
+      assert.ok(alternate);
+      const {
+        target: { sessionId },
+      } = interopCreatedSchema.parse(
+        await f.request('interop/sessions', { projectId, engine: 'codex', model }),
+      );
+      let threadId;
+      for (const [index, codexAccess] of [
+        'read-only',
+        'auto',
+        'full-access',
+        'read-only',
+      ].entries()) {
+        const readonly = codexAccess === 'read-only';
+        const marker = (readonly ? 'blocked-marker' : 'native-write') + index;
+        const cmd = 'echo fixture > ' + marker;
+        local.steps.push(
+          {
+            native: true,
+            name: 'exec_command',
+            args: {
+              cmd,
+              ...(readonly && {
+                sandbox_permissions: 'require_escalated',
+                justification: 'test user denial',
+              }),
+            },
+          },
+          { text: 'done' },
+        );
+        const next = local.requests.length;
+        const {
+          run: { id },
+        } = z.object({ run: z.object({ id: z.uuid() }) }).parse(
+          await f.request('sessions/' + sessionId + '/messages', {
+            text: index === 0 ? '/plan test' : '/default test ' + index,
+            mode: readonly ? 'readonly' : 'edit',
+            codexAccess,
+            model: index % 2 ? alternate : model,
+            codexEffort: index % 2 ? 'medium' : 'high',
+            idempotencyKey: randomUUID(),
+          }),
+        );
+        const approvals = await f.settle(id);
+        assert.deepEqual(approvals, readonly ? ['command deny'] : []);
+        assert.equal(existsSync(join(project, marker)), !readonly);
+        const request = local.requests[next];
+        assert.ok(request);
+        const sent = z
+          .object({ model: z.string(), reasoning: z.object({ effort: z.string() }) })
+          .parse(JSON.parse(request));
+        assert.equal(sent.model, index % 2 ? alternate : model);
+        assert.equal(sent.reasoning.effort, index % 2 ? 'medium' : 'high');
+        assert.match(request, /exec_command/);
+        if (index === 0) assert.match(request, /Plan Mode/);
+        const bound = f.app.store.interop.binding(sessionId)?.nativeSessionId;
+        assert.ok(bound);
+        threadId ??= bound;
+        assert.equal(bound, threadId);
+      }
     } finally {
       await f.close();
     }

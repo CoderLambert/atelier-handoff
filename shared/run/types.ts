@@ -1,8 +1,9 @@
 /**
  * @file 定义运行实例、工具调用、审批权限、交付物与运行事件的领域类型与 Schema。
  * @implementation 描述运行的记忆选择、生命周期状态、计划步骤、用量统计、工具调用与审批记录，并导出 artifactSchema 与 runEventSchema。
- * @updated 2027-01-01T01:03:00+08:00
+ * @updated 2027-01-01T19:34:27+08:00
  */
+import { type CodexPreferences } from '#shared/sessions/interop/codex.js';
 import { z } from 'zod';
 import type { RunAdvisorSnapshot } from '../advisors/index.js';
 import type { AgentRunInfo, Mode } from '../agents.js';
@@ -95,7 +96,7 @@ export interface Run {
   contextUsage?: ContextUsage;
   resolvedContext?: ResolvedContextWindow;
   requestTiming?: RunRequestTiming;
-  config: AppConfig;
+  config: AppConfig & CodexPreferences;
   extensions?: UsedExtension[];
   agent?: AgentRunInfo;
   advisor?: RunAdvisorSnapshot;

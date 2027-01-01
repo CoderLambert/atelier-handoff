@@ -1,7 +1,7 @@
 /**
  * @file 为受控运行组装 Codex、进程监督及单次 MCP 连接。
- * @implementation 按启动配置投影内置与插件工具，每次调用核销主线程审批，建连取消和运行中止均先回收代理，支持本机引擎配置与隔离。
- * @updated 2027-01-01T13:40:15+08:00
+ * @implementation 按启动配置投影内置与插件工具，每次调用核销主线程审批，建连取消和运行中止均先回收代理，支持本机引擎配置与隔离。仅将经驱动核实的命令请求交给人工审批。
+ * @updated 2027-01-01T19:35:00+08:00
  */
 import { isPluginRead } from '#server/modules/runs/capabilities/stdio/plugins.js';
 import { openStdioBridge } from '#server/modules/runs/capabilities/stdio/index.js';
@@ -45,6 +45,8 @@ export function createCodexFactory(profile: CodexProfile): EngineFactory {
       const session = await openCodexSession({
         binding: { ...binding, engine: 'codex' },
         executable: profile.executable,
+        codexAccess: run.config.codexAccess,
+        codexEffort: run.config.codexEffort,
         personal: profile.personal,
         env: profile.env,
         cwd: context.workingDirectory,
@@ -75,7 +77,13 @@ export function createCodexFactory(profile: CodexProfile): EngineFactory {
         ...session,
         capabilities: { resume: true, steer: true, approvals: true, mcp: ['stdio'] },
         prepareApproval(request) {
-          return session.approvedRequest(request.requestId, request.itemId) ? 'mcp' : undefined;
+          const kind = session.approvalKind(request.requestId, request.itemId, request.summary);
+          if (
+            kind === 'command' &&
+            (!run.config.codexAccess || run.config.codexAccess === 'full-access')
+          )
+            return;
+          return kind;
         },
         async close() {
           closing = true;

@@ -1,7 +1,7 @@
 /**
  * @file 管理单个 Codex app-server 的 stdio 生命周期。
- * @implementation 在握手前安装有界 JSONL 解码器，将受监督进程交给本轮通道核验，统一清理超时和进程组，元数据连接仅允许握手与列举已安装插件。
- * @updated 2027-01-01T16:32:00+08:00
+ * @implementation 在握手前安装有界 JSONL 解码器，将受监督进程交给本轮通道核验，统一清理超时和进程组，元数据连接仅允许握手与列举已安装插件。仅允许会话进程启用原生 Shell。
+ * @updated 2027-01-01T19:35:00+08:00
  */
 import { personalOverrides } from './personal.js';
 import { spawn } from 'node:child_process';
@@ -54,6 +54,7 @@ export function startCodexTransport(options: {
   personal?: boolean;
   controlled?: boolean;
   metadataOnly?: boolean;
+  nativeShell?: boolean;
   signal?: AbortSignal;
   receive: (message: CodexMessage, bytes: number) => void;
   disconnected: (reason: string) => void;
@@ -63,7 +64,14 @@ export function startCodexTransport(options: {
   const optionsForHost = options.controlled
     ? ['shell_tool', 'hooks', 'plugins', 'apps'].flatMap((name) => [
         '-c',
-        'features.' + name + '=' + (options.metadataOnly && name === 'plugins' ? 'true' : 'false'),
+        'features.' +
+          name +
+          '=' +
+          String(
+            options.metadataOnly
+              ? name === 'plugins'
+              : options.nativeShell === true && name === 'shell_tool',
+          ),
       ])
     : [];
   if (options.personal && options.env.CODEX_HOME)

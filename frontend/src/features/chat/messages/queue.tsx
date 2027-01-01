@@ -1,8 +1,9 @@
 /**
  * @file 展示当前会话输入区上方的待处理消息队列。
- * @implementation 按快照显示投递和暂停状态，使用共享运行策略决定可插入的目标，队首授权范围变化时要求复核。
- * @updated 2026-11-27T18:34:46+08:00
+ * @implementation 按快照显示已提交消息的 Codex 权限与强度，不随下一轮草稿设置变化。
+ * @updated 2027-01-01T19:34:49+08:00
  */
+import { accessLabel, effortLabel } from '../interop/codex-labels';
 import { useUiTranslation } from '@/i18n';
 import { useId, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
@@ -36,6 +37,7 @@ export function MessageQueue({
   allowInsertion?: boolean;
 }) {
   const { t } = useUiTranslation('chat');
+  const { t: ti } = useUiTranslation('interop');
   const actions = useSessionMessageQueue(sessionId);
   const resumeButton = useRef<HTMLButtonElement>(null);
   const [reviewId, setReviewId] = useState<string>();
@@ -108,6 +110,11 @@ export function MessageQueue({
                       </summary>
                     </AppTooltip>
                     <p className="chat-message-queue-text">{item.text}</p>
+                    {(item.codexAccess || item.codexEffort) && (
+                      <p className="text-xs text-muted-foreground">
+                        {ti(accessLabel(item.codexAccess))} · {ti(effortLabel(item.codexEffort))}
+                      </p>
+                    )}
                   </details>
                   {item.error ? (
                     <p className="chat-message-queue-error">

@@ -1,7 +1,7 @@
 /**
  * @file 为单个活动 Codex 轮次关联命令、文件及 MCP 审批。
- * @implementation 按完整运行归属和原生请求类型投影审批。受控连接只对主线程中唯一匹配的 MCP 项目授予单次调用权。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 按完整运行归属和原生请求类型投影审批。受控连接只对主线程中唯一匹配的 MCP 项目授予单次调用权。审批类型绑定原始摘要和操作。
+ * @updated 2027-01-01T19:35:00+08:00
  */
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
@@ -61,7 +61,13 @@ const elicitation = z.object({
     required: z.array(z.string()).optional(),
   }),
 });
-type Pending = { itemId: string; respond: (allow: boolean) => void; scope: ResourceScope };
+type Pending = {
+  itemId: string;
+  summary: string;
+  isMcp: boolean;
+  respond: (allow: boolean) => void;
+  scope: ResourceScope;
+};
 function key(id: string | number) {
   return typeof id === 'number' ? 'n' + id : 's' + encodeURIComponent(id);
 }
@@ -153,7 +159,7 @@ export function createApprovals(
         result: isMcp ? { action: 'accept', content: {}, _meta: null } : { decision: 'accept' },
       });
     };
-    waiting.set(requestId, { itemId, respond, scope });
+    waiting.set(requestId, { itemId, respond, scope, summary, isMcp });
     scope.setTimeout(() => {
       try {
         respond(false);
@@ -172,7 +178,12 @@ export function createApprovals(
   }
   return {
     request,
-    approvedRequest: (id: string, itemId: string) => authority?.pending(id, itemId) === true,
+    approvalKind(id: string, itemId: string, summary: string): 'mcp' | 'command' | undefined {
+      const entry = waiting.get(id);
+      if (!entry || entry.itemId !== itemId || entry.summary !== summary) return;
+      if (!entry.isMcp) return 'command';
+      if (authority?.pending(id, itemId)) return 'mcp';
+    },
     reply(value: Approval) {
       const parsed = engineApprovalReplySchema.safeParse(value);
       if (!parsed.success) return false;

@@ -1,7 +1,7 @@
 /**
  * @file 验证跨引擎工具装配与用户可见的委派授权范围。
- * @implementation 同时核对工具来源、配置开关、显式回信与隔离的本地引擎调用。
- * @updated 2027-01-01T16:50:00+08:00
+ * @implementation 核对原生权限队列、工具来源、配置开关、显式回信与隔离的本地引擎调用。
+ * @updated 2027-01-01T19:40:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -272,6 +272,11 @@ test('paired runtime without the separate switch exposes no collaboration histor
     const f = await fixture(root, script('claude', 'success'), false);
     try {
       const sessionId = await f.create('claude');
+      await f.request(
+        'sessions/' + sessionId + '/messages',
+        { text: 'invalid', idempotencyKey: randomUUID(), mode: 'edit', codexAccess: 'full-access' },
+        409,
+      );
       await f.request('interop/codex?sessionId=' + sessionId, undefined, 409);
       await f.request('interop/codex', { sessionId, action: 'fork' }, 409);
       await f.request('interop/codex', { sessionId, action: 'fork', threadId: 'injected' }, 400);
@@ -455,3 +460,54 @@ for (const [parent, scenario] of [
       }
     },
   );
+
+test(
+  'Codex keeps access decisions per message even within edit mode',
+  { skip: !process.env.ATELIER_TEST_CODEX_BIN, timeout: 45000 },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'atelier-native-'));
+    try {
+      const plan = script('claude', 'cancel');
+      const f = await fixture(root, plan, false);
+      try {
+        const endpoint = 'sessions/' + (await f.create('codex'));
+        const send = (opts: Record<string, unknown>, status?: number) =>
+          f.request(
+            endpoint + '/messages',
+            {
+              text: 'hold',
+              idempotencyKey: randomUUID(),
+              mode: 'edit',
+              codexAccess: 'full-access',
+              ...opts,
+            },
+            status,
+          );
+        await send({ mode: 'readonly' }, 409);
+        await send({ permissionTier: 'approval' }, 409);
+        const runId = z.object({ run: z.object({ id: z.uuid() }) }).parse(await send({})).run.id;
+        await until(() => plan.requests.length > 0 || !!f.store.get('runs', runId).endedAt, 20000);
+        assert.equal(f.store.get('runs', runId).config.codexAccess, 'full-access');
+        const { queuedMessage } = z
+          .object({
+            queuedMessage: z.object({
+              id: z.uuid(),
+              codexAccess: z.literal('auto'),
+              insertion: z.string().optional(),
+            }),
+          })
+          .parse(await send({ codexAccess: 'auto' }));
+        assert.notEqual(queuedMessage.insertion, 'live');
+        await f.request(
+          endpoint + '/message-queue/' + queuedMessage.id + '/insert',
+          { runId, mode: 'live' },
+          409,
+        );
+      } finally {
+        await f.close();
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);

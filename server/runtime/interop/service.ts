@@ -1,7 +1,7 @@
 /**
  * @file 组装自动发现及显式配置的原生引擎及只读能力探测。
  * @implementation 为各驱动绑定独立配置、超时与取消信号，按权限投影模型、技能、额度与分支。
- * @updated 2027-01-01T16:47:00+08:00
+ * @updated 2027-01-01T19:34:27+08:00
  */
 import { textRegistry, type TextEngine } from './registry.js';
 import type { LocalAction } from '#shared/sessions/interop/local.js';
@@ -19,7 +19,7 @@ import {
   inspectAcp,
   createDispatchHost,
   createCodexFactory,
-  probeCodex,
+  probeCodexModels,
   lspTools,
   terminalTools,
   type CodexProfile,
@@ -147,19 +147,20 @@ export function createInteropRuntime(enabled: boolean, data?: string) {
     if (pending.size >= 4) return unavailable('codex', 'busy');
     try {
       peerReader().close();
-      const task = probeCodex({
+      const task = probeCodexModels({
         ...profile,
         cwd,
         signal: AbortSignal.any([signal, shutdown.signal, AbortSignal.timeout(15000)]),
       });
       pending.add(task);
-      const models = await task.finally(() => pending.delete(task));
+      const codexModels = await task.finally(() => pending.delete(task));
       return {
         engine: 'codex',
         available: true,
-        models,
+        codexModels,
+        models: codexModels.map((item) => item.model),
         approvalModes: ['readonly', 'approval'],
-        nativePolicy: 'read_only',
+        nativePolicy: 'codex',
         capabilities: { resume: true, steer: true, approvals: true, mcp: ['stdio'] },
         pluginReads: root && profile.pluginReads === true,
         tools: [...(root ? lspTools : []), ...(terminal ? terminalTools : [])],

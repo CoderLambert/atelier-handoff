@@ -1,9 +1,12 @@
 /**
  * @file 连接会话引擎对话框与当前输入栏。
- * @implementation 按会话隔离弹层，当前外部模型与权限共用草稿控制回调。仅向支持协作的引擎展示协作页。
- * @updated 2027-01-01T16:17:00+08:00
+ * @implementation 保留旧引擎控件。Codex 可在运行中为下一次提交选择原生权限、模型和强度。
+ * @updated 2027-01-01T19:34:49+08:00
  */
 import { useState } from 'react';
+import type { DraftChange } from '../../hooks/use-composer-attachments';
+import { accessLabel, effortLabel } from '../../interop/codex-labels';
+import { CodexPreferences } from './codex-preferences';
 import { Cpu } from 'lucide-react';
 import type { Draft, Run } from '@shared/types';
 import type { Snapshot } from '@/api/types';
@@ -34,6 +37,8 @@ interface Props {
   draft: Draft;
   newSession: boolean;
   busy: boolean;
+  preferencesDisabled: boolean;
+  onDraftChange: DraftChange;
   onModelChange: (model: string) => void;
   onModeChange: (mode: Draft['mode']) => void;
   onOpenSession: (id: string) => void;
@@ -74,7 +79,12 @@ export function EnginePicker(props: Props) {
             <Cpu className={external ? 'composer-model-icon' : undefined} aria-hidden="true" />
             {external && (
               <span className="truncate">
-                {engineNames[engine]} · {t(draft.mode)} · {draft.model}
+                {engineNames[engine]} ·{' '}
+                {t(engine === 'codex' ? accessLabel(draft.codexAccess) : draft.mode)} ·{' '}
+                {draft.model}
+                {engine === 'codex' && draft.codexEffort
+                  ? ' · ' + t(effortLabel(draft.codexEffort))
+                  : ''}
               </span>
             )}
           </Button>
@@ -92,12 +102,14 @@ export function EnginePicker(props: Props) {
             {canCollaborate && <TabsTrigger value="collaboration">{t('collaborator')}</TabsTrigger>}
           </TabsList>
           <TabsContent value="current" className="flex flex-col gap-4">
-            <p>
-              {t('status', {
-                engine: engineNames[engine],
-                model: draft.model ?? (external ? '—' : defaultModel),
-              })}
-            </p>
+            {!(run && engine === 'codex') && (
+              <p>
+                {t('status', {
+                  engine: engineNames[engine],
+                  model: draft.model ?? (external ? '—' : defaultModel),
+                })}
+              </p>
+            )}
             {approval && <p role="status">{approval}</p>}
             {external ? (
               <CurrentEngine {...props} />
@@ -136,7 +148,16 @@ export function EnginePicker(props: Props) {
   );
 }
 
-function CurrentEngine({ snapshot, draft, busy, onModeChange, onModelChange }: Props) {
+function CurrentEngine({
+  snapshot,
+  draft,
+  busy,
+  onModeChange,
+  onModelChange,
+  preferencesDisabled,
+  onDraftChange,
+  run,
+}: Props) {
   const { t } = useUiTranslation('interop');
   const { session } = snapshot;
   const projectId = snapshot.project?.id ?? '';
@@ -159,17 +180,34 @@ function CurrentEngine({ snapshot, draft, busy, onModeChange, onModelChange }: P
         <Unavailable reason={query.isError ? undefined : entry?.reason} />
       ) : (
         <>
-          <ModelField entry={entry} model={draft.model} onChange={onModelChange} disabled={busy} />
-          <Field>
-            <span>{t('mode')}</span>
-            <SegmentedRadioGroup<Draft['mode']>
-              ariaLabel={t('mode')}
-              value={draft.mode}
-              onChange={onModeChange}
-              disabled={busy}
-              options={options.map((value) => ({ value, label: t(value) }))}
+          {entry.engine === 'codex' && entry.nativePolicy === 'codex' ? (
+            <CodexPreferences
+              entry={entry}
+              draft={draft}
+              onDraftChange={onDraftChange}
+              disabled={preferencesDisabled}
+              run={run}
             />
-          </Field>
+          ) : (
+            <>
+              <ModelField
+                entry={entry}
+                model={draft.model}
+                onChange={onModelChange}
+                disabled={busy}
+              />
+              <Field>
+                <span>{t('mode')}</span>
+                <SegmentedRadioGroup<Draft['mode']>
+                  ariaLabel={t('mode')}
+                  value={draft.mode}
+                  onChange={onModeChange}
+                  disabled={busy}
+                  options={options.map((value) => ({ value, label: t(value) }))}
+                />
+              </Field>
+            </>
+          )}
           <EngineTools entry={entry} mode={draft.mode} />
           {!externalDraftAllowed(entry, draft) && <FieldError>{t('invalidDraft')}</FieldError>}
         </>

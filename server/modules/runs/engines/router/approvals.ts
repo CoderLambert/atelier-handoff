@@ -1,7 +1,7 @@
 /**
  * @file 处理引擎原生请求与工作台审批的隔离和关联。
- * @implementation 只将驱动明确识别的单次请求交给人工审批。异步等待期间继续消费停止、断线和原生终态，迟到决定不再发送。
- * @updated 2027-01-01T02:48:00+08:00
+ * @implementation 只将驱动明确识别的单次请求交给人工审批。异步等待期间继续消费停止、断线和原生终态，迟到决定不再发送。显式 Codex 原生单次命令仍需人工批准。
+ * @updated 2027-01-01T19:35:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import type { EngineTurn } from '#shared/sessions/interop/index.js';
@@ -28,7 +28,11 @@ export function createApprovals(
     )
       return false;
     const kind = session.prepareApproval?.(request);
-    if (kind !== 'mcp' && (kind !== 'command' || run.mode !== 'edit')) return false;
+    const codexNative =
+      session.binding.engine === 'codex' &&
+      (run.config.codexAccess === 'read-only' || run.config.codexAccess === 'auto');
+    if (kind !== 'mcp' && (kind !== 'command' || (run.mode !== 'edit' && !codexNative)))
+      return false;
     await verifyDispatch();
     scope.throwIfAborted();
     const approval = await host.permissions.request(

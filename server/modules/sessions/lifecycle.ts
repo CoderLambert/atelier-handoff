@@ -1,7 +1,7 @@
 /**
  * @file 管理会话创建、归档、恢复、智能体升级和删除。
  * @implementation 按项目、草稿来源及创建时的记忆选择幂等创建，归档、恢复和删除时复核资源占用和清理记录。
- * @updated 2027-01-01T01:02:30+08:00
+ * @updated 2027-01-01T19:34:27+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
@@ -179,6 +179,18 @@ export function createSessionLifecycle({
     if (update.status && store.sideChats.get(id)?.promoted === false)
       throw new AppError('SIDE_CHAT_STATUS_UNAVAILABLE', '未转正的侧聊不能归档或恢复。', 409);
     if (update.status === 'archived') terminals.assertSessionIdle(id);
+    if (update.draft?.codexAccess || update.draft?.codexEffort) {
+      const draft = update.draft;
+      if (
+        store.repos.interop.binding(id)?.engine !== 'codex' ||
+        draft.approvalMode ||
+        draft.executionPreference === 'native-v1' ||
+        draft.effort ||
+        (draft.codexAccess &&
+          draft.mode !== (draft.codexAccess === 'read-only' ? 'readonly' : 'edit'))
+      )
+        throw new AppError('ENGINE_UNSUPPORTED', '会话引擎与权限配置不匹配。', 409);
+    }
     if (!prior.projectId && update.draft) {
       if (
         update.draft.mode !== 'readonly' ||
@@ -231,6 +243,8 @@ export function createSessionLifecycle({
     const draftControlsChanged = Boolean(
       update.draft &&
       (update.draft.memoryPause !== prior.draft.memoryPause ||
+        update.draft.codexAccess !== prior.draft.codexAccess ||
+        update.draft.codexEffort !== prior.draft.codexEffort ||
         update.draft.model !== prior.draft.model ||
         update.draft.effort !== prior.draft.effort ||
         update.draft.mode !== prior.draft.mode ||

@@ -1,7 +1,7 @@
 /**
  * @file 提供会话引擎与协作的双语词条。
- * @implementation 按本机引擎状态提供命令、启停、登录与恢复建议，审阅后构造主智能体的委派请求。
- * @updated 2027-01-01T16:31:19+08:00
+ * @implementation 提供原生权限的双语风险确认、推理强度与运行范围提示，保留现有命令与协作词条。
+ * @updated 2027-01-01T19:34:49+08:00
  */
 export const interop = {
   codexPlaceholder: [
@@ -36,6 +36,49 @@ export const interop = {
     'Could not connect to Codex. Check your network and retry.',
   ],
   codexRequestFailed: ['Codex 请求失败，请重试。', 'Codex request failed. Try again.'],
+  effortNone: ['关闭', 'None'],
+  effortMinimal: ['极低', 'Minimal'],
+  effortLow: ['低', 'Low'],
+  effortMedium: ['中', 'Medium'],
+  effortHigh: ['高', 'High'],
+  effortXhigh: ['极高', 'Extra high'],
+  effortMax: ['最大', 'Max'],
+  effortUltra: ['超高', 'Ultra'],
+  effortPersistent: ['持续', 'Persistent'],
+  codexAccess: ['Codex 权限', 'Codex access'],
+  codexAuto: ['自动', 'Auto'],
+  codexFull: ['完全访问', 'Full access'],
+  codexEffort: ['推理强度', 'Reasoning effort'],
+  codexDefault: ['模型默认', 'Model default'],
+  codexActive: [
+    '当前运行 · {{model}} · {{effort}} · {{access}}',
+    'Current run · {{model}} · {{effort}} · {{access}}',
+  ],
+  codexNext: ['下次提交', 'Next submission'],
+  codexScope: [
+    '保存在本会话，已提交的任务和队列不变。',
+    'Saved for this session. Running and queued requests stay unchanged.',
+  ],
+  codexTools: ['工作台工具仍按各自权限审批。', 'Workbench tools keep their own approval rules.'],
+  codexReadInfo: [
+    'Shell 默认只读。批准越权请求后，该次操作可修改文件。',
+    'Shell access is read-only by default. Approving an escalation can allow that operation to change files.',
+  ],
+  codexAutoInfo: [
+    '允许在工作区写入文件。需要审批时，Codex 会自动审查操作。',
+    'Codex can write in the workspace and automatically reviews actions that need approval.',
+  ],
+  codexFullInfo: [
+    '关闭 Codex 沙箱和原生审批。Codex 可以访问网络、修改工作区外的文件并执行系统命令。仅在信任当前任务时启用。',
+    'Disables the Codex sandbox and native approvals. Codex can access the network, change files outside the workspace and run system commands. Enable only for trusted tasks.',
+  ],
+  codexConfirm: ['启用{{access}}权限？', 'Enable {{access}}?'],
+  codexAccept: ['确认启用', 'Confirm'],
+  codexCancel: ['取消', 'Cancel'],
+  codexApprovalRequired: [
+    '请先确认本会话的自动或完全访问权限。',
+    'Confirm Auto or Full access for this session first.',
+  ],
   open: ['会话引擎与协作 · {{engine}}', 'Session engine and collaboration · {{engine}}'],
   localTitle: ['本机引擎', 'Local engines'],
   localNav: ['检测、启用与登录', 'Setup and sign-in'],

@@ -1,7 +1,7 @@
 /**
  * @file 连接会话输入、运行偏好、消息发送与会话级运行动作。
- * @implementation 按会话协调草稿、执行偏好与导航。外部会话使用受控发送，隐藏原生计划与分叉。
- * @updated 2027-01-01T18:28:00+08:00
+ * @implementation 监测远端草稿与 Codex 偏好变化，在无本地编辑冲突时同步，保留消息提交与运行控制。
+ * @updated 2027-01-01T19:34:49+08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -158,6 +158,8 @@ export default function SessionChat({
     const sig = JSON.stringify([
       serverDraft.model ?? null,
       serverDraft.effort ?? null,
+      serverDraft.codexAccess,
+      serverDraft.codexEffort,
       serverDraft.mode,
       serverDraft.executionPreference ?? null,
       serverDraft.approvalMode ?? null,
@@ -172,6 +174,8 @@ export default function SessionChat({
     serverDraft,
     serverDraft.model,
     serverDraft.effort,
+    serverDraft.codexAccess,
+    serverDraft.codexEffort,
     serverDraft.mode,
     serverDraft.executionPreference,
     serverDraft.approvalMode,
@@ -400,6 +404,7 @@ export default function SessionChat({
             ? undefined
             : { expectedVersion: expectedPlanModeVersion, planning },
           workspaceFree,
+          snapshot.session.engine === 'codex',
         );
       } catch (error) {
         if (hasWorkspace || sideChatMode || expectedPlanModeVersion !== undefined)
@@ -443,6 +448,7 @@ export default function SessionChat({
       sendSessionMessage,
       serverDraft,
       sideChatMode,
+      snapshot.session.engine,
       t,
       workspaceFree,
     ],

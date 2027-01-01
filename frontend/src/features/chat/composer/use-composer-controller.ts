@@ -1,7 +1,7 @@
 /**
  * @file 封装会话输入器的状态、引用、能力派生、附件上传、命令解析、快捷键与提交控制器。
- * @implementation 优先路由 Codex 补全与命令，沿用草稿同步与提交锁，将外部引擎校验同时应用到发送按钮、键盘与命令入口。
- * @updated 2027-01-01T17:28:00+08:00
+ * @implementation 按会话提供 Codex 草稿变更和下轮选择状态，保持现有队列与命令入口。
+ * @updated 2027-01-01T19:34:49+08:00
  */
 import type { CodexHandle } from '../interop/codex-commands';
 import { useCallback, useId, useRef, useState } from 'react';
@@ -321,6 +321,8 @@ export function useComposerController(props: ComposerProps) {
               onOpenSession: props.onOpenSession,
               run: caps.run,
               busy: caps.archived || submitting || caps.queueing || caps.planningNext,
+              onDraftChange,
+              preferencesDisabled: caps.archived || submitting || caps.readonlyProfile,
               onModelChange: props.onModelChange,
               onModeChange,
             }

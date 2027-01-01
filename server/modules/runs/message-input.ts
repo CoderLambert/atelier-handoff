@@ -1,8 +1,9 @@
 /**
  * @file 定义提交会话消息和持久队列意图的校验契约。
  * @implementation 共用消息和排队请求校验，保留本轮停用记忆与授权指纹，兼容旧记录缺省字段。
- * @updated 2027-01-01T01:02:30+08:00
+ * @updated 2027-01-01T19:34:27+08:00
  */
+import { codexPreferencesSchema } from '#shared/sessions/interop/codex.js';
 import { z } from 'zod';
 import { channelQueueRouteSchema } from '#shared/channels/channels.js';
 import { workspaceFreeToolPolicySchema } from '#shared/run/tool-policy.js';
@@ -20,6 +21,7 @@ export const sessionMessageInput = z.object({
   purpose: z.enum(['plan-proposal', 'compact']).optional(),
   mode: z.enum(['readonly', 'edit']).default('readonly'),
   model: gatewayModelId.optional(),
+  ...codexPreferencesSchema.shape,
   effort: z.enum(reasoningEfforts).optional(),
   approvalMode: approvalModeSchema.optional(),
   permissionTier: permissionTierSchema.optional(),

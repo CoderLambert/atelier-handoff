@@ -1,8 +1,9 @@
 /**
  * @file 计算一条消息获接收后的会话草稿更新。
  * @implementation 计算标题与时间更新。通道消息保留桌面草稿，桌面提交仅清理仍匹配的草稿并保留适用的执行偏好。
- * @updated 2026-11-29T03:00:49+08:00
+ * @updated 2027-01-01T19:34:27+08:00
  */
+import { codexPreferencesSchema } from '#shared/sessions/interop/codex.js';
 import { formatMessageText } from '#shared/sessions/message-quotes.js';
 import {
   emptyDraft,
@@ -36,6 +37,7 @@ export function acceptedMessageChanges(
       ? {
           draft: {
             ...emptyDraft(),
+            ...codexPreferencesSchema.parse(latest.draft),
             mode:
               request.executionPreference && !retryOf
                 ? request.mode
