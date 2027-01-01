@@ -1,8 +1,9 @@
 /**
  * @file 把原生会话文本、操作与用量写入现有消息和工具轨迹。
- * @implementation 拆分缓存用量，共享转录顺位并按同一原生消息合并增量。工具主键由本地创建，调度回执保留分页、拒绝与未知状态。
- * @updated 2027-01-01T20:45:00+08:00
+ * @implementation 拆分缓存用量，脱敏原生摘要与结果，共享转录顺位并按同一原生消息合并增量。工具主键由本地创建，调度回执保留分页、拒绝与未知状态。
+ * @updated 2027-01-01T21:00:37+08:00
  */
+import { nativeChildren } from './native-children.js';
 import { randomUUID } from 'node:crypto';
 import type { EngineEvent } from '#shared/sessions/interop/index.js';
 import type { TranscriptPart } from '#shared/sessions/ordered-transcript.js';
@@ -12,12 +13,22 @@ import { safeText } from '#server/modules/runs/capabilities/dispatch/output.js';
 import type { EngineContext } from './types.js';
 import { stale } from './selection.js';
 
+// Shell, diff and MCP text can contain quoted credentials or multiple cookies.
+// Drop the remainder of a sensitive line even for partially received values.
+function nativeText(value: string) {
+  return safeText(value).replace(
+    /(\b(?:set-cookie|cookie|(?:refresh|session|access|id|auth)?[_-]?token|api[_-]?key|client[_-]?secret|password|passwd|authorization)["']?\s*[:=]|--(?:password|passwd|(?:access-|refresh-|session-)?token|api-key|client-secret)\s+)[^\r\n]*/giu,
+    '$1[redacted]',
+  );
+}
+
 export function createTrace(ctx: AgentRunContext, run: Run, promptMessageId?: string) {
   const { store } = ctx;
   const { id: runId, sessionId } = run;
   let order = 0;
   const event = (type: string, payload: Record<string, unknown>) =>
     store.event(runId, sessionId, type, payload);
+  const children = nativeChildren(store, run, nativeText);
   const tools = new Set<string>();
   const operations = new Map<string, string>();
   const createAssistant = () =>
@@ -119,8 +130,11 @@ export function createTrace(ctx: AgentRunContext, run: Run, promptMessageId?: st
       return saved;
     },
   };
-  function accept(payload: EngineEvent['payload']) {
+  function accept(payload: EngineEvent['payload'], codex: boolean) {
     switch (payload.type) {
+      case 'subagent.state':
+        if (codex) children.accept(payload);
+        break;
       case 'message.delta':
         delta(payload.itemId, payload.text);
         break;
@@ -128,7 +142,15 @@ export function createTrace(ctx: AgentRunContext, run: Run, promptMessageId?: st
         if (operations.has(payload.itemId)) break;
         const id = randomUUID();
         operations.set(payload.itemId, id);
-        recorder.createTool(id, ctx.cleanError(payload.name, 512), {});
+        let summary = codex ? nativeText(payload.summary ?? '') : '';
+        // Keep the native marker parseable even when JSON escaping expands the preview.
+        while (summary.length && JSON.stringify({ native: 'codex', summary }).length > 4000)
+          summary = summary.slice(0, Math.floor(summary.length * 0.8)) + '…';
+        recorder.createTool(
+          id,
+          ctx.cleanError(payload.name, 512),
+          codex && payload.summary !== undefined ? { native: 'codex', summary } : {},
+        );
         break;
       }
       case 'operation.finished': {
@@ -142,7 +164,7 @@ export function createTrace(ctx: AgentRunContext, run: Run, promptMessageId?: st
             : status === 'canceled'
               ? 'stopped'
               : status === 'succeeded',
-          status,
+          codex && payload.output !== undefined ? nativeText(payload.output) : status,
         );
         break;
       }
@@ -170,6 +192,7 @@ export function createTrace(ctx: AgentRunContext, run: Run, promptMessageId?: st
     }
   }
   return {
+    children,
     recorder,
     getTool,
     event,

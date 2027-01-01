@@ -1,7 +1,7 @@
 /**
  * @file 提供会话引擎与协作的双语词条。
- * @implementation 提供原生权限的双语风险确认、推理强度与运行范围提示，保留现有命令与协作词条。
- * @updated 2027-01-01T20:45:00+08:00
+ * @implementation 提供原生权限的双语风险确认、推理强度与运行范围提示，说明扩展信任、命令、协作及只读文本限制。
+ * @updated 2027-01-01T21:00:37+08:00
  */
 export const interop = {
   codexPlaceholder: [
@@ -9,12 +9,34 @@ export const interop = {
     'Type a message, / for commands or $ to search skills…',
   ],
   codexCommands: ['Codex 命令与技能', 'Codex commands and skills'],
-  side: ['在分支会话中起草问题', 'Draft a question in a fork'],
-  btw: ['在分支会话中起草临时问题', 'Draft a quick question in a fork'],
+  side: ['创建独立旁问分支，问题保留为草稿', 'Open a side branch with an unsent draft'],
+  sideBranch: [
+    '旁问分支 · 独立保存，可返回原会话',
+    'Side branch · Saved separately from the original chat',
+  ],
+  regularBranch: ['分支会话', 'Forked session'],
+  returnParent: ['返回原会话', 'Back to original'],
+  planEnabled: ['规划模式', 'Plan mode'],
+  defaultEnabled: ['默认模式', 'Default mode'],
+  leavePlan: ['切回默认模式', 'Switch to default'],
+  branchFailed: [
+    '未能确认新分支。已保留输入，请先检查会话列表，避免重复创建。',
+    'Could not confirm the fork. Your text was kept. Check the session list before retrying.',
+  ],
+  lifetimeTokens: ['累计 Token', 'Lifetime tokens'],
+  activeDays: ['统计期内活跃天数', 'Active days in reported period'],
+  rateWindows: ['额度窗口', 'Rate limits'],
+  notReported: ['未返回', 'Not reported'],
+  dismissUsage: ['收起用量', 'Dismiss usage'],
+  branchHint: [
+    '将创建独立保存的分支，问题仅写入草稿，不会自动发送。',
+    'Creates a saved branch. Your question stays in the draft until you send it.',
+  ],
+  btw: ['创建独立旁问分支，问题保留为草稿', 'Open a side branch with an unsent draft'],
   usage: ['查看账号用量', 'Check account usage'],
   fork: ['从当前对话新建分支会话', 'Fork the current conversation'],
-  plan: ['以规划模式发送下一条消息', 'Send the next message in plan mode'],
-  default: ['以默认模式发送下一条消息', 'Send the next message in default mode'],
+  plan: ['切换到规划模式，持续至手动更改', 'Use plan mode until changed'],
+  default: ['切换回默认模式', 'Switch back to default mode'],
   skillsError: [
     '无法加载 Codex 技能，请重新打开命令菜单。',
     'Could not load Codex skills. Reopen the command menu.',
@@ -203,6 +225,49 @@ export const interop = {
     '使用输入栏的模型和权限选项调整 Claude。',
     'Use the composer to change Claude models and permissions.',
   ],
+  codexExtensions: ['Codex 原生扩展', 'Codex extensions'],
+  codexTrusted: ['显式信任', 'Explicitly trusted'],
+  codexIsolated: ['自动隔离', 'Auto-isolated'],
+  codexTrustUnknown: ['信任状态未知', 'Trust unknown'],
+  codexTrustedInfo: [
+    '已信任此项目和专用配置。读取清单或运行任务时，插件、MCP 服务和已信任的钩子可能在模型沙箱外执行代码。',
+    'This project and its dedicated profile are trusted. Listing extensions or running tasks may execute plugins, MCP servers and trusted hooks outside the model sandbox.',
+  ],
+  codexIsolatedInfo: [
+    '使用隔离配置，不自动信任项目扩展。',
+    'The isolated profile does not automatically trust project extensions.',
+  ],
+  codexUnknownInfo: [
+    '引擎未报告信任状态。请先核对本机配置，扩展可能在模型沙箱外执行代码。',
+    'The engine did not report trust status. Check the local profile first. Extensions may run code outside the model sandbox.',
+  ],
+  codexNoHostTools: [
+    '此权限下没有可请求的工作台工具。',
+    'No workbench tools are available with these permissions.',
+  ],
+  codexExtensionsRead: ['读取清单', 'Load list'],
+  codexExtensionsLoading: ['正在读取…', 'Loading…'],
+  codexExtensionsRefresh: ['刷新清单', 'Refresh list'],
+  codexExtensionsRetry: ['重试读取', 'Retry loading'],
+  codexExtensionsFailure: [
+    '无法读取扩展清单，请检查 Codex 会话和本机配置后重试。',
+    'Could not load extensions. Check the Codex session and local profile, then retry.',
+  ],
+  codexReported: [
+    '以下是 Codex 报告的名称。列出某项不代表已启用或已获授权。',
+    'Names reported by Codex. A listing does not confirm activation or approval.',
+  ],
+  codexSkillsList: ['技能', 'Skills'],
+  codexPluginsList: ['插件', 'Plugins'],
+  codexMcpList: ['MCP 服务', 'MCP servers'],
+  codexHooksList: ['钩子', 'Hooks'],
+  codexHookManaged: ['由策略管理', 'Managed'],
+  codexHookTrusted: ['已信任', 'Trusted'],
+  codexHookUntrusted: ['未信任', 'Untrusted'],
+  codexHookModified: ['已修改', 'Modified'],
+  codexListSkipped: ['隔离模式下未读取', 'Not queried in isolation'],
+  codexListUnavailable: ['无法读取', 'Unavailable'],
+  codexListEmpty: ['未列出任何项', 'None listed'],
   policy: [
     '原生沙箱只读。引擎和工作台分别请求审批。',
     'The native sandbox is read-only. Engine and workbench approvals are separate.',

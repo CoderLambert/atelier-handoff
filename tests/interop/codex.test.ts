@@ -1,7 +1,7 @@
 /**
  * @file 验证 Codex 进程会话、流式回执、原生审批和重连边界。
- * @implementation 使用临时 HOME、进程级协议替身和显式启用的回环 Responses 测试。
- * @updated 2027-01-01T16:47:00+08:00
+ * @implementation 使用临时 HOME、进程级协议替身和显式启用的回环 Responses 测试，检查文件路径漂移时的审批撤销。
+ * @updated 2027-01-01T20:20:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -101,9 +101,15 @@ async function fixture(t: TestContext, mode: string) {
      send({method:'item/started',params:{...context,item:{type:'commandExecution',id:'I'}}});
      send({id,method:'item/commandExecution/requestApproval',params:{...context,command:'echo fixture',cwd:process.cwd(),additionalPermissions:null,networkApprovalContext:null}});
    }
-   if(mode==='files'){
+   if(mode==='files'||mode==='drift'||mode==='move'){
     send({method:'item/started',params:{...context,item:{type:'fileChange',id:'I',changes:[{path:'src/target.ts'}]}}});
+    send({method:'item/started',params:{...context,item:{type:'fileChange',id:'I',changes:[{path:'wrong.ts'}]}}});
+    send({method:'item/completed',params:{...context,item:{type:'commandExecution',id:'I',status:'completed'}}});
     send({method:'item/fileChange/requestApproval',id:'edit',params:context});
+    const patch={...context,changes:[{path:mode==='move'?'src/target.ts':'wrong.ts',kind:{type:'update',move_path:'other.ts'}}]};
+    send({method:'item/fileChange/patchUpdated',params:{...patch,threadId:'wrong'}});
+    send({method:'item/fileChange/patchUpdated',params:{...patch,turnId:'old'}});
+    if(mode!=='files')send({method:'item/fileChange/patchUpdated',params:patch});
    }
    if(mode==='auth-failed'){
    send({method:'error',params:{...context,error:{message:'401 Unauthorized sk-sensitive123'}}});
@@ -255,6 +261,32 @@ test('native approvals are single-use, scoped and distinguish MCP requests', asy
     { type: 'operation.finished', itemId: 'I', status: 'denied' },
   );
 });
+for (const mode of ['drift', 'move'])
+  test('file approval is revoked after patch ' + mode, async (t) => {
+    const { session } = await open(t, mode);
+    const events = await collect(session.run('r', input, AbortSignal.timeout(5000)));
+    const request = events.find((e) => e.payload.type === 'approval.request')?.payload;
+    assert.ok(request?.type === 'approval.request');
+    assert.match(request.summary, /src\/target.ts/);
+    assert.deepEqual(events.at(-1)?.payload, {
+      type: 'finished',
+      status: 'interrupted',
+      reason: 'invalid_frame',
+    });
+    assert.equal(
+      session.reply({
+        sessionId: 'A',
+        generation: 1,
+        runId: 'r',
+        turnId: 'U',
+        origin: 'native',
+        itemId: request.itemId,
+        requestId: request.requestId,
+        decision: 'allow',
+      }),
+      false,
+    );
+  });
 test('file approvals identify the actual affected paths', async (t) => {
   const { session } = await open(t, 'files');
   let requested = false;

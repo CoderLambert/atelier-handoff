@@ -1,7 +1,7 @@
 /**
  * @file 约束受控外部会话提交前的执行范围与模型选择。
  * @implementation 在绑定原生线程前校验只读引擎文本和范围，不继承 Claude 提示、自动加载扩展、凭据或网关路由，排队时保留配置和范围指纹。
- * @updated 2027-01-01T20:45:00+08:00
+ * @updated 2027-01-01T21:00:37+08:00
  */
 import { acceptsText } from '#shared/sessions/interop/text-policy.js';
 import { runScopeKey, type RunScope } from '#shared/run/scope.js';
@@ -13,6 +13,19 @@ import { prepareRunScope } from '#server/modules/runs/prepare-run-scope.js';
 import { stale, unsupported } from './selection.js';
 import type { Binding } from './types.js';
 
+export function codexInput(
+  repo: Store['interop'],
+  sessionId: string,
+  input: SessionMessageInput,
+): SessionMessageInput {
+  const prefix = /^\s*\/(plan|default)(?:\s+|$)/u.exec(input.text);
+  if (!prefix || repo.binding(sessionId)?.engine !== 'codex') return input;
+  const mode = prefix[1] === 'plan' ? 'plan' : 'default';
+  if (!input.text.slice(prefix[0].length).trim() || (input.codexMode && input.codexMode !== mode))
+    unsupported();
+  return { ...input, codexMode: mode };
+}
+
 export function prepareEngineScope(
   repo: Store['interop'],
   restricted: boolean,
@@ -20,6 +33,7 @@ export function prepareEngineScope(
 ) {
   const { session, request, runScope, executor, retryOf } = options;
   const binding = repo.binding(session.id);
+  if (request.codexMode && binding?.engine !== 'codex') unsupported();
   if (request.codexAccess || request.codexEffort) {
     if (
       binding?.engine !== 'codex' ||

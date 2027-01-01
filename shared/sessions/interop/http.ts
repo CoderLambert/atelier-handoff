@@ -1,7 +1,7 @@
 /**
  * @file 定义引擎可用性、新会话和投递目标的 HTTP 契约。
  * @implementation 请求限定用户可选择字段。响应只投影工作区、引擎代次和公开能力，不包含原生会话标识与本机配置。
- * @updated 2027-01-01T19:34:27+08:00
+ * @updated 2027-01-01T20:25:00+08:00
  */
 import { codexEffortSchema } from '#shared/sessions/interop/codex.js';
 import { z } from 'zod';
@@ -30,6 +30,7 @@ export const interopEngineSchema = z.looseObject({
   available: z.boolean(),
   reason: z.string().optional(),
   models: z.array(z.string()),
+  codexTrusted: z.boolean().optional(),
   codexModels: z
     .array(
       z.object({

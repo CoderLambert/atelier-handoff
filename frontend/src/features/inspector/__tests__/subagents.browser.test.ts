@@ -1,8 +1,10 @@
 /**
  * @file 验证子任务的分组、历史展开、实时刷新和审批来源的浏览器交互。
- * @implementation 通过 Playwright component project 与回环 SSE/API 验证子任务归属、进展记录、单分支停止及审批入口。
- * @updated 2026-12-30T23:59:00+08:00
+ * @implementation 通过回环 SSE/API 验证旧版及 Codex 有序转录、进度、停止反馈、历史和审批归属。
+ * @updated 2027-01-01T20:36:00+08:00
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ServerResponse } from 'node:http';
 import type { Subagent } from '@shared/run/subagents';
 import type { Permission, Run, ToolCall } from '@shared/types';
@@ -157,6 +159,8 @@ const ENTRY_CODE = `
   import { TooltipProvider } from '@components/ui/tooltip';
   import { Conversation } from '@features/chat/conversation';
   import { RunTrace } from '@features/inspector/run-trace';
+  import { uiI18n } from '@/i18n';
+  window.english = () => uiI18n.changeLanguage('en');
   import { useRunEvents, keys } from '@/app/events';
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   const root = createRoot(document.getElementById('app'));
@@ -402,6 +406,141 @@ test('React subtask UI preserves independent historical expansion through SSE co
     expect(await progressEvents.count()).toBe(1);
     await progressEvents.locator(':scope > summary').click();
     await progressEvents.locator('pre').filter({ hasText: 'harness.progress' }).waitFor();
+    expect(mounted.pageErrors).toEqual([]);
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('Codex subtask progress is scoped, stoppable individually and readable in history', async ({
+  page,
+}) => {
+  const value = snapshot();
+  value.session.engine = 'codex';
+  const now = new Date().toISOString();
+  const worker = { ...subagent('worker'), title: 'Codex · 1', startedAt: now };
+  const peer = { ...worker, id: 'peer', title: 'Codex · 2' };
+  value.subagents = [worker, peer];
+  value.tools = [
+    {
+      ...tool('dispatch'),
+      startedAt: now,
+      endedAt: now,
+      name: 'collabAgentToolCall',
+      transcriptOrder: 2,
+      inputSummary: JSON.stringify({ native: 'codex', summary: 'spawnAgent' }),
+      output: 'created',
+    },
+  ];
+  value.permissions = [];
+  value.events = [];
+  value.runs = [
+    { ...run(), startedAt: now, createdAt: now, transcript: { version: 1, notices: [] } },
+  ];
+  value.messages = value.messages
+    .filter((m) => m.runId === 'active' && m.role === 'user')
+    .map((m) => ({ ...m, createdAt: now, transcriptOrder: 1 }));
+  const streams = new Set<ServerResponse>();
+  let seq = 0;
+  function emit(type: string, item: Subagent) {
+    const event = {
+      id: ++seq,
+      seq,
+      type,
+      runId: item.runId,
+      sessionId: item.sessionId,
+      at: now,
+      payload: { subagent: { ...item } },
+    };
+    value.events.push(event);
+    for (const stream of streams) stream.write(`id: ${seq}\ndata: ${JSON.stringify(event)}\n\n`);
+  }
+  const stops: string[] = [];
+  const css = process.env.ATELIER_SUBTASK_CSS
+    ? readFileSync(process.env.ATELIER_SUBTASK_CSS, 'utf8')
+    : '';
+  await page.setViewportSize({ width: 1280, height: 940 });
+  const mounted = await mountComponentBundle(page, {
+    htmlLang: 'zh',
+    entryCode: ENTRY_CODE,
+    headHtml: '<style>' + css + '</style>',
+    bodyHtml: '<div id="app" style="height:100vh;display:flex;flex-direction:column"></div>',
+    onRequest: async (req, res, url) => {
+      if (url.pathname === '/api/events') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.write(': connected\n\n');
+        streams.add(res);
+        res.on('close', () => streams.delete(res));
+      } else if (url.pathname === '/snapshot/session-a') sendJsonResponse(res, 200, value);
+      else if (url.pathname === '/api/bootstrap')
+        sendJsonResponse(res, 200, { csrfToken: 'fixture' });
+      else if (url.pathname.endsWith('/stop')) {
+        expect(req.method).toBe('POST');
+        expect(await readJsonBody(req)).toEqual({});
+        stops.push(url.pathname);
+        if (stops.length === 1)
+          sendJsonResponse(res, 409, { error: { code: 'SUBAGENT_STOP_UNAVAILABLE' } });
+        else {
+          Object.assign(peer, { status: 'stopped', endedAt: now });
+          sendJsonResponse(res, 200, { ok: true });
+        }
+      } else if (url.pathname.endsWith('/trace'))
+        sendJsonResponse(res, 200, { events: value.events, eventCount: value.events.length });
+      else sendJsonResponse(res, 404, {});
+    },
+    onBeforeClose: () => {
+      for (const stream of streams) stream.end();
+    },
+  });
+  const shot = async (name: string) => {
+    if (process.env.ATELIER_SUBTASK_EVIDENCE)
+      await page.screenshot({ path: join(process.env.ATELIER_SUBTASK_EVIDENCE, name + '.png') });
+  };
+  try {
+    await page.evaluate("document.documentElement.dataset.theme='classic'");
+    const first = page.locator('[data-subagent-id="worker"]');
+    const second = page.locator('[data-subagent-id="peer"]');
+    const tool = page.locator('[data-tool-id="dispatch"]');
+    await expect(tool).toContainText('Codex 子任务协作');
+    await tool.locator('summary').first().click();
+    await expect(tool).toContainText('spawnAgent');
+    await expect(tool).toContainText('created');
+    await expect(first).toHaveCount(1);
+    await expect.poll(() => streams.size).toBe(1);
+    worker.summary = 'Checking workspace';
+    emit('subagent.progress', worker);
+    await expect(first.locator('[data-subagent-preview]')).toHaveText('Checking workspace');
+    await first.locator('summary').click();
+    worker.summary = 'Checking results';
+    emit('subagent.progress', worker);
+    await expect(first).toContainText('最新进度');
+    await expect(first).toContainText('Checking results');
+    await expect(second).not.toContainText('Checking results');
+    await second.locator('summary').click();
+    const stop = second.getByRole('button', { name: '停止子任务 Codex · 2' });
+    await stop.click();
+    await expect(second.getByRole('alert')).toContainText('当前无法单独停止');
+    await expect(second).not.toContainText('已停止');
+    await shot('unavailable');
+    await stop.click();
+    await expect(second.locator('summary')).toContainText('已停止');
+    expect(stops).toEqual(Array(2).fill('/api/runs/active/subagents/peer/stop'));
+    await expect(first.getByRole('button', { name: /停止子任务/ })).toBeEnabled();
+    await page.evaluate("document.documentElement.dataset.theme='midnight';window.english()");
+    await expect(first).toContainText('Latest progress');
+    await shot('active');
+    Object.assign(worker, { summary: 'Workspace verified', status: 'completed', endedAt: now });
+    value.runs = value.runs.map((item) => ({ ...item, status: 'completed', endedAt: now }));
+    emit('subagent.finished', worker);
+    await expect(first).toContainText('Result summary');
+    await expect(first).toContainText('Workspace verified');
+    await expect(first.getByRole('button', { name: /Stop subtask/ })).toHaveCount(0);
+    await shot('history');
+    await page.evaluate("window.renderFixture('session-a','trace')");
+    await expect(page.locator('[data-event-type="subagent.progress"]')).toHaveCount(2);
+    await expect(page.locator('[data-event-type="subagent.progress"]').last()).toContainText(
+      'Subtask progress · Codex · 1 · Checking results',
+    );
     expect(mounted.pageErrors).toEqual([]);
   } finally {
     await mounted.close();

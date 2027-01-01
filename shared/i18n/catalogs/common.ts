@@ -1,7 +1,7 @@
 /**
  * @file 定义应用标题、语言偏好和共享错误词条。
- * @implementation 用成对的简体中文与英文文本覆盖跨功能的提示。
- * @updated 2026-12-26T12:30:00+08:00
+ * @implementation 维护通用控件、业务错误和子任务停止反馈的双语词条。
+ * @updated 2027-01-01T20:36:00+08:00
  */
 export const common = {
   'app.title': ['atelier. — 把决定留给你', 'atelier. — The decisions are yours'],
@@ -35,6 +35,18 @@ export const common = {
   ],
   'errors.permissionExpired': ['审批已失效。', 'The approval request is no longer active.'],
   'errors.busy': ['工作台正忙，请稍后重试。', 'The workbench is busy. Try again in a moment.'],
+  'errors.subagentStopUnavailable': [
+    '当前无法单独停止此子任务。请查看最新进度，确认子任务状态。',
+    'This subtask cannot be stopped independently right now. Check its latest progress to confirm its status.',
+  ],
+  'errors.subagentNotActive': [
+    '子任务已结束或尚未就绪，请刷新后查看。',
+    'The subtask has ended or is not ready yet. Refresh to check its status.',
+  ],
+  'errors.runNotActive': [
+    '所属运行已结束，请刷新后查看。',
+    'The run has ended. Refresh to check its status.',
+  ],
   'errors.bashControlUnavailable': [
     '当前命令无法接受此操作，请检查运行状态。',
     'This command cannot accept the action. Check its current status.',

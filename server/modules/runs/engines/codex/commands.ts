@@ -1,8 +1,10 @@
 /**
  * @file 通过隔离的 app-server 连接读取 Codex 技能与额度，或分叉原生线程。
- * @implementation 复核登录、配置、源线程和分叉回执。只公开技能说明和窗口百分比，结束后回收连接。
- * @updated 2027-01-01T16:29:00+08:00
+ * @implementation 复核登录、配置、源线程和分叉回执。只公开技能说明、额度窗口和账户使用汇总，结束后回收连接。可信项目还可查询脱敏的扩展目录。
+ * @updated 2027-01-01T20:57:22+08:00
  */
+import type { CodexExtensions } from '#shared/sessions/interop/codex.js';
+import { listExtensions } from './extensions.js';
 import { z } from 'zod';
 import { startCodexTransport } from '#server/infra/agent/codex/transport.js';
 import { rejectRequest } from './approvals.js';
@@ -16,20 +18,44 @@ const window = z
   .object({ usedPercent: z.int().nonnegative(), windowDurationMins: z.int().positive().nullish() })
   .nullish();
 const limits = z.object({ rateLimits: z.object({ primary: window, secondary: window }) });
-async function usage(transport: Transport) {
-  const { rateLimits } = await transport
-    .request('account/rateLimits/read', {}, limits)
-    .catch(() => {
-      throw new Error('usage_unavailable');
-    });
+const count = z.int().nonnegative();
+const account = z.object({
+  summary: z.object({ lifetimeTokens: count.nullish() }),
+  dailyUsageBuckets: z
+    .array(z.object({ startDate: z.iso.date(), tokens: count }))
+    .max(36525)
+    .nullish(),
+});
+function formatWindows({ rateLimits }: z.infer<typeof limits>) {
   const values = [rateLimits.primary, rateLimits.secondary].flatMap((w) => {
     if (!w) return [];
     const m = w.windowDurationMins;
     const label = !m ? '' : m % 1440 === 0 ? m / 1440 + 'd' : m % 60 === 0 ? m / 60 + 'h' : m + 'm';
     return [(label ? label + ' · ' : '') + w.usedPercent + '%'];
   });
-  if (!values.length) throw new Error('usage_unavailable');
   return values.join(' / ');
+}
+async function usage(transport: Transport, signal: AbortSignal) {
+  // Optional RPC payloads are validated independently. A schema mismatch for one
+  // must not terminate the shared connection while the other request is pending.
+  const [windows, tokens] = await Promise.all([
+    transport.request('account/rateLimits/read', {}, z.unknown()).catch(() => undefined),
+    transport.request('account/usage/read', {}, z.unknown()).catch(() => undefined),
+  ]);
+  signal.throwIfAborted();
+  const parsed = limits.safeParse(windows);
+  const usage = parsed.success ? formatWindows(parsed.data) : undefined;
+  const summary = account.safeParse(tokens).data;
+  const lifetimeTokens = summary?.summary.lifetimeTokens;
+  const buckets = summary?.dailyUsageBuckets;
+  if (!usage && lifetimeTokens == null && !buckets) throw new Error('usage_unavailable');
+  return {
+    ...(usage && { usage }),
+    ...(lifetimeTokens != null && { lifetimeTokens }),
+    ...(buckets && {
+      activeDays: new Set(buckets.filter((day) => day.tokens > 0).map((day) => day.startDate)).size,
+    }),
+  };
 }
 
 async function fork(transport: Transport, cwd: string, threadId: string | null) {
@@ -70,11 +96,14 @@ export async function codexCommand(
   options: CodexProfile,
   cwd: string,
   threadId: string | null,
-  action: 'skills' | 'usage' | 'fork',
+  action: 'skills' | 'usage' | 'fork' | 'extensions',
   signal: AbortSignal,
 ): Promise<{
   skills?: { name: string; description: string }[];
+  extensions?: CodexExtensions;
   usage?: string;
+  lifetimeTokens?: number;
+  activeDays?: number;
   threadId?: string;
 }> {
   signal.throwIfAborted();
@@ -82,6 +111,8 @@ export async function codexCommand(
     executable: options.executable,
     cwd,
     personal: options.personal,
+    trustedRoot: options.trustedRoot,
+    validateTrust: options.validateTrust,
     env: options.env,
     controlled: true,
     timeoutMs: 12000,
@@ -92,18 +123,23 @@ export async function codexCommand(
     disconnected() {},
   });
   try {
-    await handshake(transport);
-    await inspectProfile(transport, cwd, options.personal);
+    await handshake(transport, action === 'extensions');
+    await inspectProfile(transport, cwd, options.personal, options.trustedRoot);
+    if (action === 'extensions') {
+      const extensions = await listExtensions(transport, cwd, options, signal);
+      signal.throwIfAborted();
+      return { extensions };
+    }
     if (action === 'skills') {
       const skills = await listSkills(transport, cwd, { ...options, signal });
       return {
         skills: Array.from(skills.values(), ({ name, description }) => ({
           name,
-          description: description.slice(0, 300),
+          description: options.trustedRoot ? '' : description.slice(0, 300),
         })),
       };
     }
-    if (action === 'usage') return { usage: await usage(transport) };
+    if (action === 'usage') return await usage(transport, signal);
     if (action === 'fork') return { threadId: await fork(transport, cwd, threadId) };
     throw new Error('unsupported_action');
   } finally {

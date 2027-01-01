@@ -1,7 +1,7 @@
 /**
  * @file 呈现引擎模型、工作台权限与工具范围。
- * @implementation 区分 Codex 原生权限、传统只读沙箱与纯文字引擎，展示分引擎文本限制与协商工具。
- * @updated 2027-01-01T20:45:00+08:00
+ * @implementation 区分 Codex 原生权限、传统只读沙箱与纯文字引擎，展示分引擎文本限制，工作台工具与原生扩展分开授权。
+ * @updated 2027-01-01T21:00:37+08:00
  */
 import { useId } from 'react';
 import { useUiTranslation } from '@/i18n';
@@ -66,9 +66,7 @@ export function EngineTools({ entry, mode }: { entry: InteropEngine; mode: 'read
     );
   return (
     <div className="flex flex-col gap-2">
-      <FieldDescription>
-        {t(entry.nativePolicy === 'codex' ? 'codexTools' : 'policy')}
-      </FieldDescription>
+      {entry.nativePolicy !== 'codex' && <FieldDescription>{t('policy')}</FieldDescription>}
       {entry.pluginReads === true && <FieldDescription>{t('plugins')}</FieldDescription>}
       {tools.length ? (
         <details>
@@ -80,7 +78,9 @@ export function EngineTools({ entry, mode }: { entry: InteropEngine; mode: 'read
           </ul>
         </details>
       ) : (
-        <FieldDescription>{t('none')}</FieldDescription>
+        <FieldDescription>
+          {t(entry.engine === 'codex' ? 'codexNoHostTools' : 'none')}
+        </FieldDescription>
       )}
     </div>
   );

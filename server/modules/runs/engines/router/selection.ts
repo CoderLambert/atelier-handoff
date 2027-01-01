@@ -1,7 +1,7 @@
 /**
  * @file 选择会话已绑定的执行引擎并拒绝不兼容的运行。
  * @implementation 旧会话保留 Claude 路径。外部引擎依赖显式工厂与持久绑定，模型名称不参与选择。
- * @updated 2027-01-01T19:34:27+08:00
+ * @updated 2027-01-01T20:10:00+08:00
  */
 import { AppError, type Run } from '#shared/types.js';
 import { resolveSessionEngine } from '#shared/sessions/interop/index.js';
@@ -94,6 +94,7 @@ export function validateOwner(
     current.mode !== run.mode ||
     current.config.model !== run.config.model ||
     current.config.codexAccess !== run.config.codexAccess ||
+    current.config.codexMode !== run.config.codexMode ||
     current.config.codexEffort !== run.config.codexEffort ||
     current.approvalMode !== run.approvalMode ||
     current.executor !== run.executor ||
