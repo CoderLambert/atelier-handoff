@@ -1,7 +1,7 @@
 /**
  * @file 验证桌面规划的编辑器、快照、评审及修订预览。
  * @implementation 使用真实 React、Lexical 和工作区面板验证窄栏输入布局、命令入口、草稿隔离及服务端规划和评审状态。
- * @updated 2027-01-01T02:14:35+08:00
+ * @updated 2027-01-01T18:02:00+08:00
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -280,28 +280,35 @@ test('Composer fits a short narrow pane and grows with the draft', async ({ page
     const voice = composer.getByRole('button', { name: '语音输入', exact: true });
     await editor.waitFor();
 
-    const measurements: Array<{ width: number; height: number; composer: number; editor: number }> =
-      [];
+    const more = composer.getByRole('button', { name: '更多输入操作', exact: true });
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+
+    const measurements: Array<{
+      width: number;
+      height: number;
+      expanded: number;
+      collapsed: number;
+      editor: number;
+    }> = [];
     const layouts = [
-      { width: 320, height: 720, maximum: 68 },
-      { width: 460, height: 768, maximum: 68 },
-      { width: 460, height: 850, maximum: 68 },
-      { width: 770, height: 851, maximum: 120 },
-      { width: 770, height: 900, maximum: 120 },
-      { width: 896, height: 1080, maximum: 123 },
+      { width: 320, height: 720, expandedMax: 104, collapsedMax: 68 },
+      { width: 460, height: 768, expandedMax: 104, collapsedMax: 68 },
+      { width: 460, height: 850, expandedMax: 104, collapsedMax: 68 },
+      { width: 770, height: 851, expandedMax: 158, collapsedMax: 120 },
+      { width: 770, height: 900, expandedMax: 158, collapsedMax: 120 },
+      { width: 896, height: 1080, expandedMax: 162, collapsedMax: 123 },
     ];
-    for (const { width, height, maximum } of layouts) {
+    for (const { width, height, expandedMax, collapsedMax } of layouts) {
       await page.setViewportSize({ width: height === 1080 ? 1920 : 1280, height });
       await page.locator('#app').evaluate((node, value) => {
         node.style.width = `${value}px`;
       }, width);
 
-      const box = await composer.boundingBox();
+      const expandedBox = await composer.boundingBox();
       const input = await editor.boundingBox();
-      if (!box || !input) throw new Error('Composer has no layout');
-      expect(box.height).toBeLessThanOrEqual(maximum);
+      if (!expandedBox || !input) throw new Error('Composer has no layout');
+      expect(expandedBox.height).toBeLessThanOrEqual(expandedMax);
       expect(input.width).toBeGreaterThan(85);
-      measurements.push({ width, height, composer: box.height, editor: input.width });
 
       for (const action of [launcher, mode, model, voice]) {
         const control = await action.boundingBox();
@@ -313,9 +320,25 @@ test('Composer fits a short narrow pane and grows with the draft', async ({ page
         } else {
           expect(control.y).toBeGreaterThanOrEqual(input.y + input.height);
         }
-        expect(control.x).toBeGreaterThanOrEqual(box.x);
-        expect(control.x + control.width).toBeLessThanOrEqual(box.x + box.width);
+        expect(control.x).toBeGreaterThanOrEqual(expandedBox.x);
+        expect(control.x + control.width).toBeLessThanOrEqual(expandedBox.x + expandedBox.width);
       }
+
+      await more.click();
+      await expect(more).toHaveAttribute('aria-expanded', 'false');
+      const collapsedBox = await composer.boundingBox();
+      if (!collapsedBox) throw new Error('Collapsed composer has no layout');
+      expect(collapsedBox.height).toBeLessThanOrEqual(collapsedMax);
+      await more.click();
+      await expect(more).toHaveAttribute('aria-expanded', 'true');
+
+      measurements.push({
+        width,
+        height,
+        expanded: expandedBox.height,
+        collapsed: collapsedBox.height,
+        editor: input.width,
+      });
     }
     await test.info().attach('composer-layout.json', {
       body: JSON.stringify(measurements),
@@ -333,8 +356,6 @@ test('Composer fits a short narrow pane and grows with the draft', async ({ page
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.keyboard.press('Escape');
 
-    const more = composer.getByRole('button', { name: '更多输入操作', exact: true });
-    await more.press('Enter');
     await expect(more).toHaveAttribute('aria-expanded', 'true');
     await expect(composer.getByRole('button', { name: '自动记忆', exact: true })).toBeVisible();
     const sideChat = composer.getByRole('button', { name: '侧边对话', exact: true });
@@ -342,6 +363,8 @@ test('Composer fits a short narrow pane and grows with the draft', async ({ page
     await expect(sideChat).toHaveAttribute('aria-pressed', 'true');
     await more.press('Enter');
     await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await more.press('Enter');
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
 
     const initial = (await composer.boundingBox())?.height ?? 0;
     await editor.fill('line one');
@@ -584,9 +607,12 @@ test('Plan stays server-authoritative through keyboard entry, failed send, feedb
 
     const composer = page.locator('.chat-composer');
     const moreActions = composer.getByRole('button', { name: '更多输入操作', exact: true });
-    await moreActions.click();
+    await expect(moreActions).toHaveAttribute('aria-expanded', 'true');
     await expect(composer.getByRole('button', { name: '上下文详情', exact: true })).toBeVisible();
     await moreActions.click();
+    await expect(moreActions).toHaveAttribute('aria-expanded', 'false');
+    await moreActions.click();
+    await expect(moreActions).toHaveAttribute('aria-expanded', 'true');
 
     await page.getByRole('textbox', { name: '反馈（可选）' }).fill('One risk to address');
     await page.getByRole('button', { name: '继续规划', exact: true }).click();
@@ -632,11 +658,14 @@ test('Plan stays server-authoritative through keyboard entry, failed send, feedb
       name: 'More composer actions',
       exact: true,
     });
-    await moreActionsEnglish.click();
+    await expect(moreActionsEnglish).toHaveAttribute('aria-expanded', 'true');
     await expect(
       composer.getByRole('button', { name: 'Context details', exact: true }),
     ).toBeVisible();
     await moreActionsEnglish.click();
+    await expect(moreActionsEnglish).toHaveAttribute('aria-expanded', 'false');
+    await moreActionsEnglish.click();
+    await expect(moreActionsEnglish).toHaveAttribute('aria-expanded', 'true');
 
     const old = page.getByRole('button', { name: 'Preview revision 1: Initial steps' });
     await old.focus();
