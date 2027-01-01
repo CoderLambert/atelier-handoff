@@ -1,7 +1,7 @@
 /**
  * @file Linux 发布包构建输入与运行时身份校验。
  * @implementation 校验 package.json、lockfile、Electron/Node/Shunt 二进制身份与许可，以及固定版本依赖闭包。
- * @updated 2026-12-29T18:46:00-08:00
+ * @updated 2027-01-01T18:15:00+08:00
  */
 import { open, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -24,36 +24,62 @@ import {
   type ValidatedInputs,
 } from './types.mjs';
 
-async function shuntInput(ctx: PackageContext): Promise<string> {
-  const explicit = process.env.ATELIER_BUILD_SHUNT;
+export interface ShuntResolutionOptions {
+  explicit?: string;
+  pathEnv?: string;
+  homeDir?: string;
+  expectedSha256?: string;
+  version?: string;
+}
+
+export async function resolvePinnedShunt(options: ShuntResolutionOptions = {}): Promise<{
+  path: string;
+  sha256: string;
+}> {
+  const expectedSha256 = options.expectedSha256 ?? SHUNT.sha256;
+  const version = options.version ?? SHUNT.version;
+  const explicit = options.explicit;
+  const homeDir = options.homeDir ?? homedir();
   const candidates = explicit
     ? [resolve(explicit)]
     : [
-        ...(ctx.environment.PATH ?? '')
+        ...(options.pathEnv ?? '')
           .split(delimiter)
           .filter(Boolean)
           .map((directory) => resolve(directory, 'shunt')),
-        join(homedir(), '.cargo/bin/shunt'),
+        join(homeDir, '.cargo/bin/shunt'),
+        join(homeDir, '.local/opt/atelier/current', SHUNT.path),
       ];
-  let binary: string | undefined;
+  const seen = new Set<string>();
+  const mismatches: Array<{ path: string; sha256: string }> = [];
+  let matched: { path: string; sha256: string } | undefined;
+
   for (const candidate of candidates) {
     if (!(await exists(candidate))) continue;
     const path = await realpath(candidate);
+    if (seen.has(path)) continue;
+    seen.add(path);
     const info = await stat(path);
     if (!info.isFile() || !(info.mode & 0o111)) continue;
-    binary = path;
-    break;
+    const sha256 = await hashFile(path);
+    if (sha256 === expectedSha256) {
+      matched = { path, sha256 };
+      break;
+    }
+    mismatches.push({ path, sha256 });
   }
-  if (!binary)
+  if (!matched) {
+    if (mismatches.length > 0) {
+      const checked = mismatches.map((item) => `${item.path} (got ${item.sha256})`).join('; ');
+      throw new Error(
+        `Shunt ${version} SHA-256 mismatch: expected ${expectedSha256}, checked ${checked}. Set ATELIER_BUILD_SHUNT (or .local/desktop-update.json buildShunt) to the pinned Linux x64 binary.`,
+      );
+    }
     throw new Error(
-      `Missing Shunt ${SHUNT.version} Linux x64 executable; set ATELIER_BUILD_SHUNT to the pinned binary, or install it on PATH or in ~/.cargo/bin/shunt.`,
+      `Missing Shunt ${version} Linux x64 executable; set ATELIER_BUILD_SHUNT (or .local/desktop-update.json buildShunt) to the pinned binary, or install it on PATH or in ~/.cargo/bin/shunt.`,
     );
-  const sha256 = await ctx.rememberInput(binary, 'shunt-identity');
-  if (sha256 !== SHUNT.sha256)
-    throw new Error(
-      `Shunt ${SHUNT.version} SHA-256 mismatch at ${binary}: expected ${SHUNT.sha256}, got ${sha256}. Set ATELIER_BUILD_SHUNT to the pinned Linux x64 binary.`,
-    );
-  const handle = await open(binary, 'r');
+  }
+  const handle = await open(matched.path, 'r');
   try {
     const header = Buffer.alloc(20);
     const { bytesRead } = await handle.read(header, 0, header.length, 0);
@@ -66,11 +92,24 @@ async function shuntInput(ctx: PackageContext): Promise<string> {
       ![2, 3].includes(header.readUInt16LE(16)) || // Executable or PIE
       header.readUInt16LE(18) !== 62 // AMD x86-64
     )
-      throw new Error(`Shunt must be a Linux x64 ELF executable: ${binary}`);
+      throw new Error(`Shunt must be a Linux x64 ELF executable: ${matched.path}`);
   } finally {
     await handle.close();
   }
-  return binary;
+  return matched;
+}
+
+async function shuntInput(ctx: PackageContext): Promise<string> {
+  const resolved = await resolvePinnedShunt({
+    explicit: process.env.ATELIER_BUILD_SHUNT,
+    pathEnv: ctx.environment.PATH,
+  });
+  const sha256 = await ctx.rememberInput(resolved.path, 'shunt-identity');
+  if (sha256 !== SHUNT.sha256)
+    throw new Error(
+      `Shunt ${SHUNT.version} SHA-256 changed while staging at ${resolved.path}: expected ${SHUNT.sha256}, got ${sha256}.`,
+    );
+  return resolved.path;
 }
 
 export async function validatePackageInputs(ctx: PackageContext): Promise<ValidatedInputs> {

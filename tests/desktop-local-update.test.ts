@@ -1,12 +1,13 @@
 /**
  * @file 验证本机更新的候选、正常退出和 SQLite 快照边界。
  * @implementation 用临时目录和真实 Unix socket 测试繁忙、重试、文件变更及历史校验，不操作日用安装。
- * @updated 2027-01-01T16:51:00+08:00
+ * @updated 2027-01-01T18:15:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { lstat, mkdir, mkdtemp, readlink, rm, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readlink, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -33,6 +34,7 @@ import {
   checkPreserved,
   controlDesktop,
 } from '../scripts/linux/local-update/runtime.mjs';
+import { resolvePinnedShunt } from '../scripts/linux/package/inputs.mjs';
 
 test('explicit plugin overlays allow source files and only the tracked client entry bundle', () => {
   const root = 'examples/plugins/code-explorer-ide/';
@@ -81,11 +83,13 @@ test(
     const config = {
       data: join(root, 'data'),
       profile: join(root, 'profile'),
+      buildShunt: join(root, 'pinned-shunt'),
       include: ['shared/models.ts'],
     };
     await writeState(path, config);
     const loaded = await loadLocalUpdateConfig(root);
     assert.deepEqual(loaded, config);
+    assert.equal(localUpdateOptions(loaded, {}).buildShunt, config.buildShunt);
     assert.deepEqual(localUpdateOptions(loaded, {}).include, config.include);
     assert.deepEqual(localUpdateOptions(loaded, { ref: 'HEAD' }).include, []);
     assert.deepEqual(localUpdateOptions(loaded, { include: ['package.json'] }).include, [
@@ -229,3 +233,72 @@ test('apply.mts bundles as standalone ESM without dynamic require errors and hol
   const reacquired = acquireLocalDataOwner(data);
   reacquired();
 });
+
+test(
+  'resolvePinnedShunt falls through mismatched PATH/cargo binaries to installed pinned ELF and fails closed on explicit mismatch',
+  { skip: process.platform !== 'linux' },
+  async (t) => {
+    const root = await fixture(t);
+    const pathBin = join(root, 'bin');
+    const cargoBin = join(root, '.cargo/bin');
+    const installedDir = join(root, '.local/opt/atelier/current/resources/shunt');
+    await mkdir(pathBin, { recursive: true });
+    await mkdir(cargoBin, { recursive: true });
+    await mkdir(installedDir, { recursive: true });
+
+    const elf64x64 = Buffer.alloc(24);
+    elf64x64[0] = 0x7f;
+    elf64x64[1] = 0x45;
+    elf64x64[2] = 0x4c;
+    elf64x64[3] = 0x46;
+    elf64x64[4] = 2; // ELF64
+    elf64x64[5] = 1; // Little endian
+    elf64x64[7] = 0; // System V ABI
+    elf64x64.writeUInt16LE(3, 16); // PIE executable
+    elf64x64.writeUInt16LE(62, 18); // x86-64
+    const expectedSha256 = createHash('sha256').update(elf64x64).digest('hex');
+
+    const pathShunt = join(pathBin, 'shunt');
+    const cargoShunt = join(cargoBin, 'shunt');
+    const installedShunt = join(installedDir, 'shunt');
+    await writeFile(pathShunt, 'other-path-build');
+    await writeFile(cargoShunt, 'other-cargo-build');
+    await writeFile(installedShunt, elf64x64);
+    await chmod(pathShunt, 0o755);
+    await chmod(cargoShunt, 0o755);
+    await chmod(installedShunt, 0o755);
+
+    const resolved = await resolvePinnedShunt({
+      pathEnv: pathBin,
+      homeDir: root,
+      expectedSha256,
+      version: '0.66.2',
+    });
+    assert.equal(resolved.path, installedShunt);
+    assert.equal(resolved.sha256, expectedSha256);
+
+    await assert.rejects(
+      resolvePinnedShunt({
+        explicit: cargoShunt,
+        pathEnv: pathBin,
+        homeDir: root,
+        expectedSha256,
+        version: '0.66.2',
+      }),
+      /SHA-256 mismatch/u,
+    );
+
+    const nonElf = join(root, 'not-elf');
+    const nonElfBytes = Buffer.from('#!/bin/sh\necho hi\n');
+    await writeFile(nonElf, nonElfBytes);
+    await chmod(nonElf, 0o755);
+    await assert.rejects(
+      resolvePinnedShunt({
+        explicit: nonElf,
+        expectedSha256: createHash('sha256').update(nonElfBytes).digest('hex'),
+        version: '0.66.2',
+      }),
+      /Linux x64 ELF executable/u,
+    );
+  },
+);
