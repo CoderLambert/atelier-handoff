@@ -1,7 +1,7 @@
 /**
  * @file 组合会话输入编辑器、补全、草稿上下文与发送操作。
  * @implementation 连接 Codex 原生命令、工具栏、上下文和输入反馈。外部引擎仅展示已接通的输入功能，保留原有草稿和停止操作。
- * @updated 2027-01-01T16:31:19+08:00
+ * @updated 2027-01-01T17:28:00+08:00
  */
 import { CodexCommands } from '../interop/codex-commands';
 import { composerTextLimit } from '@shared/sessions/message-quotes';
@@ -217,7 +217,7 @@ export function Composer(props: ComposerProps) {
             className="composer-editor"
             aria-labelledby={ctrl.scopedId('prompt-label')}
             maxLength={composerTextLimit}
-            initialText={commandInput.text}
+            initialText={commandInput.transient ? commandInput.text : draft.text}
             initialReferences={draft.composerReferences}
             highlightRange={commands ? planCommandSpan : undefined}
             disabled={ctrl.editorDisabled}

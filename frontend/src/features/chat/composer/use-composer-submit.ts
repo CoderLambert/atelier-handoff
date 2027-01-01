@@ -1,7 +1,7 @@
 /**
  * @file 封装会话输入提交编排逻辑（发送锁、顾问斜杠命令、插件命令、临时规划命令与草稿校验）。
  * @implementation 从 composer.tsx 抽离，避免与编辑器视图及扩展选择器耦合。
- * @updated 2026-12-27T04:04:00-06:00
+ * @updated 2027-01-01T17:28:00+08:00
  */
 import type { RefObject } from 'react';
 import type { Draft } from '@shared/types';
@@ -58,7 +58,8 @@ export function useComposerSubmit({
   handlePluginSlashSubmit,
 }: UseComposerSubmitInput) {
   return async function submit(insertIntoRunId?: string) {
-    const text = input?.getSnapshot().text ?? commandInput.text;
+    const text =
+      input?.getSnapshot().text ?? (commandInput.transient ? commandInput.text : getDraft().text);
     const ready =
       canSendMessage && !nativeConflict && !pendingOperations.current && !sendLock.current;
     const runSend = async () => {

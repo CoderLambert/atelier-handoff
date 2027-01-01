@@ -1,7 +1,7 @@
 /**
  * @file 在输入工具栏选择自动记忆的停用范围、管理个人偏好、项目学习、任务经验、知识整理和历史回忆。
  * @implementation 复用宿主单选菜单，区分单轮草稿和创建时固定的会话策略，按需加载记忆工具窗口并在切换项目时清理。
- * @updated 2027-01-01T02:25:00+08:00
+ * @updated 2027-01-01T17:58:00+08:00
  */
 import { lazy, Suspense, useRef, useState } from 'react';
 import { BookX, BrainCog } from 'lucide-react';
@@ -72,7 +72,8 @@ function ProjectMemoryMenu({
               ref={trigger}
               type="button"
               variant="ghost"
-              size="icon-sm"
+              size="icon-xs"
+              className="composer-action-btn"
               aria-label={label}
               disabled={disabled}
             >

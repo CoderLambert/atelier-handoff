@@ -97,6 +97,13 @@ export function runUiSelfTest(): void {
     ).length,
     0,
   );
+  assert.equal(
+    checkCss(
+      '.composer-box .composer-editor:focus, .composer-box .composer-editor:focus-visible { outline: 0; } .composer-box:focus-within { border-color: var(--ui-ring); }',
+      'feature.css',
+    ).length,
+    0,
+  );
 
   // Plugin control checks: select/radio/visible file are hard errors; checkbox/textarea are plugin-ratcheted
   const pluginViolations = checkPluginControls(

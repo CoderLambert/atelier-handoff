@@ -1,7 +1,7 @@
 /**
- * @file 验证共享增强控件在独立受控表单中的交互。
- * @implementation 通过 Playwright component project 与可控制的模型回执验证竞态保护、取消、撤销与焦点恢复。
- * @updated 2026-12-30T23:59:00+08:00
+ * @file 验证共享增强控件在独立受控表单与外部草稿订阅模式中的交互。
+ * @implementation 通过 Playwright component project 与可控制的模型回执验证竞态保护、取消、撤销、焦点恢复及外部订阅无逐字重渲染边界。
+ * @updated 2027-01-01T17:30:00+08:00
  */
 import { EventEmitter, once } from 'node:events';
 import { expect, test } from '#e2e/component-fixtures.js';
@@ -159,6 +159,149 @@ test('a standalone form can enhance, undo, cancel and reject stale responses', a
     await draft.fill('enhanced again');
     expect(await undo.count()).toBe(0);
     expect(await draft.inputValue()).toBe('enhanced again');
+    expect(mounted.pageErrors).toEqual([]);
+  } finally {
+    await mounted.close();
+  }
+});
+
+const EXTERNAL_STORE_ENTRY_CODE = `
+  import React, { useLayoutEffect, useRef } from 'react';
+  import { createRoot } from 'react-dom/client';
+  import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+  import { TooltipProvider } from '@components/ui/tooltip';
+  import { TextEnhanceAction } from '@features/text-enhancement/text-enhance-action';
+  import { useTextEnhancement } from '@features/text-enhancement/use-text-enhancement';
+
+  let externalText = '';
+  const listeners = new Set();
+  const getText = () => externalText;
+  const subscribeText = (notify) => {
+    listeners.add(notify);
+    return () => listeners.delete(notify);
+  };
+  function writeExternal(next) {
+    if (externalText === next) return;
+    externalText = next;
+    for (const listener of listeners) listener();
+  }
+
+  function ExternalForm() {
+    const inputRef = useRef(null);
+    const renders = useRef(0);
+    const action = useTextEnhancement({
+      target: 'external-session',
+      kind: 'instruction',
+      getText,
+      subscribeText,
+      onReplace(expected, replacement) {
+        if (externalText !== expected) return false;
+        writeExternal(replacement);
+        return true;
+      },
+    });
+    useLayoutEffect(() => {
+      renders.current += 1;
+      document.body.dataset.renders = String(renders.current);
+    });
+    useLayoutEffect(() => {
+      const sync = () => {
+        if (inputRef.current && inputRef.current.value !== externalText) {
+          inputRef.current.value = externalText;
+        }
+      };
+      sync();
+      return subscribeText(sync);
+    }, []);
+    return (
+      <div>
+        <textarea
+          ref={inputRef}
+          aria-label="External draft"
+          defaultValue=""
+          onChange={(event) => writeExternal(event.target.value)}
+        />
+        <TextEnhanceAction action={action} />
+        <button type="button" onClick={() => writeExternal('external override')}>
+          External override
+        </button>
+        <button type="button" onClick={() => writeExternal('enhanced external 2')}>
+          Restore text
+        </button>
+      </div>
+    );
+  }
+
+  createRoot(document.getElementById('app')).render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TooltipProvider>
+        <ExternalForm />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+`;
+
+test('an external draft store updates enhance and undo availability without per-keystroke rerenders', async ({
+  page,
+}) => {
+  await page.route('**/api/bootstrap', (route) =>
+    route.fulfill({ json: { csrfToken: 'fixture' } }),
+  );
+  let replyText = 'enhanced external 1';
+  await page.route('**/api/text-enhancements', async (route) => {
+    await route.fulfill({ json: { text: replyText } });
+  });
+
+  const mounted = await mountComponentBundle(page, {
+    htmlLang: 'zh-CN',
+    entryCode: EXTERNAL_STORE_ENTRY_CODE,
+  });
+
+  try {
+    const draft = page.getByRole('textbox', { name: 'External draft' });
+    const enhance = page.getByRole('button', { name: '增强提示词', exact: true });
+    const undo = page.getByRole('button', { name: '撤销增强', exact: true });
+
+    await expect(enhance).toBeDisabled();
+
+    await draft.fill('   ');
+    await expect(enhance).toBeDisabled();
+
+    await draft.fill('a');
+    await expect(enhance).toBeEnabled();
+
+    const rendersAfterFirstChar = await page.evaluate(() => Number(document.body.dataset.renders));
+    await draft.fill('ab');
+    await draft.fill('abc');
+    await draft.fill('abcd');
+    await expect(enhance).toBeEnabled();
+    const rendersAfterTyping = await page.evaluate(() => Number(document.body.dataset.renders));
+    expect(rendersAfterTyping).toBe(rendersAfterFirstChar);
+
+    await enhance.click();
+    await expect(undo).toBeVisible();
+    await expect(draft).toHaveValue('enhanced external 1');
+
+    await undo.click();
+    await expect(undo).toBeHidden();
+    await expect(draft).toHaveValue('abcd');
+    await expect(enhance).toBeEnabled();
+
+    replyText = 'enhanced external 2';
+    await enhance.click();
+    await expect(undo).toBeVisible();
+    await expect(draft).toHaveValue('enhanced external 2');
+
+    await page.getByRole('button', { name: 'External override' }).click();
+    await expect(undo).toBeHidden();
+    await expect(draft).toHaveValue('external override');
+
+    await page.getByRole('button', { name: 'Restore text' }).click();
+    await expect(draft).toHaveValue('enhanced external 2');
+    await expect(undo).toHaveCount(0);
+
+    await draft.fill('');
+    await expect(enhance).toBeDisabled();
     expect(mounted.pageErrors).toEqual([]);
   } finally {
     await mounted.close();

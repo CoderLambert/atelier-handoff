@@ -1,10 +1,12 @@
 /**
  * @file 区分桌面会话命令（/plan、/compact）的临时输入与会话草稿。
- * @implementation 切换模式、压缩上下文或提交规划命令不会覆盖当前草稿；外部草稿变化使旧覆盖失效，且回删普通斜杠输入（如 `/u` -> `/` -> ``）不会将旧斜杠文本误当作待恢复草稿。
- * @updated 2026-12-10T08:35:00-08:00
+ * @implementation 切换模式、压缩上下文或提交规划命令不会覆盖当前草稿；通过 useSyncExternalStore 窄化订阅草稿状态，兼容 React Compiler 且避免普通输入触发重渲染。
+ * @updated 2027-01-01T17:28:00+08:00
  */
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { isTransientCommandText, parseComposerCommand } from '../commands/model';
+
+const noopSubscribe = () => () => {};
 
 export interface ComposerCommandOverride {
   text: string;
@@ -46,16 +48,29 @@ export function useComposerCommandInput(
   getDraftText: () => string,
   enabled: boolean,
   writeDraft: (text: string) => void,
+  subscribeDraft?: (notify: () => void) => () => void,
 ) {
   const [override, setOverride] = useState<ComposerCommandOverride>();
-  const draftText = getDraftText();
-  const slashOverride = enabled && override?.previousDraft === draftText ? override : undefined;
-  const text = slashOverride?.text ?? draftText;
+  const subscribe = subscribeDraft ?? noopSubscribe;
+  const overrideMatchesDraft = useSyncExternalStore(subscribe, () =>
+    Boolean(enabled && override && override.previousDraft === getDraftText()),
+  );
+  const slashOverride = overrideMatchesDraft ? override : undefined;
+  const draftCommandText = useSyncExternalStore(subscribe, () => {
+    if (!enabled || slashOverride) return null;
+    const value = getDraftText();
+    return parseComposerCommand(value) ? value : null;
+  });
+  const text = slashOverride?.text ?? draftCommandText ?? '';
   const resolve = (value: string) => (enabled ? parseComposerCommand(value) : null);
 
   return {
     text,
-    command: resolve(text),
+    command: slashOverride
+      ? resolve(slashOverride.text)
+      : draftCommandText !== null
+        ? resolve(draftCommandText)
+        : null,
     resolve,
     transient: Boolean(slashOverride),
     pickedPlan: slashOverride?.pickedPlan === true,

@@ -1,7 +1,7 @@
 /**
- * @file 组合会话输入编辑器底部工具栏（左侧命令/增强/顾问入口与右侧模式/模型/语音/发送控件）。
- * @implementation 按会话引擎组合模型与权限控件，延迟加载引擎选择器并保持发送、停止与紧凑布局。
- * @updated 2027-01-01T09:44:43+08:00
+ * @file 组合会话输入编辑器底部工具栏（顶部默认展开的快捷操作与底部命令/模式/模型/语音/发送控件）。
+ * @implementation 默认展开顶部快捷操作栏并支持按需收起，按会话引擎组合模型与权限控件，延迟加载引擎选择器并保持发送、停止与紧凑布局。
+ * @updated 2027-01-01T17:58:00+08:00
  */
 import {
   lazy,
@@ -123,7 +123,7 @@ export function ComposerToolbar({
   insertRunId,
 }: ComposerToolbarProps) {
   const { t } = useUiTranslation('chat');
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(true);
   const moreId = scopedId('composer-more-actions');
 
   return (
@@ -156,6 +156,7 @@ export function ComposerToolbar({
               type="button"
               size="icon-sm"
               variant="ghost"
+              className="composer-more-toggle"
               aria-label={t('composer.moreActions')}
               aria-controls={moreId}
               aria-expanded={moreOpen}
@@ -166,7 +167,7 @@ export function ComposerToolbar({
           </AppTooltip>
         )}
       </div>
-      <div id={moreId} className="composer-more-actions" hidden={!moreOpen}>
+      <div id={moreId} className="composer-more-actions" hidden={!moreOpen || external}>
         {workspaceFree ? (
           <span className="px-2 text-xs text-muted-foreground">
             {t('composer.workspaceFreeReadonly')}

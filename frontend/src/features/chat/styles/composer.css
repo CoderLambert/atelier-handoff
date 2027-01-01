@@ -1,7 +1,7 @@
 /**
  * @file 聊天输入框、模式切换、会话提案与内联引用样式。
  * @implementation 定义会话底部留白、可增长编辑器、聚焦边界、模式和内联引用样式。
- * @updated 2027-01-01T02:14:35+08:00
+ * @updated 2027-01-01T17:58:00+08:00
  */
 .chat-composer.composer {
   position: relative;
@@ -211,12 +211,14 @@
   position: relative;
   margin: 0 auto;
   max-width: var(--chat-content-max-width);
-  padding: 10px 11px 8px;
-  border: 1px solid color-mix(in srgb, var(--ui-border) 90%, transparent);
-  border-radius: 14px;
+  padding: 8px 12px 8px;
+  border: 1px solid color-mix(in srgb, var(--ui-border) 88%, transparent);
+  border-radius: 16px;
   background: var(--ui-card);
   color: var(--ui-card-foreground);
-  box-shadow: 0 2px 12px var(--ui-shadow);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--ui-shadow) 70%, transparent),
+    0 6px 20px -10px var(--ui-shadow);
   transition:
     border-color var(--motion-feedback) ease,
     box-shadow var(--motion-feedback) ease;
@@ -228,11 +230,19 @@
   border-color: var(--ui-input);
 }
 
+@media (hover: hover) {
+  .chat-composer .composer-box:hover:not(:focus-within) {
+    border-color: color-mix(in srgb, var(--ui-ring) 34%, var(--ui-border));
+  }
+}
+
 .chat-composer .composer-box:focus-within,
 .chat-composer[data-file-drag='true'] .composer-box {
   outline: 0;
-  border-color: var(--ui-ring);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ui-ring) 16%, transparent);
+  border-color: color-mix(in srgb, var(--ui-ring) 76%, var(--ui-border));
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--ui-ring) 14%, transparent),
+    0 4px 16px -8px var(--ui-shadow);
 }
 
 .chat-composer .composer-label:not(.sr-only) {
@@ -260,11 +270,11 @@
   overflow-wrap: anywhere;
   overflow-y: auto;
   border: 0;
-  padding: 0 4px;
+  padding: 2px 6px;
   background: transparent;
   color: var(--ui-card-foreground);
   font-size: var(--text-base);
-  line-height: 23px;
+  line-height: 1.55;
 }
 
 .chat-composer .composer-editor p {
@@ -281,7 +291,7 @@
   height: 28px;
   padding: 0 9px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--ui-muted-foreground);
   box-shadow: none;
@@ -315,7 +325,7 @@
   height: 28px;
   padding: 0 9px;
   border: 1px solid color-mix(in srgb, var(--ui-warning) 26%, transparent);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: var(--ui-warning-soft);
   color: var(--ui-warning);
   font-size: var(--text-xs);
@@ -433,15 +443,20 @@
   background: var(--ui-destructive);
 }
 
-.chat-composer .composer-editor[data-empty='true']:not(:focus-within)::before {
+.chat-composer .composer-editor[data-empty='true']::before {
   position: absolute;
-  inset-inline: 4px;
+  inset-inline: 6px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   content: attr(data-placeholder);
-  color: var(--ui-muted-foreground);
+  color: color-mix(in srgb, var(--ui-muted-foreground) 80%, transparent);
   pointer-events: none;
+  transition: opacity var(--motion-feedback) ease;
+}
+
+.chat-composer .composer-editor[data-empty='true']:focus-within::before {
+  opacity: 0.62;
 }
 
 .composer-inline-reference {
@@ -537,15 +552,10 @@
   text-underline-offset: 0.22em;
 }
 
-.chat-composer .composer-editor:focus {
+.chat-composer .composer-box .composer-editor:focus,
+.chat-composer .composer-box .composer-editor:focus-visible {
   outline: 0;
   box-shadow: none;
-}
-
-.chat-composer .composer-editor:focus-visible {
-  outline: 0;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-ring) 35%, transparent);
-  border-radius: 4px;
 }
 
 .chat-composer .composer-editor[aria-disabled='true'] {
@@ -707,6 +717,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .chat-composer .composer-box,
+  .chat-composer .composer-editor[data-empty='true']::before,
   .chat-composer .composer-quote,
   .chat-composer .context-usage-trigger {
     transition: none;
@@ -719,12 +731,13 @@
   }
 
   .chat-composer .composer-box {
-    padding-block: 9px;
-    border-radius: 12px;
+    padding: 7px 11px;
+    border-radius: 14px;
   }
 
   .chat-composer .composer-editor {
     align-self: center;
-    min-height: 23px;
+    min-height: 24px;
+    padding: 1px 6px;
   }
 }
