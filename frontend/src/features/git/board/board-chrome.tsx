@@ -1,7 +1,7 @@
 /**
  * @file 提供 GitBoard 顶部文件标签栏、操作工具条与新建开发会话对话框。
- * @implementation 在标题行用分支名标识当前工作树，组合 PR、远端同步与刷新，保留文件标签和创建会话的焦点恢复。
- * @updated 2027-01-01T00:54:00+08:00
+ * @implementation 复用工作树选择器支持正常工具栏和目标失效后的重选，保留文件标签和创建会话的焦点恢复。
+ * @updated 2027-01-01T16:50:00+08:00
  */
 import { useState, type RefObject } from 'react';
 import { Check, ChevronDown, FileCode2, GitBranch, RefreshCw, X } from 'lucide-react';
@@ -184,6 +184,75 @@ export function GitBoardOpenFilesMenu({
   );
 }
 
+function GitBoardTreeSelect({
+  tree,
+  trees,
+  selectTree,
+  busy,
+}: {
+  tree?: GitWorktree;
+  trees: readonly GitWorktree[];
+  selectTree: (id: string) => void;
+  busy: boolean;
+}) {
+  const { t } = useUiTranslation('git');
+  const branchName = tree?.branch ?? t('worktree.detached');
+  return (
+    <Select disabled={busy} value={tree?.id ?? ''} onValueChange={selectTree}>
+      <AppTooltip
+        content={tree ? t('worktree.currentBranch', { branch: branchName }) : t('worktree.select')}
+      >
+        <SelectTrigger
+          className="git-tree-select min-w-0 border-transparent bg-transparent px-1 text-muted-foreground"
+          size="sm"
+          aria-label={t('worktree.select')}
+        >
+          <GitBranch aria-hidden="true" />
+          {tree ? (
+            <SelectValue>
+              <GitBranchName name={branchName} />
+            </SelectValue>
+          ) : (
+            <SelectValue placeholder={t('worktree.select')} />
+          )}
+        </SelectTrigger>
+      </AppTooltip>
+      <SelectContent position="popper" className="max-w-[min(80vw,540px)]">
+        {trees
+          .filter((item) => item.scope !== 'external')
+          .map((item) => (
+            <SelectItem value={item.id} key={item.id}>
+              {item.scope === 'project' ? t('scope.project') + ' · ' : ''}
+              {item.branch ?? t('worktree.detached')}
+            </SelectItem>
+          ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function GitBoardUnavailableTree({
+  trees,
+  selectTree,
+  busy,
+}: {
+  trees: readonly GitWorktree[];
+  selectTree: (id: string) => void;
+  busy: boolean;
+}) {
+  const { t } = useUiTranslation('git');
+  return (
+    <div className="git-feedback" role="alert">
+      <p>{t('worktree.notReady')}</p>
+      <GitBoardTreeSelect
+        trees={trees.filter((item) => item.state === 'ready')}
+        selectTree={selectTree}
+        busy={busy}
+      />
+    </div>
+  );
+}
+
 export function GitBoardActionsToolbar({
   projectId,
   data,
@@ -222,30 +291,12 @@ export function GitBoardActionsToolbar({
   return (
     <div className="git-board-toolbar">
       {data && tree && tab !== 'worktrees' ? (
-        <Select disabled={busy} value={tree.id} onValueChange={selectTree}>
-          <AppTooltip content={t('worktree.currentBranch', { branch: branchName })}>
-            <SelectTrigger
-              className="git-tree-select min-w-0 border-transparent bg-transparent px-1 text-muted-foreground"
-              size="sm"
-              aria-label={t('worktree.select')}
-            >
-              <GitBranch aria-hidden="true" />
-              <SelectValue>
-                <GitBranchName name={branchName} />
-              </SelectValue>
-            </SelectTrigger>
-          </AppTooltip>
-          <SelectContent position="popper" className="max-w-[min(80vw,540px)]">
-            {data.worktrees
-              .filter((item) => item.scope !== 'external')
-              .map((item) => (
-                <SelectItem value={item.id} key={item.id}>
-                  {item.scope === 'project' ? t('scope.project') + ' · ' : ''}
-                  {item.branch ?? t('worktree.detached')}
-                </SelectItem>
-              ))}
-          </SelectContent>
-        </Select>
+        <GitBoardTreeSelect
+          tree={tree}
+          trees={data.worktrees}
+          selectTree={selectTree}
+          busy={busy}
+        />
       ) : tree ? (
         <AppTooltip content={t('worktree.currentBranch', { branch: branchName })}>
           <span className="git-tree-select flex items-center gap-2 text-sm text-muted-foreground">

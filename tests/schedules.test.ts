@@ -1,9 +1,10 @@
 /**
  * @file 测试定时任务时间计算、调度器补跑/防重/并发公平、高权限审批与 HTTP 接口闭环。
  * @implementation 使用隔离临时目录、真实 SQLite 迁移 v12、注入假时钟与替身 runner 验证核心不变量。
- * @updated 2026-11-27T13:38:00+08:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
 import { dropChannelSchema } from './fixtures/downgrade-v11.js';
+import { removeTranscriptSchema } from './fixtures/legacy-workbench-database.js';
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
@@ -1132,6 +1133,7 @@ test('migrations v13 & v14: advances user_version cleanly on reopen and self-hea
     );
     assert.equal(v1, LATEST_SCHEMA_VERSION);
     // Simulate a user DB that previously ran v13 columns while stuck at user_version=12
+    removeTranscriptSchema(first.db);
     first.db.exec(
       dropChannelSchema +
         'DROP TABLE telegram_updates; DROP TABLE side_chats; PRAGMA user_version=12;',

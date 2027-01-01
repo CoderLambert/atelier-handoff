@@ -1,7 +1,7 @@
 /**
  * @file 将新运行的权威顺序投影为对话行。
- * @implementation 保留原消息身份、思考片段及 UTF-16 文本区间，过滤历史 SDK 重试通知，只合并相邻的只读工具展示组。
- * @updated 2027-01-01T02:14:35+08:00
+ * @implementation 保留原消息、思考和 UTF-16 文本区间，按历史页边界生成可稳定锚定的相邻只读组。
+ * @updated 2027-01-01T13:39:00+08:00
  */
 import type { Message, Permission, Run, ToolCall } from '@shared/types';
 import { RENDER_UI_TOOL_NAME } from '@shared/ui-catalog';
@@ -49,6 +49,7 @@ export function orderedTranscriptRows(
   messages: readonly Message[],
   tools: readonly ToolCall[],
   permissions: readonly Permission[] = [],
+  maxReadBatchSize = Infinity,
 ): TranscriptRow[] {
   const rows: TranscriptRow[] = [];
   for (const message of messages) {
@@ -148,10 +149,20 @@ export function orderedTranscriptRows(
       row.kind === 'tool' &&
       canGroup(row.tools[0]) &&
       previous?.kind === 'tool' &&
+      previous.tools.length < maxReadBatchSize &&
+      Math.floor(previous.order / maxReadBatchSize) === Math.floor(row.order / maxReadBatchSize) &&
       canGroup(previous.tools[0])
     )
       previous.tools.push(...row.tools);
     else grouped.push(row);
   }
-  return grouped;
+  return Number.isFinite(maxReadBatchSize)
+    ? grouped.map((row) => {
+        if (row.kind !== 'tool' || !canGroup(row.tools[0])) return row;
+        // The last tool in each order bucket survives when a page prepends the
+        // first part of a batch. Key that group by this unaffected boundary.
+        const last = row.tools.at(-1);
+        return last ? { ...row, key: `read-group:${last.id}` } : row;
+      })
+    : grouped;
 }

@@ -1,7 +1,7 @@
 /**
  * @file 提供指定原生 Bash 命令的后台和停止操作。
- * @implementation 绑定运行及工具身份，成功或冲突后刷新原会话和执行轨迹。
- * @updated 2026-12-14T05:25:00-08:00
+ * @implementation 绑定运行及工具身份，成功或冲突后刷新原会话和执行轨迹。写后同步失效完整快照及当前会话的窗口资料。
+ * @updated 2027-01-01T13:42:28+08:00
  */
 import {
   mutationOptions,
@@ -33,7 +33,7 @@ function controlBashOptions(
     retry: false,
     onSettled: async () => {
       await Promise.all([
-        client.invalidateQueries({ queryKey: sessionKeys.snapshot(tool.sessionId), exact: true }),
+        client.invalidateQueries({ queryKey: sessionKeys.snapshot(tool.sessionId) }),
         client.invalidateQueries({ queryKey: runKeys.trace(tool.runId), exact: true }),
       ]);
     },

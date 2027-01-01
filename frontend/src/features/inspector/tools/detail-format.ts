@@ -1,8 +1,9 @@
 /**
  * @file 将已记录工具参数和回执转换为工具详情展示数据。
  * @implementation 从参数和回执提取摘要、输出与日志字段，识别 Read 图片，并依据原生 Bash 执行阶段生成状态与提示。
- * @updated 2026-12-01T18:10:00-08:00
+ * @updated 2027-01-01T14:00:00+08:00
  */
+import { transcriptToolBinding } from '@/use-query/sessions/transcript-receipt';
 import { getTranslator } from '@/i18n';
 import type { ToolCall } from '@shared/types';
 import { toolOutputFilename } from '@shared/tools/tool-output-download';
@@ -403,7 +404,7 @@ export function toolOutputPresentation(tool: ToolCall): ToolOutputPresentation {
 }
 
 export function toolDisplayStatus(tool: ToolCall, output: ToolOutputView): string {
-  const phase = tool.bashExecution?.phase;
+  const phase = transcriptToolBinding(tool)?.entry.bashPhase ?? tool.bashExecution?.phase;
   if (phase === 'unknown' || phase === 'stopped') return phase;
   if (tool.status === 'running' && (phase === 'background' || phase === 'stopping')) return phase;
   if (tool.status === 'denied' || tool.status === 'canceled') return tool.status;

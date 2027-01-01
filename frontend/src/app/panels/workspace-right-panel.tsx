@@ -1,7 +1,7 @@
 /**
  * @file 装配工作区右侧面板槽位的具体内容视图。
- * @implementation 按优先级装配 Git（含无损切 Tab 序号）、定时任务、方案预览和路由面板，传入各面板的布局和操作。
- * @updated 2026-12-22T13:12:00-08:00
+ * @implementation 装配 Git、定时任务、方案预览和路由面板，分屏模式下校验 Git 项目并传递工作树选择。
+ * @updated 2027-01-01T16:50:00+08:00
  */
 import type { ReactNode } from 'react';
 import type { Snapshot } from '@/api/types';
@@ -23,6 +23,7 @@ export function WorkspaceRightPanel({
   activeProject,
   projects,
   isGitEnabledForProject,
+  gitTargetLocked = false,
   sessions,
   canQuoteGit,
   onQuoteGitCode,
@@ -40,6 +41,7 @@ export function WorkspaceRightPanel({
   activeProject?: Project;
   projects: readonly Project[];
   isGitEnabledForProject?: (projectId: string) => boolean;
+  gitTargetLocked?: boolean;
   sessions: readonly Session[];
   canQuoteGit?: boolean;
   onQuoteGitCode?: GitPanelProps['board']['onQuoteCode'];
@@ -54,6 +56,12 @@ export function WorkspaceRightPanel({
 }) {
   if (panel.gitBoard) {
     const board = panel.gitBoard;
+    const allowedProjects = isGitEnabledForProject
+      ? projects.filter((item) => isGitEnabledForProject(item.id))
+      : projects;
+    const project = gitTargetLocked
+      ? allowedProjects.find((item) => item.id === board.project?.id && item.available)
+      : board.project;
     return (
       <PanelHost
         definition={panels.git}
@@ -62,14 +70,14 @@ export function WorkspaceRightPanel({
           visible: true,
           ...panelActions,
           board: {
-            project: board.project,
+            project,
             activeProject,
-            projects: isGitEnabledForProject
-              ? projects.filter((item) => isGitEnabledForProject(item.id))
-              : projects,
+            projects: allowedProjects,
             selectionId: board.selectionId,
             onSelect: (project) => panel.selectGit(board.selectionId, project),
             initialTree: board.tree,
+            lockTree: gitTargetLocked,
+            onTreeSelection: (tree) => panel.selectGitTree(board.selectionId, tree),
             initialTab: board.tab,
             tabRequestSeq: board.tabRequestSeq,
             fileRequest: board.fileRequest,

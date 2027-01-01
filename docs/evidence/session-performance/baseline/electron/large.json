@@ -1,0 +1,871 @@
+{
+  "status": "failed",
+  "options": {
+    "profile": "large",
+    "activity": 1,
+    "visible": 1,
+    "mode": "single",
+    "cadence": "regular",
+    "engine": "electron",
+    "stress": true,
+    "git-project": false
+  },
+  "failure": {
+    "stage": "cold-open",
+    "reason": "page.waitForFunction: Timeout 15000ms exceeded."
+  },
+  "progress": {
+    "stage": "open-and-quiet",
+    "views": [
+      {
+        "stage": "cold-open",
+        "completed": [],
+        "samples": {}
+      }
+    ],
+    "failure": {
+      "view": 1,
+      "stage": "cold-open"
+    }
+  },
+  "processUsage": {
+    "available": true,
+    "intervalMs": 2000,
+    "maxSamples": 360,
+    "limits": {
+      "processesPerSample": 256,
+      "threadsPerSample": 2048
+    },
+    "units": {
+      "clock": "unix milliseconds",
+      "memory": "bytes",
+      "cpuAndPressure": "percent"
+    },
+    "notes": [
+      "Host CPU and memory pressure come from Linux procfs. Missing counters are null.",
+      "Process CPU is the share of total host CPU capacity between samples. Fresh or exited processes can lack a CPU delta.",
+      "Tree RSS adds resident sets by process role and can count shared pages more than once.",
+      "Only the sampler process and descendants found at each sample are included."
+    ],
+    "samples": [
+      {
+        "epochMs": 1798744915335.4167,
+        "collectionMs": 0.8650140000000306,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 28994785280,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": null
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 157655040,
+            "cpuPercentOfHost": null,
+            "cpuProcessesTracked": 0
+          }
+        }
+      },
+      {
+        "epochMs": 1798744917341.4902,
+        "collectionMs": 11.239192999999887,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 27525353472,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": 61.941796287004514
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 159764480,
+            "cpuPercentOfHost": 0.15052684395383845,
+            "cpuProcessesTracked": 1
+          },
+          "browser": {
+            "count": 1,
+            "rssBytes": 165539840,
+            "cpuPercentOfHost": null,
+            "cpuProcessesTracked": 0
+          },
+          "zygote": {
+            "count": 2,
+            "rssBytes": 126038016,
+            "cpuPercentOfHost": null,
+            "cpuProcessesTracked": 0
+          },
+          "runtime": {
+            "count": 1,
+            "rssBytes": 326815744,
+            "cpuPercentOfHost": null,
+            "cpuProcessesTracked": 0
+          },
+          "utility": {
+            "count": 1,
+            "rssBytes": 83247104,
+            "cpuPercentOfHost": null,
+            "cpuProcessesTracked": 0
+          },
+          "gpu": {
+            "count": 1,
+            "rssBytes": 62337024,
+            "cpuPercentOfHost": null,
+            "cpuProcessesTracked": 0
+          },
+          "renderer": {
+            "count": 1,
+            "rssBytes": 61693952,
+            "cpuPercentOfHost": null,
+            "cpuProcessesTracked": 0
+          }
+        }
+      },
+      {
+        "epochMs": 1798744919341.138,
+        "collectionMs": 3.4527939999998125,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 25405898752,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": 97.19859929964983
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 171180032,
+            "cpuPercentOfHost": 1.1255627813906954,
+            "cpuProcessesTracked": 1
+          },
+          "browser": {
+            "count": 1,
+            "rssBytes": 206995456,
+            "cpuPercentOfHost": 1.4007003501750876,
+            "cpuProcessesTracked": 1
+          },
+          "zygote": {
+            "count": 2,
+            "rssBytes": 126099456,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 2
+          },
+          "runtime": {
+            "count": 1,
+            "rssBytes": 338374656,
+            "cpuPercentOfHost": 1.8759379689844922,
+            "cpuProcessesTracked": 1
+          },
+          "utility": {
+            "count": 1,
+            "rssBytes": 102146048,
+            "cpuPercentOfHost": 0.575287643821911,
+            "cpuProcessesTracked": 1
+          },
+          "gpu": {
+            "count": 1,
+            "rssBytes": 72921088,
+            "cpuPercentOfHost": 0.0750375187593797,
+            "cpuProcessesTracked": 1
+          },
+          "renderer": {
+            "count": 1,
+            "rssBytes": 192180224,
+            "cpuPercentOfHost": null,
+            "cpuProcessesTracked": 0
+          }
+        }
+      },
+      {
+        "epochMs": 1798744921342.253,
+        "collectionMs": 1.7414239999998244,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 24753840128,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": 95.32149111833876
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 172593152,
+            "cpuPercentOfHost": 0.725544158118589,
+            "cpuProcessesTracked": 1
+          },
+          "browser": {
+            "count": 1,
+            "rssBytes": 204185600,
+            "cpuPercentOfHost": 0.9757317988491369,
+            "cpuProcessesTracked": 1
+          },
+          "zygote": {
+            "count": 2,
+            "rssBytes": 126099456,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 2
+          },
+          "runtime": {
+            "count": 1,
+            "rssBytes": 345276416,
+            "cpuPercentOfHost": 1.0507880910683012,
+            "cpuProcessesTracked": 1
+          },
+          "utility": {
+            "count": 1,
+            "rssBytes": 103088128,
+            "cpuPercentOfHost": 0.5754315736802602,
+            "cpuProcessesTracked": 1
+          },
+          "gpu": {
+            "count": 1,
+            "rssBytes": 78012416,
+            "cpuPercentOfHost": 0.05003752814610958,
+            "cpuProcessesTracked": 1
+          },
+          "renderer": {
+            "count": 1,
+            "rssBytes": 197603328,
+            "cpuPercentOfHost": 3.1773830372779583,
+            "cpuProcessesTracked": 1
+          }
+        }
+      },
+      {
+        "epochMs": 1798744923342.3347,
+        "collectionMs": 2.5245109999996203,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 24014258176,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": 81.7088449010273
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 273555456,
+            "cpuPercentOfHost": 1.7790027562014532,
+            "cpuProcessesTracked": 1
+          },
+          "browser": {
+            "count": 1,
+            "rssBytes": 205209600,
+            "cpuPercentOfHost": 0.17539463793535454,
+            "cpuProcessesTracked": 1
+          },
+          "zygote": {
+            "count": 2,
+            "rssBytes": 126099456,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 2
+          },
+          "runtime": {
+            "count": 1,
+            "rssBytes": 345276416,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "utility": {
+            "count": 1,
+            "rssBytes": 104345600,
+            "cpuPercentOfHost": 0.12528188423953895,
+            "cpuProcessesTracked": 1
+          },
+          "gpu": {
+            "count": 1,
+            "rssBytes": 78905344,
+            "cpuPercentOfHost": 0.05011275369581558,
+            "cpuProcessesTracked": 1
+          },
+          "renderer": {
+            "count": 1,
+            "rssBytes": 420892672,
+            "cpuPercentOfHost": 5.161613630669005,
+            "cpuProcessesTracked": 1
+          }
+        }
+      },
+      {
+        "epochMs": 1798744925342.6824,
+        "collectionMs": 1.7593469999992521,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 23589871616,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": 77.02330243046855
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 273559552,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "browser": {
+            "count": 1,
+            "rssBytes": 205340672,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "zygote": {
+            "count": 2,
+            "rssBytes": 126099456,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 2
+          },
+          "runtime": {
+            "count": 1,
+            "rssBytes": 345276416,
+            "cpuPercentOfHost": 0.02505637684790779,
+            "cpuProcessesTracked": 1
+          },
+          "utility": {
+            "count": 1,
+            "rssBytes": 104345600,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "gpu": {
+            "count": 1,
+            "rssBytes": 78905344,
+            "cpuPercentOfHost": 0.05011275369581558,
+            "cpuProcessesTracked": 1
+          },
+          "renderer": {
+            "count": 1,
+            "rssBytes": 514580480,
+            "cpuPercentOfHost": 7.466800300676522,
+            "cpuProcessesTracked": 1
+          }
+        }
+      },
+      {
+        "epochMs": 1798744927343.646,
+        "collectionMs": 0.7158530000015162,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 27003129856,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": 53.80928355196771
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 273559552,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "browser": {
+            "count": 1,
+            "rssBytes": 205381632,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "zygote": {
+            "count": 2,
+            "rssBytes": 126099456,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 2
+          },
+          "runtime": {
+            "count": 1,
+            "rssBytes": 345276416,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "utility": {
+            "count": 1,
+            "rssBytes": 104226816,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "gpu": {
+            "count": 1,
+            "rssBytes": 78905344,
+            "cpuPercentOfHost": 0.050454086781029264,
+            "cpuProcessesTracked": 1
+          },
+          "renderer": {
+            "count": 1,
+            "rssBytes": 774070272,
+            "cpuPercentOfHost": 6.9122098890010095,
+            "cpuProcessesTracked": 1
+          }
+        }
+      },
+      {
+        "epochMs": 1798744929344.6304,
+        "collectionMs": 1.1226470000001427,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 26713812992,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": 35.20447040894082
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 273559552,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "browser": {
+            "count": 1,
+            "rssBytes": 205381632,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "zygote": {
+            "count": 2,
+            "rssBytes": 126099456,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 2
+          },
+          "runtime": {
+            "count": 1,
+            "rssBytes": 345276416,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "utility": {
+            "count": 1,
+            "rssBytes": 104226816,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "gpu": {
+            "count": 1,
+            "rssBytes": 75415552,
+            "cpuPercentOfHost": 0.0508001016002032,
+            "cpuProcessesTracked": 1
+          },
+          "renderer": {
+            "count": 1,
+            "rssBytes": 1052131328,
+            "cpuPercentOfHost": 10.388620777241554,
+            "cpuProcessesTracked": 1
+          }
+        }
+      },
+      {
+        "epochMs": 1798744931346.659,
+        "collectionMs": 0.9790100000027451,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 26251030528,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": 25.30643513789581
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 273559552,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "browser": {
+            "count": 1,
+            "rssBytes": 205381632,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "zygote": {
+            "count": 2,
+            "rssBytes": 126099456,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 2
+          },
+          "runtime": {
+            "count": 1,
+            "rssBytes": 345276416,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "utility": {
+            "count": 1,
+            "rssBytes": 104226816,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "gpu": {
+            "count": 1,
+            "rssBytes": 75415552,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "renderer": {
+            "count": 1,
+            "rssBytes": 1416806400,
+            "cpuPercentOfHost": 7.328907048008172,
+            "cpuProcessesTracked": 1
+          }
+        }
+      },
+      {
+        "epochMs": 1798744933348.6514,
+        "collectionMs": 0.7293339999996533,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 26456571904,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": 23.458991339786042
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 273559552,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "browser": {
+            "count": 1,
+            "rssBytes": 205381632,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "zygote": {
+            "count": 2,
+            "rssBytes": 126099456,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 2
+          },
+          "runtime": {
+            "count": 1,
+            "rssBytes": 345276416,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "utility": {
+            "count": 1,
+            "rssBytes": 104226816,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "gpu": {
+            "count": 1,
+            "rssBytes": 75415552,
+            "cpuPercentOfHost": 0.05094243504839532,
+            "cpuProcessesTracked": 1
+          },
+          "renderer": {
+            "count": 1,
+            "rssBytes": 1715179520,
+            "cpuPercentOfHost": 6.571574121242995,
+            "cpuProcessesTracked": 1
+          }
+        }
+      },
+      {
+        "epochMs": 1798744935349.6482,
+        "collectionMs": 1.0211600000002363,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 26120146944,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": 24.942616679418517
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 273563648,
+            "cpuPercentOfHost": 0.02550369803621525,
+            "cpuProcessesTracked": 1
+          },
+          "browser": {
+            "count": 1,
+            "rssBytes": 205402112,
+            "cpuPercentOfHost": 0.02550369803621525,
+            "cpuProcessesTracked": 1
+          },
+          "zygote": {
+            "count": 2,
+            "rssBytes": 126099456,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 2
+          },
+          "runtime": {
+            "count": 1,
+            "rssBytes": 345276416,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "utility": {
+            "count": 1,
+            "rssBytes": 104226816,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "gpu": {
+            "count": 1,
+            "rssBytes": 75415552,
+            "cpuPercentOfHost": 0.02550369803621525,
+            "cpuProcessesTracked": 1
+          },
+          "renderer": {
+            "count": 1,
+            "rssBytes": 2062286848,
+            "cpuPercentOfHost": 5.253761795460342,
+            "cpuProcessesTracked": 1
+          }
+        }
+      },
+      {
+        "epochMs": 1798744937350.6707,
+        "collectionMs": 1.017266999999265,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 26175496192,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": 24.630667345899134
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 273567744,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "browser": {
+            "count": 1,
+            "rssBytes": 205402112,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "zygote": {
+            "count": 2,
+            "rssBytes": 126099456,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 2
+          },
+          "runtime": {
+            "count": 1,
+            "rssBytes": 345276416,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "utility": {
+            "count": 1,
+            "rssBytes": 104226816,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "gpu": {
+            "count": 1,
+            "rssBytes": 75415552,
+            "cpuPercentOfHost": 0.05094243504839532,
+            "cpuProcessesTracked": 1
+          },
+          "renderer": {
+            "count": 1,
+            "rssBytes": 2073178112,
+            "cpuPercentOfHost": 5.32348446255731,
+            "cpuProcessesTracked": 1
+          }
+        }
+      },
+      {
+        "epochMs": 1798744939352.646,
+        "collectionMs": 0.6750849999989441,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 26009874432,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": 27.090216010165186
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 273567744,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "browser": {
+            "count": 1,
+            "rssBytes": 205402112,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "zygote": {
+            "count": 2,
+            "rssBytes": 126099456,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 2
+          },
+          "runtime": {
+            "count": 1,
+            "rssBytes": 345276416,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "utility": {
+            "count": 1,
+            "rssBytes": 104226816,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "gpu": {
+            "count": 1,
+            "rssBytes": 75415552,
+            "cpuPercentOfHost": 0.025412960609911054,
+            "cpuProcessesTracked": 1
+          },
+          "renderer": {
+            "count": 1,
+            "rssBytes": 2089074688,
+            "cpuPercentOfHost": 5.31130876747141,
+            "cpuProcessesTracked": 1
+          }
+        }
+      },
+      {
+        "epochMs": 1798744941355.402,
+        "collectionMs": 0.6484130000026198,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 26192183296,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": 24.535977625222475
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 273567744,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "browser": {
+            "count": 1,
+            "rssBytes": 205410304,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "zygote": {
+            "count": 2,
+            "rssBytes": 126099456,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 2
+          },
+          "runtime": {
+            "count": 1,
+            "rssBytes": 345276416,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "utility": {
+            "count": 1,
+            "rssBytes": 104292352,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 1
+          },
+          "gpu": {
+            "count": 1,
+            "rssBytes": 75415552,
+            "cpuPercentOfHost": 0.025425883549453344,
+            "cpuProcessesTracked": 1
+          },
+          "renderer": {
+            "count": 1,
+            "rssBytes": 2090512384,
+            "cpuPercentOfHost": 5.085176709890669,
+            "cpuProcessesTracked": 1
+          }
+        }
+      },
+      {
+        "epochMs": 1798744943355.6477,
+        "collectionMs": 0.6276939999988826,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 26665463808,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": 27.150127226463106
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 273653760,
+            "cpuPercentOfHost": 0.07633587786259542,
+            "cpuProcessesTracked": 1
+          },
+          "browser": {
+            "count": 1,
+            "rssBytes": 204800000,
+            "cpuPercentOfHost": 0.07633587786259542,
+            "cpuProcessesTracked": 1
+          },
+          "zygote": {
+            "count": 2,
+            "rssBytes": 126099456,
+            "cpuPercentOfHost": 0,
+            "cpuProcessesTracked": 2
+          },
+          "utility": {
+            "count": 1,
+            "rssBytes": 104488960,
+            "cpuPercentOfHost": 0.02544529262086514,
+            "cpuProcessesTracked": 1
+          },
+          "gpu": {
+            "count": 1,
+            "rssBytes": 83046400,
+            "cpuPercentOfHost": 0.05089058524173028,
+            "cpuProcessesTracked": 1
+          },
+          "renderer": {
+            "count": 1,
+            "rssBytes": 2164789248,
+            "cpuPercentOfHost": 13.180661577608143,
+            "cpuProcessesTracked": 1
+          }
+        }
+      },
+      {
+        "epochMs": 1798744943818.8242,
+        "collectionMs": 0.18382500000006985,
+        "host": {
+          "memoryTotalBytes": 67133009920,
+          "memoryAvailableBytes": 28376227840,
+          "memorySomeStallPercent10s": 0,
+          "memoryFullStallPercent10s": 0,
+          "cpuBusyPercent": 27.19298245614035
+        },
+        "treeTruncated": false,
+        "tree": {
+          "driver": {
+            "count": 1,
+            "rssBytes": 273694720,
+            "cpuPercentOfHost": 0.10964912280701754,
+            "cpuProcessesTracked": 1
+          }
+        }
+      }
+    ]
+  }
+}

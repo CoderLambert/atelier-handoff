@@ -1,7 +1,7 @@
 /**
  * @file 提供 RenderUiCard 的增量补丁状态同步、流式预览解析与稳定动作代理控制器 Hook。
  * @implementation 将状态存储、字段校验注册与 ref 代理闭包从 render-ui-card.tsx 视图组件中抽离。
- * @updated 2026-12-26T06:25:00-08:00
+ * @updated 2027-01-01T14:00:00+08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { ActionHandler } from '@json-render/core';
@@ -16,6 +16,7 @@ import {
 } from '@shared/ui-catalog';
 import { useUiTranslation } from '@/i18n';
 import { writeClipboardText } from '@/utils/clipboard';
+import { transcriptToolBinding } from '@/use-query/sessions/transcript-receipt';
 import {
   createUiActionHandlers,
   DEFAULT_REPLY_COOLDOWN_MS,
@@ -64,6 +65,7 @@ export function useRenderUiCardController({
   onCreateTicketDraft,
 }: RenderUiCardControllerInput) {
   const { t } = useUiTranslation('chat');
+  const scoped = Boolean(transcriptToolBinding(tool));
   const [showSpec, setShowSpec] = useState(false);
   const [copiedSpec, setCopiedSpec] = useState(false);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
@@ -149,17 +151,19 @@ export function useRenderUiCardController({
   const stateStore = useMemo(() => {
     const nextSpecState = parsed?.ok ? parsed.data.spec.state : undefined;
     const targetToolId = parsed?.ok ? parsed.data.targetToolId : undefined;
-    const initial = resolveMergedCardState(
-      tool.sessionId,
-      targetToolId,
-      nextSpecState,
-      getLiveCardState,
-      resolveBaseSpec,
-    );
+    const initial = scoped
+      ? nextSpecState
+      : resolveMergedCardState(
+          tool.sessionId,
+          targetToolId,
+          nextSpecState,
+          getLiveCardState,
+          resolveBaseSpec,
+        );
     prevSpecStateRef.current = parsed?.ok
       ? { toolId: tool.id, state: nextSpecState ? { ...nextSpecState } : {} }
       : null;
-    return createStateStore(initial);
+    return createStateStore(initial ?? {});
     // Create store once per tool.id so incremental spec updates preserve unaffected user inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool.id]);
@@ -169,13 +173,15 @@ export function useRenderUiCardController({
     const nextSpecState = parsed.data.spec.state ?? {};
     const prev = prevSpecStateRef.current;
     if (!prev || prev.toolId !== tool.id) {
-      const merged = resolveMergedCardState(
-        tool.sessionId,
-        parsed.data.targetToolId,
-        nextSpecState,
-        getLiveCardState,
-        resolveBaseSpec,
-      );
+      const merged = scoped
+        ? nextSpecState
+        : resolveMergedCardState(
+            tool.sessionId,
+            parsed.data.targetToolId,
+            nextSpecState,
+            getLiveCardState,
+            resolveBaseSpec,
+          );
       for (const [key, value] of Object.entries(merged)) {
         stateStore.set(`/${key}`, value);
       }
@@ -190,15 +196,17 @@ export function useRenderUiCardController({
       }
     }
     prevSpecStateRef.current = { toolId: tool.id, state: { ...nextSpecState } };
-  }, [getLiveCardState, parsed, resolveBaseSpec, stateStore, tool.id, tool.sessionId]);
+  }, [getLiveCardState, parsed, resolveBaseSpec, scoped, stateStore, tool.id, tool.sessionId]);
 
   useEffect(() => {
     if (!parsed?.ok) return;
-    cacheGenUiSpec(tool.id, tool.sessionId, parsed.data.spec);
     const snapshot = stateStore.getSnapshot();
-    cacheGenUiLiveState(tool.id, snapshot);
+    if (!scoped) {
+      cacheGenUiSpec(tool.id, tool.sessionId, parsed.data.spec);
+      cacheGenUiLiveState(tool.id, snapshot);
+    }
     onCardStateChange?.(tool.id, snapshot);
-  }, [onCardStateChange, parsed, stateStore, tool.id, tool.sessionId]);
+  }, [onCardStateChange, parsed, scoped, stateStore, tool.id, tool.sessionId]);
 
   const uiOnlyStateKeys = useMemo(
     () => (parsed?.ok ? extractUiOnlyStateKeys(parsed.data.spec) : undefined),
@@ -303,8 +311,10 @@ export function useRenderUiCardController({
   const isLoading = tool.status === 'running' || tool.status === 'awaiting_permission';
   const resolveStreamingBase = useCallback(
     (targetToolId?: string) =>
-      resolveBaseSpec?.(targetToolId) ?? getCachedGenUiSpec(tool.sessionId, targetToolId),
-    [resolveBaseSpec, tool.sessionId],
+      scoped
+        ? undefined
+        : (resolveBaseSpec?.(targetToolId) ?? getCachedGenUiSpec(tool.sessionId, targetToolId)),
+    [resolveBaseSpec, scoped, tool.sessionId],
   );
   const streamingPreview = useMemo(
     () =>

@@ -1,8 +1,13 @@
 /**
  * @file 订阅运行事件并刷新工作台数据，同时安全分发实时 UI 动作意图与通知。
- * @implementation 从游标建立 SSE，基于 TanStack Query meta.refreshOnSseReconnect predicate 执行重连全域刷新，按 hash 维护单次 dirtyAfterInflight 标记消除 180ms 忙等，并以重连水位线与空 lastEventId 边界保护弹窗/TTS 与事件投递。
- * @updated 2026-12-29T04:05:00-08:00
+ * @implementation 从游标建立 SSE，基于 TanStack Query meta.refreshOnSseReconnect predicate 执行重连全域刷新，按 hash 维护单次 dirtyAfterInflight 标记消除 180ms 忙等，并以重连水位线与空 lastEventId 边界保护弹窗/TTS 与事件投递。单个 SSE 按事件紧急程度调度时间线增量和作用域回收。
+ * @updated 2027-01-01T16:19:00+08:00
  */
+import { scheduleTranscriptWake } from '@/use-query/sessions/transcript-query';
+import {
+  listenTranscriptEvents,
+  notifyTranscriptRunEvent,
+} from '@/use-query/sessions/transcript-events';
 import { useEffect, useEffectEvent } from 'react';
 import {
   publishEditorExtensionsUpdatedEvent,
@@ -258,6 +263,7 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       });
     }
     function refreshVisible() {
+      scheduleTranscriptWake(client);
       enqueueTarget(SSE_RECONNECT_REFRESH_HASH, {
         filters: { predicate: shouldRefreshQueryOnSseReconnect },
       });
@@ -273,6 +279,7 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
       hasOpenedOnce = true;
       refreshVisible();
     };
+    listenTranscriptEvents(source, client, () => schedule(keys.bootstrap));
     source.onerror = () => store.dispatch(actions.setConnected(false));
     source.addEventListener('cursor-reset', (event) => {
       const resetCursor = parseCursorResetEvent(event as MessageEvent);
@@ -391,7 +398,15 @@ export function useRunEvents(client: QueryClient, cursor?: number, viewedSession
         }
         return;
       }
-      if (event.sessionId) schedule(keys.snapshot(event.sessionId));
+      if (event.sessionId) {
+        const urgent = notifyTranscriptRunEvent(client, event);
+        if (urgent || event.type === 'message.delta' || event.type.startsWith('tool.')) {
+          const queryKey = keys.snapshot(event.sessionId);
+          enqueueTarget(JSON.stringify([...queryKey, 'legacy']), {
+            filters: { queryKey, exact: true },
+          });
+        } else schedule(keys.snapshot(event.sessionId));
+      }
       if (event.type === 'message.delta') return;
       if (event.type.startsWith('session.') && typeof event.payload?.parentSessionId === 'string') {
         schedule(sideChatKeys.list(event.payload.parentSessionId));

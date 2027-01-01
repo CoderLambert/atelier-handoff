@@ -1,7 +1,7 @@
 /**
  * @file 提交会话规划模式的版本化切换。
- * @implementation 在完成后刷新该会话的权威快照，不进行乐观更新。
- * @updated 2026-12-14T05:25:00-08:00
+ * @implementation 在完成后刷新该会话的权威快照，不进行乐观更新。写后同步失效完整快照及当前会话的窗口资料。
+ * @updated 2027-01-01T13:42:28+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -24,7 +24,6 @@ export function useSetPlanMode(sessionId: string) {
         schema: setPlanModeResponseSchema,
       }),
     retry: false,
-    onSettled: () =>
-      client.invalidateQueries({ queryKey: sessionKeys.snapshot(sessionId), exact: true }),
+    onSettled: () => client.invalidateQueries({ queryKey: sessionKeys.snapshot(sessionId) }),
   });
 }

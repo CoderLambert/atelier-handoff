@@ -1,7 +1,7 @@
 /**
  * @file 在会话消息、子任务和执行轨迹中展示工具调用详情。
  * @implementation 保留原生摘要，首次展开时挂载命令、回执、图片与 Bash 操作，后续折叠保留详情交互状态。
- * @updated 2027-01-01T02:47:32+08:00
+ * @updated 2027-01-01T14:00:00+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useId, useRef, useState } from 'react';
@@ -22,6 +22,8 @@ import {
   toolOutputView,
 } from './detail-format';
 import { AppTooltip } from '@components/ui/tooltip';
+import { transcriptToolBinding } from '@/use-query/sessions/transcript-receipt';
+import { ScopedToolDetailBody } from './transcript-tool-detail';
 
 export { toolCallSummary } from './detail-format';
 
@@ -37,11 +39,14 @@ function BashActions({ tool }: { tool: ToolCall }) {
   const control = useControlBash(tool);
   const stopRef = useRef<HTMLButtonElement>(null);
   const execution = tool.bashExecution;
-  const disabled = control.isPending || !execution?.controllable || !!tool.endedAt;
+  const summary = transcriptToolBinding(tool)?.entry;
+  const phase = summary?.bashPhase ?? execution?.phase;
+  const controllable = summary?.bashControllable ?? execution?.controllable;
+  const disabled = control.isPending || !controllable || !!tool.endedAt;
   return (
     <div className="tool-detail__section">
       <div className="flex flex-wrap items-center gap-2">
-        {execution?.phase === 'foreground' ? (
+        {phase === 'foreground' ? (
           <Button
             type="button"
             variant="ghost"
@@ -159,7 +164,27 @@ function ToolText({
 }
 
 /** Expanded content for execution events that already own a disclosure. */
-export function ToolDetailBody({
+export function ToolDetailBody(props: ToolDetailProps) {
+  const binding = transcriptToolBinding(props.tool);
+  if (!binding) return <LegacyToolDetailBody {...props} />;
+  if (!binding.entry.hasDetails) return null;
+  return (
+    <ScopedToolDetailBody
+      key={`${binding.scope.generation}:${binding.epoch}:${binding.entry.revision}`}
+      binding={binding}
+      tool={props.tool}
+      variant={props.variant}
+      onOutput={props.onOutput}
+      actions={
+        binding.entry.bashControllable || binding.entry.bashPhase === 'stopping' ? (
+          <BashActions tool={props.tool} />
+        ) : undefined
+      }
+    />
+  );
+}
+
+function LegacyToolDetailBody({
   tool,
   automaticallyApproved,
   onOutput,
@@ -338,26 +363,27 @@ export function ToolDetail({
   const input = toolInputView(tool);
   const output = toolOutputView(tool);
   const status = toolDisplayStatus(tool, output);
+  const binding = transcriptToolBinding(tool);
+  const target = binding ? binding.entry.label : input.target;
+  const exitCode = binding ? binding.entry.exitCode : output.exitCode;
   const [showBody, setShowBody] = useState(false);
   const description = variant === 'compact' ? input.explanation : undefined;
   const failedExitCode =
-    status === 'failed' && typeof output.exitCode === 'number' && output.exitCode !== 0
-      ? output.exitCode
-      : undefined;
+    status === 'failed' && typeof exitCode === 'number' && exitCode !== 0 ? exitCode : undefined;
   return (
     <details
       className="tool-detail"
       data-tool-id={tool.id}
       data-variant={variant}
       onToggle={(event) => {
-        if (event.currentTarget.open) setShowBody(true);
+        if (binding || event.currentTarget.open) setShowBody(event.currentTarget.open);
       }}
     >
       {/* Mount in the activation event. Native toggle is deferred and also covers programmatic opens. */}
       <summary
         className="tool-detail__summary"
         data-preserve-scroll
-        onClick={() => setShowBody(true)}
+        onClick={binding ? undefined : () => setShowBody(true)}
       >
         <ChevronRight aria-hidden="true" className="tool-detail__chevron" />
         <span className="tool-detail__identity">
@@ -378,10 +404,10 @@ export function ToolDetail({
               </AppTooltip>
             ) : null}
           </span>
-          {input.target ? (
-            <AppTooltip content={input.target}>
+          {target ? (
+            <AppTooltip content={target}>
               <span className="tool-detail__target" data-command={input.isCommand || undefined}>
-                {input.isCommand ? <HighlightedShell text={input.target} /> : input.target}
+                {input.isCommand && !binding ? <HighlightedShell text={target} /> : target}
               </span>
             </AppTooltip>
           ) : null}

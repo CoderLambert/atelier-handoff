@@ -1,7 +1,7 @@
 /**
  * @file 定义检查器工具调用详情双语词条。
  * @implementation 维护 tool 词条。
- * @updated 2026-12-26T10:12:00-06:00
+ * @updated 2027-01-01T14:00:00+08:00
  */
 export const inspectorTools = {
   'tool.recordedOutput': ['已记录输出', 'Recorded output'],
@@ -56,6 +56,9 @@ export const inspectorTools = {
   ],
   'tool.mergedOutput': ['stdout / stderr（合并）', 'stdout / stderr (merged)'],
   'tool.result': ['返回结果', 'Result'],
+  'tool.readContent': ['查看完整内容', 'Read full content'],
+  'tool.closeContent': ['关闭全文', 'Close full content'],
+  'tool.openRenderedOutput': ['查看执行结果', 'View execution result'],
   'tool.fullOutput': ['完整工具输出', 'Full tool output'],
   'tool.viewFullOutput': ['查看完整输出', 'View full output'],
   'tool.downloadFullOutput': ['下载完整输出', 'Download full output'],

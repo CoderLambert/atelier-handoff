@@ -1,0 +1,92 @@
+{
+  "profile": "large",
+  "seed": 1096043602,
+  "schemaVersion": 40,
+  "versions": {
+    "electron": "45.4.1",
+    "chromium": "156.0.8078.100"
+  },
+  "syntheticRecordCounts": {
+    "runs": 5000,
+    "messages": 10000,
+    "tools": 50000,
+    "permissions": 295,
+    "attachments": 162,
+    "subagents": 218,
+    "events": 500
+  },
+  "emptySessionVerified": true,
+  "targetFetchedBeforeClick": false,
+  "snapshotStatus": 200,
+  "mockGatewayReads": 5,
+  "mockGatewayWrites": 0,
+  "visibleMarker": "SP01 transcript ready",
+  "clickToTailMs": 30332.675871999996,
+  "ui": {
+    "elementCount": 437943,
+    "width": 1366,
+    "height": 768
+  },
+  "appMetrics": {
+    "before": [
+      {
+        "type": "Browser",
+        "memory": {
+          "workingSetSize": 201260,
+          "peakWorkingSetSize": 201260
+        }
+      },
+      {
+        "type": "GPU",
+        "memory": {
+          "workingSetSize": 75928,
+          "peakWorkingSetSize": 92244
+        }
+      },
+      {
+        "type": "Utility",
+        "memory": {
+          "workingSetSize": 99084,
+          "peakWorkingSetSize": 99084
+        }
+      },
+      {
+        "type": "Tab",
+        "memory": {
+          "workingSetSize": 217828,
+          "peakWorkingSetSize": 217828
+        }
+      }
+    ],
+    "after": [
+      {
+        "type": "Browser",
+        "memory": {
+          "workingSetSize": 191540,
+          "peakWorkingSetSize": 208120
+        }
+      },
+      {
+        "type": "GPU",
+        "memory": {
+          "workingSetSize": 80788,
+          "peakWorkingSetSize": 92244
+        }
+      },
+      {
+        "type": "Utility",
+        "memory": {
+          "workingSetSize": 100660,
+          "peakWorkingSetSize": 100660
+        }
+      },
+      {
+        "type": "Tab",
+        "memory": {
+          "workingSetSize": 2398644,
+          "peakWorkingSetSize": 2398644
+        }
+      }
+    ]
+  }
+}

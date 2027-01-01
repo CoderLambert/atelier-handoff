@@ -1,8 +1,9 @@
 /**
  * @file 验证本机 Git 看板、开发会话和暂存提交。
  * @implementation 用独立 SQLite、真实 Git 和回环模型验证工作树生命周期、文件与提交操作，以及第四路主会话并行、目录互斥和共享引用变动通知。
- * @updated 2027-01-01T00:21:00+08:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
+import { removeTranscriptSchema } from './fixtures/legacy-workbench-database.js';
 import { randomUUID } from 'node:crypto';
 import type { Session, Run, Project } from '../shared/types.js';
 import type { GitDevelopmentPreview, GitSessionWorkspace } from '../shared/git/git-workbench.js';
@@ -958,6 +959,7 @@ test('v7 databases retain old session drafts and continue reading the original c
       );
       const url = '/api/sessions/' + session.id;
       await request(url, 'PATCH', { draft: { ...session.draft, text: 'Legacy draft' } });
+      removeTranscriptSchema(app.store.db);
       app.store.db.exec(dropV11Schema + dropChannelSchema);
       app.store.db.exec(
         'DROP TABLE telegram_updates; DROP TABLE side_chats; DROP TABLE git_commit_operations; DROP TABLE git_session_worktrees; DROP TABLE git_worktree_operations; DROP TABLE git_worktrees; PRAGMA user_version=7;',

@@ -1,8 +1,9 @@
 /**
  * @file 验证 Telegram 配对、独立助手和项目会话关联。
  * @implementation 在隔离运行时验证四种执行模式、项目扩展、私聊和智能体边界、旧库升级及路由撤销。
- * @updated 2026-12-29T03:37:00-08:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
+import { removeTranscriptSchema } from './fixtures/legacy-workbench-database.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
@@ -862,6 +863,7 @@ test('v16 channel routes remain stored and upgrade without gaining a verified ro
   });
   first.close();
   const database = new DatabaseSync(join(directory, 'atelier.sqlite'));
+  removeTranscriptSchema(database);
   database.exec(`
     DROP TABLE telegram_updates; DROP TABLE side_chats;
     ALTER TABLE channel_sessions DROP COLUMN target_kind;
@@ -922,6 +924,7 @@ test('v17 route upgrade keeps controlled projects and readonly agent scopes', as
   }
   old.close();
   const database = new DatabaseSync(join(directory, 'atelier.sqlite'));
+  removeTranscriptSchema(database);
   database.exec(
     'DROP TABLE telegram_updates; DROP TABLE side_chats; ALTER TABLE channel_sessions DROP COLUMN target_kind; ALTER TABLE channel_sessions DROP COLUMN execution_mode; PRAGMA user_version = 17;',
   );

@@ -1,0 +1,128 @@
+{
+  "environment": {
+    "node": "26.13.1",
+    "platform": "linux",
+    "arch": "x64",
+    "availableParallelism": 20,
+    "schemaVersion": 40
+  },
+  "config": {
+    "profile": "tiny",
+    "concurrency": 1,
+    "rounds": 2,
+    "warmup": 1
+  },
+  "seed": 1096043602,
+  "fixtureCountsAfterReopen": [
+    {
+      "runs": 3,
+      "messages": 6,
+      "tools": 30,
+      "permissions": 1,
+      "attachments": 1,
+      "subagents": 1,
+      "events": 1
+    }
+  ],
+  "databaseBytes": 937984,
+  "seedMs": 89.68023900000003,
+  "memory": {
+    "beforeSeed": {
+      "rss": 230412288,
+      "heapUsed": 46393784,
+      "external": 7305634
+    },
+    "afterSeed": {
+      "rss": 234676224,
+      "heapUsed": 51286568,
+      "external": 7196312
+    },
+    "beforeMeasure": {
+      "rss": 235003904,
+      "heapUsed": 54772416,
+      "external": 7227683
+    },
+    "afterMeasure": {
+      "rss": 237035520,
+      "heapUsed": 50431720,
+      "external": 7767748
+    },
+    "processPeakRssBytes": 1098166272
+  },
+  "summary": {
+    "samples": 2,
+    "readMs": {
+      "median": 3.589909000000034,
+      "p95": 3.850438999999824,
+      "max": 3.850438999999824
+    },
+    "serializeMs": {
+      "median": 0.19649900000013076,
+      "p95": 0.23831399999994574,
+      "max": 0.23831399999994574
+    },
+    "httpMs": {
+      "median": 6.314916000000039,
+      "p95": 16.923112000000174,
+      "max": 16.923112000000174
+    },
+    "bytesMin": 153099,
+    "bytesMax": 153099
+  },
+  "rounds": [
+    {
+      "wallMs": 16.964585999999827,
+      "requests": [
+        {
+          "slot": 0,
+          "httpMs": 16.923112000000174,
+          "readMs": 3.850438999999824,
+          "serializeMs": 0.19649900000013076,
+          "bytes": 153099,
+          "afterRead": {
+            "rss": 236707840,
+            "heapUsed": 48565880,
+            "external": 7565185
+          },
+          "afterSerialize": {
+            "rss": 236871680,
+            "heapUsed": 48719656,
+            "external": 7565185
+          }
+        }
+      ],
+      "afterRound": {
+        "rss": 236871680,
+        "heapUsed": 48848024,
+        "external": 7461361
+      }
+    },
+    {
+      "wallMs": 6.34360700000002,
+      "requests": [
+        {
+          "slot": 0,
+          "httpMs": 6.314916000000039,
+          "readMs": 3.589909000000034,
+          "serializeMs": 0.23831399999994574,
+          "bytes": 153099,
+          "afterRead": {
+            "rss": 236871680,
+            "heapUsed": 50704040,
+            "external": 7461361
+          },
+          "afterSerialize": {
+            "rss": 237035520,
+            "heapUsed": 50865456,
+            "external": 7461361
+          }
+        }
+      ],
+      "afterRound": {
+        "rss": 237035520,
+        "heapUsed": 50404360,
+        "external": 7767748
+      }
+    }
+  ]
+}

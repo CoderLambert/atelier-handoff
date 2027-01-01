@@ -1,8 +1,9 @@
 /**
  * @file 验证多提交 SQLite 仓储的迁移、领取、CAS、授权范围和重启恢复。
  * @implementation 仅使用临时数据根和独立 Node 写进程，核对真实 SQLite 竞争、WAL 重启与旧库回滚；不执行 Git。
- * @updated 2026-11-27T20:15:00+08:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
+import { removeTranscriptSchema } from './fixtures/legacy-workbench-database.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -130,6 +131,7 @@ async function seedV9(directory: string, variant: 'legacy' | 'current') {
       );
     }
     store.db.prepare('UPDATE git_commit_operations SET rowid=rowid*10').run();
+    removeTranscriptSchema(store.db);
     store.db.exec(
       'DROP TABLE telegram_updates; DROP TABLE side_chats;' + dropV11Schema + dropChannelSchema,
     );
@@ -974,6 +976,7 @@ test('v8 upgrade preserves old rows and backup bytes; interrupted v9 DDL rolls b
         retained: null,
         rebuildable: [],
       });
+      removeTranscriptSchema(store.db);
       store.db.exec(dropV11Schema + dropChannelSchema);
       store.db.exec(
         'DROP TABLE telegram_updates; DROP TABLE side_chats; DROP TABLE git_commit_operations; PRAGMA user_version=8;',

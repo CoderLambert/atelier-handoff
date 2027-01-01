@@ -1,14 +1,17 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
- * @implementation 组合单一会话顶栏插槽与消息区，复用工作台面板切换和快捷键宿主、诊断交接预览，保持右侧工具在插槽作用域之外。
- * @updated 2027-01-01T03:23:00+08:00
+ * @implementation 接入按项目恢复的分屏和单一焦点会话，复用工作台面板切换和快捷键宿主、诊断交接预览，保持右侧工具在插槽作用域之外。
+ * @updated 2027-01-01T16:46:00+08:00
  */
+import { useSessionGrid } from './session-grid/use-session-grid';
+import { workspacePanelBindings } from './workspace-panel-bindings';
 import { channelAssistantProjectId } from '@shared/channels/channels';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@components/ui/utils';
 import { DiagnosticHost } from '@/app/plugins/host-sdk/diagnostic-handoff/host';
 import { ShortcutHost } from '@features/shortcuts';
 import { useUiTranslation } from '@/i18n';
+import { TranscriptBodyContext } from '@/use-query/sessions/transcript-body-context';
 import { useUpgradeSessionAgent } from '@/use-query/sessions/use-upgrade-session-agent';
 import { useBootstrap } from '@/use-query/workspace/use-bootstrap';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
@@ -222,22 +225,16 @@ export default function Workspace() {
     () => workbenchPlugins.installed.map((item) => item.id),
     [workbenchPlugins.installed],
   );
+  const bindings = workspacePanelBindings(panel, nav);
   const handleToggleRailRightPanel = useWorkspaceRailPanelToggle({
+    ...bindings.rail,
     gitBoard,
     project,
     projects: ready.data?.projects,
     installedPluginIds,
-    toggleRight: panel.toggleRight,
-    showGit: panel.showGit,
-    openTerminal: panel.openTerminal,
-    toggleTerminal: panel.toggleTerminal,
-    openBrowser,
-    toggleBrowser: panel.toggleBrowser,
-    openPanel: panel.openPanel,
-    openExternalPlugin: panel.openExternalPlugin,
-    toggleExternalPlugin: panel.toggleExternalPlugin,
   });
   const { shortcutHostProps, railKeyTipsById } = useWorkspaceShortcutHost({
+    ...bindings.shortcuts,
     sessions: ready.data?.sessions ?? [],
     projects: ready.data?.projects ?? [],
     sessionId,
@@ -248,12 +245,6 @@ export default function Workspace() {
     view,
     pathname,
     drawer,
-    activePanel: panel.activePanel,
-    rightCollapsed: panel.rightCollapsed,
-    fullWindow: panel.fullWindow,
-    canDock: panel.canDock,
-    gitBusy,
-    terminalLoading: panel.terminalLoading,
     canFocusComposer,
     railGroups: workbenchPlugins.railGroups,
     contextInstanceKey:
@@ -265,19 +256,10 @@ export default function Workspace() {
     toggleLeft,
     closeDrawer: () => dispatch(actions.setDrawer(undefined)),
     openDrawer,
-    toggleRight: panel.toggleRight,
-    toggleExpanded: panel.toggleExpanded,
-    collapseRight: panel.collapseRight,
-    toggleQuickActions: panel.toggleQuickActions,
     openSwitcher: () => setSwitcherOpen(true),
     openShortcutSession,
     showGit: () => panel.showGit(project, ready.data?.projects),
-    openTerminal: panel.openTerminal,
-    openBrowser,
     focusComposer: () => void focusComposer(),
-    openView: nav.openView,
-    openSettingsSection: nav.openSettingsSection,
-    openDraft: nav.openDraft,
     onToggleRailRightPanel: handleToggleRailRightPanel,
     isPluginEnabled,
   });
@@ -327,8 +309,23 @@ export default function Workspace() {
     sessionIsLoading: Boolean(sessionId || ready.isPending),
     onRetrySession: () => void session.refetch(),
   });
-
-  return (
+  const grid = useSessionGrid({
+    draftProjectId: draftProject?.id,
+    bootstrap: ready.data,
+    project,
+    sessionId,
+    openSession: nav.openSession,
+    openDraft: nav.openDraft,
+    panel,
+    width,
+    gitEnabled:
+      desktop &&
+      gitEnabled &&
+      view === 'chat' &&
+      !isWorkbenchAgentDocked &&
+      Boolean(draftProject || (snapshot && snapshot.session.projectId === project?.id)),
+  });
+  const content = (
     <WorkbenchHostFrame
       workbenchPlugins={workbenchPlugins}
       sessionId={sessionId ?? null}
@@ -396,6 +393,7 @@ export default function Workspace() {
             left={<Sidebar {...sideProps} onToggleCollapsed={toggleLeft} />}
             right={
               <WorkspaceRightPanel
+                gitTargetLocked={desktop}
                 panel={panel}
                 panelActions={panelActions}
                 activeProject={project}
@@ -430,6 +428,7 @@ export default function Workspace() {
                   gitProjectId={gitEnabled ? project?.id : undefined}
                 >
                   <WorkspaceHeaderToolbar
+                    grid={isWorkbenchAgentDocked ? undefined : grid}
                     gitOpen={rightDockedOpen && panel.activePanel === 'git'}
                     onToggleGit={() => handleToggleRailRightPanel(BUILTIN_PANEL_IDS.git)}
                     project={project}
@@ -508,6 +507,7 @@ export default function Workspace() {
                       onOpenOriginMessage={nav.openMessage}
                       onOpenDetails={() => openDrawer('details')}
                       onOpenTrace={nav.openTrace}
+                      grid={grid}
                       renderAgentConversation={renderAgentConversation}
                     />
                   </WorkspacePluginChrome>
@@ -546,4 +546,5 @@ export default function Workspace() {
       </WorkspaceAreaShell>
     </WorkbenchHostFrame>
   );
+  return <TranscriptBodyContext value={session.bodyReader}>{content}</TranscriptBodyContext>;
 }

@@ -110,3 +110,51 @@ test('worktree selector preserves both ends of a long branch in a 640px workspac
   await expect(page.locator('body')).toHaveAttribute('data-checkout', 'alt');
   expect(mounted.pageErrors).toEqual([]);
 });
+
+test('an invalid locked worktree requires explicit selection before Git actions appear', async ({
+  page,
+  mountBundle,
+}) => {
+  const mounted = await mountBundle({
+    entryCode: `
+      import React from 'react';
+      import {createRoot} from 'react-dom/client';
+      import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+      import {TooltipProvider} from '@components/ui/tooltip';
+      import {GitBoard} from '@features/git/board';
+      import {gitKeys} from '@/use-query/git/keys';
+      import {uiI18n} from '@/i18n';
+
+      const client = new QueryClient({defaultOptions:{queries:{retry:false, staleTime:Infinity}}});
+      client.setQueryData(gitKeys.overview('repo'), {
+        isRepository:true, branches: [],
+        worktrees:[{
+          id:'repo', path:'/tmp/repo', scope:'project', branch:'main',
+          head:null, state:'ready', locked:false,
+        }],
+      });
+      uiI18n.changeLanguage('en').then(() => createRoot(document.getElementById('app')).render(
+        <QueryClientProvider client={client}><TooltipProvider>
+          <GitBoard
+            projectId="repo"
+            initialTree="missing"
+            lockTree
+            toolbarHost={null}
+            onTreeSelection={id => document.body.dataset.checkout = id}
+            busy={false}
+            onBusy={() => {}}
+            onCreated={() => {}}
+            chooseRepository={() => {}}
+          />
+        </TooltipProvider></QueryClientProvider>
+      ));
+    `,
+  });
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await page.getByRole('combobox').click();
+  await page.getByRole('option', { name: /main/ }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-checkout', 'repo');
+  await expect(page.getByRole('tab')).toHaveCount(3);
+  expect(mounted.pageErrors).toEqual([]);
+});

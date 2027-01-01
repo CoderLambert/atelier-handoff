@@ -1,7 +1,7 @@
 /**
  * @file 组合会话消息、待处理队列、任务清单和输入界面。
- * @implementation 协调消息、队列与聚焦。仅已绑定的外部会话装载探测守卫，按统一插话规则隐藏队列插入。
- * @updated 2027-01-01T16:17:00+08:00
+ * @implementation 协调消息、队列、聚焦与外部会话输入，向工作区提供可独立挂载的时间线；仅已绑定的外部会话装载探测守卫并按统一插话规则隐藏队列插入。
+ * @updated 2027-01-01T17:15:00+08:00
  */
 import {
   SessionControlSlot,
@@ -55,6 +55,7 @@ const SessionExecutionDetails = lazy(() =>
 );
 
 export interface ChatProps {
+  focusMessageId?: string;
   snapshot: Snapshot;
   newSession?: boolean;
   desktopCommands?: boolean;
@@ -364,6 +365,7 @@ function SessionChat(props: ChatProps) {
       )}
       <Conversation
         key={`conversation:${snapshot.session.id}`}
+        focusMessageId={props.focusMessageId}
         snapshot={snapshot}
         composerPlanRunId={props.sideChatMode ? undefined : composerPlan?.id}
         stopPendingRunId={stopPendingRunId}
@@ -483,6 +485,7 @@ function SessionChat(props: ChatProps) {
   );
 }
 
+export { Conversation };
 export { ModelPicker } from './model-picker/model-picker';
 export {
   appendDraftQuote,

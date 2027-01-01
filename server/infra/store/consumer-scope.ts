@@ -1,7 +1,7 @@
 /**
  * @file 从当前业务关系解析会话运行范围。
- * @implementation 通过可注册 ScopeProvider 核对项目引用、侧聊父子归属、工单授权与工作树绑定，兼容旧数据但不沿旧归属授权。
- * @updated 2026-12-07T06:05:00-06:00
+ * @implementation 通过可注册 ScopeProvider 核对项目引用、侧聊父子归属、工单授权与工作树绑定，按需读取轻量授权字段，兼容旧数据但不沿旧归属授权。
+ * @updated 2027-01-01T13:07:00+08:00
  */
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
 import { AppError } from '#shared/errors.js';
@@ -30,7 +30,7 @@ export function resolveConsumerRunScope(
   projectId?: string | null,
   providers?: readonly SessionScopeProvider[],
 ): RunScope {
-  const session = store.get('sessions', sessionId);
+  const session = store.scopeSession?.(sessionId) ?? store.get('sessions', sessionId);
   const side = store.sideChats.get(sessionId);
   const binding = store.gitWorktrees.forSession(sessionId);
   const denied = () =>

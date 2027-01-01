@@ -1,8 +1,10 @@
 /**
  * @file 组合工作区顶部工具栏、会话标签切换与快捷动作启动器。
- * @implementation 投影会话标签、Git 面板状态及项目级权限，向顶栏传递共享面板与快捷动作入口。
- * @updated 2027-01-01T02:14:35+08:00
+ * @implementation 投影分屏入口、会话标签、Git 面板状态及项目级权限，向顶栏传递共享面板与快捷动作入口。
+ * @updated 2027-01-01T16:46:00+08:00
  */
+import type { useSessionGrid } from './session-grid/use-session-grid';
+import { SessionGridPresetButton } from './session-grid/panes';
 import type { Project } from '@shared/types';
 import type { GitPanelTab, WorkbenchPanelId } from '@shared/actions';
 import type { Snapshot } from '@/api/types';
@@ -16,6 +18,7 @@ import { WorkspaceToolbar } from './toolbar';
 import { workspaceSectionNames } from './workspace-center-content';
 
 export interface WorkspaceHeaderToolbarProps {
+  grid?: ReturnType<typeof useSessionGrid>;
   project?: Project;
   projects: readonly Project[];
   activeProjectId?: string;
@@ -62,6 +65,7 @@ export interface WorkspaceHeaderToolbarProps {
 }
 
 export function WorkspaceHeaderToolbar({
+  grid,
   project,
   projects,
   activeProjectId,
@@ -104,15 +108,22 @@ export function WorkspaceHeaderToolbar({
       openGit={openGit}
       onOpenProjects={onOpenProjects}
       sessionNavigation={
-        view === 'chat' && sessionId ? (
-          <WorkspaceSessionTabs
-            sessionContentId={sessionContentId}
-            tab={tab}
-            toolCount={snapshot?.tools.length ?? 0}
-            artifactCount={snapshot?.artifacts.length ?? 0}
-            numberFormat={numberFormat}
-            onSelectTab={onSelectTab}
-          />
+        view === 'chat' && (sessionId || grid) ? (
+          <>
+            {grid && tab === 'conversation' ? (
+              <SessionGridPresetButton layout={grid.layout} dispatch={grid.dispatch} />
+            ) : null}
+            {sessionId && (
+              <WorkspaceSessionTabs
+                sessionContentId={sessionContentId}
+                tab={tab}
+                toolCount={snapshot?.tools.length ?? 0}
+                artifactCount={snapshot?.artifacts.length ?? 0}
+                numberFormat={numberFormat}
+                onSelectTab={onSelectTab}
+              />
+            )}
+          </>
         ) : undefined
       }
       title={view === 'chat' ? sessionTitle || t('tab.newSession') : t(workspaceSectionNames[view])}

@@ -1,7 +1,7 @@
 /**
  * @file 同步已接受删除关联的查询缓存。
  * @implementation 解除会话、侧聊和受影响项目的缓存关联，不从旧会话归属判断执行权限。
- * @updated 2026-11-30T18:22:00+08:00
+ * @updated 2027-01-01T14:00:00+08:00
  */
 import type { QueryClient } from '@tanstack/react-query';
 import {
@@ -12,8 +12,8 @@ import { workspaceSessionId } from '@shared/workspace/workspace-location';
 import type { Bootstrap, Snapshot } from '@/api/types';
 import { channelKeys } from '@/use-query/channels/keys';
 import { gitKeys } from '@/use-query/git/keys';
-import { runKeys } from '@/use-query/runs/keys';
 import { sessionKeys } from '@/use-query/sessions/keys';
+import { purgeTranscript } from '@/use-query/sessions/transcript-purge';
 import { refreshSideChatList, sideChatKeys } from '@/use-query/side-chats/keys';
 import { keys } from '@/use-query/workspace/keys';
 import { sessionDeletionKeys } from './keys';
@@ -66,9 +66,7 @@ export function applyAcceptedDeletion(
     const snapshotKey = sessionKeys.snapshot(id);
     const snapshot = client.getQueryData<Snapshot>(snapshotKey);
     if (snapshot?.session.projectId) projects.add(snapshot.session.projectId);
-    for (const { id: runId } of snapshot?.runs ?? [])
-      client.removeQueries({ queryKey: runKeys.trace(runId), exact: true });
-    client.removeQueries({ queryKey: snapshotKey, exact: true });
+    purgeTranscript(client, id, 'delete');
     client.removeQueries({ queryKey: [...keys.sessions, id] });
     client.removeQueries({ queryKey: sideChatKeys.list(id) });
   }

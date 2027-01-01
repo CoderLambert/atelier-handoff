@@ -1,7 +1,7 @@
 /**
  * @file 验证运行转录的顺位、刷盘和收尾。
- * @implementation 用内存宿主记录事务和事件，使用类型化 SDK 帧及假定时器覆盖两种工具到达顺序。
- * @updated 2026-12-10T08:25:00-08:00
+ * @implementation 用内存宿主记录事务和事件，使用类型化 SDK 帧及假定时器覆盖 UTF-8 批次阈值和两种工具到达顺序。
+ * @updated 2027-01-01T13:11:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -480,4 +480,22 @@ test('streams input_json_delta into tool_preparing.inputPreview only for render_
   );
   assert.equal(interruptedUi?.kind, 'tool_interrupted');
   assert.equal('inputPreview' in (interruptedUi ?? {}), false);
+});
+
+test('stream bursts flush at a UTF-8 byte threshold and reset before the next timer', () => {
+  const f = fixture();
+  f.stream({ type: 'message_start', message: modelMessage('burst') });
+  f.trace.length = 0;
+  const send = (text: string) =>
+    f.stream({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
+  const part = '界'.repeat(21845);
+  send(part);
+  assert.deepEqual(f.trace, []);
+  send('!');
+  assert.equal(f.messages.get(reply)?.text, part + '!');
+  send('x');
+  assert.equal(f.messages.get(reply)?.text, part + '!');
+  f.ledger.flush();
+  assert.equal(f.messages.get(reply)?.text, part + '!x');
+  assert.equal(f.trace.filter((entry) => entry === 'message.delta reply').length, 2);
 });

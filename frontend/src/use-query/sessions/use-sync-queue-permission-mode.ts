@@ -1,7 +1,7 @@
 /**
  * @file 提供无活动运行或不可即时切换运行状态下同步队列审批档位的请求封装。
- * @implementation 调用会话队列权限同步接口并刷新会话快照，确保待执行桌面编辑消息跟随最新审批档位。
- * @updated 2026-12-15T00:55:00-08:00
+ * @implementation 调用会话队列权限同步接口并刷新会话快照，确保待执行桌面编辑消息跟随最新审批档位。写后同步失效完整快照及当前会话的窗口资料。
+ * @updated 2027-01-01T13:42:28+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -30,7 +30,7 @@ export function useSyncQueuePermissionMode(sessionId: string) {
     retry: false,
     onSuccess: ({ updatedQueued }) => {
       if (updatedQueued > 0) {
-        void client.invalidateQueries({ queryKey: sessionKeys.snapshot(sessionId), exact: true });
+        void client.invalidateQueries({ queryKey: sessionKeys.snapshot(sessionId) });
       }
     },
   });

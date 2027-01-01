@@ -1,0 +1,41 @@
+{
+  "status": "passed",
+  "platform": "linux",
+  "arch": "x64",
+  "node": "v26.13.1",
+  "chromium": "159.0.8154.6",
+  "rendererIndexSha256": "19256500638895f43ec0f3ad820113b5c7e4a9aa4a200d0eb218206e2f39fa13",
+  "viewport": {
+    "width": 1366,
+    "height": 768
+  },
+  "profile": "large",
+  "seeded": {
+    "runs": 5000,
+    "messages": 10000,
+    "tools": 50000,
+    "permissions": 295,
+    "attachments": 162,
+    "subagents": 218,
+    "events": 500
+  },
+  "modelRequests": 0,
+  "watermark": {
+    "initial": 0,
+    "online": 2,
+    "recovered": 6
+  },
+  "visible": {
+    "onlineMs": 187.02597799999967,
+    "reconnectMs": 3012.1595000000016,
+    "afterReconnect": "SP01 transcript ready with online output and first offline output and second offline output"
+  },
+  "liveSse": {
+    "connections": 2,
+    "closed": 2,
+    "remaining": 0,
+    "transcriptNotifications": 1
+  },
+  "legacySnapshotReads": 0,
+  "initialTranscriptReads": 1
+}

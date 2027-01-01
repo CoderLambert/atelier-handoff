@@ -1,7 +1,7 @@
 /**
  * @file 连接会话输入、运行偏好、消息发送与会话级运行动作。
  * @implementation 按会话协调草稿、执行偏好与导航。外部会话使用受控发送，隐藏原生计划与分叉。
- * @updated 2027-01-01T09:44:43+08:00
+ * @updated 2027-01-01T13:35:00+08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -135,18 +135,6 @@ export default function SessionChat({
     isSideChat: Boolean(sideChatMode),
   });
   const hasWorkspace = Boolean(snapshot.workspace);
-
-  useEffect(() => {
-    if (!focusMessageId) return;
-    const row = document.querySelector<HTMLElement>(
-      `[data-session-id="${CSS.escape(id)}"] [data-message-id="${CSS.escape(focusMessageId)}"]`,
-    );
-    if (row) {
-      row.tabIndex = -1;
-      row.focus({ preventScroll: true });
-      row.scrollIntoView({ block: 'center' });
-    }
-  }, [focusMessageId, id]);
 
   const savedDraft = useWorkspace((state) => state.workspace.drafts[id], sameDraftShell);
   const submitting = useWorkspace((state) => state.workspace.submitting[id] === true);
@@ -556,6 +544,7 @@ export default function SessionChat({
   return (
     <Chat
       snapshot={snapshot}
+      focusMessageId={focusMessageId}
       newSession={Boolean(sendDraft && !sideChatMode)}
       desktopCommands={desktopCommands}
       onOpenPlan={desktopCommands ? onOpenPlan : undefined}

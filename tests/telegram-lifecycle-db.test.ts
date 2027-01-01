@@ -1,8 +1,9 @@
 /**
  * @file 验证 Telegram 入站去重、准入和分片投递的 SQLite 持久语义。
  * @implementation 在隔离数据根检查旧库升级、事务回滚、游标分页、重复领取和重开后未知投递。
- * @updated 2026-11-30T12:00:00+08:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
+import { removeTranscriptSchema } from './fixtures/legacy-workbench-database.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -44,6 +45,7 @@ test('v21 upgrades a v19 database without rewriting existing records and reopens
   const old = new Store(root);
   try {
     old.put('projects', project);
+    removeTranscriptSchema(old.db);
     old.db.exec('DROP TABLE telegram_updates; PRAGMA user_version=19;');
     assert.equal(old.db.prepare('PRAGMA user_version').get()?.user_version, 19);
   } finally {

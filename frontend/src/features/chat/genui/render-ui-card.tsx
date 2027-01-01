@@ -1,7 +1,7 @@
 /**
  * @file 在会话消息流中原位渲染 mcp__atelier__render_ui 交互式 UI 卡片。
  * @implementation 委托 useRenderUiCardController 管理状态存储、流式预览与稳定动作代理，本文件专注 ErrorBoundary 异常隔离、生成中骨架态、校验失败降级及可折叠 JSON Spec 检视器视图渲染。
- * @updated 2026-12-26T06:22:00-08:00
+ * @updated 2027-01-01T14:00:00+08:00
  */
 import { Component, type ErrorInfo, type MouseEvent, type ReactNode } from 'react';
 import { AlertCircle, Check, Code2, Copy, Loader2, Sparkles } from 'lucide-react';
@@ -15,6 +15,7 @@ import {
   parseRenderUiTitleFromInput,
 } from '@shared/ui-catalog';
 import { Button } from '@components/ui/button';
+import { transcriptToolBinding } from '@/use-query/sessions/transcript-receipt';
 import { cn } from '@components/ui/utils';
 import { atelierUiRegistry, UiCardBridgeContext } from './registry';
 import {
@@ -294,7 +295,7 @@ export function RenderUiCard({
             handlers={stableHandlers}
             onStateChange={() => {
               const snapshot = stateStore.getSnapshot();
-              cacheGenUiLiveState(tool.id, snapshot);
+              if (!transcriptToolBinding(tool)) cacheGenUiLiveState(tool.id, snapshot);
               onCardStateChange?.(tool.id, snapshot);
             }}
           >

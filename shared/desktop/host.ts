@@ -1,7 +1,7 @@
 /**
  * @file 定义桌面宿主与运行时生命周期协议。
- * @implementation 校验私有 IPC 握手、就绪、本地插件目录授权和启动故障，规定配对头与时间上限。
- * @updated 2026-12-27T05:22:00-08:00
+ * @implementation 启动期间仅传递迁移进度计数。校验私有 IPC 握手、就绪、本地插件目录授权和启动故障，规定配对头与时间上限。
+ * @updated 2027-01-01T13:14:00+08:00
  */
 import { z } from 'zod';
 
@@ -18,6 +18,11 @@ export const desktopHostHelloSchema = z.strictObject({
   pairing: z.string().regex(/^[a-f0-9]{64}$/),
 });
 export const desktopHostReplySchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    ...identity,
+    type: z.literal('atelier-host:migration-progress'),
+    records: z.int().positive(),
+  }),
   z.strictObject({
     ...identity,
     type: z.literal('atelier-host:ready'),

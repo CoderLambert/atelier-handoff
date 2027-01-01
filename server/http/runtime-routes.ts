@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
- * @implementation 装配本机路由、引擎、诊断投递和 Orca 插件市场，注入会话、工作树和插件状态。
- * @updated 2027-01-01T09:50:17+08:00
+ * @implementation 装配会话时间线、本机路由、引擎、诊断投递和 Orca 插件市场，注入会话、工作树和插件状态。接入同一授权作用域的窗口资料与提问目录。
+ * @updated 2027-01-01T13:42:28+08:00
  */
 import { createDiagnosticRoutes } from './interop/diagnostic-handoff.js';
 import { createInteropRoutes } from './interop/routes.js';
@@ -25,7 +25,7 @@ import type { EditorExtensionsHostServices } from '#server/modules/editor-extens
 import type { LspManager } from '#server/modules/lsp/index.js';
 import type { ProjectService } from '#server/modules/projects/index.js';
 import { createRunQueries, type RunControls, type StartRun } from '#server/modules/runs/index.js';
-import { createSideChats } from '#server/modules/sessions/index.js';
+import { createSideChats, createTranscriptService } from '#server/modules/sessions/index.js';
 import type { ScheduleScheduler, ScheduleService } from '#server/modules/schedules/index.js';
 import type { AdvisorService } from '#server/modules/advisors/index.js';
 import type { SkillScope } from '#server/modules/skills/index.js';
@@ -66,6 +66,7 @@ import { createScheduleTriggerRoutes } from './schedules/trigger-routes.js';
 import { createAttachmentRoutes } from './sessions/attachment-routes.js';
 import { createSessionCommandRoutes } from './sessions/command-routes.js';
 import { createSessionMessageRoutes } from './sessions/message-routes.js';
+import { createTranscriptRoutes } from './sessions/transcript.js';
 import { createSessionRoutes } from './sessions/routes.js';
 import { createSideChatRoutes } from './sessions/side-chat-routes.js';
 import { createTaskPlanningRoutes } from './settings/task-planning.js';
@@ -302,6 +303,11 @@ export function buildRuntimeRoutes(deps: {
     deps.projectRoute,
     createSessionDeletionRoutes(deps.deletion, desktopNative),
     ...(desktopNative ? [createSideChatRoutes(createSideChats(deps))] : []),
+    createTranscriptRoutes(
+      createTranscriptService(store, files, deps.permissions),
+      deps.snapshot,
+      deps.worktrees,
+    ),
     createSessionRoutes({
       store,
       lifecycle: deps.lifecycle,

@@ -1,8 +1,9 @@
 /**
  * @file 覆盖 Phase 3 T9：SQLite v29→v30 迁移、PluginStorage 隔离与配额、GitHub 直装/哈希校验/权限重确认及受控 local: 加载测试。
  * @implementation 使用隔离临时数据目录与可控 fetch 替身验证数据库迁移、文件权限 0o700/0o600、安全拦截与卸载数据保留/清理。
- * @updated 2026-12-17T16:45:00+08:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
+import { removeTranscriptSchema } from './fixtures/legacy-workbench-database.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises';
@@ -94,6 +95,7 @@ test('T9: SQLite v29 -> v30 migration preserves data and creates installed_plugi
 
     const dbPath = join(dir, 'atelier.sqlite');
     const raw = new SQLite(dbPath);
+    removeTranscriptSchema(raw);
     raw.exec('DROP TABLE installed_plugins; DROP TABLE plugin_storage; PRAGMA user_version = 29;');
     raw.close();
 

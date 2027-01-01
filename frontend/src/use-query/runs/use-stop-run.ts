@@ -1,7 +1,7 @@
 /**
  * @file 提供运行停止请求及其待处理状态。
- * @implementation 按运行和会话识别待处理请求；收到停止中回执后更新仍活跃的会话快照，请求结束后刷新相关缓存。
- * @updated 2026-12-14T06:05:00-08:00
+ * @implementation 按运行和会话识别待处理请求；收到停止中回执后更新仍活跃的会话快照，请求结束后刷新相关缓存。写后同步失效完整快照及当前会话的窗口资料。
+ * @updated 2027-01-01T13:42:28+08:00
  */
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { activeStatuses, type Run } from '@shared/types';
@@ -65,7 +65,7 @@ export function useStopRun() {
       void client.invalidateQueries({ queryKey: ['bootstrap'] });
       void client.invalidateQueries({ queryKey: ['runs'] });
       void client.invalidateQueries({ queryKey: runKeys.trace(run.id) });
-      void client.invalidateQueries({ queryKey: sessionKeys.snapshot(run.sessionId), exact: true });
+      void client.invalidateQueries({ queryKey: sessionKeys.snapshot(run.sessionId) });
     },
   });
 }

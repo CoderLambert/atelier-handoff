@@ -1,7 +1,7 @@
 /**
  * @file 定义发行打包阶段对 npm package.json 清单的运行时校验与发行元数据。
- * @implementation 校验发行依赖并集中声明跨平台迁移资源，包括 v41 本机引擎迁移。
- * @updated 2027-01-01T16:34:00+08:00
+ * @implementation 收口清单字段、依赖映射、Node imports 条件目标与跨平台运行时迁移清单（含 v41 本机引擎与 v42 会话转录日志），供 Linux 打包与平台候选包复用；未知字段保留但不参与发行决策。
+ * @updated 2027-01-01T17:15:00+08:00
  */
 import { z } from 'zod';
 
@@ -85,4 +85,5 @@ export const RUNTIME_MIGRATIONS = [
   'server/db/migrations/0039-memory-skills.sql',
   'server/db/migrations/0040-interop.sql',
   'server/db/migrations/0041-local-engines.sql',
+  'server/db/migrations/0042-transcript-journal.sql',
 ] as const;

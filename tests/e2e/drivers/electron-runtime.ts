@@ -1,7 +1,7 @@
 /**
  * @file 实现方式 B（Electron 45 Ozone 无头桌面壳）可用性探测与隔离启动驱动。
- * @implementation 检测本地 Electron 二进制与 dist/desktop 产物，默认在 Linux 下以 --ozone-platform=headless 静默启动免 Xvfb 零弹窗运行，并在销毁时回收 Electron 应用、mock 网关与临时目录。
- * @updated 2026-12-30T14:40:00+08:00
+ * @implementation 检测本地 Electron 二进制与 dist/desktop 产物，默认在 Linux 下以 --ozone-platform=headless 静默启动，支持在独立目录内启动前播种与单独设置迁移等待上限，销毁时回收 Electron 应用、mock 网关与临时目录。
+ * @updated 2027-01-01T16:58:00+08:00
  */
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -53,7 +53,10 @@ export function probeElectronAvailability(): ElectronAvailability {
   return { available: true, executablePath };
 }
 
-export async function startElectronRuntime(): Promise<RuntimeHandle> {
+export async function startElectronRuntime(
+  seed?: (paths: { dataDir: string; tmpRoot: string }) => Promise<void>,
+  firstWindowTimeoutMs = WINDOW_READY_TIMEOUT_MS,
+): Promise<RuntimeHandle> {
   const probe = probeElectronAvailability();
   if (!probe.available || !probe.executablePath) {
     throw new Error(probe.reason ?? 'Electron runtime is unavailable.');
@@ -64,6 +67,7 @@ export async function startElectronRuntime(): Promise<RuntimeHandle> {
 
   try {
     const { dataDir, env } = await createIsolatedRuntimeEnv(tmpRoot, mockGateway.origin);
+    await seed?.({ dataDir, tmpRoot });
     const launchArgs: string[] = [DESKTOP_MAIN_ENTRY];
 
     if (process.platform === 'linux' && process.env.ATELIER_E2E_DISPLAY !== 'headed') {
@@ -87,7 +91,7 @@ export async function startElectronRuntime(): Promise<RuntimeHandle> {
     });
 
     try {
-      const initialPage = await electronApp.firstWindow({ timeout: WINDOW_READY_TIMEOUT_MS });
+      const initialPage = await electronApp.firstWindow({ timeout: firstWindowTimeoutMs });
       await initialPage.waitForURL(/^http:\/\/127\.0\.0\.1:\d+/, {
         timeout: WINDOW_READY_TIMEOUT_MS,
       });

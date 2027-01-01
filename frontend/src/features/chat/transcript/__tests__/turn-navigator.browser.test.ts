@@ -1,7 +1,7 @@
 /**
  * @file 验证长对话提问导航的滚动成本和跳转定位。
- * @implementation 在真实浏览器限定一次滚动的整树查询次数，覆盖底部、节点替换和快捷键。
- * @updated 2027-01-01T02:36:40+08:00
+ * @implementation 限制滚动时的 DOM 扫描，覆盖快捷键、跨页提问目录和目标挂载后的焦点。
+ * @updated 2027-01-01T13:39:00+08:00
  */
 import { expect, test } from '#e2e/component-fixtures.js';
 import { mountComponentBundle } from '#e2e/drivers/component-bundle.js';
@@ -83,6 +83,74 @@ test('scrolling a long conversation scans the viewport at most once and follows 
       'q40',
     );
     await expect(counter).toHaveText('41/42');
+    expect(mounted.pageErrors).toEqual([]);
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('keyboard navigation reads an earlier prompt index and jumps to an unmounted target', async ({
+  page,
+}) => {
+  const mounted = await mountComponentBundle(page, {
+    bodyHtml:
+      '<div id="viewport" data-transcript-viewport tabindex="0"></div><div id="root"></div>',
+    entryCode: `
+      import React, { useState } from 'react';
+      import { createRoot } from 'react-dom/client';
+      import { TooltipProvider } from '@components/ui/tooltip';
+      import { TurnNavigator } from '@features/chat/transcript/turn-navigator';
+
+      const viewport = { current: document.getElementById('viewport') };
+      const earlier = { id: 'older', text: 'earlier prompt', createdAt: '2027-01-01T01:00:00Z' };
+      const current = { id: 'current', text: 'current prompt', createdAt: '2027-01-01T02:00:00Z', role: 'user' };
+      function addPrompt(item) {
+        const prompt = document.createElement('article');
+        prompt.className = 'user-message';
+        prompt.dataset.messageId = item.id;
+        prompt.textContent = item.text;
+        viewport.current.replaceChildren(prompt);
+        return prompt;
+      }
+      addPrompt(current);
+      function Fixture() {
+        const [enabled, setEnabled] = useState(false);
+        const [olderLoaded, setOlderLoaded] = useState(false);
+        return (
+          <TurnNavigator
+            messages={[current]}
+            viewport={viewport}
+            timeFormat={new Intl.DateTimeFormat()}
+            onBeforeJump={() => {}}
+            historyAvailable
+            onRequestQuestions={() => setEnabled(true)}
+            questions={{
+              items: enabled ? (olderLoaded ? [earlier, current] : [current]) : [],
+              hasOlder: enabled && !olderLoaded,
+              isFetching: false,
+              loadOlder: () => setOlderLoaded(true),
+            }}
+            onJump={async ({ messageId, complete }) => {
+              if (messageId !== earlier.id) return false;
+              const rendered = addPrompt(earlier);
+              requestAnimationFrame(() => complete(rendered));
+              return true;
+            }}
+          />
+        );
+      }
+      createRoot(document.getElementById('root')).render(
+        <TooltipProvider><Fixture /></TooltipProvider>
+      );
+    `,
+  });
+  try {
+    const previous = page.locator('.chat-turn-nav-step').first();
+    await expect(previous).toBeEnabled();
+    await page.locator('#viewport').focus();
+    await page.keyboard.press('Alt+ArrowUp');
+    await expect(page.locator('[data-message-id="older"]')).toBeFocused();
+    await expect(page.locator('.chat-turn-nav-count')).toHaveText('1/2');
     expect(mounted.pageErrors).toEqual([]);
   } finally {
     await mounted.close();

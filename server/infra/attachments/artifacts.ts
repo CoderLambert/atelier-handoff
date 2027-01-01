@@ -1,7 +1,7 @@
 /**
  * @file 管理会话附件、交付物与工具结果的本地原件。
- * @implementation 校验文件和会话归属，管理附件、交付物及 Bash 日志，并委托适配器清理会话自有文件。
- * @updated 2026-11-30T14:30:00+08:00
+ * @implementation 校验文件和会话归属，管理附件、交付物及 Bash 日志采集，并委托适配器读取回执和清理会话自有文件。
+ * @updated 2027-01-01T13:00:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { constants, mkdirSync, writeFileSync } from 'node:fs';
@@ -21,12 +21,12 @@ import {
 import { join, extname, relative, sep } from 'node:path';
 import { documentAttachmentMime } from '#shared/sessions/document-attachments.js';
 import { validateDocumentFile } from './document-reader.js';
+import { readToolOutput } from './tool-output.js';
 import {
   captureSdkBashLog,
   captureSdkBashTaskLog,
   discardCapturedBashLog,
   publishBashLog,
-  readCapturedBashLog,
 } from '../tools/bash-log-capture.js';
 import {
   AppError,
@@ -494,68 +494,8 @@ export class FileRecords {
   async discardBashLog(id: string): Promise<void> {
     await discardCapturedBashLog(this.store.directory, fingerprint(id));
   }
-  async toolOutput(id: string, display = false): Promise<string> {
-    const tool = this.store.get('tools', id);
-    this.store.get('sessions', tool.sessionId);
-    if (
-      display &&
-      tool.name === 'Bash' &&
-      tool.bashLog &&
-      ['complete', 'partial'].includes(tool.bashLog.status)
-    ) {
-      let text: string;
-      try {
-        text = await readCapturedBashLog(this.store.directory, fingerprint(id), tool.bashLog);
-      } catch {
-        this.store.get('sessions', tool.sessionId);
-        throw new AppError(
-          'OUTPUT_UNAVAILABLE',
-          '已采集的命令日志丢失或损坏，原始回执仍可查看。',
-          404,
-        );
-      }
-      this.store.get('sessions', tool.sessionId);
-      return text;
-    }
-    let text = tool.output;
-    if (tool.outputTruncated) {
-      try {
-        text = await readFile(join(this.store.directory, 'tool-output', fingerprint(id)), 'utf8');
-      } catch {
-        this.store.get('sessions', tool.sessionId);
-        throw new AppError('OUTPUT_UNAVAILABLE', '完整工具输出已丢失，短预览仍可查看。', 404);
-      }
-      this.store.get('sessions', tool.sessionId);
-    }
-    if (!display || !['Bash', 'mcp__atelier__run_command', 'run_command'].includes(tool.name))
-      return text;
-    try {
-      const result: unknown = JSON.parse(text);
-      if (typeof result !== 'object' || result === null) return text;
-      if (
-        tool.name === 'Bash' &&
-        'stdout' in result &&
-        'stderr' in result &&
-        typeof result.stdout === 'string' &&
-        typeof result.stderr === 'string'
-      ) {
-        return (
-          [result.stdout && `stdout\n${result.stdout}`, result.stderr && `stderr\n${result.stderr}`]
-            .filter(Boolean)
-            .join('\n\n') || text
-        );
-      }
-      if (
-        tool.name !== 'Bash' &&
-        'output' in result &&
-        typeof result.output === 'string' &&
-        result.output
-      )
-        return result.output;
-    } catch {
-      /* Historic text and command errors can be rendered directly. */
-    }
-    return text;
+  toolOutput(id: string, display = false, signal?: AbortSignal): Promise<string> {
+    return readToolOutput(this.store, id, display, signal);
   }
   async deleteSessionFiles(sessionId: string): Promise<void> {
     await deleteSessionOwnedFiles(this.store.directory, sessionId, (id) =>

@@ -1,13 +1,14 @@
 /**
  * @file 展示旧格式运行的单条消息。
  * @implementation 保持摘要与审批归属，仅在首条用户输入上显示本轮记忆证据。
- * @updated 2027-01-01T01:06:00+08:00
+ * @updated 2027-01-01T14:20:00+08:00
  */
 import { memo } from 'react';
 import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import { ChatApproval, MessageFooter, RunEndExtras, UserMessageBubble } from './turn-parts';
 import { areLegacyTurnPropsEqual, isActive, type LegacyTurnProps } from './turns';
+import { MessageContinuation } from './message-continuation';
 import { Markdown } from '../markdown';
 import { RunProgress } from '../run/progress';
 
@@ -81,6 +82,7 @@ export const LegacyMessageTurn = memo(function LegacyMessageTurn(props: LegacyTu
             contextRestarted={hasFork && contextRestarted}
           />
         )}
+        <MessageContinuation message={message} />
         <MessageFooter
           message={message}
           at={message.createdAt}

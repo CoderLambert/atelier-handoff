@@ -1,7 +1,7 @@
 /**
  * @file 验证共享工具详情的命令、回执、原始文本回退及可访问交互的浏览器行为。
  * @implementation 通过浏览器验证初始折叠不挂载正文、键盘展开、实时回执、安全文本与不同容器宽度。
- * @updated 2027-01-01T02:37:54+08:00
+ * @updated 2027-01-01T14:00:00+08:00
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -30,10 +30,25 @@ const semicolonCommand = String.raw`printf 'first;\n'; export SAMPLE=$(printf x;
 const ENTRY_CODE = `
   import React from 'react';
   import { createRoot } from 'react-dom/client';
+  import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+  import { bindTranscriptTool } from '@/use-query/sessions/transcript-receipt';
   import { TooltipProvider } from '@components/ui/tooltip';
   import { ToolDetail, ToolDetailBody, toolCallSummary } from '@features/inspector/tools/detail';
   import { uiI18n } from '@/i18n';
   const root = createRoot(document.getElementById('app'));
+  const queryClient = new QueryClient();
+  window.renderScopedFixture = (tool, scope) => {
+    bindTranscriptTool(tool, scope, {
+      id: 'entry', position: 1, revision: 2, kind: 'tool', runId: tool.runId,
+      toolCallId: tool.id, name: tool.name, status: tool.status,
+      startedAt: tool.startedAt, endedAt: tool.endedAt, hasDetails: true,
+    });
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider><ToolDetail tool={tool} automaticallyApproved={false} /></TooltipProvider>
+      </QueryClientProvider>,
+    );
+  };
   window.changeFixtureLanguage = (locale) => uiI18n.changeLanguage(locale);
   window.outputClicks = 0;
   window.renderFixture = (toolValue, variant = 'default', body = false, outputAction = true) => {
@@ -408,6 +423,109 @@ test('tool renderer keeps command and status discoverable, supports keyboard dis
     expect(await page.getByRole('region', { name: 'Output', exact: true }).isVisible()).toBe(true);
     expect(mounted.pageErrors).toEqual([]);
     expect(external).toEqual([]);
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('scoped tool details load on disclosure, retry a temporary error and page the full receipt', async ({
+  page,
+}) => {
+  const scope = {
+    sessionId: 'session-fixture',
+    projectId: 'project-fixture',
+    instanceId: 'instance',
+    generation: 'generation',
+  };
+  const scopedTool = tool({ inputSummary: '', output: '' });
+  let details = 0;
+  const offsets: number[] = [];
+  await page.route('**/api/sessions/session-fixture/transcript/**', async (route) => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get('projectId')).toBe(scope.projectId);
+    if (url.pathname.endsWith('/tool-calls/tool-fixture')) {
+      details++;
+      if (details === 1) {
+        await route.fulfill({
+          status: 503,
+          json: { error: { code: 'SESSION_TRANSCRIPT_NOT_READY' } },
+        });
+      } else {
+        await route.fulfill({
+          json: {
+            version: 1,
+            scope,
+            toolCallId: scopedTool.id,
+            revision: 2,
+            sections: [
+              {
+                kind: 'output',
+                content: {
+                  format: 'reference',
+                  contentId: 'receipt',
+                  revision: 2,
+                  preview: 'preview',
+                  utf16Length: 8,
+                },
+              },
+            ],
+          },
+        });
+      }
+      return;
+    }
+    const offset = Number(url.searchParams.get('offset'));
+    offsets.push(offset);
+    await route.fulfill({
+      json: {
+        version: 1,
+        scope,
+        contentId: 'receipt',
+        revision: 2,
+        utf16Length: 8,
+        offset,
+        text: offset === 0 ? 'abcd' : 'efgh',
+        nextOffset: offset === 0 ? 4 : null,
+      },
+    });
+  });
+
+  const mounted = await mountComponentBundle(page, {
+    htmlLang: 'en',
+    bodyHtml: '<main id="app"></main>',
+    entryCode: ENTRY_CODE,
+  });
+  try {
+    await page.evaluate(
+      async ({ tool, scope }) => {
+        if (
+          !('changeFixtureLanguage' in window) ||
+          typeof window.changeFixtureLanguage !== 'function' ||
+          !('renderScopedFixture' in window) ||
+          typeof window.renderScopedFixture !== 'function'
+        )
+          throw new Error('The scoped fixture did not initialize');
+        await window.changeFixtureLanguage('en');
+        window.renderScopedFixture(tool, scope);
+      },
+      { tool: scopedTool, scope },
+    );
+    const disclosure = page.locator('summary');
+    await expect(disclosure).toBeVisible();
+    expect(details).toBe(0);
+    await disclosure.click();
+    await expect(page.getByRole('alert')).toContainText('Session content is still preparing');
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByText('preview', { exact: true })).toBeVisible();
+    expect(details).toBe(2);
+    expect(offsets).toEqual([]);
+    await page.getByRole('button', { name: 'Read full content' }).click();
+    await expect(page.getByText('abcd', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    await expect(page.getByText('efgh', { exact: true })).toBeVisible();
+    expect(offsets).toEqual([0, 4]);
+    await disclosure.click();
+    await expect(page.getByText('efgh', { exact: true })).toHaveCount(0);
   } finally {
     await mounted.close();
   }

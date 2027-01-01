@@ -1,0 +1,2151 @@
+{
+  "profile": "large",
+  "streamResult": {
+    "input": {
+      "count": 100,
+      "p50": 9.5,
+      "p95": 15.700000002980232,
+      "p99": 26.400000005960464,
+      "max": 77.3999999910593
+    },
+    "longTasks": [
+      {
+        "at": 3518.7999999970198,
+        "ms": 54
+      }
+    ],
+    "inputFrames": [
+      {
+        "at": 3599,
+        "ms": 77.3999999910593
+      },
+      {
+        "at": 3825.0999999940395,
+        "ms": 14.700000002980232
+      },
+      {
+        "at": 3898.7000000029802,
+        "ms": 8.699999988079071
+      },
+      {
+        "at": 3944.2999999970198,
+        "ms": 15.700000002980232
+      },
+      {
+        "at": 3995.7999999970198,
+        "ms": 7.5999999940395355
+      },
+      {
+        "at": 4061.7000000029802,
+        "ms": 9.399999991059303
+      },
+      {
+        "at": 4152.29999999702,
+        "ms": 26.400000005960464
+      },
+      {
+        "at": 4231,
+        "ms": 12.299999997019768
+      },
+      {
+        "at": 4263.79999999702,
+        "ms": 12.900000005960464
+      },
+      {
+        "at": 4300.5999999940395,
+        "ms": 15.200000002980232
+      },
+      {
+        "at": 4341.5999999940395,
+        "ms": 5.5
+      },
+      {
+        "at": 4382.20000000298,
+        "ms": 7
+      },
+      {
+        "at": 4431.399999991059,
+        "ms": 15.200000002980232
+      },
+      {
+        "at": 4486.29999999702,
+        "ms": 6.5
+      },
+      {
+        "at": 4580,
+        "ms": 10.299999997019768
+      },
+      {
+        "at": 4619.29999999702,
+        "ms": 10
+      },
+      {
+        "at": 4655.29999999702,
+        "ms": 7.9000000059604645
+      },
+      {
+        "at": 4681,
+        "ms": 23.599999994039536
+      },
+      {
+        "at": 4864.399999991059,
+        "ms": 13
+      },
+      {
+        "at": 4978.899999991059,
+        "ms": 8.200000002980232
+      },
+      {
+        "at": 5034.5,
+        "ms": 8.700000002980232
+      },
+      {
+        "at": 5066.899999991059,
+        "ms": 9.700000002980232
+      },
+      {
+        "at": 5093.20000000298,
+        "ms": 5.699999988079071
+      },
+      {
+        "at": 5119.70000000298,
+        "ms": 6.699999988079071
+      },
+      {
+        "at": 5149.899999991059,
+        "ms": 10.300000011920929
+      },
+      {
+        "at": 5180.20000000298,
+        "ms": 15.099999994039536
+      },
+      {
+        "at": 5217.70000000298,
+        "ms": 9.399999991059303
+      },
+      {
+        "at": 5247.29999999702,
+        "ms": 14.099999994039536
+      },
+      {
+        "at": 5286.899999991059,
+        "ms": 8
+      },
+      {
+        "at": 5320.0999999940395,
+        "ms": 8.900000005960464
+      },
+      {
+        "at": 5349.0999999940395,
+        "ms": 11.100000008940697
+      },
+      {
+        "at": 5370.79999999702,
+        "ms": 6.5999999940395355
+      },
+      {
+        "at": 5433.5999999940395,
+        "ms": 9.600000008940697
+      },
+      {
+        "at": 5452.29999999702,
+        "ms": 7.4000000059604645
+      },
+      {
+        "at": 5468.0999999940395,
+        "ms": 8.799999997019768
+      },
+      {
+        "at": 5487.899999991059,
+        "ms": 5.200000002980232
+      },
+      {
+        "at": 5507,
+        "ms": 4.399999991059303
+      },
+      {
+        "at": 5527.70000000298,
+        "ms": 15.5
+      },
+      {
+        "at": 5550.5,
+        "ms": 9.5
+      },
+      {
+        "at": 5574.79999999702,
+        "ms": 15.099999994039536
+      },
+      {
+        "at": 5625.0999999940395,
+        "ms": 20.700000002980232
+      },
+      {
+        "at": 5676,
+        "ms": 5.700000002980232
+      },
+      {
+        "at": 5700.399999991059,
+        "ms": 9.5
+      },
+      {
+        "at": 5721.70000000298,
+        "ms": 4.5999999940395355
+      },
+      {
+        "at": 5737.0999999940395,
+        "ms": 6
+      },
+      {
+        "at": 5752.0999999940395,
+        "ms": 8.299999997019768
+      },
+      {
+        "at": 5769.29999999702,
+        "ms": 7.0999999940395355
+      },
+      {
+        "at": 5782.29999999702,
+        "ms": 10.799999997019768
+      },
+      {
+        "at": 5801.5999999940395,
+        "ms": 8.900000005960464
+      },
+      {
+        "at": 5862.399999991059,
+        "ms": 15.100000008940697
+      },
+      {
+        "at": 5887.29999999702,
+        "ms": 5.9000000059604645
+      },
+      {
+        "at": 5900.79999999702,
+        "ms": 8.700000002980232
+      },
+      {
+        "at": 6005.5999999940395,
+        "ms": 8.900000005960464
+      },
+      {
+        "at": 6069,
+        "ms": 7.5999999940395355
+      },
+      {
+        "at": 6089.20000000298,
+        "ms": 4.799999997019768
+      },
+      {
+        "at": 6105.899999991059,
+        "ms": 15
+      },
+      {
+        "at": 6149.29999999702,
+        "ms": 10.799999997019768
+      },
+      {
+        "at": 6169.20000000298,
+        "ms": 7.0999999940395355
+      },
+      {
+        "at": 6185,
+        "ms": 8.399999991059303
+      },
+      {
+        "at": 6203.5,
+        "ms": 6.200000002980232
+      },
+      {
+        "at": 6218,
+        "ms": 8.899999991059303
+      },
+      {
+        "at": 6261.70000000298,
+        "ms": 15.099999994039536
+      },
+      {
+        "at": 6282.79999999702,
+        "ms": 10.099999994039536
+      },
+      {
+        "at": 6299,
+        "ms": 10.899999991059303
+      },
+      {
+        "at": 6317.0999999940395,
+        "ms": 9.299999997019768
+      },
+      {
+        "at": 6332.79999999702,
+        "ms": 10.299999997019768
+      },
+      {
+        "at": 6350.5999999940395,
+        "ms": 9.5
+      },
+      {
+        "at": 6367.0999999940395,
+        "ms": 9.299999997019768
+      },
+      {
+        "at": 6382.70000000298,
+        "ms": 10.199999988079071
+      },
+      {
+        "at": 6399,
+        "ms": 10.700000002980232
+      },
+      {
+        "at": 6415.29999999702,
+        "ms": 11
+      },
+      {
+        "at": 6433.70000000298,
+        "ms": 9.199999988079071
+      },
+      {
+        "at": 6449.5999999940395,
+        "ms": 10.299999997019768
+      },
+      {
+        "at": 6467.20000000298,
+        "ms": 9
+      },
+      {
+        "at": 6483.5,
+        "ms": 9.899999991059303
+      },
+      {
+        "at": 6501,
+        "ms": 8.599999994039536
+      },
+      {
+        "at": 6518.0999999940395,
+        "ms": 8.100000008940697
+      },
+      {
+        "at": 6531.79999999702,
+        "ms": 11.400000005960464
+      },
+      {
+        "at": 6549.399999991059,
+        "ms": 10.300000011920929
+      },
+      {
+        "at": 6565.5999999940395,
+        "ms": 10.900000005960464
+      },
+      {
+        "at": 6581.0999999940395,
+        "ms": 12
+      },
+      {
+        "at": 6599.29999999702,
+        "ms": 10.400000005960464
+      },
+      {
+        "at": 6615.0999999940395,
+        "ms": 12.900000005960464
+      },
+      {
+        "at": 6641,
+        "ms": 5
+      },
+      {
+        "at": 6676.899999991059,
+        "ms": 16.5
+      },
+      {
+        "at": 6714.5999999940395,
+        "ms": 12.100000008940697
+      },
+      {
+        "at": 6752.0999999940395,
+        "ms": 13
+      },
+      {
+        "at": 6794.29999999702,
+        "ms": 8.900000005960464
+      },
+      {
+        "at": 6826.29999999702,
+        "ms": 3.2000000029802322
+      },
+      {
+        "at": 6839.0999999940395,
+        "ms": 3.7000000029802322
+      },
+      {
+        "at": 6854.5,
+        "ms": 5.0999999940395355
+      },
+      {
+        "at": 6866.29999999702,
+        "ms": 9.900000005960464
+      },
+      {
+        "at": 6884.70000000298,
+        "ms": 8.299999997019768
+      },
+      {
+        "at": 6900.29999999702,
+        "ms": 11.200000002980232
+      },
+      {
+        "at": 6920.899999991059,
+        "ms": 5.300000011920929
+      },
+      {
+        "at": 6933.5,
+        "ms": 9.399999991059303
+      },
+      {
+        "at": 6948.899999991059,
+        "ms": 10.800000011920929
+      },
+      {
+        "at": 6965.79999999702,
+        "ms": 10.299999997019768
+      },
+      {
+        "at": 6981.29999999702,
+        "ms": 11.599999994039536
+      },
+      {
+        "at": 6999.0999999940395,
+        "ms": 10.400000005960464
+      }
+    ],
+    "updates": [
+      {
+        "tick": 10,
+        "at": 3351.0999999940395
+      },
+      {
+        "tick": 15,
+        "at": 3777.7000000029802
+      },
+      {
+        "tick": 20,
+        "at": 4178.5999999940395
+      },
+      {
+        "tick": 25,
+        "at": 4595.5999999940395
+      },
+      {
+        "tick": 30,
+        "at": 5026.29999999702
+      },
+      {
+        "tick": 35,
+        "at": 5432.70000000298
+      },
+      {
+        "tick": 40,
+        "at": 5860.0999999940395
+      },
+      {
+        "tick": 45,
+        "at": 6276.79999999702
+      },
+      {
+        "tick": 50,
+        "at": 6675.79999999702
+      }
+    ],
+    "scroll": {
+      "phaseStart": 7115,
+      "phaseEnd": 9664.20000000298,
+      "frames": [
+        {
+          "at": 7192.1,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 7208.8,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7225.4,
+          "ms": 16.599999999999454
+        },
+        {
+          "at": 7242.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 7258.7,
+          "ms": 16.599999999999454
+        },
+        {
+          "at": 7275.4,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7292.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 7308.8,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7325.4,
+          "ms": 16.599999999999454
+        },
+        {
+          "at": 7342.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 7358.8,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7375.4,
+          "ms": 16.599999999999454
+        },
+        {
+          "at": 7408.8,
+          "ms": 33.400000000000546
+        },
+        {
+          "at": 7425.4,
+          "ms": 16.599999999999454
+        },
+        {
+          "at": 7442.2,
+          "ms": 16.800000000000182
+        },
+        {
+          "at": 7458.8,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 7475.4,
+          "ms": 16.599999999999454
+        },
+        {
+          "at": 7508.7,
+          "ms": 33.30000000000018
+        },
+        {
+          "at": 7525.4,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7542.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 7558.8,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7575.5,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7592.2,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7625.5,
+          "ms": 33.30000000000018
+        },
+        {
+          "at": 7642.2,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7658.8,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 7675.5,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7692.1,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 7708.8,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7725.5,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7742.2,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7758.8,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 7775.5,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7792.1,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 7808.8,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7825.4,
+          "ms": 16.599999999999454
+        },
+        {
+          "at": 7842.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 7858.8,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7875.4,
+          "ms": 16.599999999999454
+        },
+        {
+          "at": 7892.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 7908.7,
+          "ms": 16.599999999999454
+        },
+        {
+          "at": 7925.4,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7942.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 7958.8,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 7975.4,
+          "ms": 16.599999999999454
+        },
+        {
+          "at": 7992.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 8008.7,
+          "ms": 16.599999999999454
+        },
+        {
+          "at": 8025.4,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 8042.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 8058.8,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 8075.5,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 8092,
+          "ms": 16.5
+        },
+        {
+          "at": 8108.7,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 8125.5,
+          "ms": 16.800000000000182
+        },
+        {
+          "at": 8142.1,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 8158.8,
+          "ms": 16.699999999999818
+        },
+        {
+          "at": 8175.4,
+          "ms": 16.599999999999454
+        },
+        {
+          "at": 8192.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 8208.7,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 8225.4,
+          "ms": 16.69999999999891
+        },
+        {
+          "at": 8242.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 8258.8,
+          "ms": 16.69999999999891
+        },
+        {
+          "at": 8275.4,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 8292.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 8308.8,
+          "ms": 16.69999999999891
+        },
+        {
+          "at": 8325.4,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 8342.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 8358.7,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 8375.4,
+          "ms": 16.69999999999891
+        },
+        {
+          "at": 8392.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 8442.1,
+          "ms": 50
+        },
+        {
+          "at": 8458.7,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 8492.1,
+          "ms": 33.399999999999636
+        },
+        {
+          "at": 8558.7,
+          "ms": 66.60000000000036
+        },
+        {
+          "at": 8575.4,
+          "ms": 16.69999999999891
+        },
+        {
+          "at": 8625.4,
+          "ms": 50
+        },
+        {
+          "at": 8658.7,
+          "ms": 33.30000000000109
+        },
+        {
+          "at": 8675.4,
+          "ms": 16.69999999999891
+        },
+        {
+          "at": 8775.4,
+          "ms": 100
+        },
+        {
+          "at": 8792.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 8825.4,
+          "ms": 33.29999999999927
+        },
+        {
+          "at": 8908.7,
+          "ms": 83.30000000000109
+        },
+        {
+          "at": 8975.4,
+          "ms": 66.69999999999891
+        },
+        {
+          "at": 8992.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 9025.4,
+          "ms": 33.29999999999927
+        },
+        {
+          "at": 9042,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 9058.7,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 9075.4,
+          "ms": 16.69999999999891
+        },
+        {
+          "at": 9092.1,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 9108.7,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 9125.4,
+          "ms": 16.69999999999891
+        },
+        {
+          "at": 9142,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 9158.7,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 9175.4,
+          "ms": 16.69999999999891
+        },
+        {
+          "at": 9192,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 9242.1,
+          "ms": 50.100000000000364
+        },
+        {
+          "at": 9275.4,
+          "ms": 33.29999999999927
+        },
+        {
+          "at": 9392.1,
+          "ms": 116.70000000000073
+        },
+        {
+          "at": 9542,
+          "ms": 149.89999999999964
+        },
+        {
+          "at": 9558.7,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 9575.4,
+          "ms": 16.69999999999891
+        },
+        {
+          "at": 9592,
+          "ms": 16.600000000000364
+        },
+        {
+          "at": 9608.7,
+          "ms": 16.700000000000728
+        },
+        {
+          "at": 9625.4,
+          "ms": 16.69999999999891
+        }
+      ],
+      "summary": {
+        "count": 104,
+        "p50": 16.699999999999818,
+        "p95": 66.60000000000036,
+        "p99": 116.70000000000073,
+        "max": 149.89999999999964
+      },
+      "longTasks": [
+        {
+          "at": 8385.20000000298,
+          "ms": 56
+        },
+        {
+          "at": 8506.70000000298,
+          "ms": 61
+        },
+        {
+          "at": 8692.89999999106,
+          "ms": 88
+        },
+        {
+          "at": 8835.20000000298,
+          "ms": 88
+        },
+        {
+          "at": 9198.70000000298,
+          "ms": 60
+        },
+        {
+          "at": 9276.89999999106,
+          "ms": 113
+        },
+        {
+          "at": 9390.70000000298,
+          "ms": 62
+        },
+        {
+          "at": 9453.20000000298,
+          "ms": 87
+        }
+      ],
+      "warning": false
+    },
+    "scrollRequests": 8,
+    "compilerMs": 1942,
+    "refreshes": [
+      {
+        "startedAtEpochMs": 1798792461228,
+        "endedAtEpochMs": 1798792461556,
+        "elapsedMs": 328,
+        "endpoint": "/api/projects/:id/git"
+      },
+      {
+        "startedAtEpochMs": 1798792462581,
+        "endedAtEpochMs": 1798792462773,
+        "elapsedMs": 192,
+        "endpoint": "/api/projects/:id/git"
+      },
+      {
+        "startedAtEpochMs": 1798792463785,
+        "endedAtEpochMs": 1798792463998,
+        "elapsedMs": 213,
+        "endpoint": "/api/projects/:id/git"
+      },
+      {
+        "startedAtEpochMs": 1798792465007,
+        "endedAtEpochMs": 1798792465127,
+        "elapsedMs": 120,
+        "endpoint": "/api/projects/:id/git"
+      },
+      {
+        "startedAtEpochMs": 1798792466138,
+        "endedAtEpochMs": 1798792466384,
+        "elapsedMs": 246,
+        "endpoint": "/api/projects/:id/git"
+      },
+      {
+        "startedAtEpochMs": 1798792467457,
+        "endedAtEpochMs": 1798792467808,
+        "elapsedMs": 351,
+        "endpoint": "/api/projects/:id/git"
+      }
+    ],
+    "elapsedMs": 7027,
+    "stress": true,
+    "deltaBodyBytes": 145861,
+    "processUsage": {
+      "available": true,
+      "intervalMs": 2000,
+      "maxSamples": 2100,
+      "limits": {
+        "processesPerSample": 256,
+        "threadsPerSample": 2048
+      },
+      "units": {
+        "clock": "unix milliseconds",
+        "memory": "bytes",
+        "cpuAndPressure": "percent"
+      },
+      "notes": [
+        "Host CPU and memory pressure come from Linux procfs. Missing counters are null.",
+        "Process CPU is the share of total host CPU capacity between samples. Fresh or exited processes can lack a CPU delta.",
+        "Tree RSS adds resident sets by process role and can count shared pages more than once.",
+        "Only the sampler process and descendants found at each sample are included."
+      ],
+      "samples": [
+        {
+          "epochMs": 1798792457828.669,
+          "collectionMs": 3.3529889999999796,
+          "host": {
+            "memoryTotalBytes": 67133009920,
+            "memoryAvailableBytes": 24858705920,
+            "memorySomeStallPercent10s": 0,
+            "memoryFullStallPercent10s": 0,
+            "cpuBusyPercent": null
+          },
+          "treeTruncated": false,
+          "tree": {
+            "driver": {
+              "count": 1,
+              "rssBytes": 352935936,
+              "cpuPercentOfHost": null,
+              "cpuProcessesTracked": 0
+            },
+            "browser": {
+              "count": 1,
+              "rssBytes": 194945024,
+              "cpuPercentOfHost": null,
+              "cpuProcessesTracked": 0
+            },
+            "zygote": {
+              "count": 2,
+              "rssBytes": 124792832,
+              "cpuPercentOfHost": null,
+              "cpuProcessesTracked": 0
+            },
+            "runtime": {
+              "count": 1,
+              "rssBytes": 397176832,
+              "cpuPercentOfHost": null,
+              "cpuProcessesTracked": 0
+            },
+            "utility": {
+              "count": 1,
+              "rssBytes": 93401088,
+              "cpuPercentOfHost": null,
+              "cpuProcessesTracked": 0
+            },
+            "gpu": {
+              "count": 1,
+              "rssBytes": 71880704,
+              "cpuPercentOfHost": null,
+              "cpuProcessesTracked": 0
+            },
+            "other": {
+              "count": 1,
+              "rssBytes": 0,
+              "cpuPercentOfHost": null,
+              "cpuProcessesTracked": 0
+            },
+            "renderer": {
+              "count": 1,
+              "rssBytes": 150007808,
+              "cpuPercentOfHost": null,
+              "cpuProcessesTracked": 0
+            }
+          }
+        },
+        {
+          "epochMs": 1798792459831.8513,
+          "collectionMs": 7.193976000000475,
+          "host": {
+            "memoryTotalBytes": 67133009920,
+            "memoryAvailableBytes": 24013500416,
+            "memorySomeStallPercent10s": 0,
+            "memoryFullStallPercent10s": 0,
+            "cpuBusyPercent": 65.34305101784368
+          },
+          "treeTruncated": false,
+          "tree": {
+            "driver": {
+              "count": 1,
+              "rssBytes": 355074048,
+              "cpuPercentOfHost": 1.0052777079668258,
+              "cpuProcessesTracked": 1
+            },
+            "browser": {
+              "count": 1,
+              "rssBytes": 209956864,
+              "cpuPercentOfHost": 1.407388791153556,
+              "cpuProcessesTracked": 1
+            },
+            "zygote": {
+              "count": 2,
+              "rssBytes": 124792832,
+              "cpuPercentOfHost": 0,
+              "cpuProcessesTracked": 2
+            },
+            "runtime": {
+              "count": 1,
+              "rssBytes": 404697088,
+              "cpuPercentOfHost": 1.130937421462679,
+              "cpuProcessesTracked": 1
+            },
+            "utility": {
+              "count": 1,
+              "rssBytes": 103100416,
+              "cpuPercentOfHost": 0.4775069112842423,
+              "cpuProcessesTracked": 1
+            },
+            "gpu": {
+              "count": 1,
+              "rssBytes": 84639744,
+              "cpuPercentOfHost": 0.10052777079668258,
+              "cpuProcessesTracked": 1
+            },
+            "renderer": {
+              "count": 1,
+              "rssBytes": 315674624,
+              "cpuPercentOfHost": 4.9509927117366175,
+              "cpuProcessesTracked": 1
+            }
+          }
+        },
+        {
+          "epochMs": 1798792461831.8179,
+          "collectionMs": 4.929717999999411,
+          "host": {
+            "memoryTotalBytes": 67133009920,
+            "memoryAvailableBytes": 22928027648,
+            "memorySomeStallPercent10s": 0,
+            "memoryFullStallPercent10s": 0,
+            "cpuBusyPercent": 97.1964956195244
+          },
+          "treeTruncated": false,
+          "tree": {
+            "driver": {
+              "count": 1,
+              "rssBytes": 355459072,
+              "cpuPercentOfHost": 0.6257822277847309,
+              "cpuProcessesTracked": 1
+            },
+            "browser": {
+              "count": 1,
+              "rssBytes": 212185088,
+              "cpuPercentOfHost": 0.6007509386733417,
+              "cpuProcessesTracked": 1
+            },
+            "other": {
+              "count": 1,
+              "rssBytes": 205283328,
+              "cpuPercentOfHost": null,
+              "cpuProcessesTracked": 0
+            },
+            "zygote": {
+              "count": 2,
+              "rssBytes": 124792832,
+              "cpuPercentOfHost": 0,
+              "cpuProcessesTracked": 2
+            },
+            "runtime": {
+              "count": 1,
+              "rssBytes": 405102592,
+              "cpuPercentOfHost": 0.37546933667083854,
+              "cpuProcessesTracked": 1
+            },
+            "utility": {
+              "count": 1,
+              "rssBytes": 104325120,
+              "cpuPercentOfHost": 0.1251564455569462,
+              "cpuProcessesTracked": 1
+            },
+            "gpu": {
+              "count": 1,
+              "rssBytes": 88887296,
+              "cpuPercentOfHost": 0.1251564455569462,
+              "cpuProcessesTracked": 1
+            },
+            "renderer": {
+              "count": 1,
+              "rssBytes": 346435584,
+              "cpuPercentOfHost": 2.978723404255319,
+              "cpuProcessesTracked": 1
+            }
+          }
+        },
+        {
+          "epochMs": 1798792463832.3997,
+          "collectionMs": 6.2488460000004125,
+          "host": {
+            "memoryTotalBytes": 67133009920,
+            "memoryAvailableBytes": 22119714816,
+            "memorySomeStallPercent10s": 0,
+            "memoryFullStallPercent10s": 0,
+            "cpuBusyPercent": 93.46683354192741
+          },
+          "treeTruncated": false,
+          "tree": {
+            "driver": {
+              "count": 1,
+              "rssBytes": 286961664,
+              "cpuPercentOfHost": 1.702127659574468,
+              "cpuProcessesTracked": 1
+            },
+            "browser": {
+              "count": 1,
+              "rssBytes": 212541440,
+              "cpuPercentOfHost": 0.8010012515644556,
+              "cpuProcessesTracked": 1
+            },
+            "zygote": {
+              "count": 2,
+              "rssBytes": 124792832,
+              "cpuPercentOfHost": 0,
+              "cpuProcessesTracked": 2
+            },
+            "runtime": {
+              "count": 1,
+              "rssBytes": 405135360,
+              "cpuPercentOfHost": 0.15018773466833543,
+              "cpuProcessesTracked": 1
+            },
+            "utility": {
+              "count": 1,
+              "rssBytes": 104583168,
+              "cpuPercentOfHost": 0.025031289111389236,
+              "cpuProcessesTracked": 1
+            },
+            "gpu": {
+              "count": 1,
+              "rssBytes": 88866816,
+              "cpuPercentOfHost": 0.10012515644555695,
+              "cpuProcessesTracked": 1
+            },
+            "renderer": {
+              "count": 1,
+              "rssBytes": 360767488,
+              "cpuPercentOfHost": 2.5031289111389237,
+              "cpuProcessesTracked": 1
+            }
+          }
+        },
+        {
+          "epochMs": 1798792465832.5657,
+          "collectionMs": 1.484585000000152,
+          "host": {
+            "memoryTotalBytes": 67133009920,
+            "memoryAvailableBytes": 22332526592,
+            "memorySomeStallPercent10s": 0,
+            "memoryFullStallPercent10s": 0,
+            "cpuBusyPercent": 75.13174404015056
+          },
+          "treeTruncated": false,
+          "tree": {
+            "driver": {
+              "count": 1,
+              "rssBytes": 287113216,
+              "cpuPercentOfHost": 1.1041405269761606,
+              "cpuProcessesTracked": 1
+            },
+            "browser": {
+              "count": 1,
+              "rssBytes": 212770816,
+              "cpuPercentOfHost": 0.903387703889586,
+              "cpuProcessesTracked": 1
+            },
+            "zygote": {
+              "count": 2,
+              "rssBytes": 124792832,
+              "cpuPercentOfHost": 0,
+              "cpuProcessesTracked": 2
+            },
+            "runtime": {
+              "count": 1,
+              "rssBytes": 405180416,
+              "cpuPercentOfHost": 0.25094102885821834,
+              "cpuProcessesTracked": 1
+            },
+            "utility": {
+              "count": 1,
+              "rssBytes": 104734720,
+              "cpuPercentOfHost": 0.050188205771643665,
+              "cpuProcessesTracked": 1
+            },
+            "gpu": {
+              "count": 1,
+              "rssBytes": 90898432,
+              "cpuPercentOfHost": 0.35131744040150564,
+              "cpuProcessesTracked": 1
+            },
+            "renderer": {
+              "count": 1,
+              "rssBytes": 381161472,
+              "cpuPercentOfHost": 3.3375156838143036,
+              "cpuProcessesTracked": 1
+            }
+          }
+        },
+        {
+          "epochMs": 1798792467831.7327,
+          "collectionMs": 2.3937350000014703,
+          "host": {
+            "memoryTotalBytes": 67133009920,
+            "memoryAvailableBytes": 19617153024,
+            "memorySomeStallPercent10s": 0.18,
+            "memoryFullStallPercent10s": 0.18,
+            "cpuBusyPercent": 94.06906906906907
+          },
+          "treeTruncated": false,
+          "tree": {
+            "driver": {
+              "count": 1,
+              "rssBytes": 287174656,
+              "cpuPercentOfHost": 0.22522522522522523,
+              "cpuProcessesTracked": 1
+            },
+            "browser": {
+              "count": 1,
+              "rssBytes": 214310912,
+              "cpuPercentOfHost": 0.5255255255255256,
+              "cpuProcessesTracked": 1
+            },
+            "zygote": {
+              "count": 2,
+              "rssBytes": 124792832,
+              "cpuPercentOfHost": 0,
+              "cpuProcessesTracked": 2
+            },
+            "runtime": {
+              "count": 1,
+              "rssBytes": 405233664,
+              "cpuPercentOfHost": 0.3003003003003003,
+              "cpuProcessesTracked": 1
+            },
+            "utility": {
+              "count": 1,
+              "rssBytes": 105066496,
+              "cpuPercentOfHost": 0.025025025025025027,
+              "cpuProcessesTracked": 1
+            },
+            "gpu": {
+              "count": 1,
+              "rssBytes": 92475392,
+              "cpuPercentOfHost": 0.4754754754754755,
+              "cpuProcessesTracked": 1
+            },
+            "renderer": {
+              "count": 1,
+              "rssBytes": 394031104,
+              "cpuPercentOfHost": 3.1281281281281283,
+              "cpuProcessesTracked": 1
+            }
+          }
+        },
+        {
+          "epochMs": 1798792469832.6406,
+          "collectionMs": 1.144390999997995,
+          "host": {
+            "memoryTotalBytes": 67133009920,
+            "memoryAvailableBytes": 18522320896,
+            "memorySomeStallPercent10s": 0.69,
+            "memoryFullStallPercent10s": 0.69,
+            "cpuBusyPercent": 99.05023744063983
+          },
+          "treeTruncated": false,
+          "tree": {
+            "driver": {
+              "count": 1,
+              "rssBytes": 287461376,
+              "cpuPercentOfHost": 0.32491877030742317,
+              "cpuProcessesTracked": 1
+            },
+            "browser": {
+              "count": 1,
+              "rssBytes": 214716416,
+              "cpuPercentOfHost": 0.2999250187453137,
+              "cpuProcessesTracked": 1
+            },
+            "zygote": {
+              "count": 2,
+              "rssBytes": 124792832,
+              "cpuPercentOfHost": 0,
+              "cpuProcessesTracked": 2
+            },
+            "runtime": {
+              "count": 1,
+              "rssBytes": 350535680,
+              "cpuPercentOfHost": 0.5748562859285179,
+              "cpuProcessesTracked": 1
+            },
+            "utility": {
+              "count": 1,
+              "rssBytes": 105218048,
+              "cpuPercentOfHost": 0.04998750312421894,
+              "cpuProcessesTracked": 1
+            },
+            "gpu": {
+              "count": 1,
+              "rssBytes": 94130176,
+              "cpuPercentOfHost": 0.09997500624843789,
+              "cpuProcessesTracked": 1
+            },
+            "renderer": {
+              "count": 1,
+              "rssBytes": 396775424,
+              "cpuPercentOfHost": 2.6243439140214946,
+              "cpuProcessesTracked": 1
+            }
+          }
+        },
+        {
+          "epochMs": 1798792471833.5996,
+          "collectionMs": 2.2053909999995085,
+          "host": {
+            "memoryTotalBytes": 67133009920,
+            "memoryAvailableBytes": 21023404032,
+            "memorySomeStallPercent10s": 0.56,
+            "memoryFullStallPercent10s": 0.56,
+            "cpuBusyPercent": 98.275
+          },
+          "treeTruncated": false,
+          "tree": {
+            "driver": {
+              "count": 1,
+              "rssBytes": 287518720,
+              "cpuPercentOfHost": 0.375,
+              "cpuProcessesTracked": 1
+            },
+            "browser": {
+              "count": 1,
+              "rssBytes": 214921216,
+              "cpuPercentOfHost": 0.375,
+              "cpuProcessesTracked": 1
+            },
+            "zygote": {
+              "count": 2,
+              "rssBytes": 124792832,
+              "cpuPercentOfHost": 0,
+              "cpuProcessesTracked": 2
+            },
+            "runtime": {
+              "count": 1,
+              "rssBytes": 350535680,
+              "cpuPercentOfHost": 0.1,
+              "cpuProcessesTracked": 1
+            },
+            "utility": {
+              "count": 1,
+              "rssBytes": 105365504,
+              "cpuPercentOfHost": 0.075,
+              "cpuProcessesTracked": 1
+            },
+            "gpu": {
+              "count": 1,
+              "rssBytes": 94175232,
+              "cpuPercentOfHost": 0.075,
+              "cpuProcessesTracked": 1
+            },
+            "renderer": {
+              "count": 1,
+              "rssBytes": 399859712,
+              "cpuPercentOfHost": 3.7,
+              "cpuProcessesTracked": 1
+            }
+          }
+        },
+        {
+          "epochMs": 1798792473834.4915,
+          "collectionMs": 5.146930000002612,
+          "host": {
+            "memoryTotalBytes": 67133009920,
+            "memoryAvailableBytes": 23228747776,
+            "memorySomeStallPercent10s": 0.46,
+            "memoryFullStallPercent10s": 0.46,
+            "cpuBusyPercent": 98.74968742185547
+          },
+          "treeTruncated": false,
+          "tree": {
+            "driver": {
+              "count": 1,
+              "rssBytes": 287571968,
+              "cpuPercentOfHost": 0.37509377344336087,
+              "cpuProcessesTracked": 1
+            },
+            "browser": {
+              "count": 1,
+              "rssBytes": 215257088,
+              "cpuPercentOfHost": 0.37509377344336087,
+              "cpuProcessesTracked": 1
+            },
+            "zygote": {
+              "count": 2,
+              "rssBytes": 124792832,
+              "cpuPercentOfHost": 0,
+              "cpuProcessesTracked": 2
+            },
+            "runtime": {
+              "count": 1,
+              "rssBytes": 350560256,
+              "cpuPercentOfHost": 0.07501875468867217,
+              "cpuProcessesTracked": 1
+            },
+            "utility": {
+              "count": 1,
+              "rssBytes": 105492480,
+              "cpuPercentOfHost": 0.05001250312578145,
+              "cpuProcessesTracked": 1
+            },
+            "gpu": {
+              "count": 1,
+              "rssBytes": 89874432,
+              "cpuPercentOfHost": 0.12503125781445362,
+              "cpuProcessesTracked": 1
+            },
+            "renderer": {
+              "count": 1,
+              "rssBytes": 404774912,
+              "cpuPercentOfHost": 4.651162790697675,
+              "cpuProcessesTracked": 1
+            }
+          }
+        },
+        {
+          "epochMs": 1798792475836.561,
+          "collectionMs": 2.63808500000232,
+          "host": {
+            "memoryTotalBytes": 67133009920,
+            "memoryAvailableBytes": 25394733056,
+            "memorySomeStallPercent10s": 0.37,
+            "memoryFullStallPercent10s": 0.37,
+            "cpuBusyPercent": 89.1972993248312
+          },
+          "treeTruncated": false,
+          "tree": {
+            "driver": {
+              "count": 1,
+              "rssBytes": 287662080,
+              "cpuPercentOfHost": 0.4751187796949237,
+              "cpuProcessesTracked": 1
+            },
+            "browser": {
+              "count": 1,
+              "rssBytes": 216526848,
+              "cpuPercentOfHost": 0.6001500375093773,
+              "cpuProcessesTracked": 1
+            },
+            "zygote": {
+              "count": 2,
+              "rssBytes": 124792832,
+              "cpuPercentOfHost": 0,
+              "cpuProcessesTracked": 2
+            },
+            "runtime": {
+              "count": 1,
+              "rssBytes": 350662656,
+              "cpuPercentOfHost": 0.3500875218804701,
+              "cpuProcessesTracked": 1
+            },
+            "utility": {
+              "count": 1,
+              "rssBytes": 105275392,
+              "cpuPercentOfHost": 0.12503125781445362,
+              "cpuProcessesTracked": 1
+            },
+            "gpu": {
+              "count": 1,
+              "rssBytes": 88928256,
+              "cpuPercentOfHost": 0.12503125781445362,
+              "cpuProcessesTracked": 1
+            },
+            "renderer": {
+              "count": 1,
+              "rssBytes": 419053568,
+              "cpuPercentOfHost": 4.50112528132033,
+              "cpuProcessesTracked": 1
+            }
+          }
+        },
+        {
+          "epochMs": 1798792477836.368,
+          "collectionMs": 2.3192390000003797,
+          "host": {
+            "memoryTotalBytes": 67133009920,
+            "memoryAvailableBytes": 24306548736,
+            "memorySomeStallPercent10s": 0.31,
+            "memoryFullStallPercent10s": 0.31,
+            "cpuBusyPercent": 84.37265214124719
+          },
+          "treeTruncated": false,
+          "tree": {
+            "driver": {
+              "count": 1,
+              "rssBytes": 288059392,
+              "cpuPercentOfHost": 0.5509641873278237,
+              "cpuProcessesTracked": 1
+            },
+            "browser": {
+              "count": 1,
+              "rssBytes": 216780800,
+              "cpuPercentOfHost": 0.5760080140245429,
+              "cpuProcessesTracked": 1
+            },
+            "zygote": {
+              "count": 2,
+              "rssBytes": 124792832,
+              "cpuPercentOfHost": 0,
+              "cpuProcessesTracked": 2
+            },
+            "runtime": {
+              "count": 1,
+              "rssBytes": 350707712,
+              "cpuPercentOfHost": 0.1753067868770348,
+              "cpuProcessesTracked": 1
+            },
+            "utility": {
+              "count": 1,
+              "rssBytes": 105472000,
+              "cpuPercentOfHost": 0.12521913348359628,
+              "cpuProcessesTracked": 1
+            },
+            "gpu": {
+              "count": 1,
+              "rssBytes": 88932352,
+              "cpuPercentOfHost": 0.12521913348359628,
+              "cpuProcessesTracked": 1
+            },
+            "renderer": {
+              "count": 1,
+              "rssBytes": 506941440,
+              "cpuPercentOfHost": 5.559729526671675,
+              "cpuProcessesTracked": 1
+            }
+          }
+        },
+        {
+          "epochMs": 1798792479835.8047,
+          "collectionMs": 1.7341749999977765,
+          "host": {
+            "memoryTotalBytes": 67133009920,
+            "memoryAvailableBytes": 27027095552,
+            "memorySomeStallPercent10s": 0.43,
+            "memoryFullStallPercent10s": 0.43,
+            "cpuBusyPercent": 85.2992737290258
+          },
+          "treeTruncated": false,
+          "tree": {
+            "driver": {
+              "count": 1,
+              "rssBytes": 288210944,
+              "cpuPercentOfHost": 0.5259203606311045,
+              "cpuProcessesTracked": 1
+            },
+            "browser": {
+              "count": 1,
+              "rssBytes": 216940544,
+              "cpuPercentOfHost": 0.5259203606311045,
+              "cpuProcessesTracked": 1
+            },
+            "zygote": {
+              "count": 2,
+              "rssBytes": 124792832,
+              "cpuPercentOfHost": 0,
+              "cpuProcessesTracked": 2
+            },
+            "runtime": {
+              "count": 1,
+              "rssBytes": 350707712,
+              "cpuPercentOfHost": 0.1753067868770348,
+              "cpuProcessesTracked": 1
+            },
+            "utility": {
+              "count": 1,
+              "rssBytes": 105664512,
+              "cpuPercentOfHost": 0.12521913348359628,
+              "cpuProcessesTracked": 1
+            },
+            "gpu": {
+              "count": 1,
+              "rssBytes": 88932352,
+              "cpuPercentOfHost": 0.12521913348359628,
+              "cpuProcessesTracked": 1
+            },
+            "renderer": {
+              "count": 1,
+              "rssBytes": 514023424,
+              "cpuPercentOfHost": 5.785123966942149,
+              "cpuProcessesTracked": 1
+            }
+          }
+        },
+        {
+          "epochMs": 1798792481836.5247,
+          "collectionMs": 0.7286999999996624,
+          "host": {
+            "memoryTotalBytes": 67133009920,
+            "memoryAvailableBytes": 25612898304,
+            "memorySomeStallPercent10s": 0.35,
+            "memoryFullStallPercent10s": 0.35,
+            "cpuBusyPercent": 88.58001502629602
+          },
+          "treeTruncated": false,
+          "tree": {
+            "driver": {
+              "count": 1,
+              "rssBytes": 288448512,
+              "cpuPercentOfHost": 0.5259203606311045,
+              "cpuProcessesTracked": 1
+            },
+            "browser": {
+              "count": 1,
+              "rssBytes": 217051136,
+              "cpuPercentOfHost": 0.5008765339343851,
+              "cpuProcessesTracked": 1
+            },
+            "zygote": {
+              "count": 2,
+              "rssBytes": 124792832,
+              "cpuPercentOfHost": 0,
+              "cpuProcessesTracked": 2
+            },
+            "runtime": {
+              "count": 1,
+              "rssBytes": 350707712,
+              "cpuPercentOfHost": 0.1753067868770348,
+              "cpuProcessesTracked": 1
+            },
+            "utility": {
+              "count": 1,
+              "rssBytes": 105787392,
+              "cpuPercentOfHost": 0.12521913348359628,
+              "cpuProcessesTracked": 1
+            },
+            "gpu": {
+              "count": 1,
+              "rssBytes": 88932352,
+              "cpuPercentOfHost": 0.12521913348359628,
+              "cpuProcessesTracked": 1
+            },
+            "renderer": {
+              "count": 1,
+              "rssBytes": 521142272,
+              "cpuPercentOfHost": 4.658151765589782,
+              "cpuProcessesTracked": 1
+            }
+          }
+        },
+        {
+          "epochMs": 1798792483836.425,
+          "collectionMs": 0.7154129999980796,
+          "host": {
+            "memoryTotalBytes": 67133009920,
+            "memoryAvailableBytes": 28731662336,
+            "memorySomeStallPercent10s": 0.29,
+            "memoryFullStallPercent10s": 0.29,
+            "cpuBusyPercent": 32.733721814035974
+          },
+          "treeTruncated": false,
+          "tree": {
+            "driver": {
+              "count": 1,
+              "rssBytes": 290275328,
+              "cpuPercentOfHost": 0.532049657968077,
+              "cpuProcessesTracked": 1
+            },
+            "browser": {
+              "count": 1,
+              "rssBytes": 217120768,
+              "cpuPercentOfHost": 0.6840638459589562,
+              "cpuProcessesTracked": 1
+            },
+            "zygote": {
+              "count": 2,
+              "rssBytes": 124792832,
+              "cpuPercentOfHost": 0,
+              "cpuProcessesTracked": 2
+            },
+            "runtime": {
+              "count": 1,
+              "rssBytes": 350707712,
+              "cpuPercentOfHost": 0.20268558398783887,
+              "cpuProcessesTracked": 1
+            },
+            "utility": {
+              "count": 1,
+              "rssBytes": 105836544,
+              "cpuPercentOfHost": 0.15201418799087915,
+              "cpuProcessesTracked": 1
+            },
+            "gpu": {
+              "count": 1,
+              "rssBytes": 88936448,
+              "cpuPercentOfHost": 0.177349885989359,
+              "cpuProcessesTracked": 1
+            },
+            "renderer": {
+              "count": 1,
+              "rssBytes": 613679104,
+              "cpuPercentOfHost": 6.561945781606283,
+              "cpuProcessesTracked": 1
+            }
+          }
+        },
+        {
+          "epochMs": 1798792485528.2346,
+          "collectionMs": 1.7890909999987343,
+          "host": {
+            "memoryTotalBytes": 67133009920,
+            "memoryAvailableBytes": 28927078400,
+            "memorySomeStallPercent10s": 0.29,
+            "memoryFullStallPercent10s": 0.29,
+            "cpuBusyPercent": 35.63115487914055
+          },
+          "treeTruncated": false,
+          "tree": {
+            "driver": {
+              "count": 1,
+              "rssBytes": 292028416,
+              "cpuPercentOfHost": 0.5669949268874963,
+              "cpuProcessesTracked": 1
+            },
+            "browser": {
+              "count": 1,
+              "rssBytes": 200118272,
+              "cpuPercentOfHost": 0.8355714712026261,
+              "cpuProcessesTracked": 1
+            },
+            "zygote": {
+              "count": 2,
+              "rssBytes": 124792832,
+              "cpuPercentOfHost": 0,
+              "cpuProcessesTracked": 2
+            },
+            "runtime": {
+              "count": 1,
+              "rssBytes": 337321984,
+              "cpuPercentOfHost": 0.17905102954341987,
+              "cpuProcessesTracked": 1
+            },
+            "utility": {
+              "count": 1,
+              "rssBytes": 105578496,
+              "cpuPercentOfHost": 0.14920919128618323,
+              "cpuProcessesTracked": 1
+            },
+            "gpu": {
+              "count": 1,
+              "rssBytes": 89001984,
+              "cpuPercentOfHost": 0.11936735302894658,
+              "cpuProcessesTracked": 1
+            },
+            "renderer": {
+              "count": 1,
+              "rssBytes": 621645824,
+              "cpuPercentOfHost": 6.595046254849299,
+              "cpuProcessesTracked": 1
+            }
+          }
+        }
+      ]
+    },
+    "streamDurationMs": 25265.962859,
+    "requests": 89,
+    "events": 2950,
+    "finalTick": 295,
+    "subscribers": 1
+  },
+  "traffic": [
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "PATCH",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes"
+  ],
+  "switchTimes": [
+    335.29999999701977,
+    513.7999999970198,
+    185.29999999701977,
+    405.5,
+    96.90000000596046,
+    293.90000000596046,
+    92.90000000596046,
+    464.5,
+    171.29999999701977,
+    380.90000000596046,
+    192,
+    305.29999999701977,
+    119.5,
+    310.09999999403954,
+    199.29999999701977,
+    250.09999999403954,
+    155.5,
+    260.8999999910593,
+    62.900000005960464,
+    177,
+    81.29999999701977,
+    153.70000000298023,
+    192.29999999701977,
+    272.09999999403954,
+    79.20000000298023,
+    262.90000000596046,
+    78.3999999910593,
+    221.59999999403954,
+    139.79999999701977,
+    129,
+    69.5,
+    139.3999999910593,
+    54.900000005960464,
+    129.40000000596046,
+    48.80000001192093,
+    201.59999999403954,
+    112.69999998807907,
+    187.90000000596046,
+    62.1000000089407,
+    270.20000000298023,
+    92.19999998807907,
+    245.3999999910593,
+    66.5,
+    154.5,
+    62.3999999910593,
+    162.09999999403954,
+    83.29999999701977,
+    235.5,
+    157.90000000596046,
+    196.3999999910593,
+    64,
+    253.5,
+    77.3999999910593,
+    162.09999999403954,
+    60.79999999701977,
+    255.79999999701977,
+    68.70000000298023,
+    121.59999999403954,
+    48,
+    108.5,
+    44.30000001192093,
+    98.29999999701977,
+    37.5,
+    98.70000000298023,
+    50.1000000089407,
+    97.09999999403954,
+    39.20000000298023,
+    95.20000000298023,
+    41.29999999701977,
+    93.3999999910593,
+    42.29999999701977,
+    97.79999999701977,
+    36.20000000298023,
+    151.20000000298023,
+    36.3999999910593,
+    97.29999999701977,
+    44.5,
+    97.1000000089407,
+    38.599999994039536,
+    93.5,
+    51.6000000089407,
+    107.6000000089407,
+    52.400000005960464,
+    107.70000000298023,
+    45.5,
+    91.1000000089407,
+    39.900000005960464,
+    102.29999999701977,
+    48.19999998807907,
+    116.69999998807907,
+    29.899999991059303,
+    107.5,
+    46.900000005960464,
+    83,
+    38.5,
+    93.5,
+    36.099999994039536,
+    93.5,
+    44.70000000298023,
+    87.5
+  ],
+  "coldTimes": [
+    538.1674679999996
+  ],
+  "coldLatency": {
+    "count": 1,
+    "p50": 538.1674679999996,
+    "p95": 538.1674679999996,
+    "p99": 538.1674679999996,
+    "max": 538.1674679999996
+  },
+  "coldP95": 538.1674679999996,
+  "switchLatency": {
+    "count": 100,
+    "p50": 97.29999999701977,
+    "p95": 310.09999999403954,
+    "p99": 464.5,
+    "max": 513.7999999970198
+  },
+  "switchReadyCondition": "viewport-editor-two-frames",
+  "switchP95": 310.09999999403954,
+  "seed": 1096043602,
+  "schemaVersion": 41,
+  "versions": {
+    "electron": "45.4.1",
+    "chromium": "156.0.8078.100"
+  },
+  "syntheticRecordCounts": {
+    "runs": 5000,
+    "messages": 10000,
+    "tools": 50000,
+    "permissions": 295,
+    "attachments": 162,
+    "subagents": 218,
+    "events": 500
+  },
+  "emptySessionVerified": true,
+  "targetFetchedBeforeClick": false,
+  "snapshotStatus": 200,
+  "mockGatewayReads": 110,
+  "mockGatewayWrites": 0,
+  "visibleMarker": "SP01 transcript ready",
+  "clickToTailMs": 538.1674679999996,
+  "ui": {
+    "elementCount": 1075,
+    "width": 1366,
+    "height": 768
+  },
+  "appMetrics": {
+    "before": [
+      {
+        "type": "Browser",
+        "memory": {
+          "workingSetSize": 204660,
+          "peakWorkingSetSize": 210916
+        }
+      },
+      {
+        "type": "GPU",
+        "memory": {
+          "workingSetSize": 76544,
+          "peakWorkingSetSize": 91960
+        }
+      },
+      {
+        "type": "Utility",
+        "memory": {
+          "workingSetSize": 99912,
+          "peakWorkingSetSize": 100872
+        }
+      },
+      {
+        "type": "Tab",
+        "memory": {
+          "workingSetSize": 245592,
+          "peakWorkingSetSize": 245592
+        }
+      }
+    ],
+    "after": [
+      {
+        "type": "Browser",
+        "memory": {
+          "workingSetSize": 195464,
+          "peakWorkingSetSize": 210916
+        }
+      },
+      {
+        "type": "GPU",
+        "memory": {
+          "workingSetSize": 86916,
+          "peakWorkingSetSize": 91960
+        }
+      },
+      {
+        "type": "Utility",
+        "memory": {
+          "workingSetSize": 103104,
+          "peakWorkingSetSize": 103104
+        }
+      },
+      {
+        "type": "Tab",
+        "memory": {
+          "workingSetSize": 606804,
+          "peakWorkingSetSize": 610892
+        }
+      }
+    ]
+  }
+}

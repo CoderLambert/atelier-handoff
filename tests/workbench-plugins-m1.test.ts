@@ -1,8 +1,9 @@
 /**
  * @file 覆盖 Tier 2 受信宿主插件架构 Phase M1（契约校验、v31 迁移与回退、总开关熔断、提权门禁与 HostServiceContainer 适配器）的集成与安全回归测试。
  * @implementation 使用真实临时 SQLite、Git 仓库与文件系统，逐项验证 Fail-Closed 红线、防误用路径护栏、AES-256-GCM 凭据隔离脱敏与 Worktree 租约归因。
- * @updated 2026-12-18T11:20:00+08:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
+import { removeTranscriptSchema } from './fixtures/legacy-workbench-database.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -181,6 +182,7 @@ test('M1 DB v31 migration & v31 -> v30 PRAGMA user_version in-place rollback com
       installedAt: '2026-12-17T00:00:00.000Z',
       updatedAt: '2026-12-17T00:00:00.000Z',
     });
+    removeTranscriptSchema(store1.db);
     store1.db.exec('PRAGMA user_version = 30');
     store1.close();
 
