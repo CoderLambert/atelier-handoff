@@ -1,7 +1,7 @@
 /**
  * @file 为已绑定的 Codex 会话提供斜杠命令与原生技能补全。
  * @implementation 独立命令只更新模式或创建分支，带正文提交保存模式并保留历史前缀，分支失败保留输入。
- * @updated 2027-01-01T21:45:00+08:00
+ * @updated 2027-01-01T23:22:35+08:00
  */
 import {
   useState,
@@ -100,14 +100,22 @@ export function CodexCommands({
     input?.setText(value, { start: value.length, end: value.length }, []);
     if (focus) input?.focus();
   }
-  function execute(kind: 'usage' | 'fork', side = false, question?: string) {
+  function execute(
+    kind: 'usage' | 'fork',
+    {
+      side = false,
+      question,
+      fromMenu = false,
+    }: { side?: boolean; question?: string; fromMenu?: boolean } = {},
+  ) {
     if (lock.current || disabled) return;
     if (kind === 'fork' && !(side ? onOpenCodexSide : onOpenSession)) {
       setError(t('actionFailed'));
       return;
     }
     lock.current = true;
-    hide(text);
+    if (fromMenu) replace('', !side);
+    else hide(text);
     setError('');
     setUsage(undefined);
     action.mutate(kind === 'usage' ? { action: kind } : { action: kind, side, question }, {
@@ -119,7 +127,7 @@ export function CodexCommands({
             return;
           }
         }
-        if (getDraft().text === text) replace('', !side);
+        if (!fromMenu && getDraft().text === text) replace('', !side);
         if (result.kind === 'fork' && !side) onOpenSession?.(result.id);
         if (result.kind === 'usage') setUsage(result.data);
       },
@@ -148,14 +156,14 @@ export function CodexCommands({
       input?.focus();
     }
   }
-  function choose(label: string, complete = false) {
+  function choose(label: string, complete = false, fromMenu = true) {
     if (lock.current || disabled || getDraft().text !== text) return;
     if (complete) replace(prefix + label + ' ');
     else if (label === '/plan' || label === '/default')
       mode(label === '/plan' ? 'plan' : 'default', true);
-    else if (label === '/side' || label === '/btw') execute('fork', true);
+    else if (label === '/side' || label === '/btw') execute('fork', { side: true, fromMenu });
     else if (label === '/usage' || label === '/fork')
-      execute(label === '/usage' ? 'usage' : 'fork');
+      execute(label === '/usage' ? 'usage' : 'fork', { fromMenu });
     else replace(prefix + label + ' ');
   }
   useImperativeHandle(ref, () => ({
@@ -188,11 +196,11 @@ export function CodexCommands({
       if (/^\$\S+\s/u.test(line)) return false;
       const match = /^\/(side|btw)\s+([\s\S]+)$/u.exec(line);
       if (match?.[2]?.trim()) {
-        execute('fork', true, match[2].trim());
+        execute('fork', { side: true, question: match[2].trim() });
         return true;
       }
       const row = rows.find((item) => item.label === line.trim());
-      if (row) choose(row.label);
+      if (row) choose(row.label, false, false);
       else setError(t('unknownCommand'));
       return true;
     },
