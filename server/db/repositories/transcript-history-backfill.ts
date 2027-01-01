@@ -1,7 +1,7 @@
 /**
  * @file 按有限批次扫描并安装旧会话的历史源记录。
  * @implementation 继承消息先安装，各源表以 SQLite 原始 rowid 向前扫描，按创建时间合并，同刻条目优先使用轮次顺序。
- * @updated 2027-01-01T12:00:00+08:00
+ * @updated 2027-01-02T00:58:00+08:00
  */
 import { asc, eq, gt, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
@@ -107,7 +107,14 @@ function* subagentRecords(
         id: row.id,
         sessionId: row.sessionId,
         table: 'subagents',
-        data: decodeSubagent(row),
+        // v42 runs before the nullable identity columns are added in v43.
+        data: decodeSubagent({
+          ...row,
+          agentType: null,
+          displayName: null,
+          roleVersion: null,
+          roleSource: null,
+        }),
       }),
       markUnavailable,
     );

@@ -1,7 +1,7 @@
 /**
  * @file 装配代码片段工作台（Snippet Studio）主弹窗，支持四源片段浏览、可视化编辑、真实 Monaco 语法高亮、实时诊断预览与 VS Code 双向导入导出。
- * @implementation 采用 1320px 宽三栏 CSS Grid（264px / minmax(0,1fr) / 336px）Operate 工作台骨架，覆盖 .react-dialog 默认宽度与顶栏间距，严格遵守乐观并发锁与无原生控件门禁。
- * @updated 2026-12-30T05:22:00-08:00
+ * @implementation 三栏工作台分离顾问、模型预览与乐观锁保存，按活动项目和片段包基线约束生成入口。
+ * @updated 2026-12-31T22:57:00+08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { RotateCw } from 'lucide-react';
@@ -404,6 +404,18 @@ export function SnippetStudioDialog({ activeProjectId = null, onAskAi }: Snippet
       : null;
 
   const activeLayerBadge = isNewDraft ? draftScope : selectedLayer;
+  const previewBlocked =
+    !open || importOpen || upsertMutation.isPending || deleteMutation.isPending;
+  const baselineReady =
+    isNewDraft ||
+    (!detailQuery.isFetching &&
+      detailQuery.data?.sha256 === draftSha256 &&
+      selectedLayer === detailQuery.data?.layer &&
+      selectedPackId === draftPack?.id);
+  const previewVersion =
+    !previewBlocked && baselineReady && activeProjectId === projectId
+      ? (draftSha256 ?? 'new')
+      : undefined;
 
   return (
     <>
@@ -444,15 +456,9 @@ export function SnippetStudioDialog({ activeProjectId = null, onAskAi }: Snippet
             canSave={!isReadOnly}
             isDeleting={deleteMutation.isPending}
             isSaving={upsertMutation.isPending}
-            onExportVscode={() => {
-              void handleExportVscode();
-            }}
-            onDeletePack={() => {
-              void handleDeletePack();
-            }}
-            onSave={() => {
-              void handleSave();
-            }}
+            onExportVscode={() => void handleExportVscode()}
+            onDeletePack={() => void handleDeletePack()}
+            onSave={() => void handleSave()}
           />
 
           <div className="snippet-studio-layout min-h-0 flex-1">
@@ -497,6 +503,7 @@ export function SnippetStudioDialog({ activeProjectId = null, onAskAi }: Snippet
               ) : (
                 <SnippetPackEditor
                   projectId={projectId}
+                  previewVersion={previewVersion}
                   draftScope={draftScope}
                   onDraftScopeChange={setDraftScope}
                   onCloneToLayer={handleCloneToLayer}

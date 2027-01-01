@@ -1,7 +1,7 @@
 /**
  * @file 验证真实 SQLite 会话历史分页、消息定位与旧库历史升级。
- * @implementation 使用隔离数据根和生产 Store，覆盖大档、投影顺序、页预算和索引执行计划。
- * @updated 2027-01-01T12:00:00+08:00
+ * @implementation 使用隔离数据根和生产 Store，以 v40 列集构造旧子任务，覆盖大档、投影顺序、页预算和索引执行计划。
+ * @updated 2027-01-02T00:59:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -377,16 +377,11 @@ test('v40 upgrade backfills safe history, inherited messages, controls and indep
         createdAt: at,
       });
     }
-    legacy.repos.subagents.start({
-      ...scope,
-      id: 'worker',
-      kind: 'worker',
-      title: 'Worker',
-      status: 'running',
-      summary: hidden,
-      startedAt: at,
-      endedAt: null,
-    });
+    // Seed only v40 columns. The current repository also writes v43 identity snapshots.
+    legacy.db
+      .prepare(`INSERT INTO subagents (id, run_id, session_id, kind, title, status, summary, started_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run('worker', runId, sessionId, 'worker', 'Worker', 'running', hidden, at);
     assert.equal(legacy.readUserVersion(), 40);
   } finally {
     legacy.db.close();

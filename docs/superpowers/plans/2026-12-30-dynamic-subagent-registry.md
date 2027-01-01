@@ -1,6 +1,10 @@
 # ATELIER-1 · 动态子代理实施计划与验收
 
-2026-12-31 修订，**W1 只读目录已开工**（`agent/subagent-registry/feat/w1-contracts`，Base `origin/main@d0f90e40`，未合入）。[工程规格](../../dynamic-subagent-registry-design.md)说明产品行为，[现行 ADR](../../decisions/2026-12-30-dynamic-subagent-registry.md)记录选择与回退。历史 `b51ad429` 的三波次 JSON 假设 SDK 0.3.332、跨轮粘性激活和提前移除顾问，已撤出执行入口；历史版本可用 `git show b51ad429:docs/superpowers/plans/2026-12-30-dynamic-subagent-registry.md` 查阅，不可直接导入。
+2026-12-31 修订，**W1 只读目录已通过 PR #343 合入**（`955fdac7`）。[工程规格](../../dynamic-subagent-registry-design.md)说明产品行为，[现行 ADR](../../decisions/2026-12-30-dynamic-subagent-registry.md)记录选择与回退。历史 `b51ad429` 的三波次 JSON 假设 SDK 0.3.332、跨轮粘性激活和提前移除顾问，已撤出执行入口；历史版本可用 `git show b51ad429:docs/superpowers/plans/2026-12-30-dynamic-subagent-registry.md` 查阅，不可直接导入。
+
+## 2027-01-02 集成进度
+
+从 `41507c05` 移植角色身份、项目新建、显式点名、只读调查、业务预览和工作台界面。旧分支的 v36 身份迁移改为 v43，保留个人记忆与转录日志。插件预览仅在宿主提供独立授权和逐次确认时可用，提案调查默认关闭。个人范围仅复制，尚未覆盖完整更新撤回、真实 CLI 双向兼容与付费模型质量。下方为原计划，进度以[集成记录](../../../openspec/roadmaps/build-atelier-desktop/task-logs/2027-01-02.md)为准。
 
 ## 一、启动条件
 

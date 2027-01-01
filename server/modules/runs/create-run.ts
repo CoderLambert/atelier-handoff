@@ -1,21 +1,19 @@
 /**
  * @file 接收消息并创建会话运行。
- * @implementation 规范化计划命令后按绑定选择原生引擎或 Claude 路由，事务内复核诊断目标、权限与执行槽，委派独立认领且不覆盖草稿或转入普通队列。
- * @updated 2027-01-01T20:13:00+08:00
+ * @implementation 受理普通点名和显式规划时固定身份，消费队列前复核；保持幂等回执与实际挂载分离。
+ * @updated 2027-01-02T00:57:40+08:00
  */
+import {
+  prepareSubagentBindings,
+  assertSubagentBindings,
+} from '#server/modules/subagents/index.js';
 import { codexPreferencesSchema } from '#shared/sessions/interop/codex.js';
 import { randomUUID } from 'node:crypto';
-import {
-  isWorkspaceFreeScope,
-  resolveRunScope,
-  runScopeKey,
-  type RunScope,
-} from '#shared/run/scope.js';
+import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '#shared/run/scope.js';
 import { requireChannelQueueRoute } from '#server/infra/store/channel-queue-route.js';
 import {
   AppError,
   defaultModelCapabilities,
-  permissionTierToExecutionFields,
   type SendSessionMessageResult,
   type Session,
 } from '#shared/types.js';
@@ -28,11 +26,9 @@ import { gitError } from '#server/modules/git/index.js';
 import { acceptedMessageChanges } from './accepted-message.js';
 import { assertNativeExecution } from './execution-policy.js';
 import { emptyMessageContext, loadMessageContext } from './load-message-context.js';
-import { resolveConsumerRunScope } from '#server/infra/store/consumer-scope.js';
-import { requireScheduleDispatch } from './schedule-dispatch.js';
 import { queuedIntent, sessionMessageInput } from './message-input.js';
 import { preparePlanInput } from './plan/input.js';
-import { codexInput, prepareEngineScope, externalConfig } from './engines/router/admission.js';
+import { prepareEngineScope, externalConfig } from './engines/router/admission.js';
 import { assertSideChatInput, prepareSideChatPolicy } from './side-chat/policy.js';
 import {
   buildRunRecord,
@@ -41,8 +37,12 @@ import {
 } from './create-run/persist.js';
 import {
   assertRunExecutionConstraints,
+  assertSubagentSelections,
   assertWorkspaceFreeRequest,
   computeRunBodyHash,
+  normalizeRunInput,
+  readRunReceipt,
+  bindConsumerScope,
   enqueueDeferredRunMessage,
   resolveRunModelRoute,
   resolveRunWorkspacePath,
@@ -112,23 +112,7 @@ export function createRunStarter({
       ? () => requireChannelQueueRoute(store, channelRoute, sessionId)
       : undefined;
     const parsed = intent?.request ?? sessionMessageInput.parse(raw);
-    const rawInput = codexInput(store.repos.interop, sessionId, parsed);
-    const input = rawInput.permissionTier
-      ? { ...rawInput, ...permissionTierToExecutionFields(rawInput.permissionTier) }
-      : rawInput;
-    if (
-      Boolean(input.scheduleMeta) !== Boolean(scheduleDispatch) ||
-      (scheduleDispatch && input.scheduleMeta?.taskId !== scheduleDispatch.taskId)
-    )
-      throw new AppError('SCHEDULE_META_RESERVED', '普通消息不能指定计划任务信息。', 400);
-    const expectedPurpose =
-      command?.kind === 'plan'
-        ? 'plan-proposal'
-        : command?.kind === 'compact'
-          ? 'compact'
-          : undefined;
-    if (input.purpose !== expectedPurpose)
-      throw new AppError('SESSION_COMMAND_REQUIRED', '请通过会话命令启动规划或压缩。', 400);
+    const input = normalizeRunInput(store, sessionId, parsed, scheduleDispatch, command);
     const session = store.get('sessions', sessionId);
     const sideChat = store.sideChats.get(sessionId);
     const discussion = sideChat?.mode === 'discussion' && !sideChat.promoted;
@@ -140,23 +124,14 @@ export function createRunStarter({
     );
     const priorRun = retryOf ? store.get('runs', retryOf) : undefined;
     const retryScope = priorRun && resolveRunScope(priorRun);
-    function currentScope(acceptedRunId?: string): RunScope {
-      const route = validateChannelRoute?.();
-      const task =
-        scheduleDispatch &&
-        requireScheduleDispatch(store, scheduleDispatch, sessionId, acceptedRunId);
-      const expected = intent?.runScope ?? retryScope;
-      const explicit = route
-        ? route.projectId
-        : task
-          ? task.projectId
-          : expected
-            ? expected.kind === 'workspace'
-              ? expected.projectId
-              : null
-            : targetProjectId;
-      return resolveConsumerRunScope(store, sessionId, explicit);
-    }
+    const currentScope = bindConsumerScope(
+      store,
+      sessionId,
+      intent?.runScope ?? retryScope,
+      targetProjectId,
+      scheduleDispatch,
+      validateChannelRoute,
+    );
     const runScope = currentScope();
     const workspaceFree = isWorkspaceFreeScope(runScope);
     const workspaceFreeToolPolicy = workspaceFree
@@ -183,22 +158,15 @@ export function createRunStarter({
       agentRevisionId: session.agentRevisionId,
       existingHash: pending?.body_hash,
     });
-    const existingReceipt = (): SendSessionMessageResult | undefined => {
-      const previous = store.runReceipts.find(key);
-      if (previous) {
-        if (previous.bodyHash !== bodyHash)
-          throw new AppError('IDEMPOTENCY_CONFLICT', '同一请求编号不能用于不同内容。', 409);
-        return { run: store.get('runs', previous.runId) };
-      }
-      const item = pending ? undefined : messageQueue.receipt(key, bodyHash);
-      return item ? { queuedMessage: item } : undefined;
-    };
+    const existingReceipt = () =>
+      readRunReceipt(store, messageQueue, key, bodyHash, Boolean(pending));
     const receipt = existingReceipt();
     if (receipt) return receipt;
+    const { subagentSelections, ...message } = input;
     const planInput = preparePlanInput(
       store,
       session,
-      input,
+      message,
       command?.kind === 'plan',
       desktopPlan &&
         (command?.kind === 'plan' || (!command && !pending && !retryOf && !channelRoute)),
@@ -243,6 +211,18 @@ export function createRunStarter({
     );
     const isLeaseBusy = (error: unknown) =>
       error instanceof AppError && error.code === 'GIT_DIRECTORY_BUSY';
+    const engine = store.repos.interop.binding(sessionId)?.engine;
+    const targets =
+      (!engine || engine === 'claude') &&
+      !delegation &&
+      !validateDiagnostic &&
+      project &&
+      (!command || command.kind === 'plan') &&
+      !channelRoute &&
+      !sideChat &&
+      !retryOf
+        ? prepareSubagentBindings(request, session, executor, () => agents.list?.(project.id) ?? [])
+        : undefined;
     const { workspacePath, leaseBusy } = await resolveRunWorkspacePath({
       project,
       discussion,
@@ -325,6 +305,19 @@ export function createRunStarter({
       resolveModelCapabilities,
     });
     const planned = initialScope();
+    const resolveBindings =
+      targets && project && workspacePath && !resolvedAdvisor && !side && !external
+        ? () =>
+            targets.resolve({
+              projectId: project.id,
+              projectRoot: project.path,
+              workingDirectory: workspacePath,
+              mode: request.mode,
+            })
+        : undefined;
+    const subagentBindings = resolveBindings ? await resolveBindings() : undefined;
+    assertSubagentSelections(subagentSelections, subagentBindings);
+    if (intent) assertSubagentBindings(intent.subagentBindings, subagentBindings);
     // Automatic MCP mounts belong to the execution scope, not the user's message references.
     const messageExtensions = bundle?.used.filter(
       (ref) => ref.kind !== 'mcp' || request.extensionSelections.some(({ id }) => id === ref.id),
@@ -378,6 +371,7 @@ export function createRunStarter({
         request,
         model,
         plannedScope: planned.scope,
+        subagentBindings,
         plannedSkills: planned.skills,
         runScope,
         workspaceFreeToolPolicy,
@@ -482,6 +476,11 @@ export function createRunStarter({
       revision,
       capabilities,
     });
+    if (resolveBindings && pending)
+      assertSubagentBindings(subagentBindings, await resolveBindings());
+    targets?.verify();
+    if (subagentBindings !== undefined) run.subagentBindings = subagentBindings;
+    if (delegation || validateDiagnostic) run.literalInitialPrompt = true;
     const raced = commitAcceptedRunTransaction({
       store,
       worktrees,

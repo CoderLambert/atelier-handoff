@@ -1,7 +1,7 @@
 /**
  * @file 在 Lexical 树和会话纯文本之间映射 UTF-16 坐标。
  * @implementation 显式保留软换行和块间单换行；行内引用只能从边界编辑。
- * @updated 2026-11-30T02:05:00+08:00
+ * @updated 2027-01-01T00:49:23+08:00
  */
 import {
   $createLineBreakNode,
@@ -81,6 +81,7 @@ export function $projectComposerText() {
             end: offset,
             text,
             kind: child.kind,
+            ...(child.binding && { binding: child.binding }),
             ...(child.referenceId === undefined ? {} : { id: child.referenceId }),
             ...(child.referenceVersion === undefined ? {} : { version: child.referenceVersion }),
           });

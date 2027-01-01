@@ -1,10 +1,11 @@
 /**
  * @file 解析、补全并执行外部 Tier 2 插件贡献的动态斜杠命令（contributes.slashCommands）。
  * @implementation 从 composer.tsx 抽离动态命令管线：保留内置 /plan 与 /compact 不可覆盖语义，按 pluginId 字典序确定性解析；mode='prompt' 展开模板进入常规持久化对话流，mode='worker' 直接调用后端 Worker 并通过全局 Toast 展示瞬态结果而不写入会话消息表。
- * @updated 2026-12-20T01:36:00-08:00
+ * @updated 2027-01-01T00:49:23+08:00
  */
 import { useCallback, useMemo, useRef } from 'react';
 import { Sparkles } from 'lucide-react';
+import { rebasePickedRoles } from '@shared/sessions/composer-references';
 import {
   BUILTIN_SLASH_COMMAND_NAMES,
   isPluginEnabled,
@@ -256,12 +257,9 @@ export function usePluginSlashCommands({
 
   const updateDraftText = useCallback(
     (nextText: string) => {
-      onDraftChange((previous) => ({
-        ...previous,
-        text: nextText,
-        composerReferences: undefined,
-      }));
-      input?.setText(nextText, undefined, []);
+      const composerReferences = rebasePickedRoles(nextText, input?.getReferences());
+      onDraftChange((previous) => ({ ...previous, text: nextText, composerReferences }));
+      input?.setText(nextText, undefined, composerReferences ?? []);
     },
     [input, onDraftChange],
   );

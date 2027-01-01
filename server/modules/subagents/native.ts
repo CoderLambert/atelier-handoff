@@ -1,11 +1,12 @@
 /**
  * @file 从 Claude Code 文件投影只读目录所需的原生字段。
- * @implementation 受限解析 YAML；保留未经重排的原文，正文、未知键和嵌套服务配置不进入目录。
- * @updated 2026-12-31T21:29:00+08:00
+ * @implementation 受限解析 YAML；保留原文并标识正文是否为空，目录与草稿共用保留名校验。
+ * @updated 2026-12-31T21:49:00+08:00
  */
 import { parseDocument } from 'yaml';
 import { z } from 'zod';
 
+export const isReservedAgentName = (name: string) => /^(?:atelier-|snippet-architect$)/i.test(name);
 const entry = z.string().trim().min(1);
 // Only top-level commas separate names. Never turn a fragment of a restriction into a grant.
 function toolEntries(text: string) {
@@ -57,6 +58,8 @@ export function parseNativeAgent(raw: string) {
   const data = metadata.parse(value);
   return {
     raw,
+    instructions: text.slice(header[0].length).trim(),
+    hasInstructions: Boolean(text.slice(header[0].length).trim()),
     ...data,
     hasUnmappedFields: Object.keys(value).some((key) => !Object.hasOwn(metadata.shape, key)),
   };

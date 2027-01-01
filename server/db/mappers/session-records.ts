@@ -1,8 +1,9 @@
 /**
  * @file 解码旧版 SQLite 快照记录。
- * @implementation 校验 JSON 字段和记录主键，保留已有可选字段，读取失败返回脱敏错误。
- * @updated 2027-01-01T20:10:00+08:00
+ * @implementation 校验 JSON 字段、记录主键与可选的 Codex 偏好和子代理点名快照，读取失败返回脱敏错误。
+ * @updated 2027-01-02T00:58:00+08:00
  */
+import { subagentBindingsSchema } from '#shared/subagents/schema.js';
 import { codexOriginSchema, codexPreferencesSchema } from '#shared/sessions/interop/codex.js';
 import { workspaceFreeToolPolicySchema } from '#shared/run/tool-policy.js';
 import { runScopeSchema } from '#shared/run/scope.js';
@@ -180,6 +181,7 @@ export const records = {
     maxSearchChargeFen: num.optional(),
     browserRevision: str.optional(),
     inputScope: str.optional(),
+    subagentBindings: subagentBindingsSchema.optional(),
     extensions: z
       .array(
         obj({

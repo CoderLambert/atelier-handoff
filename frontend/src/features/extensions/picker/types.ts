@@ -1,7 +1,7 @@
 /**
  * @file 定义扩展与文件补全选择器的 Props、句柄、光标快照与范围过滤辅助函数。
  * @implementation 隔离 ExtensionPicker 的共享类型、初始常量及 Agent 扩展作用域裁剪纯函数。
- * @updated 2026-12-05T01:46:00+08:00
+ * @updated 2026-12-31T22:51:00+08:00
  */
 import type { ComponentType, KeyboardEvent as ReactKeyboardEvent, Ref, RefObject } from 'react';
 import type { AgentSessionInfo, Draft, Extension } from '@shared/types';
@@ -10,6 +10,7 @@ import type { SessionSkillScope } from '@/use-query/skill-inheritance/keys';
 import type { CompletionTrigger } from './model';
 
 export interface ExtensionPickerHandle {
+  browseRoles(): void;
   handleKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): boolean;
 }
 

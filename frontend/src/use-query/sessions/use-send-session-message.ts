@@ -1,9 +1,10 @@
 /**
  * @file 提供会话消息发送操作。
- * @implementation 通过请求正文提交本轮自动记忆策略与幂等键，单独传递仅新建会话使用的停用意图。写后同步失效完整快照及当前会话的窗口资料。
- * @updated 2027-01-01T13:42:28+08:00
+ * @implementation 携带本轮记忆策略、点名引用与幂等键提交，收到回执后刷新快照和窗口资料。
+ * @updated 2027-01-02T00:58:00+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { SubagentBindings } from '@shared/subagents/schema';
 import type { Draft, SendSessionMessageResult } from '@shared/types';
 import { api } from '@/api/client';
 import { sendSessionMessageResultSchema } from '@/api/session-schemas';
@@ -16,6 +17,7 @@ export type SessionMessageBody = Omit<
   idempotencyKey: string;
   memoryDisabled?: true;
   slashSelectionId?: string;
+  subagentSelections?: SubagentBindings;
   approvalMode?: Draft['approvalMode'];
   maxSearchChargeFen?: number;
 };

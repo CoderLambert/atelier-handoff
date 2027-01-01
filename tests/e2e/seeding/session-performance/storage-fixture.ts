@@ -1,7 +1,7 @@
 /**
  * @file 将长会话性能夹具装入隔离 SQLite。
  * @implementation 经 Store 分批持久化可重复生成的记录，并用生产会话快照读取路径逐会话核对数量。支持旧库升级与单轮五万条工具基准。
- * @updated 2027-01-01T13:42:28+08:00
+ * @updated 2027-01-02T01:03:00+08:00
  */
 import { deepStrictEqual, ok } from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
@@ -11,7 +11,7 @@ import { MessageQueue } from '#server/modules/runs/message-queue.js';
 import type { Store } from '#server/store.js';
 
 const batchSize = 500;
-type FixtureWriter = Pick<Store, 'repos' | 'put' | 'transaction'>;
+type FixtureWriter = Pick<Store, 'repos' | 'put' | 'transaction'> & { legacyDb?: Store['db'] };
 type Fixture = ReturnType<typeof createSessionFixture>;
 
 async function writeBatches<T>(
@@ -83,10 +83,20 @@ export async function persistFixture(store: FixtureWriter, fixture: Fixture, sig
     (attachment) => store.put('attachments', attachment),
     signal,
   );
+  // v40 fixtures predate v43 role columns. Do not migrate a benchmark before measuring it.
+  const legacyInsert = store.legacyDb?.prepare(`INSERT INTO subagents
+    (id,run_id,session_id,kind,title,status,summary,started_at,ended_at)
+    VALUES (?,?,?,?,?,?,?,?,?)`);
   const subagents = await writeBatches(
     store,
     fixture.subagents,
     (subagent) => {
+      if (legacyInsert) {
+        const { id, runId, sessionId, kind, title, status, summary, startedAt, endedAt } = subagent;
+        if (status !== 'running') ok(endedAt, 'Terminal synthetic subagent must have an end time');
+        legacyInsert.run(id, runId, sessionId, kind, title, status, summary, startedAt, endedAt);
+        return;
+      }
       const started = store.repos.subagents.start({
         ...subagent,
         status: 'running',

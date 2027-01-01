@@ -1,7 +1,7 @@
 /**
  * @file 验证子任务的分组、历史展开、实时刷新和审批来源的浏览器交互。
- * @implementation 通过回环 SSE/API 验证旧版及 Codex 有序转录、进度、停止反馈、历史和审批归属。
- * @updated 2027-01-01T20:36:00+08:00
+ * @implementation 使用回环 SSE 与 API 验证子任务身份、审批归属、单支停止及 Codex 有序转录。
+ * @updated 2027-01-02T00:58:00+08:00
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,6 +47,7 @@ function subagent(id: string, runId = 'active', status: Subagent['status'] = 'ru
     runId,
     sessionId: 'session-a',
     kind: 'worker',
+    ...(id === 'worker' ? { displayName: 'API Review', agentType: 'api-review' } : {}),
     title: `任务 ${id}`,
     status,
     summary: status === 'running' ? null : `结果 ${id}`,
@@ -300,6 +301,7 @@ test('React subtask UI preserves independent historical expansion through SSE co
     await old.locator('summary').first().click();
     expect(await old.innerText()).toMatch(/结果 old-worker/);
 
+    await expect(worker.locator('summary').first()).toContainText('API Review (api-review)');
     await worker.locator('summary').first().click();
     expect(await peer.getAttribute('open')).toBeNull();
     expect(await worker.locator('[data-tool-id="main-tool"]').count()).toBe(0);
@@ -309,7 +311,9 @@ test('React subtask UI preserves independent historical expansion through SSE co
 
     await worker.getByRole('button', { name: '查看并审批', exact: true }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByText('子代理 · 任务 worker', { exact: true }).waitFor();
+    await dialog
+      .getByText('子代理 · API Review (api-review) · 任务 worker', { exact: true })
+      .waitFor();
     const allow = dialog.getByRole('button', { name: '允许本次操作', exact: true });
     await allow.waitFor();
     await allow.click();
@@ -393,7 +397,10 @@ test('React subtask UI preserves independent historical expansion through SSE co
     expect(await traceWorker.locator('[data-tool-id="child-tool"]').count()).toBe(1);
     expect(await traceWorker.locator('[data-tool-id="main-tool"]').count()).toBe(0);
     await traceWorker.getByRole('button', { name: '查看审批记录', exact: true }).click();
-    await page.getByRole('dialog').getByText('子代理 · 任务 worker', { exact: true }).waitFor();
+    await page
+      .getByRole('dialog')
+      .getByText('子代理 · API Review (api-review) · 任务 worker', { exact: true })
+      .waitFor();
     expect(requests.some((reqPath) => reqPath === '/api/runs/active/trace')).toBe(true);
     expect(requests.filter((reqPath) => reqPath.includes('/subagents')).length).toBe(2);
     await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click();

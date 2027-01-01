@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 文件、提交、差异及操作入口。
- * @implementation 编排工作树状态查询、快速提交与多提交规划流程，组合文件列表、差异详情与丢弃确认弹窗。
- * @updated 2026-12-04T06:36:00Z
+ * @implementation 编排工作树查询、提交与丢弃流程，仅在文件变动视图可见时允许预览审查。
+ * @updated 2026-12-31T22:57:00+08:00
  */
 import { useRef, useState } from 'react';
 import { ChevronDown, GitCommitHorizontal, LoaderCircle, Sparkles, Trash2, X } from 'lucide-react';
@@ -42,6 +42,7 @@ import { AppTooltip } from '@components/ui/tooltip';
 export { GitQueryFeedback } from './files/detail-pane';
 
 export function GitFilesView({
+  visible = true,
   projectId,
   tree,
   onOpenFile,
@@ -51,6 +52,7 @@ export function GitFilesView({
   onRefreshAll,
   showToast,
 }: {
+  visible?: boolean;
   projectId: string;
   tree: GitWorktree;
   onOpenFile: (file: GitOpenFile) => void;
@@ -377,6 +379,7 @@ export function GitFilesView({
         />
 
         <GitFileDetailPane
+          reviewEnabled={visible && !busy && !quickCommitBusy && !discardTargets}
           projectId={projectId}
           treeId={tree.id}
           current={current}

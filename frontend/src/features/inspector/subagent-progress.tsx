@@ -1,7 +1,7 @@
 /**
  * @file 按会话和轮次展示子代理任务、工具结果与审批入口。
- * @implementation 按会话及运行分组展示实时进度、终态和历史工具，单项停止仅作用于尚未结束的活动子任务。
- * @updated 2027-01-01T20:36:00+08:00
+ * @implementation 按运行分组展示任务身份和活动，仅对未结束的活动分支提供停止操作。
+ * @updated 2027-01-02T00:58:00+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useEffect, useState } from 'react';
@@ -20,7 +20,7 @@ import {
 } from './shared';
 import { ToolDetail } from './tools/detail';
 import { useStopSubagent } from '@/use-query/runs/use-stop-subagent';
-import type { SubagentWork } from './subagent-progress-model';
+import { dispatchIdentity, type SubagentWork } from './subagent-progress-model';
 import { AppTooltip } from '@components/ui/tooltip';
 
 export {
@@ -89,6 +89,7 @@ export function SubagentProgress({
         {t('subagents.total', { count: groups.length })}
       </p>
       {groups.map(({ id, subagent, tools, permissions }) => {
+        const identity = subagent && dispatchIdentity(subagent);
         const pending = permissions.filter((permission) => permission.status === 'pending');
         const end = subagent?.endedAt || run.endedAt;
         const elapsed =
@@ -117,6 +118,7 @@ export function SubagentProgress({
                 aria-hidden="true"
                 className="size-4 shrink-0 text-muted-foreground group-open/subagent:rotate-90"
               />
+              {identity && <Badge variant="secondary">{identity}</Badge>}
               <strong className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
                 {subagent?.title || t('subagents.name', { id })}
               </strong>
@@ -156,11 +158,12 @@ export function SubagentProgress({
             </summary>
             <div className="flex min-w-0 flex-col gap-3 border-t border-border p-4">
               <p className="text-xs text-muted-foreground">
-                {subagent
-                  ? subagent.kind === 'explore'
-                    ? t('subagents.explore')
-                    : t('subagents.execute')
-                  : t('subagents.task')}{' '}
+                {identity ??
+                  (subagent
+                    ? subagent.kind === 'explore'
+                      ? t('subagents.explore')
+                      : t('subagents.execute')
+                    : t('subagents.task'))}{' '}
                 {tools.length > 0 &&
                   t('subagents.toolProgress', {
                     finished: tools.filter((tool) => tool.endedAt).length.toLocaleString(locale),

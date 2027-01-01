@@ -1,7 +1,7 @@
 /**
  * @file 验证 v11 与 v38 热路径索引、队列仓储和统一中断恢复。
  * @implementation 使用隔离 SQLite 核对 v10 升级与回滚、查询计划不全表扫描、恢复在故障时整体回滚且幂等，并对照原有队列语义。
- * @updated 2027-01-01T15:00:00+08:00
+ * @updated 2027-01-02T01:02:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -200,7 +200,24 @@ test('v11 upgrades a v10 database in place, keeps rowids and rolls a failed migr
       seedRuntime(
         {
           put: oldRuntime.repos.documents.put,
-          startSubagent: oldRuntime.repos.subagents.start,
+          // Seed v10 directly, before v43 adds role identity columns.
+          startSubagent(task) {
+            oldRuntime.db
+              .prepare(`INSERT INTO subagents
+              (id, run_id, session_id, kind, title, status, summary, started_at, ended_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+              .run(
+                task.id,
+                task.runId,
+                task.sessionId,
+                task.kind,
+                task.title,
+                task.status,
+                task.summary,
+                task.startedAt,
+                task.endedAt,
+              );
+          },
         },
         directory,
       );

@@ -1,7 +1,7 @@
 /**
  * @file 定义工作台智能体配置、版本快照与能力契约。
- * @implementation 描述运行模式、工具能力清单、智能体引用结构及结构化响应校验 Schema。
- * @updated 2026-12-27T00:30:00-06:00
+ * @implementation 定义配置和响应 Schema，统一项目版本自动委派的只读资格与默认关闭策略。
+ * @updated 2026-12-31T23:18:00+08:00
  */
 import { z } from 'zod';
 
@@ -46,8 +46,21 @@ export const agentConfigSchema = z.object({
   capabilities: z.array(agentCapabilitySchema),
   skills: z.array(agentSkillRefSchema),
   mcp: z.array(agentMcpRefSchema),
+  allowAutoDelegate: z.boolean().default(false).optional(),
 });
 export type AgentConfig = z.infer<typeof agentConfigSchema>;
+
+/** Eligibility is not consent: the published revision must also explicitly opt in. */
+export function canAutoDelegate(config: AgentConfig): boolean {
+  return (
+    config.mode === 'readonly' &&
+    config.description.trim().length > 0 &&
+    config.capabilities.length > 0 &&
+    config.capabilities.every((capability) => capability === 'read' || capability === 'search') &&
+    config.skills.length === 0 &&
+    config.mcp.length === 0
+  );
+}
 
 export interface AgentProfile {
   id: string;
