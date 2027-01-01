@@ -1,7 +1,7 @@
 /**
  * @file 定义创建会话运行的选项类型、调用参数与默认上下文窗口回退解析。
- * @implementation 分离外部输入与服务端委派的复核和原子认领钩子。
- * @updated 2027-01-01T02:56:00+08:00
+ * @implementation 分离外部输入与诊断、服务端委派的复核和原子认领钩子。
+ * @updated 2027-01-01T03:19:00+08:00
  */
 import type { ChannelQueueRoute } from '#shared/channels/channels.js';
 import {
@@ -38,6 +38,7 @@ export interface CreateRunCallOptions {
   channelRoute?: ChannelQueueRoute;
   targetProjectId?: string | null;
   scheduleDispatch?: ScheduleDispatch;
+  validateDiagnostic?: () => void;
   validateChannelAdmission?: () => void;
   delegation?: { validate(): void; accept(run: Run): void };
   command?: CreateRunCommand;

@@ -1,11 +1,12 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
- * @implementation 组合单一会话顶栏插槽与消息区，复用工作台面板切换和快捷键宿主，保持右侧工具在插槽作用域之外。
- * @updated 2027-01-01T02:14:35+08:00
+ * @implementation 组合单一会话顶栏插槽与消息区，复用工作台面板切换和快捷键宿主、诊断交接预览，保持右侧工具在插槽作用域之外。
+ * @updated 2027-01-01T03:23:00+08:00
  */
 import { channelAssistantProjectId } from '@shared/channels/channels';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@components/ui/utils';
+import { DiagnosticHost } from '@/app/plugins/host-sdk/diagnostic-handoff/host';
 import { ShortcutHost } from '@features/shortcuts';
 import { useUiTranslation } from '@/i18n';
 import { useUpgradeSessionAgent } from '@/use-query/sessions/use-upgrade-session-agent';
@@ -132,7 +133,6 @@ export default function Workspace() {
   const { layout, changeLayout, updateLayout } = useWorkspaceLayoutSync(setNotice);
   const showLeft = width >= 768;
   useWorkspaceEvents(ready.data?.cursor, view === 'chat' ? sessionId : undefined);
-
   usePluginFallbackGuard({
     ready: Boolean(ready.data),
     pathname,
@@ -281,7 +281,6 @@ export default function Workspace() {
     onToggleRailRightPanel: handleToggleRailRightPanel,
     isPluginEnabled,
   });
-
   useWorkbenchPluginBridge({
     sessionId,
     activeProjectId,
@@ -383,6 +382,7 @@ export default function Workspace() {
             desktop && 'desktop-workspace',
           )}
         >
+          <DiagnosticHost nav={nav} />
           <ShortcutHost {...shortcutHostProps} />
           <WorkspacePanels
             layout={layout}
