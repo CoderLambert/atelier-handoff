@@ -1,7 +1,7 @@
 /**
  * @file 展示经会话授权的分页回执和二进制附件。
- * @implementation 单页读取长文本并校验续页，组件卸载或范围失效时释放媒体地址。
- * @updated 2027-01-01T14:00:00+08:00
+ * @implementation 单页读取长文本并校验续页，完整单页可展示原生差异，组件卸载或范围失效时释放媒体地址。
+ * @updated 2027-01-01T20:20:25+08:00
  */
 import { useEffect, useState } from 'react';
 import { Button } from '@components/ui/button';
@@ -22,6 +22,8 @@ import type {
   TranscriptToolBinding,
 } from '@/use-query/sessions/transcript-receipt';
 import type { TranscriptContentPage } from '@shared/sessions/performance/reads';
+import { parseNativeTool } from '@shared/sessions/interop/native-tool';
+import { CodexDiff } from './codex-diff';
 import { ErrorNotice, Loading, errorMessage, preClass } from '../shared';
 
 type Binding = TranscriptToolBinding | TranscriptPermissionBinding;
@@ -49,22 +51,32 @@ export function TranscriptReceiptContent({
   binding,
   label,
   text,
+  codex,
 }: {
+  codex?: 'input' | 'diff';
   binding: Binding;
   label: string;
   text: TranscriptText;
 }) {
   const { t } = useUiTranslation('inspector');
   const [open, setOpen] = useState(false);
+  const preview =
+    codex === 'input' && text.format === 'reference' ? null : (
+      <pre className={preClass} tabIndex={0}>
+        {(text.format === 'inline' ? text.text : text.preview) || t('tool.empty')}
+      </pre>
+    );
   return (
     <section aria-label={label} className="flex min-w-0 flex-col gap-2">
       <h4 className="tool-detail__label">{label}</h4>
       {text.format === 'inline' || !open ? (
-        <pre className={preClass} tabIndex={0}>
-          {(text.format === 'inline' ? text.text : text.preview) || t('tool.empty')}
-        </pre>
+        codex === 'diff' && text.format === 'inline' ? (
+          <CodexDiff text={text.text}>{preview}</CodexDiff>
+        ) : (
+          preview
+        )
       ) : (
-        <TranscriptReceiptPages binding={binding} reference={text} label={label} />
+        <TranscriptReceiptPages binding={binding} reference={text} label={label} codex={codex} />
       )}
       {text.format === 'reference' ? (
         <Button
@@ -87,7 +99,9 @@ export function TranscriptReceiptPages({
   binding,
   reference,
   label,
+  codex,
 }: {
+  codex?: 'input' | 'diff';
   binding: Binding;
   reference: TranscriptContentReference;
   label: string;
@@ -107,17 +121,28 @@ export function TranscriptReceiptPages({
   );
   if (!current) return null;
   const page = query.data;
+  const whole = page && page.offset === 0 && page.nextOffset === null;
+  const native =
+    whole && codex === 'input' && binding.entry.kind === 'tool'
+      ? parseNativeTool(binding.entry.name, page.text)
+      : undefined;
+  const rawPage =
+    page && !query.error ? (
+      <pre key={offset} aria-label={label} className={preClass} tabIndex={0}>
+        {(native?.summary ?? page.text) || t('tool.emptyOutput')}
+      </pre>
+    ) : null;
   return (
     <div className="flex min-w-0 flex-col gap-2" aria-busy={query.isFetching}>
       {query.isPending ? <Loading /> : null}
       {query.error ? (
         <TranscriptReceiptError error={query.error} onRetry={() => void query.refetch()} />
       ) : null}
-      {page && !query.error ? (
-        <pre key={offset} aria-label={label} className={preClass} tabIndex={0}>
-          {page.text || t('tool.emptyOutput')}
-        </pre>
-      ) : null}
+      {rawPage && codex === 'diff' && whole ? (
+        <CodexDiff text={page.text}>{rawPage}</CodexDiff>
+      ) : (
+        rawPage
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
