@@ -1,9 +1,10 @@
 /**
  * @file Normalizes Orca requirements and computes conservative coverage.
  * @implementation Keeps one source location per method and bases support on maintained runtime capabilities.
- * @updated 2027-01-01T03:05:03+08:00
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { orcaCapabilities } from '#shared/plugins/orca-catalog.js';
+import type { OrcaEditorKind } from '#shared/plugins/orca-editors.js';
 import type { OrcaAnalysis } from '#shared/plugins/orca-analysis.js';
 type Requirement = OrcaAnalysis['requirements'][number];
 const publicMethods = new Set<string>(Object.values(orcaCapabilities).flatMap((c) => [...c.host]));
@@ -12,14 +13,17 @@ const scriptRequests = new Set<string>(orcaCapabilities.scripts.bridge);
 export class Evidence {
   readonly entries = new Map<string, Requirement>();
   readonly warnings = new Set<string>();
-  constructor(readonly id: string) {}
+  constructor(
+    readonly id: string,
+    readonly reviewedEditor?: OrcaEditorKind,
+  ) {}
   add(method: string, status: Requirement['status'], file: string, line: number) {
     if (this.entries.size >= 1024 && !this.entries.has(method)) {
       this.warnings.add('scan_limit');
       return;
     }
     const old = this.entries.get(method);
-    const rank = { covered: 0, review: 1, missing: 2 };
+    const rank = { covered: 0, conditional: 1, review: 2, missing: 3 };
     if (!old || rank[status] > rank[old.status])
       this.entries.set(method, { method, status, file, line });
   }
@@ -35,6 +39,10 @@ export class Evidence {
     line: number,
     partialDiff: boolean,
   ) {
+    if (this.reviewedEditor && api === 'files.saveAs') {
+      this.add(api, 'conditional', file, line);
+      return;
+    }
     if (api === 'host.call' || api === 'plugin.request' || api === 'host.has') {
       if (!arg) {
         this.uncertain('dynamic_method', file, line, api + ':*');
@@ -45,6 +53,10 @@ export class Evidence {
         return;
       }
       if (api === 'host.call') {
+        if (this.reviewedEditor && arg === 'files.saveAs') {
+          this.add(arg, 'conditional', file, line);
+          return;
+        }
         this.add(arg, publicMethods.has(arg) ? 'covered' : 'missing', file, line);
         return;
       }
@@ -76,7 +88,8 @@ export class Evidence {
     ) {
       const supported =
         api === 'on'
-          ? ['workspace.changed', 'theme', 'locale', 'settings.changed'].includes(arg ?? '')
+          ? Boolean(this.reviewedEditor && arg === 'editor.flush') ||
+            ['workspace.changed', 'theme', 'locale', 'settings.changed'].includes(arg ?? '')
           : api === 'plugin.on'
             ? this.id === 'workspace-script-runner' && arg === 'runner.changed'
             : true;
@@ -98,7 +111,7 @@ export class Evidence {
     }
     if (api === 'document.session') {
       this.add(api, 'covered', file, line);
-      this.warnings.add('adapter_limited');
+      if (!this.reviewedEditor) this.warnings.add('adapter_limited');
       return;
     }
     if (api === '*' || api.endsWith('.*')) {

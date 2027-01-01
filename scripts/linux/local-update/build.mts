@@ -1,7 +1,7 @@
 /**
  * @file 组装本机菜单更新候选并在隔离环境启动。
- * @implementation 冻结明确的 Git 源码，复用同版发行组装；不生成发行压缩档。
- * @updated 2026-12-28T12:42:00-08:00
+ * @implementation 冻结明确的 Git 源码，校验显式插件源码、既有插件清单和已跟踪客户端入口，再复用同版发行组装。
+ * @updated 2027-01-01T16:51:00+08:00
  */
 import { spawn, execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -25,6 +25,31 @@ import { controlDesktop, dataIdle, identify, schemaVersion } from './runtime.mjs
 
 export const exec = promisify(execFile);
 const inputPath = /^(?:[^/]+\/)*[^/]+$/u;
+
+export function classifyOverlay(path: string) {
+  const parts = path.split('/');
+  if (
+    !inputPath.test(path) ||
+    parts.some((part) => part.startsWith('.') || part === 'node_modules')
+  )
+    throw new Error(`Not a supported release source path: ${path}`);
+  const plugin = /^examples\/plugins\/([a-z0-9][a-z0-9-]*)\/(.+)$/u.exec(path);
+  if (plugin?.[1]) {
+    if (/[\\\u0000-\u001f\u007f]/u.test(path))
+      throw new Error(`Not a supported release source path: ${path}`);
+    const manifest = 'examples/plugins/' + plugin[1] + '/atelier-plugin.json';
+    if (plugin[2] === 'dist/client/index.mjs') return { manifest, trackedOnly: true };
+    if (plugin[2]?.startsWith('src/') && /\.tsx?$/u.test(path) && !parts.includes('dist'))
+      return { manifest, trackedOnly: false };
+  } else if (
+    !parts.includes('dist') &&
+    /^(?:(?:desktop|frontend|packages|scripts|server|shared|tests|prototype)\/|package(?:-lock)?\.json$|tsconfig[^/]*\.json$)/u.test(
+      path,
+    )
+  )
+    return { trackedOnly: false };
+  throw new Error(`Not a supported release source path: ${path}`);
+}
 
 export async function sourceSelection(root: string, ref: string | undefined, include: string[]) {
   const git = async (...args: string[]) =>
@@ -56,23 +81,20 @@ export async function sourceSelection(root: string, ref: string | undefined, inc
     if (ref?.trim()) branch = ref.trim();
   }
   const overlays: { path: string; content: Buffer; mode: number }[] = [];
+  const pluginManifests = new Set<string>();
   for (const path of [...new Set(include)].sort()) {
-    if (
-      !inputPath.test(path) ||
-      path
-        .split('/')
-        .some((part) => part.startsWith('.') || part === 'node_modules' || part === 'dist') ||
-      !/^(?:(?:desktop|frontend|packages|scripts|server|shared|tests|prototype)\/|package(?:-lock)?\.json$|tsconfig[^/]*\.json$)/u.test(
-        path,
-      )
-    )
-      throw new Error(`Not a supported release source path: ${path}`);
+    const selection = classifyOverlay(path);
+    if (selection.manifest && !pluginManifests.has(selection.manifest)) {
+      const known = await git('ls-tree', '-z', '--name-only', commit, '--', selection.manifest);
+      if (known !== selection.manifest + '\0')
+        throw new Error(`Select a plugin present in the build revision: ${path}`);
+      pluginManifests.add(selection.manifest);
+    }
     const names = (
       await git(
         'ls-files',
         '--cached',
-        '--others',
-        '--exclude-standard',
+        ...(selection.trackedOnly ? [] : ['--others', '--exclude-standard']),
         '-z',
         '--',
         `:(literal)${path}`,

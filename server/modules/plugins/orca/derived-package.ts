@@ -1,7 +1,7 @@
 /**
  * @file Builds the reviewed Atelier package from immutable Orca inputs.
- * @implementation Revalidates generated files and separates derived digests by conversion protocol, repository, path and locked commit.
- * @updated 2027-01-01T02:49:00+08:00
+ * @implementation Projects reviewed original editors and static conversions into source- and revision-bound installer artifacts.
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { createHash } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -12,13 +12,35 @@ import {
   parseAndValidatePluginManifest,
   EXTERNAL_PLUGIN_LIMITS,
 } from '../external/package-validator.js';
+import { externalPluginManifestSchema } from '#shared/plugins/external-manifest.js';
+import { spec, readJson } from './conversion/input.js';
 import { convertOrca } from './conversion/convert.js';
 import { fetchOrcaSources } from './source-files.js';
 import type { GithubRead } from './github-read.js';
 export function conversionFor(
-  data: Pick<Awaited<ReturnType<typeof fetchOrcaSources>>, 'files' | 'url' | 'warnings'>,
+  data: Pick<Awaited<ReturnType<typeof fetchOrcaSources>>, 'files' | 'url' | 'warnings' | 'editor'>,
 ) {
   if (data.warnings.length) return { kind: 'unsupported' as const, reason: 'incomplete_source' };
+  if (data.editor) {
+    const input = spec.parse(readJson(data.files, 'orca-plugin.json', 128 * 1024));
+    const editor = data.editor;
+    const manifest = externalPluginManifestSchema.parse({
+      id: editor.pluginId,
+      name: editor.name,
+      version: editor.version,
+      description: input.description,
+      apiVersion: 1,
+      trustLevel: 'sandboxed',
+      permissions: [],
+      uiEntry: 'editor/index.html',
+      contributes: { orcaEditor: editor.kind },
+    });
+    const contents = [
+      { path: 'atelier-plugin.json', bytes: Buffer.from(JSON.stringify(manifest, null, 2) + '\n') },
+      ...Array.from(data.files, ([path, bytes]) => ({ path, bytes })),
+    ];
+    return { kind: 'editor' as const, editor: editor.kind, contents, manifest };
+  }
   return convertOrca(data.files, data.url);
 }
 export async function previewDerivedPackage(

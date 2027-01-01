@@ -1,7 +1,7 @@
 /**
  * @file 单窗格编辑器外壳组件：组装 TabBar、工具栏、状态横幅、主内容区与底部元信息栏。
  * @implementation 从 CodeViewerSurface 拆分单窗格 JSX 编排，保持主 Surface 组件职责清晰且低于行数上限。
- * @updated 2026-12-27T02:40:00-06:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { EditorTabBar } from '../EditorTabBar';
@@ -10,6 +10,7 @@ import { type HistoryNavigationDirection } from '../keyboard-navigation';
 import { VimCheatsheetModal } from '../VimCheatsheetModal';
 import { PLUGIN_ID, type BottomDrawerTab, type CodeExplorerActions } from '../types';
 import type { EditorMainContentProps } from './EditorMainContent';
+import { BinaryViewerTabs } from './BinaryViewerTabs';
 import { EditorMainContent } from './EditorMainContent';
 import { EditorMetaFooter, type EditorMetaFooterProps } from './EditorMetaFooter';
 import { EditorStatusBanners } from './EditorStatusBanners';
@@ -33,6 +34,7 @@ export interface SinglePaneEditorShellProps {
     : Parameters<typeof EditorStatusBanners>[0]['externalChange'];
   readonly diagnosticsByFile: Parameters<typeof EditorTabBar>[0]['diagnosticsByFile'];
   readonly vimCheatsheetOpen: boolean;
+  readonly saveTab: (path: string, content: string) => Promise<boolean>;
   readonly mainContent: EditorMainContentProps;
   readonly toolbar: Omit<
     EditorToolbarProps,
@@ -107,6 +109,7 @@ export function SinglePaneEditorShell({
   diagnosticsByFile,
   vimCheatsheetOpen,
   mainContent,
+  saveTab,
   toolbar,
   metaFooter,
   langOverrideKey,
@@ -247,16 +250,35 @@ export function SinglePaneEditorShell({
             }}
             onKeepExternalDraft={() => editorTabs.clearExternalChange(filePath)}
             onSaveToRestoreDeleted={() => void handleSave(content, true)}
-            onCloseDeletedTab={() => editorTabs.closeTab(filePath)}
+            onCloseDeletedTab={() => handleRequestCloseTab(filePath)}
             onReloadConflict={() => {
               clearActiveConflict();
               setReloadNonce((n) => n + 1);
             }}
+            binaryDocument={Boolean(editorTabs.getBuffer(filePath)?.binary)}
             onOverwriteConflict={() => void handleSave(content, true)}
             onDismissConflict={clearActiveConflict}
             t={t}
           />
-          <EditorMainContent {...mainContent} />
+          {editorTabs.getBuffer(filePath)?.binary &&
+            mainContent.isDirty &&
+            !mainContent.activeViewer?.customViewer?.binary && (
+              <div className="ce-conflict-banner" role="status">
+                {t('editor.binaryInactiveDraft')}
+              </div>
+            )}
+          <BinaryViewerTabs
+            projectId={mainContent.projectId}
+            sdk={sdk}
+            tabs={editorTabs}
+            activePath={filePath}
+            activeViewer={mainContent.activeViewer?.customViewer}
+            saveTab={saveTab}
+            reloadNonce={mainContent.reloadNonce}
+          />
+          {!mainContent.activeViewer?.customViewer?.binary && (
+            <EditorMainContent {...mainContent} />
+          )}
           <EditorMetaFooter
             {...metaFooter}
             onFocusProblems={() => focusBottomPanel('problems')}

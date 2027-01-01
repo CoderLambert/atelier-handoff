@@ -1,7 +1,7 @@
 /**
  * @file 定义宿主 LSP 诊断、语义导航、补全/签名提示、状态查询与受控文件保存的跨端共享契约与 Zod Schema。
  * @implementation 统一使用工作区相对路径与 1-based 行列号，供服务端、前端 sdk.workbench.diagnostics、Monaco 适配层与 Agent MCP 工具复用，保持零 Node/React 依赖。
- * @updated 2026-12-23T01:22:00-08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import { z } from 'zod';
 
@@ -266,17 +266,31 @@ export const lspCloseDocumentRequestSchema = z.object({
 });
 export type LspCloseDocumentRequest = z.infer<typeof lspCloseDocumentRequestSchema>;
 
-export const saveProjectFileRequestSchema = z.object({
+const textSaveRequestSchema = z.object({
+  encoding: z.undefined().optional(),
   path: z.string().trim().min(1).max(1000),
   content: z.string().max(2 * 1024 * 1024),
   expectedMtimeMs: z.number().finite().nonnegative().optional(),
 });
+export const saveProjectFileRequestSchema = z.union([
+  textSaveRequestSchema,
+  textSaveRequestSchema.extend({
+    encoding: z.literal('base64'),
+    expectedVersion: z.string().min(1).max(200),
+    content: z
+      .string()
+      .min(4)
+      .max(4 * Math.ceil((16 * 1024 * 1024) / 3)),
+    expectedMtimeMs: z.number().finite().nonnegative(),
+  }),
+]);
 export type SaveProjectFileRequest = z.infer<typeof saveProjectFileRequestSchema>;
 
 export const saveProjectFileResponseSchema = z.looseObject({
   path: z.string(),
   mtimeMs: z.number().finite().nonnegative(),
   bytesWritten: z.number().int().min(0),
+  version: z.string().optional(),
 });
 export type SaveProjectFileResponse = z.infer<typeof saveProjectFileResponseSchema>;
 

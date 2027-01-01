@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/i18n/zh-core.ts
  * @implementation Code Explorer IDE 中文核心界面文案词典。
- * @updated 2027-01-01T03:11:25+08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 
 export const ZH_CORE_MESSAGES = {
@@ -102,6 +102,11 @@ export const ZH_CORE_MESSAGES = {
   'timeline.openFile': '打开文件',
 
   // Code Viewer & Toolbar
+  'editor.binaryInactiveDraft': '请用原编辑器重新打开此文件以继续编辑保留的草稿。',
+  'editor.binaryDisabledDraft': '编辑器当前不可用，草稿已保留在此标签页中。',
+  'editor.binarySizeLimit': '此编辑器支持的文件大小上限为 16 MiB。',
+  'editor.binaryLoadFailed': '文件未能完整加载。',
+  'editor.binarySaveUnavailable': '编辑器无法保存此版本的文件。',
   'editor.navBack': '后退',
   'editor.navForward': '前进',
   'editor.navBackWithTarget': '后退 ({target})',

@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 编辑器工具栏子组件（面包屑、视图切换、Open With、保存/格式化/查找/引用与快捷操作）。
  * @implementation 从 CodeViewerSurface 抽离的受控工具栏组件，保留宿主快捷键提示与无障碍 aria 状态。
- * @updated 2027-01-01T03:11:25+08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import type { RefObject } from 'react';
 import { Fragment } from 'react';
@@ -327,7 +327,11 @@ export function EditorToolbar({
         )}
 
         {(isCodeEditorActive ||
-          availableViewers.some((v) => v.id === activeViewerId && v.customViewer?.editableText)) &&
+          availableViewers.some(
+            (v) =>
+              v.id === activeViewerId &&
+              (v.customViewer?.editableText || v.customViewer?.binary === 'editable'),
+          )) &&
           canSave && (
             <HostTooltip
               content={isDirty ? t('editor.saveDirtyTitle') : t('editor.saveCleanTitle')}

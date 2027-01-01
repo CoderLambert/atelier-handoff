@@ -55,3 +55,11 @@ P6 取 sabre-coder.release-downloads 1.0.0 的社区镜像提交 333aeecc2de7536
 - **可复现的适配**。静态转换之外，单页离线交互使用受限按钮映射，或审阅后绑定固定来源、ID、版本、入口、SHA-256 和 1 至 24 个可观察动作。抽取脚本后用 parse5 在页面头部插入脚本哈希策略，避免带属性的 head 被遗漏。沙箱响应另设 CSP，不注入宿主桥。生成器先在临时目录验证摘要和 Chromium 交互，成功才输出包。临时目录失败清理，保留失败说明。复查来源时若限流，不能按新版本通过处理。
 - **桌面权限**。复核 Electron 45.4.1 的 [权限检查和请求回调](https://www.electronjs.org/docs/latest/api/session#sessetpermissioncheckhandlerhandler)、本机 electron.d.ts 和 desktop/host/lifecycle/window.mts。旧主窗口 origin 兜底不能区分同源子框架。两个回调都要求可信且存活的工作台主框架、匹配的请求来源和本窗口 WebContents。隔离验收用虚拟麦克风，主框架成功，同源子框架被拒绝。若某项功能需要子框架调用，单独设计受控桥和审批，不能恢复全窗口兜底。
 - **证据边界**。Linux x64 上实际安装三个可信适配包和一个通过配方生成的沙箱包，实测 Codex 0.180.0 通过 stdio 调用 orca_scene_read。只在回环网络运行，无在线模型对话。已有工具目录和进程内测试不代表其他厂商客户端全部通过。市场样本和执行日志分别记录可转换与实际验收的范围。
+
+### ATELIER-150 · 固定来源二进制查看器
+
+以 57046766 为基线。对照 [Orca 官方目录](https://github.com/stablyai/orca-plugins)、[自定义编辑器模型](https://code.visualstudio.com/api/extension-guides/custom-editors)、原版 image-markup 与 sqlite-browser 的 7052077d75e572688be3c7bc3d1e6826f88fc3ed、spreadsheet 的 6f10c477cc25689f9d213a7343dc39a3f036bd30。核对三份清单、editor/index.html、document-sync.js、workbook-document.js 与 SQLite 的 SQL.js Worker 和 Wasm。三者只声明 customEditors，文档为 bytes。复用原版 UI 和解析库、现有安装器及 file-viewer-registry，避免分别重写三套编辑器。普通 HTML 沙箱不提供文件，受信插件的全工作区权限超出需求。
+
+仅允许固定发行提交、路径与原件校验一致的派生包，单独预览和确认。宿主决定后缀和写入策略。隔离页只拿到当前明确打开的文件副本，宿主执掌保存、冲突、权限与项目生命周期，不向页面开放通用文件系统、网络、Node 或任意路径写入。仅为 SQLite 允许本地解析 Worker 和 Wasm，销毁时释放资源。拒绝未知版本和伪造注册，保留原有打开方式。用三份真实原件在临时项目验证市场安装、打开、SQLite 查询、图片和表格编辑保存回读、撤权与冲突。回退先停用派生包，保留原文件和内置查看器。原件与构建产物不直接纳入仓库。
+
+SQLite 的隔离页无法直接加载跨源 Worker。宿主将校验过的脚本交给本地 Blob Worker，显式传入 Wasm 二进制，保留网络限制。Linux 本地更新只允许显式选择已有插件目录下的 TypeScript 源码和客户端入口产物，已安装的受信插件仍由用户确认更新。若回退，先处理未保存文档，再切回旧宿主与对应的 Code Explorer IDE。

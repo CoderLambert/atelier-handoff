@@ -1,7 +1,7 @@
 /**
  * @file 工作台设置中的 Orca 市场浏览与源码分析弹窗。
  * @implementation 目录与链接分析使用两个键盘可访问的页签，从列表打开时锁定对应的源码提交。
- * @updated 2027-01-01T03:07:32+08:00
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { useState } from 'react';
 import { BookOpen, ScanSearch, Store } from 'lucide-react';
@@ -65,7 +65,7 @@ function MarketBody(handoff: MarketHandoff) {
         </TabsTrigger>
       </TabsList>
       <TabsContent value="catalog" keepMounted className="flex min-h-0 flex-1 flex-col">
-        <MarketCatalog onInspect={analyze} />
+        <MarketCatalog onInspect={analyze} onInstall={handoff.onInstall} />
       </TabsContent>
       <TabsContent value="analysis" className="flex min-h-0 flex-1 flex-col gap-3">
         <form

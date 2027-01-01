@@ -1,7 +1,7 @@
 /**
  * @file Orca 兼容性报告。
- * @implementation 展示锁定来源、接口证据、缺口及建议，区分已验收的本机功能子集和未验证的上游源码。
- * @updated 2027-01-01T03:07:32+08:00
+ * @implementation Distinguishes checksum-verified editors, local adapters and general source analyses.
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import type { ReactNode } from 'react';
 import type { OrcaReport } from '@shared/plugins/orca-market';
@@ -36,7 +36,13 @@ export function MarketReport({ report, ...handoff }: { report: OrcaReport } & Ma
             {t('market.version', { version: a.version })}
           </span>
           <Badge variant={local ? 'secondary' : 'outline'}>
-            {t(local ? 'market.verified' : 'market.unverified')}
+            {t(
+              report.conversion.kind === 'editor'
+                ? 'market.editorReviewed'
+                : local
+                  ? 'market.verified'
+                  : 'market.unverified',
+            )}
           </Badge>
         </div>
         <p className="text-muted-foreground break-all font-mono text-xs">

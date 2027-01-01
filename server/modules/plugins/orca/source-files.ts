@@ -1,11 +1,12 @@
 /**
  * @file Collects the inputs needed by the read-only Orca source analyzer.
- * @implementation Prioritizes declared entry points within fixed budgets and detects native MCP artifacts from the complete pinned file inventory.
- * @updated 2027-01-01T03:11:25+08:00
+ * @implementation Fetches locked editor release files directly and otherwise prioritizes declared source entries within analyzer budgets.
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { AppError } from '#shared/errors.js';
 import { z } from 'zod';
 import { githubRead, type GithubRead } from './github-read.js';
+import { fetchReviewedEditor } from './editor-release.js';
 import { locateOrcaTree } from './source-tree.js';
 
 const manifestPaths = z.object({
@@ -66,6 +67,8 @@ export async function fetchOrcaSources(
   const controller = new AbortController();
   const scoped = AbortSignal.any([signal, controller.signal, AbortSignal.timeout(75000)]);
   try {
+    const reviewed = await fetchReviewedEditor(url, read, scoped);
+    if (reviewed) return reviewed;
     const pinned = await locateOrcaTree(url, scoped, read);
     const manifest = pinned.files.find((f) => f.path === 'orca-plugin.json');
     if (!manifest || manifest.size > 128 * 1024)
@@ -80,6 +83,7 @@ export async function fetchOrcaSources(
       }),
     );
     return {
+      editor: undefined,
       url: pinned.url,
       source: {
         kind: 'github' as const,

@@ -1,10 +1,10 @@
 /**
  * @file 定义外部独立安装插件包（atelier-plugin.json）、已安装记录及通用 PluginStorage 接口的共享校验契约。
- * @implementation 锁定外部插件命名空间（禁止抢占 atelier.* 官方前缀）、Tier 1/Tier 2 信任级别与权限隔离校验、声明式工具及存储键值边界。
- * @updated 2027-01-01T03:05:03+08:00
+ * @implementation Validates sandbox and trusted-host manifests, including reserved Orca editor contributions.
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { z } from 'zod';
-import { orcaThemeSchema } from './orca-conversion.js';
+import { orcaEditorKindSchema, orcaThemeSchema } from './orca-conversion.js';
 import {
   activityBarGroups,
   externalPluginPermissions,
@@ -234,6 +234,7 @@ export const externalPluginManifestSchema = z
             scope: z.enum(['workspace', 'session']).default('workspace'),
           })
           .optional(),
+        orcaEditor: orcaEditorKindSchema.optional(),
         orcaThemes: z.array(orcaThemeSchema).min(1).max(32).optional(),
         storageTools: z.array(externalStorageToolSchema).max(16).optional(),
         workerTools: z.array(externalWorkerToolSchema).max(16).optional(),

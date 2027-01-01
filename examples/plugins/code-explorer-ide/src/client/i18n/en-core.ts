@@ -1,7 +1,7 @@
 /**
  * @file examples/plugins/code-explorer-ide/src/client/i18n/en-core.ts
  * @implementation Code Explorer IDE 英文核心界面文案词典。
- * @updated 2027-01-01T03:11:25+08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 
 export const EN_CORE_MESSAGES = {
@@ -103,6 +103,12 @@ export const EN_CORE_MESSAGES = {
   'timeline.openFile': 'Open File',
 
   // Code Viewer & Toolbar
+  'editor.binaryInactiveDraft':
+    'Reopen this file with its editor to continue working on the retained draft.',
+  'editor.binaryDisabledDraft': 'The editor is unavailable. The draft is retained in this tab.',
+  'editor.binarySizeLimit': 'This editor supports files up to 16 MiB.',
+  'editor.binaryLoadFailed': 'The file could not be loaded completely.',
+  'editor.binarySaveUnavailable': 'The editor could not save this version of the file.',
   'editor.navBack': 'Go Back',
   'editor.navForward': 'Go Forward',
   'editor.navBackWithTarget': 'Go Back ({target})',

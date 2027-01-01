@@ -1,16 +1,18 @@
 /**
  * @file 提供工作区源码文件的带元数据读取与乐观锁原子保存能力。
  * @implementation 复用 resolveProjectPath 路径安全护栏，拒绝越界/敏感目录/符号链接逃逸，执行双阶段 lstat expectedMtimeMs 冲突检测（409 FILE_CONFLICT）、文件权限保留与同目录临时文件原子 rename 写盘。
- * @updated 2026-12-20T08:21:00-08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
+import { decodeBinaryDocument } from './binary-document.js';
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, open, stat, unlink } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { AppError, isErrnoException } from '#shared/errors.js';
 import type { SaveProjectFileResponse } from '#shared/lsp/index.js';
 import { resolveProjectPath, resolveProjectReadTarget } from '#server/infra/attachments/files.js';
+import { fileVersion } from '#server/infra/platform/file-version.js';
 import { openReadOnly, renameWithRetry } from '#server/infra/platform/fs-safe.js';
-import { catchMissingFile } from '#shared/utils/async.js';
+import { catchMissingFile, settleForQueue } from '#shared/utils/async.js';
 
 export const MAX_EDITABLE_FILE_BYTES = 2 * 1024 * 1024;
 
@@ -33,18 +35,23 @@ export interface ProjectFileRawWithMeta {
 interface TargetFileSnapshot {
   readonly mtimeMs: number | null;
   readonly mode: number | null;
+  readonly version?: string;
 }
 
-async function inspectTargetFile(absolutePath: string): Promise<TargetFileSnapshot> {
+async function inspectTargetFile(
+  absolutePath: string,
+  binary = false,
+): Promise<TargetFileSnapshot> {
   try {
     const info = await lstat(absolutePath);
     if (info.isSymbolicLink() || !info.isFile()) {
       throw new AppError('INVALID_INPUT', '只能保存普通文本文件。', 400);
     }
+    if (binary && !(info.mode & 0o222)) throw new AppError('PATH_DENIED', '文件为只读。', 403);
     if (info.nlink > 1) {
       throw new AppError('INVALID_INPUT', '禁止写入多硬链接文件。', 403);
     }
-    return { mtimeMs: info.mtimeMs, mode: info.mode };
+    return { mtimeMs: info.mtimeMs, mode: info.mode, version: fileVersion(info) };
   } catch (error) {
     if (error instanceof AppError) throw error;
     if (isErrnoException(error) && error.code === 'ENOENT') {
@@ -54,10 +61,14 @@ async function inspectTargetFile(absolutePath: string): Promise<TargetFileSnapsh
   }
 }
 
-function assertMtimeMatches(existingMtimeMs: number | null, expectedMtimeMs?: number): void {
+function assertMtimeMatches(
+  existingMtimeMs: number | null,
+  expectedMtimeMs?: number,
+  tolerance = 1,
+): void {
   if (
     expectedMtimeMs !== undefined &&
-    (existingMtimeMs === null || Math.abs(existingMtimeMs - expectedMtimeMs) > 1)
+    (existingMtimeMs === null || Math.abs(existingMtimeMs - expectedMtimeMs) > tolerance)
   ) {
     throw new AppError(
       'FILE_CONFLICT',
@@ -168,15 +179,38 @@ export async function readProjectFileWithMeta(
   };
 }
 
-export async function saveProjectFile(options: {
+interface SaveOptions {
   readonly projectRoot: string;
   readonly relativePath: string;
   readonly content: string;
+  readonly encoding?: 'base64';
   readonly expectedMtimeMs?: number;
-}): Promise<SaveProjectFileResponse> {
+  readonly expectedVersion?: string;
+}
+
+const pending = new Map<string, Promise<void>>();
+
+export async function saveProjectFile(options: SaveOptions): Promise<SaveProjectFileResponse> {
+  const key = join(options.projectRoot, options.relativePath);
+  const previous = pending.get(key) ?? Promise.resolve();
+  const result = previous.then(() => writeProjectFile(options));
+  const finished = settleForQueue(result);
+  pending.set(key, finished);
+  try {
+    return await result;
+  } finally {
+    if (pending.get(key) === finished) pending.delete(key);
+  }
+}
+
+async function writeProjectFile(options: SaveOptions): Promise<SaveProjectFileResponse> {
   const { projectRoot, relativePath, content, expectedMtimeMs } = options;
-  const bytes = Buffer.byteLength(content, 'utf8');
-  if (bytes > MAX_EDITABLE_FILE_BYTES) {
+  const payload =
+    options.encoding === 'base64'
+      ? await decodeBinaryDocument(relativePath, content, expectedMtimeMs)
+      : content;
+  const bytes = Buffer.byteLength(payload);
+  if (options.encoding !== 'base64' && bytes > MAX_EDITABLE_FILE_BYTES) {
     throw new AppError(
       'FILE_TOO_LARGE',
       `文件内容超过上限（最大 ${Math.round(MAX_EDITABLE_FILE_BYTES / (1024 * 1024))} MiB）。`,
@@ -185,8 +219,19 @@ export async function saveProjectFile(options: {
   }
 
   const absolutePath = await resolveProjectPath(projectRoot, relativePath, { create: true });
-  const initialSnapshot = await inspectTargetFile(absolutePath);
-  assertMtimeMatches(initialSnapshot.mtimeMs, expectedMtimeMs);
+  const initialSnapshot = await inspectTargetFile(absolutePath, options.encoding === 'base64');
+  const verifyBinaryVersion = (snapshot: TargetFileSnapshot) => {
+    if (
+      options.encoding === 'base64' &&
+      (!options.expectedVersion || options.expectedVersion !== snapshot.version)
+    ) {
+      throw new AppError('FILE_CONFLICT', '文件已改变，请重新加载。', 409, false, {
+        currentMtimeMs: snapshot.mtimeMs,
+      });
+    }
+  };
+  verifyBinaryVersion(initialSnapshot);
+  assertMtimeMatches(initialSnapshot.mtimeMs, expectedMtimeMs, options.encoding ? 0 : 1);
 
   const parentDir = dirname(absolutePath);
   await mkdir(parentDir, { recursive: true });
@@ -197,7 +242,7 @@ export async function saveProjectFile(options: {
   try {
     const handle = await open(tempPath, 'wx', 0o644);
     try {
-      await handle.writeFile(content, 'utf8');
+      await handle.writeFile(payload);
       if (process.platform !== 'win32' && initialSnapshot.mode !== null) {
         await handle.chmod(initialSnapshot.mode & 0o777);
       }
@@ -207,9 +252,10 @@ export async function saveProjectFile(options: {
     }
 
     // Re-check target immediately prior to atomic rename (also enforces symlink/hardlink checks on force save).
-    const latestSnapshot = await inspectTargetFile(absolutePath);
+    const latestSnapshot = await inspectTargetFile(absolutePath, options.encoding === 'base64');
+    verifyBinaryVersion(latestSnapshot);
     if (expectedMtimeMs !== undefined) {
-      assertMtimeMatches(latestSnapshot.mtimeMs, expectedMtimeMs);
+      assertMtimeMatches(latestSnapshot.mtimeMs, expectedMtimeMs, options.encoding ? 0 : 1);
     }
 
     await renameWithRetry(tempPath, absolutePath);
@@ -224,5 +270,6 @@ export async function saveProjectFile(options: {
     path: relative(projectRoot, absolutePath).replace(/\\/gu, '/'),
     mtimeMs: updated.mtimeMs,
     bytesWritten: bytes,
+    ...(options.encoding ? { version: fileVersion(updated) } : {}),
   };
 }

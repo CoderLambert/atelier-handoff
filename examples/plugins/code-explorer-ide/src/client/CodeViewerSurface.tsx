@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
  * @implementation 通过 singleton surface + SinglePaneEditorShell / SplitEditorLayout 消除层级重叠，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-30T08:16:00-08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import type { ComponentType } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -220,6 +220,7 @@ export function CodeViewerSurface({
     editorTabs,
     filePath,
     activeTab,
+    binaryViewer: Boolean(viewer.activeViewer?.customViewer?.binary),
     paramPath,
     paramHighlightLine,
     paramHighlightColumn,
@@ -334,6 +335,7 @@ export function CodeViewerSurface({
   );
   const canSave = Boolean(
     !isReadOnlyFile &&
+    !editorTabs.groupsState.buffers[filePath]?.binary?.readOnly &&
     typeof sdk.workbench?.files?.saveContent === 'function' &&
     CodeEditor &&
     filePath,
@@ -461,7 +463,7 @@ export function CodeViewerSurface({
       handleSaveAndClose={lifecycle.handleSaveAndClose}
       handleDiscardAndClose={lifecycle.handleDiscardAndClose}
       handleSaveAllDirtyTabs={lifecycle.handleSaveAllDirtyTabs}
-      handleRequestCloseTab={lifecycle.handleRequestCloseTab}
+      handleRequestCloseTab={(path) => void lifecycle.handleRequestCloseTab(path)}
       handleSelectLanguage={ext.handleSelectLanguage}
       handleSetFileAssociation={ext.handleSetFileAssociation}
       triggerEditorAction={triggerEditorAction}
@@ -505,6 +507,7 @@ export function CodeViewerSurface({
         canSetPreferredFileViewer: Boolean(sdk.ui.setPreferredFileViewer),
         getViewerDisplayLabel: viewer.getViewerDisplayLabel,
       }}
+      saveTab={lifecycle.saveTabContent}
       mainContent={{
         projectId,
         sdk,

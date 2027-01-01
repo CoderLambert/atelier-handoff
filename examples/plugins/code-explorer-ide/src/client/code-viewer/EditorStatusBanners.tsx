@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 编辑器状态横幅子组件（未保存关闭确认、外部修改/删除提示、409 冲突恢复）。
  * @implementation 从 CodeViewerSurface 抽离的受控横幅集合，保持原有 role="alertdialog" / role="alert" 无障碍语义。
- * @updated 2026-12-26T01:42:00-08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import type { RefObject } from 'react';
 import { AlertTriangle } from 'lucide-react';
@@ -29,6 +29,7 @@ export interface EditorStatusBannersProps {
   readonly onSaveToRestoreDeleted: () => void;
   readonly onCloseDeletedTab: () => void;
   readonly onReloadConflict: () => void;
+  readonly binaryDocument?: boolean;
   readonly onOverwriteConflict: () => void;
   readonly onDismissConflict: () => void;
   readonly t: PluginTranslator;
@@ -49,6 +50,7 @@ export function EditorStatusBanners({
   onSaveToRestoreDeleted,
   onCloseDeletedTab,
   onReloadConflict,
+  binaryDocument,
   onOverwriteConflict,
   onDismissConflict,
   t,
@@ -127,7 +129,7 @@ export function EditorStatusBanners({
             <span>{t('editor.externalDeletedBanner')}</span>
           </div>
           <div className="ce-toolbar-group">
-            {canSave && (
+            {canSave && !binaryDocument && (
               <button
                 type="button"
                 className="ce-btn ce-btn-primary"
@@ -154,14 +156,16 @@ export function EditorStatusBanners({
             <button type="button" className="ce-btn" onClick={onReloadConflict}>
               {t('editor.reloadFromDisk')}
             </button>
-            <button
-              type="button"
-              className="ce-btn ce-btn-danger"
-              disabled={saving}
-              onClick={onOverwriteConflict}
-            >
-              {t('editor.overwriteAnyway')}
-            </button>
+            {!binaryDocument && (
+              <button
+                type="button"
+                className="ce-btn ce-btn-danger"
+                disabled={saving}
+                onClick={onOverwriteConflict}
+              >
+                {t('editor.overwriteAnyway')}
+              </button>
+            )}
             <button type="button" className="ce-btn" onClick={onDismissConflict}>
               {t('editor.dismiss')}
             </button>

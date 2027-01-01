@@ -1,8 +1,9 @@
 /**
  * @file 外部插件安装/升级预览弹窗主壳体组件。
  * @implementation 组合双模式切换标签栏、UrlSourceTab、LocalScanTab、Orca 安装及本机适配包更新预览与确认栏。
- * @updated 2027-01-01T03:07:32+08:00
+ * @updated 2027-01-01T16:51:18+08:00
  */
+import { orcaEditorScopeKeys } from '@shared/plugins/orca-conversion';
 import { orcaLocalSource, orcaPackages } from '@shared/plugins/orca-catalog';
 import { ExternalPluginPreviewCard } from '../external-plugin-preview-card';
 import { Download, FolderSearch, Globe } from 'lucide-react';
@@ -100,6 +101,11 @@ export function ExternalPluginInstallDialog({
             <p className="text-muted-foreground break-all font-mono text-xs">
               {initialSource.replace(/^orca:/u, '')}
             </p>
+            {state.urlPreview?.manifest.contributes.orcaEditor ? (
+              <p className="text-muted-foreground text-sm">
+                {t(orcaEditorScopeKeys[state.urlPreview.manifest.contributes.orcaEditor])}
+              </p>
+            ) : null}
             {state.urlPreviewing && <p role="status">{t('external.previewing')}</p>}
             {state.urlErrorText && (
               <p role="alert" className="settings-notice settings-notice-error">

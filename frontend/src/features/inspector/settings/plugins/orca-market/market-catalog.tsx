@@ -1,10 +1,11 @@
 /**
  * @file Orca 官方与社区扩展列表。
- * @implementation 按版本和来源识别本机适配，组合搜索、筛选与分页，并区分每个来源的缓存和同步错误。
- * @updated 2027-01-01T03:07:32+08:00
+ * @implementation Matches reviewed editor releases by official catalog identity and provides their direct installation preview.
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, RefreshCw, ScanSearch } from 'lucide-react';
+import { reviewedOrcaEditors } from '@shared/plugins/orca-editors';
 import type { OrcaMarketEntry } from '@shared/plugins/orca-market';
 import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
@@ -22,7 +23,7 @@ import { verifiedAdapter } from './verified-adapters';
 
 const pageSize = 10;
 const sourceOptions = ['all', 'official', 'community'] as const;
-const compatibilityOptions = ['all', 'verified', 'unverified'] as const;
+const compatibilityOptions = ['all', 'reviewedRelease', 'verified', 'unverified'] as const;
 const noEntries: readonly OrcaMarketEntry[] = [];
 function Filter({
   label,
@@ -32,7 +33,14 @@ function Filter({
 }: {
   label: string;
   value: string;
-  options: readonly ('all' | 'official' | 'community' | 'verified' | 'unverified')[];
+  options: readonly (
+    | 'all'
+    | 'official'
+    | 'community'
+    | 'reviewedRelease'
+    | 'verified'
+    | 'unverified'
+  )[];
   onChange: (value: string) => void;
 }) {
   const { t } = useUiTranslation('plugins');
@@ -54,7 +62,29 @@ function Filter({
     </div>
   );
 }
-export function MarketCatalog({ onInspect }: { onInspect: (url: string) => void }) {
+function releaseStatus(entry: OrcaMarketEntry) {
+  if (
+    entry.source === 'official' &&
+    reviewedOrcaEditors.some(
+      (editor) =>
+        editor.url === entry.url &&
+        editor.commit === entry.commit &&
+        editor.version === entry.version &&
+        entry.id === 'stablyai.orca-' + editor.kind,
+    )
+  )
+    return 'reviewedRelease';
+  return verifiedAdapter(entry.id, entry.version, entry.url, entry.commit)
+    ? 'verified'
+    : 'unverified';
+}
+export function MarketCatalog({
+  onInspect,
+  onInstall,
+}: {
+  onInspect: (url: string) => void;
+  onInstall: (source: string) => void;
+}) {
   const { t, locale } = useUiTranslation('plugins');
   const catalog = useOrcaMarket();
   const [search, setSearch] = useState('');
@@ -66,8 +96,7 @@ export function MarketCatalog({ onInspect }: { onInspect: (url: string) => void 
     const term = search.toLowerCase().trim();
     return entries.filter((entry) => {
       if (source !== 'all' && source !== entry.source) return false;
-      const verified = Boolean(verifiedAdapter(entry.id, entry.version, entry.url, entry.commit));
-      if (compatibility !== 'all' && (compatibility === 'verified') !== verified) return false;
+      if (compatibility !== 'all' && compatibility !== releaseStatus(entry)) return false;
       return (
         !term ||
         [entry.name, entry.id, entry.description, ...entry.categories, ...entry.contributes]
@@ -167,7 +196,7 @@ export function MarketCatalog({ onInspect }: { onInspect: (url: string) => void 
         {rows.length ? (
           <ul className="m-0 list-none divide-y divide-border p-0">
             {rows.slice((current - 1) * pageSize, current * pageSize).map((entry) => {
-              const verified = verifiedAdapter(entry.id, entry.version, entry.url, entry.commit);
+              const status = releaseStatus(entry);
               return (
                 <li
                   key={entry.source + ':' + entry.id + ':' + entry.url}
@@ -181,7 +210,9 @@ export function MarketCatalog({ onInspect }: { onInspect: (url: string) => void 
                       <span className="text-muted-foreground font-mono text-xs">
                         {t('market.version', { version: entry.version })}
                       </span>
-                      {verified ? <Badge variant="secondary">{t('market.verified')}</Badge> : null}
+                      {status !== 'unverified' ? (
+                        <Badge variant="secondary">{t(`market.${status}`)}</Badge>
+                      ) : null}
                     </div>
                     {entry.description ? (
                       <p className="text-muted-foreground line-clamp-2 text-xs leading-relaxed break-words">
@@ -192,6 +223,11 @@ export function MarketCatalog({ onInspect }: { onInspect: (url: string) => void 
                       {t(`market.${entry.source}`)} · {entry.id}
                     </p>
                   </div>
+                  {status === 'reviewedRelease' ? (
+                    <Button type="button" size="sm" onClick={() => onInstall('orca:' + entry.url)}>
+                      {t('market.preview')}
+                    </Button>
+                  ) : null}
                   <Button
                     type="button"
                     size="sm"

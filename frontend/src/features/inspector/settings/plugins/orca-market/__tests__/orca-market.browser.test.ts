@@ -1,7 +1,7 @@
 /**
  * @file 验证 Orca 市场在中文和英文桌面的交互。
  * @implementation Chromium 检查按需同步、部分失败、分页、筛选、URL 校验、重试和报告的本机版本边界。
- * @updated 2027-01-01T03:07:32+08:00
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -24,6 +24,17 @@ const drawing: OrcaMarketEntry = {
   categories: ['editor'],
   contributes: ['editors'],
 };
+const sqliteCommit = '7052077d75e572688be3c7bc3d1e6826f88fc3ed';
+const sqlite: OrcaMarketEntry = {
+  ...drawing,
+  id: 'stablyai.orca-sqlite-browser',
+  name: 'SQLite Browser',
+  version: '2.0.1',
+  url: 'https://github.com/stablyai/orca-plugins/tree/' + sqliteCommit + '/plugins/sqlite-browser',
+  execution: 'sandboxed-ui',
+  commit: sqliteCommit,
+  contributes: ['customEditors'],
+};
 const names = [
   'One Dark Pro',
   'Workspace Scripts',
@@ -39,6 +50,7 @@ const names = [
 ];
 const entries: OrcaMarketEntry[] = [
   drawing,
+  sqlite,
   ...names.map((name, i) => ({
     ...drawing,
     id: 'example.' + i,
@@ -212,5 +224,13 @@ for (const locale of ['zh-CN', 'en'] as const) {
       'data-preview',
       'orca:' + address + '/tree/' + commit,
     );
+    await trigger.click();
+    await dialog.getByRole('searchbox').fill('SQLite Browser');
+    const editor = dialog.getByRole('listitem').filter({ hasText: 'SQLite Browser' });
+    await expect(editor).toContainText(zh ? '已有审核版本' : 'Reviewed release');
+    await editor
+      .getByRole('button', { name: zh ? '预览转换包' : 'Preview converted package' })
+      .click();
+    await expect(page.locator('body')).toHaveAttribute('data-preview', 'orca:' + sqlite.url);
   });
 }

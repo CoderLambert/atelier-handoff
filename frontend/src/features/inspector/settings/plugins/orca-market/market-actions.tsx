@@ -1,9 +1,10 @@
 /**
  * @file Orca 静态报告的转换预览与项目 MCP 导入入口。
- * @implementation 根据转换器判定或已验证提交选择独立确认流程。
- * @updated 2027-01-01T03:07:32+08:00
+ * @implementation Shows editor file scope and offers pinned installation, alongside local adapter and MCP import actions.
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { useState } from 'react';
+import { orcaEditorScopeKeys } from '@shared/plugins/orca-conversion';
 import { orcaLocalSource } from '@shared/plugins/orca-catalog';
 import type { OrcaReport } from '@shared/plugins/orca-market';
 import { Button } from '@components/ui/button';
@@ -41,6 +42,15 @@ export function MarketActions({
       <Button type="button" size="sm" onClick={() => onInstall(orcaLocalSource(local.directory))}>
         {t('market.localPreview')}
       </Button>
+    );
+  if (conversion.kind === 'editor')
+    return (
+      <div className="space-y-2">
+        <p className="text-muted-foreground text-xs">{t(orcaEditorScopeKeys[conversion.editor])}</p>
+        <Button type="button" size="sm" onClick={() => onInstall('orca:' + report.url)}>
+          {t('market.preview')}
+        </Button>
+      </div>
     );
   if (conversion.kind === 'theme' || conversion.kind === 'panel')
     return (

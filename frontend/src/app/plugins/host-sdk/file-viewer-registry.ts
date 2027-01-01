@@ -1,7 +1,7 @@
 /**
  * @file 宿主通用自定义文件查看器注册表与按扩展名默认查看器偏好存储。
  * @implementation 支持插件动态注册自定义查看器（如 Excalidraw、CSV、3D、Mermaid），按优先级匹配文件，并在插件卸载时自动注销，同时持久化用户“设为 .ext 默认打开方式”偏好。
- * @updated 2027-01-01T03:11:25+08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import {
   STORAGE_KEYS,
@@ -139,6 +139,10 @@ export function createFileViewerRegistry(options?: {
         priority: Number.isFinite(registration.priority)
           ? Number(registration.priority)
           : DEFAULT_PRIORITY,
+        binary:
+          registration.binary === 'editable' && !canWriteWorkspace
+            ? 'readonly'
+            : registration.binary,
         editableText: canWriteWorkspace && registration.editableText ? true : undefined,
         render: registration.render,
         normalizedExtensions,
@@ -182,8 +186,9 @@ export function createFileViewerRegistry(options?: {
         }
       }
       matched.sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id));
-      return matched.map(({ id, pluginId, label, priority, render, editableText }) => ({
+      return matched.map(({ id, pluginId, label, priority, render, editableText, binary }) => ({
         ...(editableText ? { editableText } : {}),
+        ...(binary ? { binary } : {}),
         id,
         pluginId,
         label,

@@ -1,7 +1,7 @@
 /**
  * @file 管理 Code Explorer IDE 多编辑器组状态机、导航历史与磁盘外部变更同步运行时。
  * @implementation 负责 sdk.storage 持久化恢复、标签页与分屏操作 Hook、文件监听防抖同步及外部修改自动拉取。
- * @updated 2026-12-26T19:15:00-08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -200,6 +200,16 @@ export function createEditorGroupsRuntime(
       () => ({
         state,
         groupsState,
+        getBuffer: (path) => getGroupsState(projectId).buffers[path],
+        updateBuffer: (path, change) =>
+          updateGroupsState(projectId, (prev) => {
+            const current = prev.buffers[path];
+            if (!current) return prev;
+            const next = change(current);
+            return next === current
+              ? prev
+              : { ...prev, buffers: { ...prev.buffers, [path]: next } };
+          }),
         openTab: (filePath, revealLine, revealColumn, range) =>
           updateGroupsState(projectId, (prev) =>
             openFileInGroup(prev, filePath, { revealLine, revealColumn, range }),
@@ -391,7 +401,7 @@ export function createEditorGroupsRuntime(
             return;
           }
 
-          if (liveBuf.isDirty || fileSize > MAX_AUTO_SYNC_FILE_BYTES) {
+          if (liveBuf.binary || liveBuf.isDirty || fileSize > MAX_AUTO_SYNC_FILE_BYTES) {
             updateGroupsState(projectId, (prev) =>
               markBufferExternalChange(prev, filePath, 'modified'),
             );
@@ -408,7 +418,7 @@ export function createEditorGroupsRuntime(
           updateGroupsState(projectId, (prev) => {
             const latest = prev.buffers[filePath];
             if (!latest) return prev;
-            if (latest.isDirty) {
+            if (latest.binary || latest.isDirty) {
               return markBufferExternalChange(prev, filePath, 'modified');
             }
             if (

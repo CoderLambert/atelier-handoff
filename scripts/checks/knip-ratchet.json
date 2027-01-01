@@ -644,7 +644,7 @@
     "shared/lsp/types.ts": 16,
     "shared/plugins/capabilities.ts": 1,
     "shared/plugins/external-api.ts": 4,
-    "shared/plugins/host-sdk-contract.ts": 97,
+    "shared/plugins/host-sdk-contract.ts": 96,
     "shared/plugins/index.ts": 94,
     "shared/plugins/preferences.ts": 1,
     "shared/plugins/sdk-protocol.ts": 1,
