@@ -1,7 +1,7 @@
 /**
  * @file 用隔离的 SQLite 数据根验证单轮引擎路由、原生权限与清理。
- * @implementation 复用 Claude 回环网关和 Codex 驱动，验证并发、恢复、审批、停止和不可用时的关闭策略。
- * @updated 2027-01-01T02:43:00+08:00
+ * @implementation 复用 Claude 回环网关和 Codex 驱动，验证并发、恢复、审批、停止和未知存档引擎的关闭策略。
+ * @updated 2027-01-01T09:48:38+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -48,8 +48,9 @@ function fixture(t: TestContext) {
       draft: emptyDraft(),
       createdAt: now(),
       updatedAt: now(),
-      ...(id === 'unknown' && { engine: 'future' }),
     };
+    // 模拟新版存档的未知引擎，不能通过当前版本的会话类型正常写入。
+    if (id === 'unknown') Object.assign(session, { engine: 'future' });
     store.put('sessions', session);
     if (id === 'codex' || id === 'acp')
       assert.ok(
