@@ -1,7 +1,7 @@
 /**
  * @file 为单个 Atelier 会话和代次打开原生 Codex 线程。
  * @implementation 在握手和配置核验后注入单轮受控服务。按线程恢复历史并以原生字段发送技能与协作模式，等 turn/start 确认目标后再投递先到的通知。按轮校验原生线程权限和模型强度。
- * @updated 2027-01-01T19:35:00+08:00
+ * @updated 2027-01-01T20:10:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -39,7 +39,7 @@ async function initialize(
     const model = models.find((item) => item.model === host.model);
     if (!model) throw new Error('model_unavailable');
     if (options.codexEffort && !model.efforts.includes(options.codexEffort))
-      throw new Error('effort_unavailable');
+      throw new Error('codex_effort_unavailable');
   }
   const selected = policy(options.codexAccess);
   const mcp = host ? startup.shape.mcp.unwrap().parse(await host.connect(transport)) : options.mcp;

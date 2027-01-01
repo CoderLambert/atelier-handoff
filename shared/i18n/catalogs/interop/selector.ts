@@ -1,7 +1,7 @@
 /**
  * @file 提供会话引擎与协作的双语词条。
  * @implementation 提供原生权限的双语风险确认、推理强度与运行范围提示，保留现有命令与协作词条。
- * @updated 2027-01-01T19:34:49+08:00
+ * @updated 2027-01-01T20:10:00+08:00
  */
 export const interop = {
   codexPlaceholder: [
@@ -36,6 +36,10 @@ export const interop = {
     'Could not connect to Codex. Check your network and retry.',
   ],
   codexRequestFailed: ['Codex 请求失败，请重试。', 'Codex request failed. Try again.'],
+  codexEffortUnavailable: [
+    '当前模型已不支持所选推理强度。请选择模型默认值或其他可用选项。',
+    'The model no longer supports the selected reasoning effort. Choose the model default or another available option.',
+  ],
   effortNone: ['关闭', 'None'],
   effortMinimal: ['极低', 'Minimal'],
   effortLow: ['低', 'Low'],

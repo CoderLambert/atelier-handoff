@@ -1,7 +1,7 @@
 /**
  * @file 核验 Codex 原生档位、能力协商和敏感操作前的拒绝条件。
- * @implementation 通过受控配置回执和离线 CLI 替身校验模型、默认推理强度与越界策略。
- * @updated 2027-01-01T19:38:00+08:00
+ * @implementation 校验草稿与单轮权限独立性，并用离线 CLI 校验模型、强度与策略回执。
+ * @updated 2027-01-01T20:10:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -11,6 +11,49 @@ import test from 'node:test';
 import { policy } from '#server/modules/runs/engines/codex/policy.js';
 import { openCodexSession, probeCodexModels } from '#server/modules/runs/engines/codex/index.js';
 import { createCodexAuthority } from '#server/modules/runs/engines/codex/authority.js';
+import { acceptedMessageChanges } from '#server/modules/runs/accepted-message.js';
+import { sessionMessageInput } from '#server/modules/runs/message-input.js';
+import { emptyDraft, type Session } from '#shared/sessions/types.js';
+
+test('accepting a Codex message preserves the saved draft access and its mode together', () => {
+  const at = '2027-01-01T00:00:00Z';
+  const session: Session = {
+    id: 's',
+    projectId: 'p',
+    engine: 'codex',
+    title: 'Codex',
+    status: 'active',
+    sdkSessionId: null,
+    draft: { ...emptyDraft(), codexAccess: 'auto', mode: 'edit' },
+    createdAt: at,
+    updatedAt: at,
+  };
+  const request = sessionMessageInput.parse({
+    text: 'Read this file',
+    idempotencyKey: 'b84e17e3-1bca-4edc-94d8-e45b9c99d41a',
+    executionPreference: 'project-v1',
+    codexAccess: 'read-only',
+    mode: 'readonly',
+  });
+  const updated = acceptedMessageChanges(session, session, request, 'project-v1', null);
+  assert.equal(updated.draft?.codexAccess, 'auto');
+  assert.equal(updated.draft?.mode, 'edit');
+
+  const readonlySession: Session = {
+    ...session,
+    draft: { ...session.draft, codexAccess: 'read-only', mode: 'readonly' },
+  };
+  const edit = { ...request, codexAccess: 'auto', mode: 'edit' } as const;
+  const readonly = acceptedMessageChanges(
+    readonlySession,
+    readonlySession,
+    edit,
+    'project-v1',
+    null,
+  );
+  assert.equal(readonly.draft?.codexAccess, 'read-only');
+  assert.equal(readonly.draft?.mode, 'readonly');
+});
 
 test('Codex defaults to read-only and refuses broader or stale effective policies', () => {
   const readonly = policy();
@@ -103,6 +146,6 @@ test('Codex publishes supported visible model efforts, rejects mismatches before
         },
       },
     }),
-    /effort_unavailable/,
+    /codex_effort_unavailable/,
   );
 });

@@ -1,7 +1,7 @@
 /**
  * @file 在隔离浏览器验证引擎选择与跨会话委派。
  * @implementation 使用真实会话与新建草稿入口，回环 HTTP 替身覆盖本机引擎就地启用、登录与复查，验证 Codex 原生设置、技能、用量与分支草稿，验证 OpenCode 与 Pi 的纯文字会话，复用 IA13 样本并模拟协作、审批和流式更新。
- * @updated 2027-01-01T19:36:41+08:00
+ * @updated 2027-01-01T20:10:00+08:00
  */
 import { checkCodexPreferences, checkNextCodexSubmission, codexModels } from './codex-preferences';
 import { readFileSync } from 'node:fs';
@@ -22,6 +22,7 @@ const entryCode = `
  import {uiI18n} from '@/i18n';
  import SessionChat from '@/app/session/chat';
  import NewSessionChat from '@/app/session/new-chat';
+ import {interopKeys} from '@/use-query/interop/keys';
  import {useSessionSnapshot} from '@/use-query/sessions/use-session-snapshot';
  import {sessionKeys} from '@/use-query/sessions/keys';
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
@@ -30,7 +31,8 @@ const entryCode = `
   const {data}=useSessionSnapshot(id||undefined);
   const [error,setError]=useState('');
   const refresh=()=>client.invalidateQueries({queryKey:sessionKeys.snapshot(id)});
-  window.fixture={select,refresh,english:()=>uiI18n.changeLanguage('en')};
+  const refreshEngines=()=>client.invalidateQueries({queryKey:interopKeys.scopes});
+  window.fixture={select,refresh,refreshEngines,english:()=>uiI18n.changeLanguage('en')};
   const common={defaultModel:'claude-sonnet-4-5',onError:setError,nativeExecution:true};
   return <>{error&&<output>{error}</output>}{!id?<NewSessionChat {...common} project={{id:'p',name:'fixture',available:true,path:'/fixture',branch:'',createdAt:''}} onSent={async(_,next)=>select(next)}/>:data&&<SessionChat key={id} {...common} snapshot={data} onSent={refresh} onOpenSession={select}/>}</>
  }
@@ -46,6 +48,7 @@ test('engine picker isolates source drafts and routes collaboration, permissions
     readFileSync(join(REPO_ROOT, 'scripts/linux/interop/http.json'), 'utf8'),
   );
   const { engines } = interopEnginesSchema.parse(sample.inspect);
+  let currentCodexModels = codexModels;
   for (const engine of ['opencode', 'pi'] as const) {
     engines.push({
       engine,
@@ -240,7 +243,7 @@ test('engine picker isolates source drafts and routes collaboration, permissions
                 ...item,
                 available: signedIn,
                 nativePolicy: 'codex',
-                codexModels,
+                codexModels: currentCodexModels,
                 reason: signedIn ? undefined : enabled ? 'login_required' : 'disabled',
                 models: signedIn ? ['gpt-5.4', 'gpt-alt'] : [],
               }
@@ -439,6 +442,18 @@ test('engine picker isolates source drafts and routes collaboration, permissions
   await expect(page.getByText('terminal_input')).toHaveCount(0);
   await checkCodexPreferences(page, screenshot);
   await expect(page.getByText('terminal_input')).toBeVisible();
+  currentCodexModels = codexModels.map((item) =>
+    item.model === 'gpt-alt' ? { ...item, efforts: [] } : item,
+  );
+  await page.evaluate('window.fixture.refreshEngines()');
+  const effort = page.getByRole('combobox', { name: '推理强度' });
+  await expect(effort).toContainText('极低');
+  await effort.click();
+  await expect(page.getByRole('option', { name: '极低' })).toHaveCount(0);
+  await page.getByRole('option', { name: '模型默认' }).click();
+  await expect(effort).toBeDisabled();
+  currentCodexModels = codexModels;
+  await page.evaluate('window.fixture.refreshEngines()');
   await page.getByRole('combobox', { name: '模型', exact: true }).click();
   await page.getByRole('option', { name: 'gpt-5.4' }).click();
   await expect(page.getByRole('combobox', { name: '推理强度' })).toContainText('模型默认');

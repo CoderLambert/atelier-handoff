@@ -1,7 +1,7 @@
 /**
  * @file 设置 Codex 下一次提交的原生权限、模型及推理强度。
- * @implementation 使用探测返回的模型能力，切换模型时清除不兼容的强度。新增权限经明确确认后写入草稿，当前运行和队列不变。
- * @updated 2027-01-01T19:35:00+08:00
+ * @implementation 根据模型能力显示档位，允许将旧强度恢复为默认值。新增权限经明确确认后写入草稿，当前运行和队列不变。
+ * @updated 2027-01-01T20:10:00+08:00
  */
 import { useId, useState } from 'react';
 import type { Draft, Run } from '@shared/types';
@@ -112,14 +112,16 @@ export function CodexPreferences({
           <FieldLabel htmlFor={id}>{t('codexEffort')}</FieldLabel>
           <Select
             value={draft.codexEffort ?? 'default'}
-            disabled={disabled || !model?.efforts.length}
+            disabled={disabled || (!model?.efforts.length && !draft.codexEffort)}
             onValueChange={(value) => {
               const effort = model?.efforts.find((item) => item === value);
               if (value === 'default' || effort) change(() => ({ codexEffort: effort }));
             }}
           >
             <SelectTrigger id={id} className="w-full">
-              <SelectValue placeholder={t('codexDefault')} />
+              <SelectValue placeholder={t('codexDefault')}>
+                {draft.codexEffort ? t(effortLabel(draft.codexEffort)) : undefined}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectGroup>
