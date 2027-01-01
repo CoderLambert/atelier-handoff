@@ -1,10 +1,11 @@
 /**
  * @file runs 领域模块根出口。
  * @implementation 向组合层公开受控引擎工厂、工具范围及运行用例，内部实现通过各自子域维护。
- * @updated 2027-01-01T03:11:44+08:00
+ * @updated 2027-01-01T03:19:21+08:00
  */
 export { createCodexFactory, probeCodex, type CodexProfile } from './engines/codex/index.js';
-export { lspTools, terminalTools } from './capabilities/stdio/host.js';
+export { createAcpFactory, acpProfileId, inspectAcp } from './engines/acp/index.js';
+export { createDispatchHost, lspTools, terminalTools } from './capabilities/stdio/host.js';
 export type { EngineFactories } from './engines/router/types.js';
 export {
   commandSandboxCapabilities,
@@ -83,3 +84,4 @@ export {
   type Runner,
 } from './runner/agent-runner.js';
 export { createRunQueries, type RunQueries, type RunQueriesStore } from './queries/run-queries.js';
+export { createCollaborationRuntime } from './collaboration/runtime/service.js';

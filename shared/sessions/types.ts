@@ -1,8 +1,9 @@
 /**
  * @file 定义会话、草稿、消息队列与附件的领域类型。
- * @implementation 描述会话与草稿的记忆停用选择、分叉来源、消息与队列项以及图片附件大小/MIME 校验辅助函数。
- * @updated 2027-01-01T01:03:00+08:00
+ * @implementation 描述可选引擎标识、草稿记忆策略、分叉来源、消息队列和图片附件校验。
+ * @updated 2027-01-01T09:44:43+08:00
  */
+import type { InteropTarget } from './interop/http.js';
 import type { Mode } from '../agents.js';
 import type { ExtensionSelection, UsedExtension } from '../extensions/extensions.js';
 import type { ReasoningEffort } from '../providers/models.js';
@@ -36,6 +37,7 @@ export interface SessionForkOrigin {
 }
 
 export interface Session {
+  engine?: InteropTarget['engine'];
   memoryDisabled?: true;
   id: string;
   projectId: string | null;

@@ -1,18 +1,18 @@
 /**
  * @file 按父运行、项目和双方会话代次管理持久委派。
- * @implementation 使用即时事务原子写入首封消息和任务，条件更新认领及终态，重启后在途任务转为待核对。
- * @updated 2027-01-01T02:33:13+08:00
+ * @implementation 用事务保护任务所有者和代次，按项目及来源会话分批读取最近显式信封供用户回看。
+ * @updated 2027-01-01T03:22:44+08:00
  */
 import { z } from 'zod';
-import { and, asc, gt, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, gt, eq, inArray } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { now } from '#shared/errors.js';
 import { resolveRunScope } from '#shared/run/scope.js';
 import { delegationEnvelopeSchema } from '#shared/sessions/interop/index.js';
 import { decodeRecord, records } from '#server/db/mappers/session-records.js';
-import { validated } from '#server/db/mappers/interop/records.js';
+import { decodeMessage, validated } from '#server/db/mappers/interop/records.js';
 import { runs } from '#server/db/schema/session-snapshot.js';
-import { tasks } from '#server/db/schema/interop/tables.js';
+import { tasks, messages } from '#server/db/schema/interop/tables.js';
 import {
   outcomeSchema,
   ownerSchema,
@@ -207,6 +207,41 @@ export function delegationRepository(
     });
   }
 
+  // A user can revisit explicit exchanges after a later run advances the binding.
+  // Model-side reads continue to require the exact original run and generation.
+  function sourceHistory(projectId: string, sessionId: string) {
+    const rows = db
+      .select()
+      .from(tasks)
+      .where(and(eq(tasks.projectId, projectId), eq(tasks.sourceSessionId, sessionId)))
+      .orderBy(desc(tasks.updatedAt), desc(tasks.taskId))
+      .limit(12)
+      .all()
+      .map((row) => validated(taskSchema, row));
+    if (!rows.length) return [];
+    const byId = new Map(rows.map((task) => [task.taskId, task]));
+    const inbox = new Map<string, ReturnType<typeof decodeMessage>['envelope'][]>();
+    for (const row of db
+      .select()
+      .from(messages)
+      .where(
+        inArray(
+          messages.taskId,
+          rows.map((task) => task.taskId),
+        ),
+      )
+      .orderBy(asc(messages.taskId), asc(messages.seq))
+      .limit(12 * 64)
+      .all()) {
+      const task = byId.get(row.taskId);
+      if (!task) continue;
+      const list = inbox.get(task.taskId) ?? [];
+      list.push(decodeMessage(row, task).envelope);
+      inbox.set(task.taskId, list);
+    }
+    return rows.map((task) => ({ task, envelopes: inbox.get(task.taskId) ?? [] }));
+  }
+
   function recoverInterrupted() {
     // A claim may already have triggered a write or a paid request, even without a start receipt.
     return db
@@ -218,6 +253,7 @@ export function delegationRepository(
   return {
     createDelegation,
     listDelegations,
+    sourceHistory,
     delegation,
     claimDelegation,
     startDelegation,

@@ -1,9 +1,9 @@
 /**
  * @file 编排工作区路由同步、启动恢复与页面导航动作。
  * @implementation 解析会话、项目草稿与视图路由，处理首发后路由替换、最近位置恢复和跨路由焦点清理。
- * @updated 2026-12-14T23:27:00-08:00
+ * @updated 2027-01-01T03:15:15+08:00
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   useCanGoBack,
   useLocation,
@@ -57,6 +57,15 @@ export function useWorkspaceNavigation({
   const tab = sessionTab(contentPath, sessionId);
   const section = settingsSection(pathname);
 
+  const originProjectId = sessionId
+    ? ready?.sessions.find((row) => row.id === sessionId)?.projectId
+    : undefined;
+  const previousOrigin = view === 'settings' ? location.state.workspaceSettingsOrigin : undefined;
+  const settingsOrigin = useMemo(
+    () =>
+      sessionId && originProjectId ? { sessionId, projectId: originProjectId } : previousOrigin,
+    [sessionId, originProjectId, previousOrigin],
+  );
   const savedLocation = useRef<string | undefined>(undefined);
   const rememberLocation = useRememberWorkspaceLocation();
   const readyRef = useRef(ready);
@@ -171,7 +180,10 @@ export function useWorkspaceNavigation({
     (next: View) => {
       dispatch(actions.setDrawer(undefined));
       if (next === 'settings') {
-        void navigate({ to: settingsPaths.models });
+        void navigate({
+          to: settingsPaths.models,
+          state: { workspaceSettingsOrigin: settingsOrigin },
+        });
       } else if (next === 'chat') {
         if (view === 'chat' && (sessionId || draftProjectId)) return;
         const currentReady = readyRef.current;
@@ -184,7 +196,7 @@ export function useWorkspaceNavigation({
         void navigate({ to: collectionPaths[next] });
       }
     },
-    [dispatch, draftProjectId, navigate, openSession, sessionId, view],
+    [dispatch, draftProjectId, navigate, openSession, sessionId, view, settingsOrigin],
   );
 
   const openTrace = useCallback(
@@ -208,9 +220,12 @@ export function useWorkspaceNavigation({
 
   const openSettingsSection = useCallback(
     (next: SettingsSection) => {
-      void navigate({ to: settingsPaths[next] });
+      void navigate({
+        to: settingsPaths[next],
+        state: { workspaceSettingsOrigin: settingsOrigin },
+      });
     },
-    [navigate],
+    [navigate, settingsOrigin],
   );
 
   const openMessage = useCallback(

@@ -1,7 +1,7 @@
 /**
  * @file 判定工作台渲染进程的权限检查与请求放行策略。
- * @implementation 仅对可信工作台来源放行麦克风（仅音频）与剪贴板读写权限，并复用单源 tryParseUrl 隔离畸形或非可信来源。
- * @updated 2026-12-25T23:57:00-06:00
+ * @implementation 校验存活的工作台主框架与请求来源一致，仅放行其音频媒体及剪贴板权限。
+ * @updated 2027-01-01T03:11:25+08:00
  */
 import { tryParseUrl } from '#shared/security/url-guard.js';
 
@@ -14,6 +14,26 @@ export function isTrustedOriginUrl(
   if (!url || !trustedOrigin) return false;
   const parsed = tryParseUrl(url);
   return parsed !== null && parsed.origin === trustedOrigin;
+}
+
+interface WindowPermissionOwner {
+  isDestroyed(): boolean;
+  readonly mainFrame: { readonly origin: string };
+}
+export function isWorkbenchPermissionFrame(
+  owner: WindowPermissionOwner,
+  sender: WindowPermissionOwner | null,
+  isMainFrame: boolean,
+  requestingUrl: string | undefined,
+  trustedOrigin: string | undefined,
+): boolean {
+  return (
+    sender === owner &&
+    !owner.isDestroyed() &&
+    isMainFrame &&
+    owner.mainFrame.origin === trustedOrigin &&
+    isTrustedOriginUrl(requestingUrl, trustedOrigin)
+  );
 }
 
 export function isWorkbenchPermissionAllowed(permission: string, isTrusted: boolean): boolean {

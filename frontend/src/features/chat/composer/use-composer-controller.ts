@@ -1,9 +1,10 @@
 /**
  * @file 封装会话输入器的状态、引用、能力派生、附件上传、命令解析、快捷键与提交控制器。
- * @implementation 从 composer.tsx 抽离，使主组件聚焦于声明式布局与子组件组装。
- * @updated 2026-12-29T00:28:00-08:00
+ * @implementation 沿用草稿同步与提交锁，将外部引擎校验同时应用到发送按钮、键盘与命令入口。
+ * @updated 2027-01-01T09:44:43+08:00
  */
 import { useCallback, useId, useRef, useState } from 'react';
+import { channelAssistantProjectId } from '@shared/channels/channels';
 import { useUiTranslation } from '@/i18n';
 import { useSessionSkills, type ExtensionPickerHandle } from '@features/extensions';
 import type { SessionSkillScope } from '@/use-query/skill-inheritance/keys';
@@ -78,12 +79,14 @@ export function useComposerController(props: ComposerProps) {
     stopPendingRunId,
   });
   const projectId = snapshot.project?.id ?? '';
+  const { t: ti } = useUiTranslation('interop');
+  const allowed = !caps.external || props.externalAllowed === true;
   const advisorSlot = useComposerAdvisorSlot({
     projectId,
     workspaceFree: caps.workspaceFree,
     archived: caps.archived,
     submitting,
-    boundAgent: Boolean(snapshot.session.agentRevisionId),
+    boundAgent: caps.external || Boolean(snapshot.session.agentRevisionId),
     mode: caps.mode,
     advisorId: draft.advisorId,
     onAdvisorChange: (advisorId) => onDraftChange((previous) => ({ ...previous, advisorId })),
@@ -153,7 +156,7 @@ export function useComposerController(props: ComposerProps) {
   const pluginCommands = usePluginSlashCommands({
     projectId: snapshot.session.projectId,
     sessionId,
-    disabled: caps.archived || submitting || caps.discussion || caps.workspaceFree,
+    disabled: caps.external || caps.archived || submitting || caps.discussion || caps.workspaceFree,
     input,
     onDraftChange,
     onCancelEnhancement: enhancement.cancel,
@@ -194,7 +197,7 @@ export function useComposerController(props: ComposerProps) {
     input,
     commandInput,
     commands,
-    canSendMessage,
+    canSendMessage: allowed && canSendMessage,
     nativeConflict: advisorSlot.nativeConflict,
     pendingOperations: attachments.pendingOperations,
     sendLock,
@@ -205,7 +208,7 @@ export function useComposerController(props: ComposerProps) {
     cancelEnhancement: enhancement.cancel,
     setError,
     onSend,
-    handleAdvisorSlashSubmit: advisorSlot.handleSlashSubmit,
+    handleAdvisorSlashSubmit: caps.external ? () => false : advisorSlot.handleSlashSubmit,
     handlePluginSlashSubmit: pluginCommands.handleSubmit,
   });
   const keymap = useComposerKeymap({
@@ -270,6 +273,40 @@ export function useComposerController(props: ComposerProps) {
     voiceError,
     setVoiceError,
     errorText,
+    placeholder: caps.external
+      ? ti('placeholder')
+      : t(
+          caps.planningNext
+            ? 'commands.planPlaceholder'
+            : caps.discussion
+              ? 'sideChat.inputPlaceholder'
+              : 'composer.placeholder',
+        ),
+    toggleCommandMenu: () => {
+      input?.focus();
+      setCommandMenuOpen(!commandMenuOpen);
+    },
+    engineControls: {
+      external: caps.external,
+      enginePicker:
+        !sideChatMode &&
+        !caps.workspaceFree &&
+        projectId !== channelAssistantProjectId &&
+        props.onOpenSession
+          ? {
+              snapshot,
+              newSession,
+              getDraft,
+              draft,
+              defaultModel,
+              onOpenSession: props.onOpenSession,
+              run: caps.run,
+              busy: caps.archived || submitting || caps.queueing || caps.planningNext,
+              onModelChange: props.onModelChange,
+              onModeChange,
+            }
+          : undefined,
+    },
     sessionId,
     projectId,
     caps,
@@ -285,7 +322,7 @@ export function useComposerController(props: ComposerProps) {
     editorDisabled,
     dropAllowed,
     dragProps,
-    canSend,
+    canSend: allowed && canSend,
     exitCommandMode,
     submit,
     keymap,

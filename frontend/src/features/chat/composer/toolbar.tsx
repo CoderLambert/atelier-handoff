@@ -1,9 +1,16 @@
 /**
  * @file 组合会话输入编辑器底部工具栏（左侧命令/增强/顾问入口与右侧模式/模型/语音/发送控件）。
- * @implementation 在短窗口将编辑器与常用操作排在同一行，保留可展开的次要操作及其组件状态。
- * @updated 2027-01-01T02:14:35+08:00
+ * @implementation 按会话引擎组合模型与权限控件，延迟加载引擎选择器并保持发送、停止与紧凑布局。
+ * @updated 2027-01-01T09:44:43+08:00
  */
-import { useState, type ComponentProps, type ReactNode, type RefObject } from 'react';
+import {
+  lazy,
+  Suspense,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { ArrowUp, Ellipsis, Plus } from 'lucide-react';
 import type { Draft, ReasoningEffort, Run } from '@shared/types';
 import type { SideChatMode } from '@shared/sessions/side-chat';
@@ -11,6 +18,7 @@ import { useUiTranslation } from '@/i18n';
 import { Button } from '@components/ui/button';
 import { TextEnhanceAction, type useTextEnhancement } from '@features/text-enhancement';
 import { ComposerModeSelector } from '../mode-selector';
+
 import { ModelPicker } from '../model-picker/model-picker';
 import { canLiveSwitchRunPermissionMode, type ComposerMode } from '../run/mode';
 import { SideChatToggle, type SideChatToggleProps } from '../side-chat-toggle';
@@ -19,8 +27,14 @@ import { ComposerStopButton } from './stop-button';
 import { VoiceInputButton } from '../voice-input-button';
 import { AppTooltip } from '@components/ui/tooltip';
 
+const EnginePicker = lazy(() =>
+  import('./engine-picker/engine-picker').then(({ EnginePicker }) => ({ default: EnginePicker })),
+);
+
 export interface ComposerToolbarProps {
   children: ReactNode;
+  external: boolean;
+  enginePicker?: ComponentProps<typeof EnginePicker>;
   contextUsage?: ReactNode;
   workspaceFree: boolean;
   discussion: boolean;
@@ -65,6 +79,8 @@ export interface ComposerToolbarProps {
 
 export function ComposerToolbar({
   children,
+  external,
+  enginePicker,
   contextUsage,
   workspaceFree,
   discussion,
@@ -113,7 +129,7 @@ export function ComposerToolbar({
   return (
     <div className="composer-toolbar">
       <div className="composer-toolbar-left">
-        {!workspaceFree ? (
+        {!workspaceFree && !external ? (
           <AppTooltip content={t('composer.openCommands')} side="top">
             <Button
               ref={commandLauncher}
@@ -134,19 +150,21 @@ export function ComposerToolbar({
             </Button>
           </AppTooltip>
         ) : null}
-        <AppTooltip content={t('composer.moreActions')} side="top">
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t('composer.moreActions')}
-            aria-controls={moreId}
-            aria-expanded={moreOpen}
-            onClick={() => setMoreOpen((open) => !open)}
-          >
-            <Ellipsis aria-hidden="true" />
-          </Button>
-        </AppTooltip>
+        {!external && (
+          <AppTooltip content={t('composer.moreActions')} side="top">
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t('composer.moreActions')}
+              aria-controls={moreId}
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen((open) => !open)}
+            >
+              <Ellipsis aria-hidden="true" />
+            </Button>
+          </AppTooltip>
+        )}
       </div>
       <div id={moreId} className="composer-more-actions" hidden={!moreOpen}>
         {workspaceFree ? (
@@ -154,24 +172,29 @@ export function ComposerToolbar({
             {t('composer.workspaceFreeReadonly')}
           </span>
         ) : null}
-        {!sideChatMode && !transientCommand ? (
+        {!external && !sideChatMode && !transientCommand ? (
           <TextEnhanceAction action={enhancement} compact />
         ) : null}
-        {sideChatToggle ? <SideChatToggle {...sideChatToggle} /> : null}
-        {!workspaceFree && !discussion && !transientCommand && (
+        {!external && sideChatToggle ? <SideChatToggle {...sideChatToggle} /> : null}
+        {!external && !workspaceFree && !discussion && !transientCommand && (
           <MemoryPauseMenu
             {...memory}
             value={draft.memoryPause}
             disabled={archived || submitting}
           />
         )}
-        {advisorTrigger}
+        {!external && advisorTrigger}
         {contextUsage}
       </div>
       {children}
       <div className="composer-toolbar-right">
         <div className="composer-selection-controls">
-          {!workspaceFree && !discussion && (
+          {enginePicker && (
+            <Suspense fallback={null}>
+              <EnginePicker {...enginePicker} />
+            </Suspense>
+          )}
+          {!external && !workspaceFree && !discussion && (
             <ComposerModeSelector
               mode={mode}
               nativeExecution={nativeAvailable}
@@ -185,15 +208,17 @@ export function ComposerToolbar({
               onModeChange={onModeChange}
             />
           )}
-          <ModelPicker
-            compact
-            model={draft.model}
-            effort={draft.effort}
-            defaultModel={defaultModel}
-            disabled={archived || submitting}
-            onModelChange={onModelChange}
-            onEffortChange={onEffortChange}
-          />
+          {!external && (
+            <ModelPicker
+              compact
+              model={draft.model}
+              effort={draft.effort}
+              defaultModel={defaultModel}
+              disabled={archived || submitting}
+              onModelChange={onModelChange}
+              onEffortChange={onEffortChange}
+            />
+          )}
         </div>
         {run && (
           <ComposerStopButton

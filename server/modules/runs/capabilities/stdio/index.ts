@@ -1,8 +1,9 @@
 /**
  * @file 为单个外部引擎运行开放已验收的 MCP 工具。
- * @implementation 默认只读，仅对逐次核销已批准主线程请求的 Codex 连接开放受控终端输入，过期与断开统一取消。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 逐项限制终端输入、插件和协作工具，强制 Codex 主线程核销，连接到期时统一取消。
+ * @updated 2027-01-01T03:21:00+08:00
  */
+import { collaborationAction } from '#server/modules/runs/mcp-tools/collaboration/policy.js';
 import type { ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -60,17 +61,20 @@ export async function openStdioBridge(options: {
           const tool = structuredClone(binding.descriptor);
           if (
             name !== tool.publicName ||
+            ((collaborationAction(tool) || tool.source.sourceKind.startsWith('plugin-')) &&
+              (!options.claim || bound.engine !== 'codex' || bound.actor.kind !== 'main')) ||
             (tool.access !== 'read' &&
               !(
                 options.claim &&
                 bound.engine === 'codex' &&
                 bound.actor.kind === 'main' &&
                 tool.access === 'approval' &&
-                tool.source.sourceKind === 'builtin' &&
-                tool.source.ownerId === 'atelier.terminal' &&
-                tool.source.localName === 'terminal_input' &&
-                name === 'terminal_input' &&
-                tool.revision === '1'
+                (collaborationAction(tool) ||
+                  (tool.source.sourceKind === 'builtin' &&
+                    tool.source.ownerId === 'atelier.terminal' &&
+                    tool.source.localName === 'terminal_input' &&
+                    name === 'terminal_input' &&
+                    tool.revision === '1'))
               )) ||
             !options.allow(structuredClone(tool))
           )

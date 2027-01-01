@@ -1,7 +1,7 @@
 /**
  * @file 验证 Codex 宿主的会话授权、单次调用与真实 CLI 受控工具。
  * @implementation 使用临时数据、独立引擎配置与回环模型，验证身份关联、拒绝、实际终端和重启。
- * @updated 2027-01-01T03:13:33+08:00
+ * @updated 2027-01-01T03:21:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -30,6 +30,7 @@ import {
 } from '#shared/terminal.js';
 import { createApp } from '#server/app.js';
 import { until } from '../fixtures/terminal-process-double.js';
+import { installProjectPlugin } from './fixtures/project-plugin.js';
 import { localResponses, ownedBridge } from '../../scripts/linux/interop/fixtures.mjs';
 
 test('HTTP samples describe a single project target across creation and dispatch', async () => {
@@ -149,10 +150,10 @@ async function runtime(root: string) {
       'Content-Type': 'application/json',
       [desktopPairingHeader]: pairing,
     };
-    async function request(path: string, body?: object, expected?: number) {
+    async function request(path: string, body?: object, expected?: number, method?: 'PATCH') {
       const response = await fetch(origin + '/api/' + path, {
         headers,
-        method: body ? 'POST' : 'GET',
+        method: method ?? (body ? 'POST' : 'GET'),
         body: JSON.stringify(body),
       });
       const result: unknown = await response.json();
@@ -362,6 +363,13 @@ test(
         target,
       );
       const { sessionId } = target;
+      const snapshot = z
+        .object({ session: z.looseObject({ engine: z.literal('codex') }) })
+        .parse(await f.request('sessions/' + sessionId));
+      assert.ok(
+        !Object.hasOwn(snapshot.session, 'profileId') &&
+          !Object.hasOwn(snapshot.session, 'nativeSessionId'),
+      );
       await f.request(
         'sessions/' + sessionId + '/messages',
         { text: 'bad', idempotencyKey: randomUUID(), permissionTier: 'trusted' },
@@ -550,6 +558,104 @@ test(
         process.env = previous;
         await rm(root, { recursive: true, force: true });
       }
+    }
+  },
+);
+
+test(
+  'Codex invokes a granted project Worker once and cannot replay a grant after project revocation',
+  { skip: !process.env.ATELIER_TEST_CODEX_BIN, timeout: 50000 },
+  async (t) => {
+    const executable = process.env.ATELIER_TEST_CODEX_BIN;
+    assert.ok(executable?.startsWith('/'));
+    const root = await mkdtemp(join(tmpdir(), 'atelier-worker-'));
+    const local = await localResponses();
+    const previous = process.env;
+    t.after(async () => {
+      process.env = previous;
+      local.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    const home = join(root, 'home'),
+      profile = join(root, 'codex'),
+      project = join(root, 'project');
+    await Promise.all([home, profile, project].map((path) => mkdir(path)));
+    await writeFile(join(profile, 'config.toml'), local.config);
+    process.env = {
+      HOME: home,
+      PATH: '/usr/bin:/bin',
+      SHELL: '/bin/bash',
+      ATELIER_CODEX_BIN: executable,
+      ATELIER_CODEX_HOME: profile,
+      ATELIER_CODEX_PLUGINS: '1',
+      ATELIER_ENABLE_LOCAL_PLUGINS: '1',
+    };
+    const f = await runtime(root);
+    try {
+      const {
+        project: { id: projectId },
+      } = z
+        .object({ project: z.object({ id: z.uuid() }) })
+        .parse(await f.request('projects', { path: project }));
+      const pluginId = await installProjectPlugin(root, f.request);
+      const {
+        target: { sessionId },
+      } = interopCreatedSchema.parse(
+        await f.request('interop/sessions', { projectId, engine: 'codex' }),
+      );
+      const name = 'sample_read_status';
+      local.steps.push(
+        { name, args: { query: 'first' } },
+        { name, args: { query: 'revoked' } },
+        { text: 'ended' },
+      );
+      const runId = await f.send(sessionId, 'read status');
+      const store = f.app.store;
+      let approvals = 0;
+      while (!store.get('runs', runId).endedAt) {
+        await until(
+          () =>
+            !!store.get('runs', runId).endedAt ||
+            store.repos.permissions.listPendingByRun(runId).length > 0,
+          15000,
+        );
+        const permission = store.repos.permissions.listPendingByRun(runId)[0];
+        if (!permission) continue;
+        assert.equal(permission.kind, 'mcp');
+        if (++approvals === 2)
+          await f.request(
+            'settings/plugins',
+            { pluginId, projectId, enabled: false, confirm: true },
+            undefined,
+            'PATCH',
+          );
+        await f.request('permissions/' + permission.id + '/decision', {
+          version: permission.version,
+          decision: 'allow',
+        });
+      }
+      const outputs = store.repos.tools
+        .listByRun(runId)
+        .filter((tool) => tool.name === 'mcp__atelier__' + name);
+      t.diagnostic(
+        JSON.stringify({
+          approvals,
+          status: store.get('runs', runId).status,
+          outputs: outputs.map((tool) => [tool.status, tool.output.slice(0, 128)]),
+        }),
+      );
+      assert.equal(approvals, 2);
+      assert.equal(outputs.filter((tool) => tool.status === 'succeeded').length, 1);
+      assert.ok(local.requests.some((request) => request.includes('worker-proof-1')));
+      assert.ok(
+        !local.requests.some(
+          (request) =>
+            request.includes('worker-proof-2') || request.includes('sample_reset_status'),
+        ),
+      );
+      assert.equal(store.get('runs', runId).status, 'completed');
+    } finally {
+      await f.close();
     }
   },
 );

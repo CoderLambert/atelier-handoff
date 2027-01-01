@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
- * @implementation 装配本机领域路由，向受控引擎和诊断入口注入会话生命周期、工作树、运行时和插件状态。
- * @updated 2027-01-01T03:19:00+08:00
+ * @implementation 装配本机路由、引擎、诊断投递和 Orca 插件市场，注入会话、工作树和插件状态。
+ * @updated 2027-01-01T09:50:17+08:00
  */
 import { createDiagnosticRoutes } from './interop/diagnostic-handoff.js';
 import { createInteropRoutes } from './interop/routes.js';
@@ -54,7 +54,6 @@ import { createAstRulesRoutes } from './ast-rules/routes.js';
 import { createAstFixRoutes } from './code-actions/ast-fix-routes.js';
 import { createLspRoutes } from './lsp/routes.js';
 import { createPermissionRoutes } from './permissions/routes.js';
-import { createExternalPluginAssetRoute } from './plugins/asset-route.js';
 import { createPluginRoutes } from './plugins/routes.js';
 import { listHiddenSessionIds } from '#server/infra/store/scope-providers.js';
 import { createMemoryRoutes } from './memory/routes.js';
@@ -161,8 +160,8 @@ export function buildRuntimeRoutes(deps: {
       countTicketsNeedingAttention: () => store.repos.tickets.countNeedsAttention(),
       plugins: store.repos.plugins,
     }),
-    createExternalPluginAssetRoute(deps.pluginLifecycle),
     createPluginRoutes({
+      dataDir: store.directory,
       lifecycle: deps.pluginLifecycle,
       storage: deps.pluginStorage,
       installer: deps.externalPluginInstaller,

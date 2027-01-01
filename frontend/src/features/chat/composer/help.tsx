@@ -1,7 +1,7 @@
 /**
  * @file 提供会话输入的键盘与执行模式说明。
- * @implementation 沿用输入框和模式选择器引用的无障碍说明 ID。
- * @updated 2026-11-29T16:50:00+08:00
+ * @implementation 按会话能力提供无障碍说明，外部引擎保留键盘操作并隐藏命令、文件和 MCP 选择提示。
+ * @updated 2027-01-01T09:44:43+08:00
  */
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
@@ -45,6 +45,7 @@ export function ComposerInputHelp({
   queueing,
   insertRunId,
   id = 'input-help',
+  external = false,
   discussion = false,
 }: {
   mode: ComposerMode;
@@ -52,6 +53,7 @@ export function ComposerInputHelp({
   insertRunId?: string;
   id?: string;
   discussion?: boolean;
+  external?: boolean;
 }) {
   const { t } = useUiTranslation('chat');
   return (
@@ -60,7 +62,11 @@ export function ComposerInputHelp({
         action: t(queueing ? 'composer.queueAction' : 'composer.sendAction'),
         insertHelp: insertRunId ? t('composer.insertShortcut') : '',
       })}{' '}
-      {t('composer.inputHint')} {t(discussion ? 'sideChat.discussionHelp' : modeFooter[mode])}
+      {!external && (
+        <>
+          {t('composer.inputHint')} {t(discussion ? 'sideChat.discussionHelp' : modeFooter[mode])}
+        </>
+      )}
     </p>
   );
 }

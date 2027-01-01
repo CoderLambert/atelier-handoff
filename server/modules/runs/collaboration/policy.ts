@@ -1,8 +1,9 @@
 /**
  * @file 核对可信调用者、目标会话、引用及独立审批。
- * @implementation 只接受同项目普通主运行，按工作树和实际文件边界复核共享范围，兼容旧 Claude 原生线程。
- * @updated 2027-01-01T02:57:00+08:00
+ * @implementation 按工作树和文件边界复核共享范围，核对委派、回信及模型取消的单次人工决定。
+ * @updated 2027-01-01T03:24:58+08:00
  */
+import type { Options } from './ports.js';
 import { isDeepStrictEqual } from 'node:util';
 import { isAbsolute, win32 } from 'node:path';
 import { resolveRunScope, runScopeKey } from '#shared/run/scope.js';
@@ -12,7 +13,7 @@ import { requireConsumerWorkspace } from '#server/infra/store/consumer-scope.js'
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import { connectionSchema, type Connection } from '../capabilities/dispatch/types.js';
-import type { Options, CollaborationCall, Grant, Envelope } from './types.js';
+import type { CollaborationCall, Grant, Envelope } from './types.js';
 
 export function deny(): never {
   throw new AppError('COLLABORATION_DENIED', '当前会话、委派范围或授权不可用。', 403);
@@ -167,15 +168,33 @@ export async function approve(
     deny();
   await checkFiles(source.path, content);
   verify(options, grant, call);
+  await confirmAction(
+    caller,
+    call,
+    command,
+    grant.action === 'delegate'
+      ? '确认向目标会话委派一次只读运行及共享范围。'
+      : '确认发送指定的协作消息与引用。',
+  );
+  await checkFiles(source.path, content);
+  const latest = verify(options, grant, call);
+  if (!isDeepStrictEqual(latest.target, target) || !isDeepStrictEqual(latest.source, source))
+    deny();
+  return target;
+}
+
+export async function confirmAction(
+  caller: Connection,
+  call: CollaborationCall,
+  command: string,
+  reason: string,
+) {
   const permission = await call.approve(
     {
       toolCallId: call.toolCallId,
       kind: 'mcp',
       command,
-      reason:
-        grant.action === 'delegate'
-          ? '确认向目标会话委派一次只读运行及共享范围。'
-          : '确认发送指定的协作消息与引用。',
+      reason,
       requireManual: true,
     },
     call.signal,
@@ -186,14 +205,9 @@ export async function approve(
     permission.runId !== caller.runId ||
     permission.sessionId !== caller.sessionId ||
     permission.toolCallId !== call.toolCallId ||
-    permission.subagentId ||
+    permission.subagentId !== undefined ||
     permission.command !== command ||
     permission.kind !== 'mcp'
   )
     deny();
-  await checkFiles(source.path, content);
-  const latest = verify(options, grant, call);
-  if (!isDeepStrictEqual(latest.target, target) || !isDeepStrictEqual(latest.source, source))
-    deny();
-  return target;
 }

@@ -1,7 +1,7 @@
 /**
  * @file 执行单次智能体运行的 SDK 会话装配、工具钩子与流消费。
- * @implementation 在侧聊、恢复、工具和子代理装配前按会话选择引擎，旧会话继续走 Claude 原生流程。
- * @updated 2027-01-01T02:45:00+08:00
+ * @implementation 按引擎选择执行器，Claude 在运行工具装配时绑定当前委派身份和独立审批。
+ * @updated 2027-01-01T03:22:44+08:00
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
@@ -267,6 +267,9 @@ export async function executeAgentRun(
       hasActiveUiClient: () => ctx.store.events.listenerCount('sse.client') > 0,
       ...pluginServices(ctx, projectId),
       lsp: ctx.lsp,
+      collaboration: ctx.collaboration?.(run, 'claude', (operation, scope) =>
+        ctx.permissions.request(run, workingDirectory, operation, scope),
+      ),
       terminals: ctx.terminals,
       quickCommands: ctx.quickCommands,
       approve: (operation, scope) =>

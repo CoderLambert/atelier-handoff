@@ -1,7 +1,7 @@
 /**
  * @file 连接会话输入、运行偏好、消息发送与会话级运行动作。
- * @implementation 按会话提供草稿与稳定的操作回调，支持注入草稿首发动作，内聚停止、重试和消息分支或回退。
- * @updated 2026-12-28T12:40:00-08:00
+ * @implementation 按会话协调草稿、执行偏好与导航。外部会话使用受控发送，隐藏原生计划与分叉。
+ * @updated 2027-01-01T09:44:43+08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -202,7 +202,9 @@ export default function SessionChat({
     },
     [id],
   );
-  const nativeAvailable = !sideChatMode && isNativeAvailable(snapshot, nativeExecution);
+  const external = Boolean(snapshot.session.engine && snapshot.session.engine !== 'claude');
+  const nativeAvailable =
+    !external && !sideChatMode && isNativeAvailable(snapshot, nativeExecution);
   const sideChatWritable =
     snapshot.workspace?.mode === 'linked' && snapshot.workspace.state === 'ready';
   const forceReadonly =
@@ -378,6 +380,7 @@ export default function SessionChat({
 
   const desktopCommands = Boolean(
     planCapability &&
+    !external &&
     !sideChatMode &&
     !sendDraft &&
     snapshot.canFork !== false &&
@@ -458,10 +461,7 @@ export default function SessionChat({
 
   const handleStop = useCallback(
     (runId: string) => {
-      if (onStop) {
-        onStop(runId);
-        return;
-      }
+      if (onStop) return onStop(runId);
       void stopRunAsync({ id: runId, sessionId: id }).catch((error: unknown) => {
         onError(translateError(error, tWorkbench('session.actionFailed')));
       });
@@ -471,10 +471,7 @@ export default function SessionChat({
 
   const handleRetry = useCallback(
     (runId: string) => {
-      if (onRetry) {
-        onRetry(runId);
-        return;
-      }
+      if (onRetry) return onRetry(runId);
       const idempotencyKey = retryKeys.current.get(runId) ?? crypto.randomUUID();
       retryKeys.current.set(runId, idempotencyKey);
       void retryRunAsync({ id: runId, sessionId: id, idempotencyKey }).then(
@@ -532,10 +529,7 @@ export default function SessionChat({
 
   const handleForkMessage = useCallback(
     (messageId: string) => {
-      if (onForkMessage) {
-        onForkMessage(messageId);
-        return;
-      }
+      if (onForkMessage) return onForkMessage(messageId);
       void continueFromMessage(messageId).catch((error: unknown) => {
         onError(translateError(error, tWorkbench('session.createBranchFailed')));
       });
@@ -571,6 +565,7 @@ export default function SessionChat({
       defaultModel={defaultModel}
       nativeExecution={nativeAvailable}
       onOpenLink={onOpenLink}
+      onOpenSession={onOpenSession}
       onModelChange={handleModelChange}
       onEffortChange={handleEffortChange}
       onModeChange={changeMode}
@@ -581,8 +576,12 @@ export default function SessionChat({
       onRetry={handleRetry}
       onTrace={onTrace}
       onOpenSchedule={onOpenSchedule}
-      onForkMessage={sideChatMode || snapshot.canFork === false ? undefined : handleForkMessage}
-      onRewindMessage={sideChatMode || snapshot.canFork === false ? undefined : handleRewindMessage}
+      onForkMessage={
+        sideChatMode || external || snapshot.canFork === false ? undefined : handleForkMessage
+      }
+      onRewindMessage={
+        sideChatMode || external || snapshot.canFork === false ? undefined : handleRewindMessage
+      }
       sideChatMode={sideChatMode}
       sideChatToggle={sideChatToggle}
       onStartSideChat={onStartSideChat}

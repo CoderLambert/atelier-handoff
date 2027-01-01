@@ -1,7 +1,7 @@
 /**
  * @file 按既有运行策略装配工具注册族。
- * @implementation 共用各域原始注册器，按运行类型提前返回，插件命名完成后沿用外部服务延期发现。
- * @updated 2027-01-01T02:20:00+08:00
+ * @implementation 先按范围裁剪各域，再按可信角色注册协作工具并沿用外部服务延期发现。
+ * @updated 2027-01-01T03:22:44+08:00
  */
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { isWorkspaceFreeScope, resolveRunScope } from '#shared/run/scope.js';
@@ -9,6 +9,7 @@ import { callMcp } from '#server/infra/skills/extension-mcp.js';
 import { shouldAlwaysLoadMcpServer } from '#server/modules/runs/mcp-tools/disclosure-policy.js';
 import type { RunMcpToolHost } from '#server/modules/runs/mcp-tools/types.js';
 import { registerBranchOrchestrationTools } from '#server/modules/runs/mcp-tools/branch-orchestration-tools.js';
+import { registerCollaborationTools } from '#server/modules/runs/mcp-tools/collaboration/index.js';
 import { registerBrowserTools } from '#server/modules/runs/mcp-tools/browser-tools.js';
 import {
   registerBuiltinTools,
@@ -72,6 +73,7 @@ export function collectRunDeclarations(
   registerScheduleTools(host, registration('atelier.schedules'));
   registerTicketTools(host, registration('atelier.tickets'));
   registerBranchOrchestrationTools(host, registration('atelier.branch-orchestration'));
+  registerCollaborationTools(host, registration('atelier.collaboration'));
   registerLspTools(host, registration('atelier.lsp'));
   registerTerminalTools(host, registration('atelier.terminal'));
   registerQuickCommandTools(host, registration('atelier.terminal'));

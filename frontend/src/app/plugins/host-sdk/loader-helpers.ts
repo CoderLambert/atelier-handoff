@@ -1,8 +1,9 @@
 /**
  * @file 提供 Tier 2 受信宿主扩展加载器的 URL 构造、摘要准入校验、幂等释放绑定与带超时的停用辅助函数。
  * @implementation 抽离无状态辅助逻辑以保持 TrustedHostPluginLoader 职责聚焦，并为插件 deactivate() 施加有界超时兜底以防阻塞总开关软刷新。
- * @updated 2026-12-17T23:00:00+08:00
+ * @updated 2027-01-01T03:07:32+08:00
  */
+import { githubPluginVersionKey } from '@shared/plugins/external-manifest';
 import type { AtelierTrustedPluginModule, InstalledExternalPlugin } from '@shared/plugins';
 import type { PluginDisposableStore } from '../lifecycle';
 
@@ -16,7 +17,7 @@ export function buildTrustedAssetUrl(
 ): string {
   const versionKey =
     plugin.source.kind === 'github'
-      ? plugin.source.commitSha
+      ? githubPluginVersionKey(plugin.source, plugin.packageDigest)
       : DIGEST_64_HEX.test(plugin.packageDigest)
         ? `local-${plugin.packageDigest.slice(0, 16)}`
         : 'local';

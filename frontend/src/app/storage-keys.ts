@@ -1,7 +1,7 @@
 /**
  * @file 集中登记前端工作台全部 localStorage 持久化键名与动态键构造函数。
  * @implementation 作为前端本地存储键的单一事实来源，避免跨模块命名冲突与散落硬编码，同时保持既有键名向后兼容。
- * @updated 2026-12-26T02:15:00-06:00
+ * @updated 2027-01-01T03:07:32+08:00
  */
 import { TERMINAL_DEFAULT_PROFILE_STORAGE_KEY } from '@shared/terminal/profiles';
 
@@ -9,6 +9,7 @@ export const STORAGE_KEYS = {
   // App shell, navigation & drafts
   lastSession: 'atelier-last-session',
   uiLanguage: 'atelier.ui-language.v1',
+  orcaTheme: 'atelier.orca-theme.v1',
   uiTheme: 'atelier.ui-theme.v1',
   uiNotifications: 'atelier-ui-notifications-v1',
   desktopBrowserHomeUrl: 'atelier.desktopBrowser.homeUrl',

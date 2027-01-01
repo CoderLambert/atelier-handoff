@@ -1,7 +1,7 @@
 /**
  * @file 管理工作台窗口、配对请求和原生恢复入口。
  * @implementation 使用统一可信 Origin 校验限制可信页导航、重定向与 HTTP 配对范围，按开发启动选用持久分区，并提供原生恢复对话框。
- * @updated 2026-12-25T23:57:00-06:00
+ * @updated 2027-01-01T03:11:25+08:00
  */
 import { BrowserWindow, dialog, shell } from 'electron';
 import { desktopHostDeadlines, desktopPairingHeader } from '#shared/desktop/host.js';
@@ -12,6 +12,7 @@ import {
   isAllowedExternalOpenUrl,
   isTrustedOriginUrl,
   isWorkbenchPermissionAllowed,
+  isWorkbenchPermissionFrame,
   isWorkbenchPermissionRequestAllowed,
 } from './window-permissions.mjs';
 
@@ -53,25 +54,24 @@ export function createWindow(
   wc.on('will-redirect', (event, url) => {
     if (!isTrustedOriginUrl(url, getOrigin())) event.preventDefault();
   });
-  wc.session.setPermissionCheckHandler((webContents, permission, requestingOrigin) => {
-    const trustedOrigin = getOrigin();
-    if (!trustedOrigin) return false;
-    const isTrusted =
-      requestingOrigin === trustedOrigin ||
-      (webContents !== null &&
-        !webContents.isDestroyed() &&
-        webContents.mainFrame.origin === trustedOrigin);
+  wc.session.setPermissionCheckHandler((sender, permission, requestingOrigin, details) => {
+    const isTrusted = isWorkbenchPermissionFrame(
+      wc,
+      sender,
+      details.isMainFrame,
+      requestingOrigin,
+      getOrigin(),
+    );
     return isWorkbenchPermissionAllowed(permission, isTrusted);
   });
-  wc.session.setPermissionRequestHandler((webContents, permission, callback, details) => {
-    const trustedOrigin = getOrigin();
-    if (!trustedOrigin) {
-      callback(false);
-      return;
-    }
-    const isTrusted =
-      isTrustedOriginUrl(details.requestingUrl, trustedOrigin) ||
-      (!webContents.isDestroyed() && webContents.mainFrame.origin === trustedOrigin);
+  wc.session.setPermissionRequestHandler((sender, permission, callback, details) => {
+    const isTrusted = isWorkbenchPermissionFrame(
+      wc,
+      sender,
+      details.isMainFrame,
+      details.requestingUrl,
+      getOrigin(),
+    );
     const mediaTypes =
       'mediaTypes' in details && Array.isArray(details.mediaTypes) ? details.mediaTypes : undefined;
     callback(isWorkbenchPermissionRequestAllowed(permission, isTrusted, mediaTypes));

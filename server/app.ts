@@ -1,7 +1,7 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
- * @implementation 组装运行时服务、配对 HTTP 入口及会话和引擎的统一停机流程，关停时撤销未完成探测并释放监听。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 将唯一消息启动器交给已配对的协作服务，关停时同步撤销运行和引擎连接。
+ * @updated 2027-01-01T03:22:44+08:00
  */
 import { bindRunMemory } from '#server/modules/memory/index.js';
 import { randomBytes } from 'node:crypto';
@@ -169,7 +169,7 @@ export async function createApp(options: CreateAppOptions) {
       automationToken: options.automationToken,
       isShuttingDown,
       routes: buildRuntimeRoutes({
-        interop: interop.sessions(lifecycle),
+        interop: interop.sessions(lifecycle, createRun),
         memory,
         store,
         projects,

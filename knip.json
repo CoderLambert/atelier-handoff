@@ -16,6 +16,7 @@
     "server/infra/plugins/worker-host-bridge.ts!",
     "server/infra/net/safe-http.ts!",
     "scripts/**/*.{ts,mts,cts}",
+    "scripts/orca/surface.tsx!",
     "tests/**/*.test.{ts,mts}",
     "tests/fixtures/**/*.{ts,mts}",
     "tests/e2e/reporters/*.ts!",

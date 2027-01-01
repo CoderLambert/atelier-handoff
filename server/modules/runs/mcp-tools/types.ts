@@ -1,8 +1,9 @@
 /**
  * @file 定义运行 MCP 工具宿主与注册器共享契约。
- * @implementation 使用中立名称句柄、来源和 MCP 注解描述各域声明，注册器将可信宿主上下文与模型参数分离。
- * @updated 2027-01-01T02:43:47+08:00
+ * @implementation 运行器按会话绑定协作端口，将可信执行上下文和中立描述传给两种传输。
+ * @updated 2027-01-01T03:22:44+08:00
  */
+import type { CollaborationTools, BindCollaboration } from '../collaboration/types.js';
 import type { ToolExecutionContext } from '../capabilities/contract/types.js';
 import type { SnippetService } from '#server/modules/editor-extensions/index.js';
 import type { LspManager } from '#server/modules/lsp/index.js';
@@ -205,6 +206,7 @@ export type CustomToolRegistrar = <S extends z.ZodRawShape>(
 ) => McpTools[number];
 
 export interface RunMcpToolHost {
+  collaboration?: CollaborationTools;
   run: Run;
   projectId: string | null;
   runScope?: RunScope;
@@ -287,4 +289,4 @@ export type RunnerMcpServices = Pick<
   | 'terminals'
   | 'quickCommands'
   | 'snippets'
->;
+> & { collaboration?: BindCollaboration };
