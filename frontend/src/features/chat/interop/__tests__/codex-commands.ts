@@ -1,7 +1,7 @@
 /**
  * @file 检查 Codex 原生命令及工作台分支。
  * @implementation 使用选择器夹具验证模式、键盘、失败后重试、部分用量、回读原子草稿、返回原会话和不自动提交。
- * @updated 2027-01-01T21:45:00+08:00
+ * @updated 2027-01-01T23:22:35+08:00
  */
 import { expect, type Page, type Locator } from '@playwright/test';
 export async function checkCodexCommands(
@@ -52,17 +52,19 @@ export async function checkCodexCommands(
     expect(posts.at(-1)).not.toHaveProperty('approvalMode');
     await expect(editor).toHaveText('');
   }
-  await editor.fill('/usage');
-  await editor.press('Enter');
+  await editor.fill('/');
+  await page.getByRole('option', { name: /\/usage/ }).click();
   await expect(page.getByText(/Could not confirm the action/)).toBeVisible();
-  await expect(editor).toHaveText('/usage');
+  await expect(editor).toHaveText('');
+  await editor.fill('/usage');
   await editor.press('Enter');
   await expect(page.getByText('Rate limits · 5h · 67%')).toBeVisible();
   await expect(page.getByText('Lifetime tokens · 0')).toBeVisible();
   await expect(page.getByText('Active days in reported period · Not reported')).toBeVisible();
   await expect(editor).toHaveText('');
-  await editor.fill('/usage');
-  await editor.press('Enter');
+  await editor.fill('/');
+  await page.getByRole('option', { name: /\/usage/ }).click();
+  await expect(editor).toHaveText('');
   await expect(page.getByText('Rate limits · Not reported')).toBeVisible();
   await expect(page.getByText('Active days in reported period · 12')).toBeVisible();
   await screenshot('codex-usage');
@@ -135,6 +137,7 @@ export async function checkChineseMode(
   await screenshot('codex-commands-zh');
   await page.getByRole('option', { name: /切换到规划模式/ }).click();
   await expect(page.getByText('规划模式', { exact: true })).toBeVisible();
+  await expect(editor).toHaveText('');
   await editor.fill('reviewed');
   await page.getByRole('button', { name: '切回默认模式' }).click();
   await expect(editor).toHaveText('reviewed');
