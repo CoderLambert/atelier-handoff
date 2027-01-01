@@ -1,7 +1,7 @@
 /**
  * @file 把原生会话文本、操作与用量写入现有消息和工具轨迹。
- * @implementation 共享转录顺位并按同一原生消息合并增量。原生摘要和结果经脱敏再保存，工具主键由本地创建，调度回执保留分页、拒绝与未知状态。
- * @updated 2027-01-01T20:35:00+08:00
+ * @implementation 拆分缓存用量，脱敏原生摘要与结果，共享转录顺位并按同一原生消息合并增量。工具主键由本地创建，调度回执保留分页、拒绝与未知状态。
+ * @updated 2027-01-01T21:00:37+08:00
  */
 import { nativeChildren } from './native-children.js';
 import { randomUUID } from 'node:crypto';
@@ -175,8 +175,8 @@ export function createTrace(ctx: AgentRunContext, run: Run, promptMessageId?: st
             model: run.config.model,
             inputTokens,
             outputTokens,
-            cacheReadTokens: null,
-            cacheCreationTokens: null,
+            cacheReadTokens: payload.cacheReadTokens ?? null,
+            cacheCreationTokens: payload.cacheCreationTokens ?? null,
             costEstimateUsd: costUsd,
             sdkEstimateUsd: null,
             pricingBasis: 'unknown',

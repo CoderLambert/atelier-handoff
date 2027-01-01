@@ -1,8 +1,10 @@
 /**
  * @file 验证 OpenCode 的离线探测、原生会话、流式消息及停止确认。
- * @implementation 受控替身覆盖握手和错误。断言探测会话清理、恢复与权限隔离。
- * @updated 2027-01-01T16:40:00+08:00
+ * @implementation 受控替身覆盖握手和错误。断言探测会话清理及真实回环跨模型恢复、取消与权限隔离。
+ * @updated 2027-01-01T20:45:00+08:00
  */
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -110,6 +112,7 @@ createInterface({input:process.stdin}).on('line',line=>{
   prompt=id;
   update('other','foreign');
   update('owned','hello');
+  if(params.prompt[0].text==='meter')return reply({stopReason:'end_turn',usage:{inputTokens:8,outputTokens:4,totalTokens:12,cachedReadTokens:2,cachedWriteTokens:1}});
   if(params.prompt[0].text==='wait')return;
   return reply({stopReason:'end_turn'});
  case 'session/cancel':return send({id:prompt,result:{stopReason:'cancelled'}});
@@ -145,6 +148,17 @@ test(
       ['started', 'message.delta', 'finished'],
     );
     assert.equal(context.binding.nativeSessionId, 'owned');
+    assert.deepEqual(
+      (await turn('meter')).find((e) => e.type === 'usage'),
+      {
+        type: 'usage',
+        inputTokens: 5,
+        outputTokens: 4,
+        cacheReadTokens: 2,
+        cacheCreationTokens: 1,
+        costUsd: null,
+      },
+    );
     const stopped = await turn('wait', true);
     assert.deepEqual(
       stopped.map((x) => (x.type === 'message.delta' ? x.text : x.type)),
@@ -162,3 +176,87 @@ test('OpenCode refuses stale sessions, command syntax and write access', linux, 
   context.run.mode = 'edit';
   await assert.rejects(open(context), /unsafe_policy/);
 });
+
+test(
+  'OpenCode 2.6 ACP resumes, changes models and stops against isolated loopback',
+  {
+    ...linux,
+    timeout: 45000,
+    skip: linux.skip || process.env.ATELIER_TEST_OPENCODE !== '1',
+  },
+  async (t) => {
+    const { options, context, turn } = await fixture(t);
+    const received: string[] = [];
+    const server = createServer(async (req, res) => {
+      let raw = '';
+      for await (const part of req) raw += part;
+      const body = JSON.parse(raw);
+      received.push(raw);
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      const send = (content: string, finish: string | null) =>
+        res.write(
+          'data: ' +
+            JSON.stringify({
+              id: 'chatcmpl-test',
+              object: 'chat.completion.chunk',
+              created: 1,
+              model: body.model,
+              choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason: finish }],
+            }) +
+            '\n\n',
+        );
+      send('local-reply', null);
+      if (raw.includes('pause-test')) return;
+      send('', 'stop');
+      res.end('data: [DONE]\n\n');
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const addr = server.address();
+    assert.ok(addr && typeof addr === 'object');
+    const provider = {
+      loopback: {
+        npm: '@ai-sdk/openai-compatible',
+        name: 'Fixture',
+        options: { baseURL: 'http://127.0.0.1:' + addr.port + '/v1', apiKey: 'fixture' },
+        models: { fixture: { name: 'Fixture' }, next: { name: 'Next' } },
+      },
+    };
+    await writeFile(
+      options.executable,
+      `#!/bin/sh
+export XDG_DATA_HOME="$HOME/data"
+export OPENCODE_CONFIG_CONTENT="${'$'}{OPENCODE_CONFIG_CONTENT%?}"', "provider":${JSON.stringify(provider)}, "enabled_providers":["loopback"]}'
+exec /usr/bin/opencode "$@"
+`,
+      { mode: 0o700 },
+    );
+    const probe = await inspectOpenCode(options, context.signal);
+    assert.ok(
+      probe.models.some((model) => model === 'loopback/fixture'),
+      JSON.stringify(probe).slice(0, 300),
+    );
+    const first = await turn('first-test');
+    assert.deepEqual(first.at(-1), { type: 'finished', status: 'completed' });
+    assert.ok(first.some((x) => x.type === 'message.delta' && x.text === 'local-reply'));
+    context.run.config.model = 'loopback/next';
+    const next = await turn('second-test');
+    assert.deepEqual(next.at(-1), { type: 'finished', status: 'completed' });
+    assert.ok(
+      received.some(
+        (raw) =>
+          raw.includes('first-test') &&
+          raw.includes('second-test') &&
+          JSON.parse(raw).model === 'next',
+      ),
+    );
+    assert.deepEqual((await turn('pause-test', true)).at(-1), {
+      type: 'finished',
+      status: 'stopped',
+    });
+  },
+);

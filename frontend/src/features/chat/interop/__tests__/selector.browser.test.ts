@@ -1,7 +1,7 @@
 /**
  * @file 在隔离浏览器验证引擎选择与跨会话委派。
- * @implementation 使用真实会话与新建草稿入口，回环 HTTP 替身覆盖本机引擎就地启用、登录与复查，验证 Codex 原生设置、持续模式、分支返回和局部用量，验证 OpenCode 与 Pi 的纯文字会话，复用 IA13 样本并模拟协作、审批和流式更新。
- * @updated 2027-01-01T20:12:10+08:00
+ * @implementation 使用真实会话与新建草稿入口，回环 HTTP 替身覆盖本机引擎就地启用、登录与复查，验证 Codex 原生设置、持续模式、技能、局部用量与分支返回，验证 OpenCode 与 Pi 的纯文字会话，复用 IA13 样本并模拟协作、审批和流式更新。
+ * @updated 2027-01-01T21:00:37+08:00
  */
 import { checkCodexCommands, checkChineseMode } from './codex-commands';
 import { checkCodexPreferences, checkNextCodexSubmission, codexModels } from './codex-preferences';
@@ -33,7 +33,7 @@ const entryCode = `
   const [error,setError]=useState('');
   const refresh=()=>client.invalidateQueries({queryKey:sessionKeys.snapshot(id)});
   const refreshEngines=()=>client.invalidateQueries({queryKey:interopKeys.scopes});
-  window.fixture={select,refresh,refreshEngines,english:()=>uiI18n.changeLanguage('en')};
+  window.fixture={select,refresh,refreshEngines,chinese:()=>uiI18n.changeLanguage('zh-CN'),english:()=>uiI18n.changeLanguage('en')};
   const common={defaultModel:'claude-sonnet-4-5',onError:setError,nativeExecution:true};
   return <>{error&&<output>{error}</output>}{!id?<NewSessionChat {...common} project={{id:'p',name:'fixture',available:true,path:'/fixture',branch:'',createdAt:''}} onSent={async(_,next)=>select(next)}/>:data&&<SessionChat key={id} {...common} snapshot={data} onSent={refresh} onOpenSession={select}/>}</>
  }
@@ -423,8 +423,28 @@ test('engine picker isolates source drafts and routes collaboration, permissions
     await expect(page.getByRole('radio', { name: '只读' })).toBeChecked();
     await expect(page.getByRole('radio', { name: '逐次审批' })).toHaveCount(0);
     await expect(page.getByText(/仅支持只读文字对话/)).toBeVisible();
+    await expect(
+      page.getByText(engine === 'opencode' ? /通过 ACP 续聊/ : /通过 RPC 恢复/),
+    ).toBeVisible();
     await screenshot('session-' + engine);
+    await page.evaluate(
+      "document.documentElement.dataset.theme='midnight';window.fixture.english()",
+    );
+    await expect(
+      page.getByText(engine === 'pi' ? /Read-only Pi chat/ : /Read-only OpenCode chat/),
+    ).toBeVisible();
+    await screenshot('midnight-' + engine);
+    await page.evaluate(
+      "document.documentElement.dataset.theme='classic';window.fixture.chinese()",
+    );
+    await expect(page.getByText(/仅支持只读文字对话/)).toBeVisible();
     await page.keyboard.press('Escape');
+    await editor.fill('/help');
+    await expect(page.getByText(/只读会话不执行命令/)).toBeVisible();
+    await editor.fill('@file');
+    await expect(page.getByText(/只读会话无法读取/)).toHaveCount(engine === 'opencode' ? 1 : 0);
+    await editor.fill('');
+    await expect(page.getByText(/只读会话无法读取|只读会话不执行命令/)).toHaveCount(0);
     await page.evaluate("window.fixture.select('')");
     await expect(editor).toHaveText('unsent draft');
   }

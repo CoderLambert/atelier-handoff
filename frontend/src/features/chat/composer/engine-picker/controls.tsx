@@ -1,7 +1,7 @@
 /**
  * @file 呈现引擎模型、工作台权限与工具范围。
- * @implementation 独立呈现工作台工具授权范围，避免与 Codex 原生扩展混淆。
- * @updated 2027-01-01T20:27:00+08:00
+ * @implementation 区分 Codex 原生权限、传统只读沙箱与纯文字引擎，展示分引擎文本限制，工作台工具与原生扩展分开授权。
+ * @updated 2027-01-01T21:00:37+08:00
  */
 import { useId } from 'react';
 import { useUiTranslation } from '@/i18n';
@@ -59,7 +59,11 @@ export function EngineTools({ entry, mode }: { entry: InteropEngine; mode: 'read
   const tools = visibleTools(entry, mode);
   if (entry.engine === 'claude') return <FieldDescription>{t('settings')}</FieldDescription>;
   if (entry.engine === 'opencode' || entry.engine === 'pi')
-    return <FieldDescription>{t('textOnly')}</FieldDescription>;
+    return (
+      <FieldDescription>
+        {t(entry.engine === 'opencode' ? 'openCodeText' : 'piText')}
+      </FieldDescription>
+    );
   return (
     <div className="flex flex-col gap-2">
       {entry.nativePolicy !== 'codex' && <FieldDescription>{t('policy')}</FieldDescription>}
