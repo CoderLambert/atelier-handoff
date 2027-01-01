@@ -1,8 +1,9 @@
 /**
  * @file 把原生会话文本、操作与用量写入现有消息和工具轨迹。
  * @implementation 共享转录顺位并按同一原生消息合并增量。原生摘要和结果经脱敏再保存，工具主键由本地创建，调度回执保留分页、拒绝与未知状态。
- * @updated 2027-01-01T20:17:00+08:00
+ * @updated 2027-01-01T20:35:00+08:00
  */
+import { nativeChildren } from './native-children.js';
 import { randomUUID } from 'node:crypto';
 import type { EngineEvent } from '#shared/sessions/interop/index.js';
 import type { TranscriptPart } from '#shared/sessions/ordered-transcript.js';
@@ -27,6 +28,7 @@ export function createTrace(ctx: AgentRunContext, run: Run, promptMessageId?: st
   let order = 0;
   const event = (type: string, payload: Record<string, unknown>) =>
     store.event(runId, sessionId, type, payload);
+  const children = nativeChildren(store, run, nativeText);
   const tools = new Set<string>();
   const operations = new Map<string, string>();
   const createAssistant = () =>
@@ -130,6 +132,9 @@ export function createTrace(ctx: AgentRunContext, run: Run, promptMessageId?: st
   };
   function accept(payload: EngineEvent['payload'], codex: boolean) {
     switch (payload.type) {
+      case 'subagent.state':
+        if (codex) children.accept(payload);
+        break;
       case 'message.delta':
         delta(payload.itemId, payload.text);
         break;
@@ -187,6 +192,7 @@ export function createTrace(ctx: AgentRunContext, run: Run, promptMessageId?: st
     }
   }
   return {
+    children,
     recorder,
     getTool,
     event,

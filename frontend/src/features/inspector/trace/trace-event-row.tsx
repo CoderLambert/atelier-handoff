@@ -1,8 +1,9 @@
 /**
  * @file 渲染运行轨迹面板中的单条可折叠事件行与分类筛选选项。
- * @implementation 格式化各类 SDK/工具/审批/进度事件标题，按需展开工具详情或原始 JSON 载荷。
- * @updated 2026-12-29T22:40:00-08:00
+ * @implementation 按会话和运行核实子任务事件后展示其标题和进度，保留工具详情或原始载荷。
+ * @updated 2027-01-01T20:36:00+08:00
  */
+import { subagentSchema } from '@shared/run/subagents';
 import { useState } from 'react';
 import { useUiTranslation } from '@/i18n';
 import type { RunEvent, ToolCall } from '@shared/types';
@@ -51,6 +52,10 @@ export function TraceEvent({
     )
       label = `${name} · ${t('trace.retryAfterStop')}`;
     else if (stopSequence !== undefined) label = `${name} · ${t('trace.retryBeforeStop')}`;
+  } else if (event.type.startsWith('subagent.')) {
+    const child = subagentSchema.safeParse(event.payload.subagent).data;
+    if (child && child.sessionId === event.sessionId && child.runId === event.runId)
+      label = [name, child.title, child.summary?.slice(0, 180)].filter(Boolean).join(' · ');
   } else if (tool) label = `${name} · ${toolCallSummary(tool)}`;
   else if (event.type === 'permission.resolved' && event.payload.decisionSource === 'automatic')
     label = t('trace.approvedOperation');

@@ -1,7 +1,7 @@
 /**
  * @file 将 Codex 当前轮的工具通知投影为只读操作摘要和结果。
- * @implementation 以原生 item 为单位去重，优先最终回执。命令增量有单项及总预算，文件仅使用协议内的变更，不读取工作区。
- * @updated 2027-01-01T20:17:00+08:00
+ * @implementation 仅投影子任务活动类别。以原生 item 为单位去重，优先最终回执。命令增量有单项及总预算，文件仅使用协议内的变更，不读取工作区。
+ * @updated 2027-01-01T20:38:00+08:00
  */
 import { stripVTControlCharacters } from 'node:util';
 import { z } from 'zod';
@@ -28,6 +28,7 @@ const itemSchema = z.object({
   exitCode: z.unknown().optional(),
   server: z.unknown().optional(),
   tool: z.unknown().optional(),
+  kind: z.unknown().optional(),
   result: z.unknown().optional(),
   query: z.unknown().optional(),
   path: z.unknown().optional(),
@@ -56,6 +57,11 @@ function describe(item: Item) {
       return paths(item.changes ?? []);
     case 'mcpToolCall':
       return [item.server, item.tool].filter((v) => typeof v === 'string').join(' · ');
+    case 'subAgentActivity':
+      return (
+        z.enum(['started', 'completed', 'interacted', 'interrupted', 'closed']).safeParse(item.kind)
+          .data ?? 'activity'
+      );
     case 'dynamicToolCall':
     case 'collabAgentToolCall':
       return item.tool;

@@ -1,9 +1,11 @@
 /**
  * @file 定义检查器工具调用详情双语词条。
- * @implementation 维护命令、原生工具与回执的双语说明。
- * @updated 2027-01-01T20:20:25+08:00
+ * @implementation 维护命令、原生协作与工具回执的双语说明。
+ * @updated 2027-01-01T20:36:00+08:00
  */
 export const inspectorTools = {
+  'tool.codexChildActivity': ['Codex 子任务活动', 'Codex subtask activity'],
+  'tool.codexCollab': ['Codex 子任务协作', 'Codex subtask coordination'],
   'tool.codexShell': ['Codex 命令', 'Codex shell'],
   'tool.codexFiles': ['Codex 文件变更', 'Codex file changes'],
   'tool.codexSearch': ['Codex 网页搜索', 'Codex web search'],

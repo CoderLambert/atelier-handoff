@@ -1,7 +1,7 @@
 /**
  * @file 将已记录工具参数和回执转换为工具详情展示数据。
- * @implementation 校验 Codex 标识后展示命令和原文，保留 Bash、Read 与搜索工具的专用解析及状态。
- * @updated 2027-01-01T20:20:25+08:00
+ * @implementation 校验原生标识后展示 Codex 协作与工具，保留命令、图片与搜索工具的专用解析及状态。
+ * @updated 2027-01-01T20:36:00+08:00
  */
 import { transcriptToolBinding } from '@/use-query/sessions/transcript-receipt';
 import { parseNativeTool } from '@shared/sessions/interop/native-tool';
@@ -135,22 +135,32 @@ function exitCode(value: RecordValue, keys: string[]): number | null | undefined
   return undefined;
 }
 
+function nativeToolName(name: string) {
+  const t = getTranslator('inspector');
+  switch (name) {
+    case 'commandExecution':
+      return t('tool.codexShell');
+    case 'fileChange':
+      return t('tool.codexFiles');
+    case 'webSearch':
+      return t('tool.codexSearch');
+    case 'mcpToolCall':
+      return t('tool.codexMcp');
+    case 'collabAgentToolCall':
+      return t('tool.codexCollab');
+    case 'subAgentActivity':
+      return t('tool.codexChildActivity');
+    default:
+      return name;
+  }
+}
+
 export function toolInputView(tool: ToolCall): ToolInputView {
   const native = parseNativeTool(tool.name, tool.inputSummary);
   if (native) {
-    const t = getTranslator('inspector');
     const isCommand = tool.name === 'commandExecution';
-    const name = isCommand
-      ? t('tool.codexShell')
-      : tool.name === 'fileChange'
-        ? t('tool.codexFiles')
-        : tool.name === 'webSearch'
-          ? t('tool.codexSearch')
-          : tool.name === 'mcpToolCall'
-            ? t('tool.codexMcp')
-            : tool.name;
     return {
-      name,
+      name: nativeToolName(tool.name),
       codex: true,
       isCommand,
       target: singleLine(native.summary),
