@@ -1,7 +1,7 @@
 /**
  * @file 覆盖本机登录启动边界与生命周期。
  * @implementation 用临时 CLI 替身验证官方参数、环境隔离、独占、启动失败、超时、取消和关闭，不发起真实认证。
- * @updated 2027-01-01T13:39:00+08:00
+ * @updated 2027-01-01T16:47:00+08:00
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -58,7 +58,7 @@ test('local login confines the native CLI and is exclusive until cancellation or
         '-c',
         'chatgpt_base_url="https://chatgpt.com/backend-api/"',
         '-c',
-        'openai_base_url="https://api.openai.com/v1"',
+        'openai_base_url=""',
       ],
       homedir(),
       homedir(),

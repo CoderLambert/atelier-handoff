@@ -1,7 +1,7 @@
 /**
  * @file 有序对话与旧历史共用的气泡、消息页脚、审批及运行结果。
- * @implementation 展示记忆依据、消息操作与执行回执，按当前语言标明已知引擎及协作审批原因。
- * @updated 2027-01-01T09:44:43+08:00
+ * @implementation 展示记忆依据、消息操作与执行回执，按当前语言标明已知引擎错误及协作审批原因。
+ * @updated 2027-01-01T16:31:19+08:00
  */
 import { MemoryTraceButton } from './memory-trace';
 import { useMemo } from 'react';
@@ -9,6 +9,7 @@ import { Activity, File, FileCode2, Folder, RotateCcw, Shield } from 'lucide-rea
 import type { Message, Permission, Run, ToolCall } from '@shared/types';
 import { acceptanceReceipt } from '@shared/run/acceptance';
 import { looksLikeFileReference } from '@/app/workspace/composer-insert';
+import { codexFailure } from '@/i18n/codex-failure';
 import { interopPermissionReason } from '@/i18n/interop-permission';
 import { useUiTranslation } from '@/i18n';
 import { Button } from '@components/ui/button';
@@ -82,7 +83,9 @@ function RunResult({
   if (isActive(run)) return null;
   const canRetry = recoverable(run);
   const detail =
-    run.status === 'stopped' ? t('conversation.stoppedReason') : run.error || run.reason;
+    run.status === 'stopped'
+      ? t('conversation.stoppedReason')
+      : codexFailure(run.error || run.reason);
   if (!acceptanceLabel && !canRetry && !run.error && !run.reason) return null;
   const title = canRetry
     ? hasText

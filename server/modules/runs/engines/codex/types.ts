@@ -1,7 +1,7 @@
 /**
  * @file 定义 Codex 运行边界与原生回执投影。
- * @implementation 复用 IA02 绑定和输入，单轮受控通道由宿主闭包建立，身份与进程句柄不进入协议，支持本机引擎配置与隔离。
- * @updated 2027-01-01T13:40:15+08:00
+ * @implementation 复用 IA02 绑定和输入，单轮受控通道由宿主闭包建立，身份与进程句柄不进入协议，支持本机隔离和 Codex 命令。
+ * @updated 2027-01-01T16:47:00+08:00
  */
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
@@ -26,6 +26,7 @@ export const thread = z.object({
 export const cursor = z.string().min(1).max(4096).nullable();
 export const turn = z.object({
   id: nativeId,
+  error: z.unknown().optional(),
   status: z.enum(['inProgress', 'completed', 'failed', 'interrupted']),
 });
 const absolutePath = z.string().refine(isAbsolute);

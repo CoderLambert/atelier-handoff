@@ -1,7 +1,7 @@
 /**
  * @file 在隔离浏览器验证引擎选择与跨会话委派。
- * @implementation 使用真实会话与新建草稿入口，回环 HTTP 替身覆盖本机引擎就地启用、登录与复查，复用 IA13 样本并模拟协作、审批和流式更新。
- * @updated 2027-01-01T13:39:00+08:00
+ * @implementation 使用真实会话与新建草稿入口，回环 HTTP 替身覆盖本机引擎就地启用、登录与复查，验证 Codex 技能、用量与分支草稿，验证 OpenCode 与 Pi 的纯文字会话，复用 IA13 样本并模拟协作、审批和流式更新。
+ * @updated 2027-01-01T16:31:19+08:00
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -45,12 +45,27 @@ test('engine picker isolates source drafts and routes collaboration, permissions
     readFileSync(join(REPO_ROOT, 'scripts/linux/interop/http.json'), 'utf8'),
   );
   const { engines } = interopEnginesSchema.parse(sample.inspect);
+  for (const engine of ['opencode', 'pi'] as const) {
+    engines.push({
+      engine,
+      available: true,
+      models: [engine + '/model', engine + '/other'],
+      nativePolicy: 'read_only',
+      approvalModes: ['readonly'],
+      tools: [],
+      capabilities: { resume: true, steer: false, approvals: false, mcp: [] },
+    });
+  }
+  let activeEngine = 'codex';
   const at = '2027-01-01T00:00:00Z';
   let id = '';
   let inspected = 0;
   let login = false;
   let enabled = false;
   let signedIn = false;
+  let childText = '';
+  const codexActions: string[] = [];
+  let failUsage = true;
   let pending = false;
   let localChecks = 0;
   const actions: unknown[] = [];
@@ -64,7 +79,7 @@ test('engine picker isolates source drafts and routes collaboration, permissions
   const session = () => ({
     id,
     projectId: 'p',
-    engine: 'codex',
+    engine: activeEngine,
     status: 'active',
     sdkSessionId: null,
     memoryDisabled: true,
@@ -144,6 +159,35 @@ test('engine picker isolates source drafts and routes collaboration, permissions
     const body = req.postDataJSON();
     const reply = (json: unknown, status = 200) => route.fulfill({ status, json });
     if (path === '/api/bootstrap') return reply({ csrfToken: 'token' });
+    if (path === '/api/interop/codex') {
+      if (req.method() === 'GET')
+        return reply({ skills: [{ name: 'review', description: 'Review changes' }] });
+      codexActions.push(body.action);
+      if (body.action === 'usage') return failUsage ? reply({}, 503) : reply({ usage: '5h · 67%' });
+      return reply({ sessionId: 'child' });
+    }
+    if (path === '/api/sessions/child') {
+      if (req.method() === 'PATCH') childText = body.draft.text;
+      return reply({
+        session: { ...session(), id: 'child', draft: { ...session().draft, text: childText } },
+        project: {
+          id: 'p',
+          name: 'fixture',
+          path: '/fixture',
+          available: true,
+          createdAt: at,
+          branch: '',
+        },
+        cursor: 0,
+        events: [],
+        attachments: [],
+        artifacts: [],
+        messages: [],
+        runs: [],
+        tools: [],
+        permissions: [],
+      });
+    }
     if (path === '/api/interop/local') {
       localChecks++;
       if (req.method() === 'POST') {
@@ -193,15 +237,19 @@ test('engine picker isolates source drafts and routes collaboration, permissions
               : item,
         ),
         ...(url.searchParams.get('sessionId') === id && id
-          ? { target: { ...sample.inspect.target, sessionId: id } }
+          ? { target: { ...sample.inspect.target, engine: activeEngine, sessionId: id } }
           : {}),
       });
     }
     if (path === '/api/interop/sessions') {
       posts.push(body);
       id = body.draftId;
+      activeEngine = body.engine;
       model = body.model;
-      return reply({ target: { ...sample.created.target, sessionId: id } }, 201);
+      return reply(
+        { target: { ...sample.created.target, engine: activeEngine, sessionId: id } },
+        201,
+      );
     }
     if (path === '/api/interop/collaboration') return reply(view());
     if (path === '/api/interop/collaboration/cancel') {
@@ -303,6 +351,36 @@ test('engine picker isolates source drafts and routes collaboration, permissions
   });
   expect(inspected).toBe(0);
   expect(localChecks).toBe(0);
+  for (const [name, engine] of [
+    ['OpenCode', 'opencode'],
+    ['Pi', 'pi'],
+  ] as const) {
+    await trigger.press('Enter');
+    await page.getByRole('radio', { name, exact: true }).click();
+    await expect(page.getByText(/仅支持只读文字对话/)).toBeVisible();
+    await expect(page.getByRole('combobox', { name: '模型', exact: true })).toHaveText(
+      engine + '/model',
+    );
+    await page.getByRole('combobox', { name: '模型', exact: true }).click();
+    await page.getByRole('option', { name: engine + '/other' }).click();
+    await page.getByRole('button', { name: '创建并打开' }).click();
+    await expect(trigger).toContainText(name);
+    expect(posts.shift()).toEqual({
+      engine,
+      projectId: 'p',
+      model: engine + '/other',
+      draftId: id,
+    });
+    await trigger.click();
+    await expect(page.getByRole('tab', { name: '协作' })).toHaveCount(0);
+    await expect(page.getByRole('radio', { name: '只读' })).toBeChecked();
+    await expect(page.getByRole('radio', { name: '逐次审批' })).toHaveCount(0);
+    await expect(page.getByText(/仅支持只读文字对话/)).toBeVisible();
+    await screenshot('session-' + engine);
+    await page.keyboard.press('Escape');
+    await page.evaluate("window.fixture.select('')");
+    await expect(editor).toHaveText('unsent draft');
+  }
   await trigger.press('Enter');
   await page.getByRole('radio', { name: 'Codex' }).click();
   await page.getByRole('radio', { name: 'Codex' }).press('ArrowRight');
@@ -398,4 +476,50 @@ test('engine picker isolates source drafts and routes collaboration, permissions
   await page.locator('.composer-stop-button').click();
   await expect.poll(() => phase).toBe('stopping');
   await expect(editor).toHaveText('reviewed');
+  phase = 'idle';
+  await page.evaluate('window.fixture.refresh()');
+  await editor.fill('/');
+  await expect(page.getByRole('option', { name: /\/usage/ })).toBeVisible();
+  await expect(page.getByRole('option', { name: /Review changes/ })).toBeVisible();
+  await screenshot('codex-commands');
+  await editor.press('ArrowDown');
+  await editor.press('Tab');
+  await expect(editor).toHaveText('/btw');
+  await editor.fill('$rev');
+  await editor.press('Enter');
+  await expect(editor).toHaveText('$review');
+  await editor.fill('/plan');
+  await editor.press('Enter');
+  await expect.poll(() => editor.textContent()).toBe('/plan ');
+  await editor.press('Enter');
+  await editor.fill('/default');
+  await editor.press('Enter');
+  await expect.poll(() => editor.textContent()).toBe('/default ');
+  await editor.fill('/plan $rev');
+  await editor.press('Tab');
+  await expect(editor).toHaveText('/plan $review');
+  await editor.fill('/nonsense');
+  await editor.press('Enter');
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'No matching command or skill.' }),
+  ).toBeVisible();
+  for (const message of ['/plan write tests', '$review changes']) {
+    await editor.fill(message);
+    await editor.press('Enter');
+    await expect.poll(() => posts.at(-1)?.text).toBe(message);
+    await expect(editor).toHaveText('');
+  }
+  await editor.fill('/usage');
+  await editor.press('Enter');
+  await expect(page.getByText(/Could not confirm the action/)).toBeVisible();
+  failUsage = false;
+  await editor.press('Enter');
+  await expect(page.getByText('5h · 67%')).toBeVisible();
+  await expect(editor).toHaveText('');
+  await editor.fill('/side another question');
+  await editor.press('Enter');
+  await expect.poll(() => childText).toBe('another question');
+  await expect(editor).toHaveText('another question');
+  expect(codexActions).toEqual(['usage', 'usage', 'fork']);
+  expect(posts).toHaveLength(6);
 });

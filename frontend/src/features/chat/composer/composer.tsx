@@ -1,8 +1,9 @@
 /**
  * @file 组合会话输入编辑器、补全、草稿上下文与发送操作。
- * @implementation 连接工具栏、上下文和输入反馈。外部引擎仅展示已接通的输入功能，保留原有草稿和停止操作。
- * @updated 2027-01-01T09:44:43+08:00
+ * @implementation 连接 Codex 原生命令、工具栏、上下文和输入反馈。外部引擎仅展示已接通的输入功能，保留原有草稿和停止操作。
+ * @updated 2027-01-01T16:31:19+08:00
  */
+import { CodexCommands } from '../interop/codex-commands';
 import { composerTextLimit } from '@shared/sessions/message-quotes';
 import { cn } from '@components/ui/utils';
 import { ComposerEditor } from '../editor';
@@ -26,13 +27,7 @@ export function Composer(props: ComposerProps) {
     commands,
     editingMessage = false,
     draftActionError = '',
-    onRemoveQuote,
-    onModelChange,
-    onEffortChange,
-    onModeChange,
     onDraftChange,
-    onStop,
-    modeNotice,
     submitting,
   } = props;
   const ctrl = useComposerController(props);
@@ -76,7 +71,7 @@ export function Composer(props: ComposerProps) {
         hasUnsupportedImageAttachment={attachments.hasUnsupportedImageAttachment}
         quoteTooLong={caps.quoteTooLong}
         voiceError={ctrl.voiceError}
-        modeNotice={modeNotice}
+        modeNotice={props.modeNotice}
         errorText={ctrl.errorText}
         archived={caps.archived}
         projectUnavailable={!snapshot.workspace && !caps.directoryAvailable}
@@ -84,6 +79,7 @@ export function Composer(props: ComposerProps) {
         fileAccept={attachments.fileAccept}
         onFilesSelected={attachments.queueUpload}
       />
+      {ctrl.codexProps && <CodexCommands key={ctrl.sessionId} {...ctrl.codexProps} />}
       <div className="composer-box">
         <ComposerBoxHeader
           external={caps.external}
@@ -112,7 +108,7 @@ export function Composer(props: ComposerProps) {
           onDraftChange={onDraftChange}
           onRemoveAttachment={attachments.removeAttachment}
           onDismissUpload={attachments.dismissUpload}
-          onRemoveQuote={onRemoveQuote}
+          onRemoveQuote={props.onRemoveQuote}
         />
         {!caps.external && (
           <ComposerExtensions
@@ -187,13 +183,13 @@ export function Composer(props: ComposerProps) {
           submitting={submitting}
           planningNext={caps.planningNext}
           hasQueuedMessages={caps.hasQueuedMessages}
-          onModeChange={onModeChange}
+          onModeChange={props.onModeChange}
           draft={draft}
           defaultModel={props.defaultModel}
-          onModelChange={onModelChange}
-          onEffortChange={onEffortChange}
+          onModelChange={props.onModelChange}
+          onEffortChange={props.onEffortChange}
           stopping={caps.stopping}
-          onStop={onStop}
+          onStop={props.onStop}
           editorDisabled={ctrl.editorDisabled}
           onVoiceError={ctrl.setVoiceError}
           onVoiceTranscript={ctrl.handleVoiceTranscript}

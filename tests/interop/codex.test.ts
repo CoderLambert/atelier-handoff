@@ -1,7 +1,7 @@
 /**
  * @file 验证 Codex 进程会话、流式回执、原生审批和重连边界。
  * @implementation 使用临时 HOME、进程级协议替身和显式启用的回环 Responses 测试。
- * @updated 2027-01-01T02:28:24+08:00
+ * @updated 2027-01-01T16:47:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -105,6 +105,10 @@ async function fixture(t: TestContext, mode: string) {
     send({method:'item/started',params:{...context,item:{type:'fileChange',id:'I',changes:[{path:'src/target.ts'}]}}});
     send({method:'item/fileChange/requestApproval',id:'edit',params:context});
    }
+   if(mode==='auth-failed'){
+   send({method:'error',params:{...context,error:{message:'401 Unauthorized sk-sensitive123'}}});
+   finish('failed');
+   }
    if(mode==='warning')finish('failed');
    if(mode==='events'||mode==='orphan'){
     send({method:'thread/tokenUsage/updated',params:{...context,tokenUsage:{last:{inputTokens:2,outputTokens:3}}}});
@@ -176,7 +180,22 @@ test('thread warnings survive before the native start response without exposing 
   const warning = events.map((e) => e.payload).find((p) => p.type === 'warning');
   assert.match(warning?.message ?? '', /Missing metadata/);
   assert.doesNotMatch(warning?.message ?? '', /sensitive123/);
-  assert.deepEqual(events.at(-1)?.payload, { type: 'finished', status: 'failed' });
+  assert.deepEqual(events.at(-1)?.payload, {
+    type: 'finished',
+    status: 'failed',
+    reason: 'codex_request_failed',
+  });
+});
+test('Codex preserves an actionable auth failure without storing the response body', async (t) => {
+  const { session } = await open(t, 'auth-failed');
+  const events = await collect(session.run('r', input));
+  assert.doesNotMatch(JSON.stringify(events), /sensitive123/);
+  assert.equal(events.at(-1)?.payload.type, 'finished');
+  assert.deepEqual(events.at(-1)?.payload, {
+    type: 'finished',
+    status: 'failed',
+    reason: 'codex_auth_required',
+  });
 });
 test(
   'unrepresentable commands and permission changes are declined even if the caller allows every prompt',

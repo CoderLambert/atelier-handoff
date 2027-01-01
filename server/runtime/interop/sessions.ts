@@ -1,9 +1,10 @@
 /**
  * @file 按当前项目和受控引擎创建会话并读取可用目标。
- * @implementation 按引擎独立探测与校验配置归属，在原会话事务内写入绑定和模型，异步后复核项目与工作树。
- * @updated 2027-01-01T03:19:21+08:00
+ * @implementation 按注册表核对配置和模型，校验原生分叉代次，在事务内绑定身份并复核归属。
+ * @updated 2027-01-01T16:47:00+08:00
  */
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
+import { localEngineIds } from '#shared/sessions/interop/local.js';
 import { AppError } from '#shared/errors.js';
 import { runScopeKey } from '#shared/run/scope.js';
 import { resolveSessionEngine } from '#shared/sessions/interop/index.js';
@@ -60,7 +61,12 @@ export function interopSessions(deps: SessionPorts) {
       stale();
     return { sessionId, engine: selected.engine, generation: binding?.generation ?? 0, scope };
   }
-  async function inspect(projectId: string, sessionId: string | undefined, signal: AbortSignal) {
+  async function inspect(
+    projectId: string,
+    sessionId: string | undefined,
+    signal: AbortSignal,
+    only?: InteropCreate['engine'],
+  ) {
     const { path } = project(projectId);
     const selected = sessionId ? target(projectId, sessionId) : undefined;
     const cwd = selected
@@ -73,18 +79,22 @@ export function interopSessions(deps: SessionPorts) {
       deps.terminals.capabilities().supported &&
       deps.pluginLifecycle.isEnabled('atelier.terminal', projectId);
     const root = !selected?.scope.worktreeId;
-    const [codex, acp] = await Promise.all([
-      selected?.engine === 'codex' &&
-      interop.profileId &&
-      store.interop.binding(selected.sessionId)?.profileId !== interop.profileId
-        ? unavailable('codex', 'profile_changed')
-        : interop.inspect(cwd, signal, terminal, root),
-      selected?.engine === 'acp' &&
-      interop.acpProfileId &&
-      store.interop.binding(selected.sessionId)?.profileId !== interop.acpProfileId
-        ? unavailable('acp', 'profile_changed')
-        : interop.inspectAcp(signal, root),
-    ]);
+    const external = await Promise.all(
+      localEngineIds
+        .filter((id) => !only || id === only)
+        .map((engine) => {
+          const profile = interop.profileFor(engine);
+          if (
+            selected?.engine === engine &&
+            profile &&
+            store.interop.binding(selected.sessionId)?.profileId !== profile
+          )
+            return Promise.resolve(unavailable(engine, 'profile_changed'));
+          if (engine === 'codex') return interop.inspect(cwd, signal, terminal, root);
+          if (engine === 'acp') return interop.inspectAcp(signal, root);
+          return interop.inspectText(engine, signal, root);
+        }),
+    );
     signal.throwIfAborted();
     if (project(projectId).path !== path) stale();
     const latest = sessionId ? target(projectId, sessionId) : undefined;
@@ -109,15 +119,17 @@ export function interopSessions(deps: SessionPorts) {
         ...(deps.nativeExecution ? ['trusted' as const] : []),
       ],
     };
-    return { engines: [claude, codex, acp], target: latest };
+    return { engines: [claude, ...external], target: latest };
   }
   async function create(input: InteropCreate, signal: AbortSignal) {
     const { projectId, engine, draftId } = input;
     const { path } = project(projectId);
     const external = engine !== 'claude';
-    const profileId = engine === 'acp' ? interop.acpProfileId : interop.profileId;
+    const profileId = external ? interop.profileFor(engine) : undefined;
     const choice = external
-      ? (await inspect(projectId, undefined, signal)).engines.find((e) => e.engine === engine)
+      ? (await inspect(projectId, undefined, signal, engine)).engines.find(
+          (e) => e.engine === engine,
+        )
       : undefined;
     const model = input.model ?? choice?.models[0];
     if (external && (!choice?.available || !model || !choice.models.includes(model)))
@@ -159,5 +171,82 @@ export function interopSessions(deps: SessionPorts) {
       throw new AppError('IDEMPOTENCY_CONFLICT', '草稿编号已被使用。', 409);
     return { target: current };
   }
-  return { inspect, create };
+  async function command(
+    sessionId: string,
+    action: 'fork' | 'usage' | 'skills',
+    signal: AbortSignal,
+  ) {
+    const source = store.get('sessions', sessionId);
+    const projectId = source.projectId;
+    const binding = store.interop.binding(sessionId);
+    if (
+      !projectId ||
+      binding?.engine !== 'codex' ||
+      !binding.profileId ||
+      binding.profileId !== interop.profileId
+    )
+      stale();
+    const { path } = project(projectId);
+    const verify = () => {
+      const current = target(projectId, sessionId);
+      const live = store.interop.binding(sessionId);
+      if (
+        current.engine !== 'codex' ||
+        current.generation !== binding.generation ||
+        live?.profileId !== binding.profileId ||
+        live?.nativeSessionId !== binding.nativeSessionId ||
+        project(projectId).path !== path ||
+        runScopeKey(current.scope) !== runScopeKey(binding.scope)
+      )
+        stale();
+      if (
+        action === 'fork' &&
+        (current.scope.worktreeId ||
+          !binding.nativeSessionId ||
+          store.repos.runs.hasActiveBySession(sessionId))
+      )
+        throw new AppError(
+          'CODEX_FORK_UNAVAILABLE',
+          '请在项目根目录的会话完成回复后创建分支。',
+          409,
+        );
+      return current;
+    };
+    const before = verify();
+    const cwd = await deps.worktrees.resolveSession(source, before.scope);
+    verify();
+    const result = await interop.command(cwd, binding.nativeSessionId, action, signal);
+    verify();
+    if (action === 'skills') return { skills: result.skills ?? [] };
+    if (action === 'usage') return { usage: result.usage };
+    const nativeSessionId = result.threadId;
+    if (!nativeSessionId || nativeSessionId === binding.nativeSessionId) stale();
+    const fork = await deps.lifecycle.create({ projectId, memoryDisabled: true }, (created) => {
+      signal.throwIfAborted();
+      verify();
+      const scope = requireConsumerWorkspace(store, created.id, projectId);
+      if (
+        runScopeKey(scope) !== runScopeKey(binding.scope) ||
+        !store.interop.createBinding({
+          sessionId: created.id,
+          engine: 'codex',
+          profileId: binding.profileId,
+          nativeSessionId,
+          scope,
+          generation: 0,
+        })
+      )
+        stale();
+      store.update('sessions', created.id, {
+        draft: {
+          ...created.draft,
+          model: source.draft.model,
+          mode: 'readonly',
+          executionPreference: 'project-v1',
+        },
+      });
+    });
+    return { sessionId: fork.id };
+  }
+  return { inspect, create, command };
 }

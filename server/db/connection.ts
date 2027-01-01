@@ -1,9 +1,9 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
- * @implementation 启动迁移前备份旧库，共享数据库句柄，组合只读项目历史查询、委派和原生绑定仓储，登记至 v40 迁移。
- * @updated 2027-01-01T02:37:16+08:00
+ * @implementation 启动迁移前备份旧库，共享数据库句柄，组合只读项目历史查询和原生绑定仓储，登记至 v41 迁移。
+ * @updated 2027-01-01T16:34:00+08:00
  */
-import { applyInterop } from './migrations/apply-interop.js';
+import { applyInterop, applyLocalEngines } from './migrations/apply-interop.js';
 import { createInteropRepository } from './repositories/interop/index.js';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -95,7 +95,7 @@ import { createMemoryHistoryRepository } from './repositories/memory-history.js'
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
 
-export const LATEST_SCHEMA_VERSION = 40;
+export const LATEST_SCHEMA_VERSION = 41;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export async function preservePreUpgradeDatabase(directory: string) {
@@ -270,6 +270,7 @@ export function openWorkbenchDatabase(path: string) {
     { version: 38, apply: () => applyMemoryExperience(native.exec.bind(native)) },
     { version: 39, apply: () => applyMemorySkills(native.exec.bind(native)) },
     { version: 40, apply: () => applyInterop(native.exec.bind(native)) },
+    { version: 41, apply: () => applyLocalEngines(native.exec.bind(native)) },
   ];
   const repos = {
     interop: createInteropRepository(orm),

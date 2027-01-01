@@ -1,7 +1,7 @@
 /**
  * @file 监督用户显式启动的本机 Codex 浏览器登录。
  * @implementation 固定官方提供方和桌面环境白名单，忽略全部标准流，独占登录进程并在超时、取消和关闭时回收进程组。
- * @updated 2027-01-01T13:39:00+08:00
+ * @updated 2027-01-01T16:47:00+08:00
  */
 import { spawn } from 'node:child_process';
 import { homedir } from 'node:os';
@@ -33,7 +33,7 @@ function launch(executable: string, home: string) {
       '-c',
       'chatgpt_base_url="https://chatgpt.com/backend-api/"',
       '-c',
-      'openai_base_url="https://api.openai.com/v1"',
+      'openai_base_url=""',
     ],
     {
       ...spawnDetachedOption(),

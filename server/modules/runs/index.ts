@@ -1,9 +1,12 @@
 /**
  * @file runs 领域模块根出口。
- * @implementation 向组合层公开受控引擎工厂、工具范围及运行用例，内部实现通过各自子域维护。
- * @updated 2027-01-01T03:19:21+08:00
+ * @implementation 公开 Codex、Copilot、OpenCode 和 Pi 工厂、探测入口及运行用例。
+ * @updated 2027-01-01T16:47:00+08:00
  */
+export { codexCommand } from './engines/codex/commands.js';
 export { createCodexFactory, probeCodex, type CodexProfile } from './engines/codex/index.js';
+export { createOpenCodeFactory, inspectOpenCode } from './engines/opencode/index.js';
+export { createPiFactory, inspectPi } from './engines/pi/index.js';
 export { createAcpFactory, acpProfileId, inspectAcp } from './engines/acp/index.js';
 export { createDispatchHost, lspTools, terminalTools } from './capabilities/stdio/host.js';
 export type { EngineFactories } from './engines/router/types.js';

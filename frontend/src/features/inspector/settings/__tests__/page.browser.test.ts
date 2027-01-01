@@ -1,7 +1,7 @@
 /**
  * @file 验证独立设置页的本机引擎、模型选择、保存、布局和诊断交互。
- * @implementation 通过 Playwright component project 与回环配置替身覆盖引擎启停与重试、 Magpie 开关的独立保存、失败恢复和草稿保留，以及目录切换、布局校验和诊断导出。
- * @updated 2027-01-01T13:44:00+08:00
+ * @implementation 通过 Playwright component project 与回环配置替身覆盖引擎启停、独立登录提示、模型列表与重试、 Magpie 开关的独立保存、失败恢复和草稿保留，以及目录切换、布局校验和诊断导出。
+ * @updated 2027-01-01T16:18:00+08:00
  */
 import { join } from 'node:path';
 import type { GatewayModelCatalog } from '@shared/types';
@@ -341,6 +341,27 @@ test('local engines are checked on demand and recover from failed changes in bot
           canLogin: false,
           reason: 'missing_cli',
         },
+        {
+          engine: 'opencode',
+          source: 'automatic',
+          installed: true,
+          enabled: true,
+          available: true,
+          models: ['provider/a', 'provider/b', 'provider/c', 'provider/d', 'provider/e'],
+          loginPending: false,
+          canLogin: false,
+        },
+        {
+          engine: 'pi',
+          source: 'automatic',
+          installed: true,
+          enabled: true,
+          available: false,
+          models: [],
+          reason: 'login_required',
+          loginPending: false,
+          canLogin: false,
+        },
       ],
     });
   });
@@ -365,8 +386,16 @@ test('local engines are checked on demand and recover from failed changes in bot
   await expect(page.getByText(/请安装 GitHub Copilot CLI/)).toBeVisible();
   await expect(page.getByRole('button', { name: '在浏览器中登录' })).toHaveCount(0);
   await expect(page.getByText(/Copilot 使用独立的 HOME/)).toBeVisible();
+  await expect(page.getByText('请在 Pi CLI 中登录，然后重新检测。')).toBeVisible();
+  await page.getByText('可用 · 5 个模型').click();
+  await expect(page.getByText('provider/e')).toBeVisible();
+  await page.getByText('可用 · 5 个模型').click();
+  await expect(page.getByText(/可能执行其中的凭据命令/)).toBeVisible();
+  await expect(page.getByText(/有可用模型不代表已登录/)).toBeVisible();
   await screenshot('06-settings');
-  const disable = page.getByRole('button', { name: '停用', exact: true });
+  const disable = page
+    .getByRole('group', { name: 'Codex' })
+    .getByRole('button', { name: '停用', exact: true });
   await disable.click();
   await expect(page.getByText(/操作未确认/)).toBeVisible();
   await page.getByRole('button', { name: '重新检测' }).click();
@@ -378,6 +407,9 @@ test('local engines are checked on demand and recover from failed changes in bot
   await page.getByRole('combobox', { name: '界面语言', exact: true }).click();
   await page.getByRole('option', { name: 'English', exact: true }).click();
   await expect(page.getByText('This engine is disabled.')).toBeVisible();
+  await expect(page.getByText('Sign in with the Pi CLI, then check again.')).toBeVisible();
+  await expect(page.getByText(/may run credential commands/)).toBeVisible();
+  await expect(page.getByText(/Available models do not confirm sign-in/)).toBeVisible();
   await screenshot('07-settings');
   await page.getByRole('button', { name: 'Enable', exact: true }).click();
   await expect(page.getByText('Ready · gpt-5.4')).toBeVisible();

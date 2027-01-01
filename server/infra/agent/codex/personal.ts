@@ -1,7 +1,7 @@
 /**
  * @file 为本机登录生成仅对当前 CLI 进程有效的配置。
- * @implementation 有界读取个人和工作目录 TOML，仅使用合规的 MCP 键，保留有效配置复核。认证存储由 CLI 自行管理。
- * @updated 2027-01-01T13:40:00+08:00
+ * @implementation 有界读取个人和工作目录 TOML，仅使用合规的 MCP 键，保留有效配置复核。覆盖自定义地址，由 CLI 按登录类型选路。
+ * @updated 2027-01-01T16:47:00+08:00
  */
 import { lstatSync, openSync, closeSync, constants, fstatSync, readSync } from 'node:fs';
 import { join } from 'node:path';
@@ -57,7 +57,9 @@ export function personalOverrides(home: string, cwd?: string) {
     'notify=[]',
     'model_provider="openai"',
     'chatgpt_base_url="https://chatgpt.com/backend-api/"',
-    'openai_base_url="https://api.openai.com/v1"',
+
+    // Codex 0.180 treats a blank override as native routing for the active auth type.
+    'openai_base_url=""',
     ...placeholders,
     ...Array.from(keys).map((key) => 'mcp_servers.' + key + '.enabled=false'),
   ].flatMap((option) => ['-c', option]);

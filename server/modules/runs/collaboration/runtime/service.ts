@@ -1,7 +1,7 @@
 /**
  * @file 将跨引擎委派绑定到受信任的运行并投影用户操作。
- * @implementation 按项目根、引擎配置和实际认领回执限制工具，回看仅投影所属会话显式任务摘要，取消不伪造模型身份。
- * @updated 2027-01-01T03:22:44+08:00
+ * @implementation 只允许 Claude 与 Codex 按工作区、配置和实际认领回执委派，其他引擎默认拒绝。
+ * @updated 2027-01-01T16:34:00+08:00
  */
 import type { Options } from '../ports.js';
 import { runScopeKey, resolveRunScope } from '#shared/run/scope.js';
@@ -27,7 +27,7 @@ export function createCollaborationRuntime(input: RuntimeOptions) {
     const current = participant(options, sessionId, projectId);
     if (
       current.scope.worktreeId ||
-      current.peer.engine === 'acp' ||
+      (current.peer.engine !== 'claude' && current.peer.engine !== 'codex') ||
       (current.peer.engine === 'codex' && (!profileId || current.profileId !== profileId)) ||
       store.get('sessions', sessionId).inheritedMessages?.length ||
       hidden.has(sessionId)
@@ -75,7 +75,7 @@ export function createCollaborationRuntime(input: RuntimeOptions) {
     if (
       !service ||
       !enabled() ||
-      engine === 'acp' ||
+      (engine !== 'claude' && engine !== 'codex') ||
       run.livePlan ||
       run.purpose ||
       run.retryOf ||
@@ -177,7 +177,11 @@ export function createCollaborationRuntime(input: RuntimeOptions) {
       try {
         const target = endpoint(id, projectId, hidden);
         const engine = target.peer.engine;
-        if (engine !== 'acp' && engine !== source.peer.engine && source.path === target.path)
+        if (
+          (engine === 'claude' || engine === 'codex') &&
+          engine !== source.peer.engine &&
+          source.path === target.path
+        )
           peers.set(id, engine);
       } catch {
         continue;

@@ -1,10 +1,17 @@
 /**
  * @file 本机引擎状态与受控设置动作。
- * @implementation 仅公开可用性和模型，不接受路径、凭据、命令或 URL。
- * @updated 2027-01-01T13:35:00+08:00
+ * @implementation 统一声明本机引擎标识与名称，仅公开受控设置和模型状态。
+ * @updated 2027-01-01T16:34:00+08:00
  */
 import { z } from 'zod';
-const engine = z.enum(['codex', 'acp']);
+export const localEngineIds = ['codex', 'acp', 'opencode', 'pi'] as const;
+export const localEngineNames = {
+  codex: 'Codex',
+  acp: 'GitHub Copilot',
+  opencode: 'OpenCode',
+  pi: 'Pi',
+} as const satisfies Record<(typeof localEngineIds)[number], string>;
+const engine = z.enum(localEngineIds);
 export const localActionSchema = z.strictObject({
   engine,
   action: z.enum(['enable', 'disable', 'login', 'cancelLogin']),

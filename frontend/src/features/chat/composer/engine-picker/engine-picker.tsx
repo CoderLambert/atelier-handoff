@@ -1,7 +1,7 @@
 /**
  * @file 连接会话引擎对话框与当前输入栏。
- * @implementation 按会话隔离弹层，当前外部模型与权限共用草稿控制回调。新建页独立审阅摘要，共用引擎状态提示。
- * @updated 2027-01-01T13:39:00+08:00
+ * @implementation 按会话隔离弹层，当前外部模型与权限共用草稿控制回调。仅向支持协作的引擎展示协作页。
+ * @updated 2027-01-01T16:17:00+08:00
  */
 import { useState } from 'react';
 import { Cpu } from 'lucide-react';
@@ -48,6 +48,7 @@ export function EnginePicker(props: Props) {
   const [open, setOpen] = useState(false);
   const label = t('open', { engine: engineNames[engine] });
   const projectId = snapshot.project?.id ?? '';
+  const canCollaborate = !newSession && (engine === 'claude' || engine === 'codex');
   const external = engine !== 'claude';
   const permission =
     run?.sessionId === session.id &&
@@ -88,7 +89,7 @@ export function EnginePicker(props: Props) {
           <TabsList aria-label={t('title')}>
             {!newSession && <TabsTrigger value="current">{t('current')}</TabsTrigger>}
             <TabsTrigger value="new">{t('create')}</TabsTrigger>
-            {!newSession && <TabsTrigger value="collaboration">{t('collaborator')}</TabsTrigger>}
+            {canCollaborate && <TabsTrigger value="collaboration">{t('collaborator')}</TabsTrigger>}
           </TabsList>
           <TabsContent value="current" className="flex flex-col gap-4">
             <p>
@@ -118,7 +119,7 @@ export function EnginePicker(props: Props) {
               }}
             />
           </TabsContent>
-          {!newSession && (
+          {canCollaborate && (
             <TabsContent value="collaboration">
               <Collaboration
                 projectId={projectId}

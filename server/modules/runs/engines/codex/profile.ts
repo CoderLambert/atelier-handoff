@@ -1,17 +1,20 @@
 /**
- * @file 验证受信任 Codex CLI 的握手、登录状态、有效配置和模型。
- * @implementation 查询与执行复用握手，启动线程前校验当前工作目录的 MCP 来源，只保留可见模型 ID，支持本机引擎配置与隔离。
- * @updated 2027-01-01T13:40:15+08:00
+ * @file 验证受信任 Codex CLI 的可选实验协议握手、登录状态、有效配置和模型。
+ * @implementation 查询与执行复用握手，启动线程前校验当前工作目录的 MCP 来源，只保留可见模型 ID，支持本机隔离和 Codex 命令。
+ * @updated 2027-01-01T16:47:00+08:00
  */
 import { z } from 'zod';
 import { startCodexTransport } from '#server/infra/agent/codex/transport.js';
 import { cursor, nativeId, type Transport } from './types.js';
 import { rejectRequest } from './approvals.js';
 
-export async function handshake(transport: Transport) {
+export async function handshake(transport: Transport, experimental = false) {
   const init = await transport.request(
     'initialize',
-    { clientInfo: { name: 'atelier', version: '0.2.0' } },
+    {
+      clientInfo: { name: 'atelier', version: '0.2.0' },
+      ...(experimental && { capabilities: { experimentalApi: true } }),
+    },
     z.object({ userAgent: z.string() }),
   );
   if (!/^atelier\/0\.180\.0(?:\s|$)/u.test(init.userAgent)) throw new Error('unsupported_version');
@@ -25,14 +28,17 @@ export async function handshake(transport: Transport) {
 }
 
 const configSchema = z.object({
-  config: z.object({ mcp_servers: z.record(z.string(), z.unknown()).nullish() }),
+  config: z.object({
+    openai_base_url: z.unknown().optional(),
+    mcp_servers: z.record(z.string(), z.unknown()).nullish(),
+  }),
   origins: z.record(z.string(), z.unknown()),
 });
 const modelsSchema = z.object({
   data: z.array(z.object({ model: nativeId, hidden: z.boolean() })).max(100),
   nextCursor: cursor,
 });
-export async function inspectProfile(transport: Transport, cwd: string) {
+export async function inspectProfile(transport: Transport, cwd: string, personal = false) {
   const { config, origins } = await transport.request(
     'config/read',
     { cwd, includeLayers: false },
@@ -43,6 +49,8 @@ export async function inspectProfile(transport: Transport, cwd: string) {
     Object.keys(origins).some((k) => /^mcp_servers\.atelier(?:\.|$)/u.test(k))
   )
     throw new Error('mcp_conflict');
+  if (personal && config.openai_base_url != null && config.openai_base_url !== '')
+    throw new Error('unsupported_profile');
   const disabled = z.object({ enabled: z.literal(false) });
   if (Object.values(config.mcp_servers ?? {}).some((server) => !disabled.safeParse(server).success))
     throw new Error('unsupported_profile');
@@ -83,7 +91,7 @@ export async function probeCodex(options: {
   });
   try {
     await handshake(transport);
-    return await inspectProfile(transport, options.cwd);
+    return await inspectProfile(transport, options.cwd, options.personal);
   } finally {
     await transport.close();
   }

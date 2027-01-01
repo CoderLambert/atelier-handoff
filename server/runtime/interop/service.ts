@@ -1,8 +1,11 @@
 /**
  * @file 组装自动发现及显式配置的原生引擎及只读能力探测。
- * @implementation 启动时分开固定 Codex 与 ACP 的配置身份，限制探测并发，仅传递公开能力，取消及关闭回收短连接，支持本机引擎配置与隔离。
- * @updated 2027-01-01T13:40:15+08:00
+ * @implementation 为各驱动绑定独立配置、超时与取消信号，按权限投影模型、技能、额度与分支。
+ * @updated 2027-01-01T16:47:00+08:00
  */
+import { textRegistry, type TextEngine } from './registry.js';
+import type { LocalAction } from '#shared/sessions/interop/local.js';
+import { identifier } from '#shared/sessions/interop/binding.js';
 import { mkdir } from 'node:fs/promises';
 import { AppError } from '#shared/errors.js';
 import { localControls, systemCli } from './local.js';
@@ -10,6 +13,7 @@ import { join, isAbsolute } from 'node:path';
 import { fingerprint } from '#server/infra/attachments/files.js';
 import { peerReader } from '#server/infra/agent/interop-channel/peer.js';
 import {
+  codexCommand,
   createAcpFactory,
   acpProfileId,
   inspectAcp,
@@ -78,9 +82,11 @@ export function createInteropRuntime(enabled: boolean, data?: string) {
           },
         }
       : undefined;
+  const registry = textRegistry(discover ? data : undefined, check);
   const controls = localControls(
     data,
     {
+      ...registry.profiles,
       ...(profile && {
         codex: {
           home: profile.env.CODEX_HOME,
@@ -101,14 +107,19 @@ export function createInteropRuntime(enabled: boolean, data?: string) {
       }),
     },
     (key, signal) =>
-      key === 'codex' ? inspect(data ?? '/', signal, false, true) : inspectCopilot(signal, true),
+      key === 'codex'
+        ? inspect(data ?? '/', signal, false, true)
+        : key === 'acp'
+          ? inspectCopilot(signal, true)
+          : inspectText(key, signal, true),
   );
-  async function check(key: 'codex' | 'acp') {
+  async function check(key: LocalAction['engine']) {
     await controls.ready;
     if (!controls.enabled(key) || !controls.present(key))
       throw new AppError('ENGINE_UNAVAILABLE', '该引擎已停用。', 409);
   }
   const factories: EngineFactories = {
+    ...registry.factories,
     ...(profile && {
       codex: async (context) => {
         await check('codex');
@@ -171,6 +182,44 @@ export function createInteropRuntime(enabled: boolean, data?: string) {
       );
     }
   }
+  async function inspectText(
+    engine: TextEngine,
+    signal: AbortSignal,
+    root: boolean,
+  ): Promise<InteropEngine> {
+    await controls.ready;
+    if (!controls.enabled(engine)) return unavailable(engine, 'disabled');
+    if (!root) return unavailable(engine, 'unsupported_scope');
+    if (!controls.present(engine)) return unavailable(engine, 'missing_cli');
+    if (pending.size >= 4) return unavailable(engine, 'busy');
+    const task = registry.probe(
+      engine,
+      AbortSignal.any([signal, shutdown.signal, AbortSignal.timeout(15000)]),
+    );
+    pending.add(task);
+    try {
+      const result = await task;
+      if (!controls.enabled(engine)) return unavailable(engine, 'disabled');
+      if (!result.available) return unavailable(engine, result.reason ?? 'engine_unavailable');
+      const models = [
+        ...new Set(result.models.filter((model) => identifier.safeParse(model).success)),
+      ];
+      if (!models.length) return unavailable(engine, 'no_models');
+      return {
+        engine,
+        models,
+        available: true,
+        approvalModes: ['readonly'],
+        nativePolicy: 'read_only',
+        tools: [],
+        capabilities: { resume: true, steer: false, approvals: false, mcp: [] },
+      };
+    } catch {
+      return unavailable(engine, 'engine_unavailable');
+    } finally {
+      pending.delete(task);
+    }
+  }
   async function inspectCopilot(signal: AbortSignal, root: boolean): Promise<InteropEngine> {
     await controls.ready;
     if (!acp || !controls.enabled('acp')) return unavailable('acp', 'disabled');
@@ -205,6 +254,44 @@ export function createInteropRuntime(enabled: boolean, data?: string) {
   return {
     factories,
     local: controls.local,
+    async command(
+      cwd: string,
+      threadId: string | null,
+      action: 'fork' | 'usage' | 'skills',
+      signal: AbortSignal,
+    ) {
+      await check('codex');
+      if (!profile || pending.size >= 6 || shutdown.signal.aborted)
+        throw new AppError('ENGINE_BUSY', '引擎正在忙，请稍后重试。', 409);
+      const task = codexCommand(
+        profile,
+        cwd,
+        threadId,
+        action,
+        AbortSignal.any([signal, shutdown.signal, AbortSignal.timeout(20000)]),
+      );
+      pending.add(task);
+      try {
+        const result = await task;
+        await check('codex');
+        signal.throwIfAborted();
+        return result;
+      } catch {
+        throw new AppError(
+          'CODEX_COMMAND_FAILED',
+          '无法执行 Codex 操作，请核对登录状态和会话。',
+          409,
+        );
+      } finally {
+        pending.delete(task);
+      }
+    },
+    inspectText,
+    profileFor(engine: LocalAction['engine']) {
+      if (engine === 'codex') return profile?.profileId;
+      if (engine === 'acp') return acp?.profileId;
+      return registry.profiles[engine]?.profileId;
+    },
     get profileId() {
       return profile?.profileId;
     },

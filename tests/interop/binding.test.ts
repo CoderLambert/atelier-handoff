@@ -1,7 +1,7 @@
 /**
  * @file 验证原生会话与委派迁移的隔离、回滚、备份恢复和重开行为。
- * @implementation 在临时数据根验证旧库升级和备份、双连接认领、消息归属及凭据隔离，用 SIGKILL 验证在途委派重启后不重派。
- * @updated 2027-01-01T02:33:13+08:00
+ * @implementation 覆盖 v39 和 v40 升级、失败回滚、线程唯一性、并发认领和中断恢复。
+ * @updated 2027-01-01T16:34:00+08:00
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -188,7 +188,9 @@ test('runtime opening a v39 database preserves a private restorable snapshot exa
     current.close();
   }
   (await Store.openRuntime(root)).close();
-  const backups = readdirSync(root).filter((f) => f.startsWith('before-v40-'));
+  const backups = readdirSync(root).filter((f) =>
+    f.startsWith('before-v' + LATEST_SCHEMA_VERSION + '-'),
+  );
   assert.equal(backups.length, 1);
   const backup = join(root, backups[0] ?? '');
   assert.equal(statSync(backup).mode & 0o077, 0);
@@ -505,6 +507,53 @@ test('an expired running delegation can be cancelled but cannot accept a late co
     assert.equal(repo.sendMessage(owner, 'b', reply), 'rejected');
     assert.ok(repo.finishDelegation(owner, { status: 'cancelled', cancelReason: 'deadline' }));
     assert.equal(repo.delegation(owner)?.resultRef, null);
+  } finally {
+    store.close();
+  }
+});
+
+test('v41 migrates owned v40 threads atomically and isolates new engine identities', (t) => {
+  const root = tempRoot(t);
+  const db = openWorkbenchDatabase(join(root, 'atelier.sqlite'));
+  const old = { ...initial('a'), engine: 'acp' as const, nativeSessionId: 'original' };
+  try {
+    db.configurePragmas();
+    for (const m of db.migrations) if (m.version <= 40) db.writeTransaction(m.apply);
+    db.repos.documents.put('projects', {
+      id: 'project',
+      name: 'Project',
+      path: root,
+      branch: '',
+      available: true,
+      createdAt: now(),
+    });
+    for (const id of ['a', 'b', 'c'])
+      db.repos.documents.put('sessions', { ...session(id), sdkSessionId: null });
+    assert.equal(db.repos.interop.createBinding(old), true);
+    const upgrade = db.migrations.find((m) => m.version === 41);
+    assert.ok(upgrade);
+    assert.throws(
+      () =>
+        db.writeTransaction(() => {
+          upgrade.apply();
+          assert.equal(db.readUserVersion(), 41);
+          throw new Error('interrupted');
+        }),
+      /interrupted/,
+    );
+    assert.equal(db.readUserVersion(), 40);
+    assert.deepEqual(db.repos.interop.binding('a'), old);
+  } finally {
+    db.db.close();
+  }
+  assert.ok(RUNTIME_MIGRATIONS.includes('server/db/migrations/0041-local-engines.sql'));
+  const store = new Store(root);
+  try {
+    assert.deepEqual(store.interop.binding('a'), old);
+    assert.equal(store.interop.createBinding({ ...old, sessionId: 'b' }), false);
+    assert.equal(store.interop.createBinding({ ...old, sessionId: 'b', engine: 'opencode' }), true);
+    assert.equal(store.interop.createBinding({ ...old, sessionId: 'c', engine: 'pi' }), true);
+    store.assertForeignKeyIntegrity();
   } finally {
     store.close();
   }
