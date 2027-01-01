@@ -2,7 +2,7 @@
 /**
  * @file 构建 Linux x64 应用发布包（薄 CLI 编排入口）。
  * @implementation 编排 Linux 运行时装配与依赖闭包验证，纳入 ACP、Codex TOML、图片尺寸识别和共享异步工具依赖，生成清单并原子发布。
- * @updated 2027-01-01T13:44:46+08:00
+ * @updated 2027-01-01T16:33:08+08:00
  */
 // Linux x64/glibc only: build the production frontend, then run with tsx.
 // Uses installed runtimes; no dependency installs, root, or git.
@@ -78,6 +78,8 @@ const runtimeRoots = [
   '@ai-sdk/openai',
   '@anthropic-ai/claude-agent-sdk',
   '@anthropic-ai/sdk',
+  '@babel/parser',
+  '@babel/types',
   // The runtime validates generative-UI catalogs through the react-free
   // @json-render/react/schema subpath; closure() skips its React peer.
   '@json-render/core',
@@ -98,6 +100,7 @@ const runtimeRoots = [
   'mammoth',
   'markdown-it',
   'p-catch-if',
+  'parse5',
   'pdfjs-dist',
   'playwright-core',
   'smol-toml',
