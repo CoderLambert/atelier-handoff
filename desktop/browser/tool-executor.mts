@@ -1,11 +1,12 @@
 /**
  * @file 执行桌面原生浏览器的各类工具调用、CDP 挂载、弹窗竞态与导航稳定等待。
- * @implementation 按工具类型分派导航、快照、截图及键鼠交互，在离屏标签导航与交互全周期保持底层挂载以驱动合成帧与 rAF 状态切换。
- * @updated 2026-12-28T09:45:00Z
+ * @implementation 分派导航、观察及键鼠交互，管理离屏渲染、Gemini 历史预热和弹窗。
+ * @updated 2027-01-01T21:19:03+08:00
  */
 import type { BrowserWindow, WebContents, WebContentsView } from 'electron';
 import { isDesktopBrowserReadOnlyTool, type DesktopBrowserCall } from '#shared/desktop/browser.js';
 import { tryParseUrl } from '#shared/security/url-guard.js';
+import { sleepAbortable } from '#shared/utils/async.js';
 import {
   executeCdpClick,
   executeCdpFillForm,
@@ -18,12 +19,21 @@ import {
   executeCdpWaitFor,
   formatPendingDialogNotice,
   parseJavascriptDialogOpening,
-  snapshotAccessibilityTree,
   type BrowserRefTarget,
   type CdpExpectedInputHooks,
   type PendingBrowserDialog,
 } from './cdp-driver.mjs';
+import { settleAfterAction } from './cdp-driver/page-helpers.mjs';
+import { guardGeminiControl } from './gemini/control.mjs';
+import { assertGeminiOrigin, geminiDialogObservation } from './gemini/observation.mjs';
+import {
+  geminiRestoreBudgetMs,
+  isGeminiRestoreThread,
+  warmGeminiRestore,
+} from './gemini/restore.mjs';
+import { clickGeminiSendButton } from './gemini/send.mjs';
 import type { BrowserOperationContext } from './operation-lifecycle.mjs';
+import { snapshotCurrentPage } from './snapshot-page.mjs';
 
 export interface ExecutableBrowserTab extends CdpExpectedInputHooks {
   readonly id: string;
@@ -82,54 +92,6 @@ async function ensureCdp(
   if (!tab.pageEnabled) {
     await send('Page.enable');
     tab.pageEnabled = true;
-  }
-}
-
-async function settleAfterAction(
-  wc: WebContents,
-  signal: AbortSignal,
-  waitForNative: <V>(pending: Promise<V>) => Promise<V>,
-  dialogOpened: Promise<PendingBrowserDialog>,
-): Promise<PendingBrowserDialog | undefined> {
-  let navStarted = false;
-  const onNav = (_event: unknown, _url: string, isInPlace: boolean, isMainFrame: boolean) => {
-    if (isMainFrame && !isInPlace) navStarted = true;
-  };
-  wc.on('did-start-navigation', onNav);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let onAbort: (() => void) | undefined;
-  const shortWait = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), 150);
-    onAbort = () => {
-      if (timer) clearTimeout(timer);
-      resolve(undefined);
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-  let maybeDialog: PendingBrowserDialog | undefined;
-  try {
-    maybeDialog = await Promise.race([shortWait, dialogOpened]);
-  } finally {
-    if (timer) clearTimeout(timer);
-    if (onAbort) signal.removeEventListener('abort', onAbort);
-    wc.removeListener('did-start-navigation', onNav);
-  }
-  if (maybeDialog) return maybeDialog;
-  if (!navStarted || signal.aborted || !wc.isLoadingMainFrame()) return undefined;
-
-  let done = () => {};
-  const settled = new Promise<undefined>((resolve) => {
-    done = () => resolve(undefined);
-    wc.once('did-finish-load', done);
-    wc.once('did-fail-load', done);
-    wc.once('did-stop-loading', done);
-  });
-  try {
-    return await Promise.race([waitForNative(settled), dialogOpened]);
-  } finally {
-    wc.removeListener('did-finish-load', done);
-    wc.removeListener('did-fail-load', done);
-    wc.removeListener('did-stop-loading', done);
   }
 }
 
@@ -207,21 +169,6 @@ async function navigateWithWaitUntil(
   }
 }
 
-function waitAbortableFrame(ms: number, signal: AbortSignal): Promise<void> {
-  if (ms <= 0 || signal.aborted) return Promise.resolve();
-  return new Promise<void>((resolve) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
 async function withAttachedTabView<T>(
   tab: BrowserToolExecutorDeps['tab'],
   isVisible: () => boolean,
@@ -232,14 +179,16 @@ async function withAttachedTabView<T>(
   const detached =
     Boolean(contentView && Array.isArray(contentView.children)) &&
     !contentView.children.includes(tab.view);
-  if (detached) {
-    const bounds = tab.view.getBounds();
-    if (bounds.width < 1 || bounds.height < 1)
-      tab.view.setBounds({ x: 0, y: 0, width: 960, height: 640 });
-    contentView.addChildView(tab.view, 0);
-    await waitAbortableFrame(34, signal);
-  }
+  signal.throwIfAborted();
   try {
+    if (detached) {
+      const bounds = tab.view.getBounds();
+      if (bounds.width < 1 || bounds.height < 1)
+        tab.view.setBounds({ x: 0, y: 0, width: 960, height: 640 });
+      contentView.addChildView(tab.view, 0);
+      await sleepAbortable(34, signal);
+      signal.throwIfAborted();
+    }
     return await work();
   } finally {
     if (
@@ -259,8 +208,9 @@ export async function executeBrowserTool(
   const { signal, waitForNative, markInputDispatched } = context;
   const { allowedOrigins } = request;
   const cdp = wc.debugger;
+  const geminiSnapshot = request.name === 'browser_snapshot' && request.args.geminiTask;
 
-  if (tab.pendingDialog && request.name !== 'browser_handle_dialog') {
+  if (tab.pendingDialog && request.name !== 'browser_handle_dialog' && !geminiSnapshot) {
     return { text: formatPendingDialogNotice(tab.pendingDialog, false) };
   }
 
@@ -301,6 +251,17 @@ export async function executeBrowserTool(
     return Promise.race([guardedWork, guardedDialog]);
   };
 
+  const snapshot = (args?: Extract<DesktopBrowserCall, { name: 'browser_snapshot' }>['args']) =>
+    snapshotCurrentPage({
+      wc,
+      send,
+      refs: tab.refs,
+      revision: nextRevision(),
+      args,
+      assertTabOwned: assertOwned,
+      signal,
+    });
+
   const withOptionalSnapshot = async (
     text: string,
     includeSnapshot?: boolean,
@@ -309,14 +270,7 @@ export async function executeBrowserTool(
     const currentUrl = wc.getURL();
     if (!currentUrl || currentUrl === 'about:blank') return { text };
     await ensureCdp(tab, wc, send);
-    const snap = await snapshotAccessibilityTree({
-      send,
-      refs: tab.refs,
-      revision: nextRevision(),
-      url: currentUrl,
-      title: wc.getTitle(),
-      assertTabOwned: assertOwned,
-    });
+    const snap = await snapshot();
     return { text: `${text}\n\n${snap.text}` };
   };
 
@@ -324,16 +278,36 @@ export async function executeBrowserTool(
     const destination = siteUrl(request.args.url);
     if (allowedOrigins && !allowedOrigins.includes(new URL(destination).origin))
       throw new Error('站点未在项目的浏览器授权范围内。');
-    const dialog = await withAttachedTabView(tab, isVisible, signal, () =>
-      navigateWithWaitUntil(
+    const { activate, waitUntil, geminiRestore } = request.args;
+    const restore = geminiRestore && activate === false && isGeminiRestoreThread(destination);
+    const dialog = await withAttachedTabView(tab, isVisible, signal, async () => {
+      const deadline = performance.now() + geminiRestoreBudgetMs;
+      const navigationDialog = await navigateWithWaitUntil(
         wc,
         destination,
-        request.args.waitUntil ?? 'domcontentloaded',
+        waitUntil ?? 'domcontentloaded',
         signal,
         waitForNative,
         dialogOpened,
-      ),
-    );
+      );
+      if (!restore || navigationDialog) return navigationDialog;
+      if (tab.pendingDialog) return tab.pendingDialog;
+      await warmGeminiRestore({
+        wc,
+        url: destination,
+        deadline,
+        signal,
+        dialogOpened,
+        send,
+        ensureCdp: (boundedSend) => ensureCdp(tab, wc, boundedSend),
+        assertOwned,
+      });
+      return tab.pendingDialog;
+    });
+    if (dialog && restore) {
+      signal.throwIfAborted();
+      return { text: `tabId: ${tab.id}\ngemini-restore: approval` };
+    }
     if (dialog) return { text: `tabId: ${tab.id}\n${formatPendingDialogNotice(dialog, true)}` };
     signal.throwIfAborted();
     assertOwned();
@@ -374,6 +348,11 @@ export async function executeBrowserTool(
   const parsedCurrentUrl = tryParseUrl(url);
   if (allowedOrigins && (!parsedCurrentUrl || !allowedOrigins.includes(parsedCurrentUrl.origin)))
     throw new Error('当前页面未在项目的浏览器授权范围内。');
+  if (geminiSnapshot) {
+    tab.refs.clear();
+    assertGeminiOrigin(url);
+    if (tab.pendingDialog) return geminiDialogObservation(url);
+  }
 
   if (request.name === 'browser_handle_dialog') {
     if (!tab.pendingDialog) return { text: '当前没有打开的浏览器弹窗。' };
@@ -447,26 +426,27 @@ export async function executeBrowserTool(
   }
 
   if (request.name === 'browser_snapshot') {
-    return snapshotAccessibilityTree({
-      send,
-      refs: tab.refs,
-      revision: nextRevision(),
-      url: wc.getURL(),
-      title: wc.getTitle(),
-      rootRef: request.args.rootRef,
-      maxNodes: request.args.maxNodes,
-      find: request.args.find,
-      assertTabOwned: assertOwned,
-    });
+    const observed = geminiSnapshot
+      ? await withAttachedTabView(tab, isVisible, signal, () => snapshot(request.args))
+      : await snapshot(request.args);
+    if (geminiSnapshot && tab.pendingDialog) {
+      tab.refs.clear();
+      return geminiDialogObservation(wc.getURL());
+    }
+    return observed;
   }
 
-  const cdpSession = {
-    refs: tab.refs,
-    hooks: tab,
-    send,
-    zoomFactor: () => wc.getZoomFactor(),
-    platform: process.platform,
-  };
+  const cdpSession = guardGeminiControl(
+    request,
+    {
+      refs: tab.refs,
+      hooks: tab,
+      send,
+      zoomFactor: () => wc.getZoomFactor(),
+      platform: process.platform,
+    },
+    () => wc.getURL(),
+  );
 
   if (request.name === 'browser_scroll') {
     await withAttachedTabView(tab, isVisible, signal, () =>
@@ -527,10 +507,21 @@ export async function executeBrowserTool(
         );
         return `已选中选项：${selected.selectedLabel}（${selected.selectedValue}）。`;
       }
-      await executeCdpClick(cdpSession, request.args.target ?? request.args.ref, {
-        doubleClick: request.args.doubleClick,
-        button: request.args.button,
-      });
+      const clickRef = request.args.target ?? request.args.ref;
+      const target = tab.refs.get(clickRef ?? '');
+      if (target?.gemini?.control === 'sendRef') {
+        await clickGeminiSendButton(
+          cdpSession.send,
+          () => wc.getURL(),
+          target,
+          markInputDispatched,
+        );
+      } else {
+        await executeCdpClick(cdpSession, clickRef, {
+          doubleClick: request.args.doubleClick,
+          button: request.args.button,
+        });
+      }
       return '已点击目标元素。';
     })();
 

@@ -1,8 +1,10 @@
 /**
  * @file 编排单个云端 Web 会话的标签打开、模式切换、语义输入与预填/自动发送流程。
  * @implementation 校验写操作源白名单与登录墙，执行任务模式切换诊断透出、输入框去重注入与陈旧引用自愈，支持预填与自动发送及会话 URL 捕获。
- * @updated 2026-12-28T09:45:00Z
+ * @updated 2027-01-01T22:00:00+08:00
  */
+import { observeGemini, geminiFailureReason, submitGeminiPrompt } from './gemini-submission.js';
+import { launchGeminiTask } from './gemini-legacy-launch.js';
 import { ensureTaskModeActive } from './mode-switcher.js';
 import { isOriginAllowed } from './providers.js';
 import {
@@ -40,6 +42,10 @@ export async function launchCloudSession(
     pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
     signal,
   } = request;
+
+  if (provider.id === 'gemini-web' && sessionKind === 'task' && mode === 'auto-send') {
+    return launchGeminiTask(request, driver);
+  }
 
   const entryUrl = request.entryUrl ?? provider.entryUrl;
   if (!isOriginAllowed(entryUrl, provider.writeOrigins)) {
@@ -88,6 +94,66 @@ export async function launchCloudSession(
       promptText,
       message: `检测到 ${provider.displayName} 登录或验证页，请先在内置浏览器中完成人工接管。`,
     };
+  }
+
+  if (provider.id === 'gemini-web' && sessionKind === 'task' && mode === 'prefill') {
+    const typedSignal = signal ?? AbortSignal.timeout(40_000);
+    let firstObservation: Awaited<ReturnType<typeof observeGemini>> | undefined;
+    try {
+      firstObservation = await observeGemini({ driver, tabId, signal: typedSignal });
+    } catch (error) {
+      // Older browser drivers exposed only the generic AX snapshot.
+      const reason = geminiFailureReason(error);
+      if (reason !== 'unsupported_observation') {
+        signal?.throwIfAborted();
+        return {
+          branchName,
+          providerId: provider.id,
+          tabId,
+          promptText,
+          status: reason === 'auth' ? 'needs_human_auth' : 'fallback_clipboard',
+          message: 'Gemini 网页需要人工核对，提示词可复制。',
+        };
+      }
+    }
+    if (firstObservation) {
+      try {
+        await submitGeminiPrompt({
+          driver,
+          tabId,
+          signal: typedSignal,
+          mode: 'task',
+          promptText,
+          expectedUrl: entryUrl,
+          attempts: request.maxInputAttempts,
+          pollMs: pollIntervalMs,
+          prefillOnly: true,
+          firstObservation,
+          beforeClick: () => undefined,
+        });
+        return {
+          branchName,
+          providerId: provider.id,
+          tabId,
+          currentUrl: landedUrl,
+          promptText,
+          status: 'prefilled',
+          message: '已在 Gemini 任务模式预填提示词，可核对后手动发送。',
+        };
+      } catch (error) {
+        signal?.throwIfAborted();
+        const status =
+          geminiFailureReason(error) === 'auth' ? 'needs_human_auth' : 'fallback_clipboard';
+        return {
+          branchName,
+          providerId: provider.id,
+          tabId,
+          promptText,
+          status,
+          message: '请核对 Gemini 网页状态，提示词可复制。',
+        };
+      }
+    }
   }
 
   let taskModeSwitched = false;

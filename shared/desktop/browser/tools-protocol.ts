@@ -1,7 +1,7 @@
 /**
  * @file 定义桌面浏览器 Agent 工具调用协议、参数校验与分操作时限。
- * @implementation 声明 desktopBrowserArgs（含 find.exact 精确匹配选项）、call/cancel/dispose/policy/result Schema 与读写/输入工具分类。
- * @updated 2026-12-28T09:45:00Z
+ * @implementation 声明包含定向查找、Gemini 固定字段观察与原线程恢复提示的工具参数，以及桌面浏览器调用和响应 Schema。
+ * @updated 2027-01-02T00:08:15+08:00
  */
 import { z } from 'zod';
 import {
@@ -45,6 +45,18 @@ const snapshotFindSchema = z
 
 export type DesktopBrowserSnapshotFind = z.infer<typeof snapshotFindSchema>;
 
+export const desktopBrowserAccessibilitySnapshotSchema = z
+  .strictObject({
+    rootRef: reference.optional(),
+    maxNodes: z.int().min(10).max(600).optional(),
+    find: snapshotFindSchema
+      .optional()
+      .describe(
+        'Search all controls in the page instead of printing the tree. Do not combine with rootRef.',
+      ),
+  })
+  .refine(({ rootRef, find }) => !(rootRef && find), '定向查找不能与子树引用同时使用。');
+
 const targetSchema = z.strictObject({
   target: reference.optional(),
   ref: reference.optional(),
@@ -58,6 +70,8 @@ export const desktopBrowserArgs = {
     url: desktopBrowserUrlSchema,
     waitUntil: z.enum(['domcontentloaded', 'load']).optional(),
     activate: z.boolean().optional(),
+    geminiRestore: z.literal(true).optional(),
+    geminiStartupRecovery: z.literal(true).optional(),
   }),
   browser_navigate: z.strictObject({
     url: desktopBrowserUrlSchema,
@@ -68,17 +82,15 @@ export const desktopBrowserArgs = {
     action: z.enum(['back', 'forward', 'reload']),
     includeSnapshot: z.boolean().optional(),
   }),
-  browser_snapshot: z
-    .strictObject({
-      rootRef: reference.optional(),
-      maxNodes: z.int().min(10).max(600).optional(),
-      find: snapshotFindSchema
-        .optional()
-        .describe(
-          'Search all controls in the page instead of printing the tree. Do not combine with rootRef.',
-        ),
+  browser_snapshot: desktopBrowserAccessibilitySnapshotSchema
+    .safeExtend({
+      geminiTask: z.literal(true).optional(),
     })
-    .refine(({ rootRef, find }) => !(rootRef && find), '定向查找不能与子树引用同时使用。'),
+    .refine(
+      ({ geminiTask, rootRef, find, maxNodes }) =>
+        !geminiTask || (rootRef === undefined && find === undefined && maxNodes === undefined),
+      'Gemini 固定字段观察不能与通用快照参数同时使用。',
+    ),
   browser_take_screenshot: z.strictObject({
     type: z.literal('png').optional(),
     filename: z.string().max(512).optional(),

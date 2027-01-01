@@ -1,7 +1,7 @@
 /**
  * @file 分支编排设计文档变更规划与增量派发模块。
  * @implementation 封装 planDesignDocDiff（计算受影响分支任务）与 dispatchDesignDocDelta（向云端会话追问或向本地任务追加增量变更说明）。
- * @updated 2026-12-26T00:44:00-08:00
+ * @updated 2027-01-01T22:00:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -18,6 +18,7 @@ import {
   cloudSessionProviders,
   type CloudSessionBrowserDriver,
 } from '#server/modules/cloud-sessions/index.js';
+import type { createCloudFollowUpOps } from '../cloud/follow-up.js';
 import { sendCloudFollowUpPrompt } from '../cloud/remote-actions.js';
 import type { createCloudSessionWatcher } from '../cloud/watcher.js';
 import { computeDesignDocDiffPlan } from './diff.js';
@@ -29,6 +30,7 @@ export interface DesignDocDeltaOpsDeps {
   readonly requireProjectRoot: (projectId: string) => string;
   readonly requireWave: (projectId: string, waveId: string) => OrchestrationWave;
   readonly buildWaveDetail: (wave: OrchestrationWave) => BranchWaveDetail;
+  readonly sendTaskFollowUp: ReturnType<typeof createCloudFollowUpOps>['sendTaskFollowUp'];
   readonly createDriver: (options: {
     projectId: string;
     runId: string;
@@ -101,6 +103,35 @@ export function createDesignDocDeltaOps(deps: DesignDocDeltaOpsDeps) {
 
       const cloudBinding = task.executor === 'cloud-web' ? task.cloudBinding : undefined;
       const tabId = cloudBinding?.tabId;
+      if (
+        cloudBinding?.providerId === 'gemini-web' &&
+        cloudBinding.sessionKind === 'task' &&
+        (tabId || cloudBinding.sessionUrl || cloudBinding.submissionUnconfirmed)
+      ) {
+        try {
+          const { status, turnCount, maxTurns } = await deps.sendTaskFollowUp(
+            projectId,
+            wave.id,
+            task.id,
+            { promptText: item.promptText },
+            signal,
+            extendMaxTurns,
+          );
+          results.push({ taskId: task.id, ok: true, status, turnCount, maxTurns });
+        } catch (error) {
+          if (signal?.aborted) throw error;
+          const current = deps.repo.getTask(wave.id, task.id) ?? task;
+          results.push({
+            taskId: task.id,
+            ok: false,
+            status: current.status,
+            turnCount: current.cloudBinding?.turnCount,
+            maxTurns: current.cloudBinding?.maxTurns,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+        continue;
+      }
       if (cloudBinding && tabId) {
         const binding = cloudBinding;
         if (deps.inFlightLaunch.has(task.id)) {

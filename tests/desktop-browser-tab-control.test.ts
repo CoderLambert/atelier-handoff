@@ -1,7 +1,7 @@
 /**
  * @file 验证原生浏览器按 tabId 隔离控制锁、后台离屏非零视口与不抢焦点建标签行为。
- * @implementation 通过向 createBrowserControllerCore 注入轻量桌面运行时替身，端到端覆盖单标签接管、并发后台工具执行、仅中止目标标签操作、下载链接标题按 tabId 判定、向后兼容缺省 tabId、初始离屏尺寸与关闭清理。
- * @updated 2026-12-28T09:05:00Z
+ * @implementation 通过轻量桌面运行时替身覆盖单标签接管、离屏布局、后台工具与受控导航。
+ * @updated 2027-01-02T00:08:39+08:00
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
@@ -40,6 +40,7 @@ function createFakeDesktopHarness() {
   const viewRecords: FakeViewRecord[] = [];
   const ipcHandlers = new Map<string, (event: unknown, value: unknown) => Promise<unknown>>();
   const ipcListeners = new Map<string, (event: unknown, value: unknown) => void>();
+  let nextRedirect: { url: string; mainFrame: boolean; onBlocked?: () => void } | undefined;
   let resolveDownloadOrigin:
     | ((contents: unknown, url: string) => { projectId: string } | undefined)
     | undefined;
@@ -92,6 +93,25 @@ function createFakeDesktopHarness() {
         },
         loadURL: async (url: string) => {
           record.url = url;
+          if (nextRedirect) {
+            const redirect = nextRedirect;
+            nextRedirect = undefined;
+            let blocked = false;
+            const event = {
+              isMainFrame: redirect.mainFrame,
+              preventDefault: () => {
+                blocked = true;
+              },
+            };
+            for (const fn of [...(listeners.get('will-redirect') ?? [])]) {
+              fn(event, redirect.url, false, redirect.mainFrame);
+            }
+            if (blocked) {
+              redirect.onBlocked?.();
+              throw new Error(`fixture blocked navigation to ${redirect.url}`);
+            }
+            record.url = redirect.url;
+          }
           for (const fn of [...(listeners.get('dom-ready') ?? [])]) fn();
         },
         stop: () => {},
@@ -267,6 +287,9 @@ function createFakeDesktopHarness() {
     lastState,
     viewRecords,
     children,
+    redirectNextLoad(url: string, mainFrame = true, onBlocked?: () => void) {
+      nextRedirect = { url, mainFrame, onBlocked };
+    },
     resolveDownloadOrigin: (contents: unknown, url: string) =>
       resolveDownloadOrigin?.(contents, url),
   };
@@ -306,6 +329,71 @@ describe('desktop browser protocol tabId control schemas', () => {
 });
 
 describe('createBrowserControllerCore tabId-scoped control lock & offscreen bounds', () => {
+  test('reports only blocked main-frame Gemini verification redirects and does not carry the signal into later navigations', async (t) => {
+    const harness = createFakeDesktopHarness();
+    t.after(() => {
+      harness.unbind();
+      harness.controller.reset();
+    });
+    const gemini = 'https://gemini.google.com';
+    const google = 'https://www.google.com';
+    const challenge = `${google}/sorry/index?continue=private-token`;
+    const id = '00000000-0000-4000-8000-000000000116';
+    const header = {
+      type: 'desktop-browser-call',
+      protocolVersion: desktopBrowserProtocolVersion,
+      id,
+      projectId,
+      runId,
+    } as const;
+    const open = (url: string, allowedOrigins?: string[]) =>
+      harness.controller.runTool({
+        ...header,
+        name: 'browser_open_tab',
+        args: { url, activate: false },
+        allowedOrigins,
+      });
+
+    harness.redirectNextLoad(challenge);
+    await assert.rejects(open(`${gemini}/app`, [gemini]), {
+      message: 'GEMINI_VERIFICATION_REQUIRED',
+    });
+    assert.equal(harness.viewRecords[0]?.url, `${gemini}/app`);
+    const tabId = harness.lastState().agentTabId;
+    assert.ok(tabId);
+    const navigate = () =>
+      harness.controller.runTool({
+        ...header,
+        name: 'browser_navigate',
+        args: { url: `${gemini}/app` },
+        tabId,
+        allowedOrigins: [gemini],
+      });
+    harness.redirectNextLoad(`${google}/ordinary`);
+    await assert.rejects(navigate(), /fixture blocked navigation/);
+    assert.match((await navigate()).text ?? '', /已打开/);
+
+    for (const [destination, mainFrame] of [
+      [challenge, false],
+      ['https://www.google.com.example/sorry/index', true],
+      ['http://www.google.com/sorry/index', true],
+      ['https://www.google.com/sorry-fake/index', true],
+    ] as const) {
+      harness.redirectNextLoad(destination, mainFrame);
+      await assert.rejects(open(`${gemini}/app`, [gemini]), /fixture blocked navigation/);
+    }
+    harness.redirectNextLoad(challenge);
+    await assert.rejects(
+      open('https://example.test/start', [gemini, 'https://example.test']),
+      /fixture blocked navigation/,
+    );
+    harness.redirectNextLoad(challenge);
+    assert.match((await open(`${gemini}/app`, [gemini, google])).text ?? '', /已打开/);
+
+    harness.redirectNextLoad(challenge, true, () => harness.controller.cancel(id));
+    await assert.rejects(open(`${gemini}/app`, [gemini]), /网页操作已取消/);
+  });
+
   test('presets non-zero 1280x800 offscreen bounds and disables background throttling on createTab', async () => {
     const harness = createFakeDesktopHarness();
     try {
@@ -723,4 +811,36 @@ describe('createBrowserControllerCore tabId-scoped control lock & offscreen boun
       harness.controller.reset();
     }
   });
+});
+
+test('Gemini startup recovery checks the original project, account and control before opening', async () => {
+  const h = createFakeDesktopHarness();
+  const url = 'https://gemini.google.com/u/1/app';
+  const open = (target: string, source?: string) =>
+    h.controller.runTool({
+      type: 'desktop-browser-call',
+      protocolVersion: desktopBrowserProtocolVersion,
+      projectId,
+      runId,
+      id: '00000000-0000-4000-8000-000000000231',
+      name: 'browser_open_tab',
+      tabId: source,
+      args: { url: target, ...(source ? { geminiStartupRecovery: true as const } : {}) },
+    });
+  try {
+    await open(url);
+    const id = h.lastState().tabs[0]?.id;
+    assert.ok(id);
+    await assert.rejects(open('https://gemini.google.com/app', id), /页面已变化/);
+    await assert.rejects(open(url, projectId), /不属于/);
+    await h.command({ projectId, action: 'take' });
+    await assert.rejects(open(url, id), /用户控制/);
+    assert.equal(h.viewRecords.length, 1);
+    await h.command({ projectId, action: 'release' });
+    await open(url, id);
+    assert.equal(h.viewRecords.length, 2);
+  } finally {
+    h.unbind();
+    h.controller.reset();
+  }
 });

@@ -1,7 +1,7 @@
 /**
  * @file 定义云端 Web 会话启动、浏览器驱动调用与输入框检测共享类型。
  * @implementation 供 snapshot-parser、mode-switcher、launch-single、launch-batch 与外部编排模块共享强类型契约。
- * @updated 2026-12-28T09:45:00Z
+ * @updated 2027-01-01T22:00:00+08:00
  */
 import type {
   DesktopBrowserSnapshotFind,
@@ -57,6 +57,7 @@ export interface LaunchCloudSessionRequest {
   readonly sessionKind?: CloudSessionKind;
   readonly mode?: CloudSessionLaunchMode;
   readonly activate?: boolean;
+  readonly onGeminiSubmitting?: (tabId: string, checkpoint: GeminiSubmissionCheckpoint) => void;
   readonly maxInputAttempts?: number;
   readonly maxSessionUrlAttempts?: number;
   readonly pollIntervalMs?: number;
@@ -69,6 +70,7 @@ export interface LaunchCloudSessionResult {
   readonly status: CloudSessionLaunchStatus;
   readonly tabId?: string;
   readonly currentUrl?: string;
+  readonly submissionUnconfirmed?: true;
   readonly sessionUrl?: string;
   readonly promptText: string;
   readonly message: string;
@@ -85,4 +87,12 @@ export type EditablePromptState = 'already_present' | 'empty' | 'has_other_text'
 export interface EditablePromptInspection {
   readonly state: EditablePromptState;
   readonly refreshedRef?: string;
+}
+
+export interface GeminiSubmissionCheckpoint {
+  readonly expectedUrl: string;
+  readonly mode: 'task' | 'chat';
+  readonly promptText: string;
+  readonly userCount: number;
+  readonly replyCount: number;
 }
