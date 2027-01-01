@@ -10,6 +10,11 @@
 - [ATELIER-97～100](http://127.0.0.1:8091/atelier/browse/ATELIER-97/) 已完成单次只读通道、引擎选择、LSP 证据和受控终端写入的分层验证。
 - [ATELIER-101～108](http://127.0.0.1:8091/atelier/browse/ATELIER-107/) 已接通原生引擎、协作和编辑器入口。Linux x64 安装件通过隔离验收，模型响应来自本机回环。参见[启用步骤](../../../docs/guides/agent-interop.md)、[验收范围与全仓差集](../../../docs/evidence/agent-interop/acceptance/runtime.md)。
 
+## 待实施 · 多会话工作台（ATELIER-76）
+
+- [规格与认领分工](../../../docs/workbench-session-grid.md) · [离线原型](../../../prototype/atelier-session-grid.html)：默认一个主会话 + 右侧 Git，按需切换六种布局及自由拆分。产品尚未接入。
+- 首批可独立认领 ATELIER-77（布局契约）和 ATELIER-78（主会话并发）；后续 ATELIER-79～83 按前置推进。实时状态以 Plane 为准。
+
 ## 本轮交付 · 已完成
 
 本轮范围为 Linux 功能与本地安装态验收、Windows x64 和 macOS arm64 各一轮候选构建。后续功能开发优先 Linux。

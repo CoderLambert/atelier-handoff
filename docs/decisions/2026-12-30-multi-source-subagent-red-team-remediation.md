@@ -1,7 +1,7 @@
 # 多源子代理架构与红队 5 个阻断项（Blocker）修订方案
 
 - **日期**：2026-12-30
-- **状态**：Accepted（修订后可进入实施）
+- **状态**：2026-12-30 历史评审。2026-12-31 起按[现行决策](2026-12-30-dynamic-subagent-registry.md)及[实施计划](../superpowers/plans/2026-12-30-dynamic-subagent-registry.md)验收；下列模型、票据、触发与强制覆盖字段的假设不得直接作为实现指令。
 - **关联决策**：`docs/decisions/2026-12-06-unified-native-execution-and-approval.md`
 - **依赖内核**：`@anthropic-ai/claude-agent-sdk`（`sdk.d.ts` `AgentDefinition` / `Options.agents`）
 
@@ -10,6 +10,7 @@
 在主对话内通过 `Options.agents` 引用并委派扩展/自定义子代理，完全契合「单一原生内核 + 统一审批收口」路线。但在进入编码前，红队评审对照当前源码核查出 **5 个代码级 Blocker**，必须在实现前落定硬约束。
 
 概念模型收敛为**两个正交概念**，不再强行三合一：
+
 - **Advisors（专家顾问，如 `code-reviewer`）**：主会话角色/提示词视角增强，不改变顶层工具集或创建独立任务实例。
 - **Agents / Subagents（内置专员、`AgentProfiles`、`.claude/agents/*.md`）**：由统一多源目录（Catalog）汇总，经校验与降权后映射为 SDK `Options.agents`，在独立上下文中执行受控子任务。
 
@@ -22,10 +23,7 @@
 - **源码定位**：
   - `server/modules/runs/tools/hooks.ts:197-201`
     ```ts
-    if (
-      actor &&
-      !(actor.kind === 'explore' ? exploreTools : workerTools).includes(event.tool_name)
-    )
+    if (actor && !(actor.kind === 'explore' ? exploreTools : workerTools).includes(event.tool_name))
       throw new Error('子任务未获此工具权限。');
     ```
   - `server/modules/runs/sdk/tool-options.ts:175-213`：`exploreTools` / `workerTools` 硬编码仅放行 `web_search` / `web_fetch` / `read_tool_output` / `delete_file`，不包含 `snippet_*` 或任何扩展 MCP 工具。

@@ -1,13 +1,14 @@
 /**
  * @file 验证运行 MCP 工具装配、语义化外部工具名、调用边界和审批语义。
- * @implementation 核对冷启动多服务、404 隔离、回执续读和嵌套工具注册；使用实际 SDK 工具定义、内存运行状态和派发替身，检查发现与撤权、票据、参数上限、授权漂移及调用事件。
- * @updated 2026-12-31T19:42:00+08:00
+ * @implementation 核对冷启动多服务、显式关闭与代理降级后的同名工具派发、404 隔离、回执续读和嵌套工具注册；使用实际 SDK 工具定义、内存运行状态和派发替身，检查发现与撤权、票据、参数上限、授权漂移及调用事件。
+ * @updated 2026-12-31T20:41:13+08:00
  */
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import test from 'node:test';
 import { z } from 'zod';
 import type { EnabledMcp } from '../server/infra/skills/extensions.js';
+import { supportsDeferredMcpToolLoading } from '../server/modules/runs/mcp-tools/disclosure-policy.js';
 import { invokeCheckedMcp } from '../server/modules/runs/mcp-tools/checked-mcp.js';
 import { buildRunMcpTools, type RunMcpToolHost } from '../server/modules/runs/mcp-tools/index.js';
 import type { RequestedOperation } from '../server/infra/agent/permissions.js';
@@ -328,6 +329,46 @@ test('cold discovery selects the requested service among identical tools and sur
     assert.deepEqual(calls, ['alpha', 'beta']);
   }
 });
+
+for (const [reason, target, env] of [
+  [
+    'provider opt-out',
+    { protocol: 'deepseek', baseUrl: 'https://example.invalid', deferredToolLoading: false },
+    {},
+  ],
+  [
+    'environment opt-out',
+    { protocol: 'anthropic-messages', baseUrl: 'https://api.anthropic.com' },
+    { ENABLE_TOOL_SEARCH: '0' },
+  ],
+  ['unverified proxy', { protocol: 'anthropic-messages', baseUrl: 'https://proxy.invalid' }, {}],
+] as const) {
+  test(`eager MCP after ${reason} dispatches only the selected lookup and rejects stale calls`, async () => {
+    const alpha = { ...service('read'), id: 'alpha', name: 'alpha' };
+    const beta = { ...service('read'), id: 'beta', name: 'beta' };
+    const { host, extensions } = fixture(alpha);
+    extensions.set(beta.id, beta);
+    host.mcp = [alpha, beta];
+    host.claimTool = () => ({ id: 'call' });
+    const calls: string[] = [];
+    const built = buildRunMcpTools(
+      { ...host, deferredToolLoading: supportsDeferredMcpToolLoading(target, env) },
+      async (server) => {
+        calls.push(server.id);
+        return 'beta-result';
+      },
+    );
+    assert.equal(
+      built.mcpTools.some((tool) => tool.name === 'mcp_discover'),
+      false,
+    );
+    const name = 'external_1_0_beta_lookup';
+    assert.match(JSON.stringify((await invoke(built, name)).content), /beta-result/u);
+    extensions.set(beta.id, { ...beta, status: 'failed' });
+    assert.equal((await invoke(built, name)).isError, true);
+    assert.deepEqual(calls, ['beta']);
+  });
+}
 
 test('external receipt continuation follows registered page tool to the end without replaying MCP', async () => {
   const { host } = fixture(service('read'));
