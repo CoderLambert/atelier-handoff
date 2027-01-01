@@ -1,7 +1,7 @@
 /**
  * @file 组合会话消息、待处理队列、任务清单和输入界面。
- * @implementation 当前任务入口由会话顶栏承接。从会话快照协调活动运行、队列与规划操作；使用统一输入焦点信号衔接历史交互，引用提交后恢复上次编辑位置。
- * @updated 2027-01-01T02:14:35+08:00
+ * @implementation 协调消息、队列与聚焦。仅已绑定的外部会话装载探测守卫，不支持实时插话的引擎隐藏队列插入。
+ * @updated 2027-01-01T09:44:43+08:00
  */
 import {
   SessionControlSlot,
@@ -46,6 +46,7 @@ import {
 import type { ComposerMode } from './run/mode';
 import './chat.css';
 
+const ExternalComposer = lazy(() => import('./interop/external-composer'));
 const SessionExecutionDetails = lazy(() =>
   import('./run/session-execution-details').then((module) => ({
     default: module.SessionExecutionDetails,
@@ -75,6 +76,7 @@ export interface ChatProps {
   onStop: (runId: string) => void;
   onRetry: (runId: string) => void;
   onTrace: (runId: string) => void;
+  onOpenSession?: (sessionId: string) => void;
   onOpenSchedule?: (taskId: string) => void;
   onForkMessage?: (messageId: string) => void;
   onRewindMessage?: (messageId: string, expectedHeadId: string) => Promise<void>;
@@ -186,6 +188,8 @@ function SessionChat(props: ChatProps) {
   }, [dispatch, sessionId]);
 
   const directoryAvailable = Boolean(props.sideChatMode) || isDirectoryAvailable(snapshot);
+  const ActiveComposer =
+    snapshot.session.engine && snapshot.session.engine !== 'claude' ? ExternalComposer : Composer;
   const commandsEnabled = Boolean(props.desktopCommands && !props.newSession && !archived);
   const planBlocked = Boolean(
     submitting ||
@@ -408,46 +412,49 @@ function SessionChat(props: ChatProps) {
           activeRun={findActiveRun(snapshot.runs, { includeQueued: false })}
           archived={archived}
           available={directoryAvailable}
-          allowInsertion={!props.sideChatMode}
+          allowInsertion={!props.sideChatMode && snapshot.session.engine !== 'acp'}
         />
       ) : null}
       {!props.sideChatMode ? (
         <TtsMiniPlayerBar onOpenVoiceSettings={props.onOpenVoiceSettings} />
       ) : null}
-      <Composer
-        key={`composer:${snapshot.session.id}`}
-        snapshot={snapshot}
-        sideChatMode={props.sideChatMode}
-        sideChatToggle={props.sideChatToggle}
-        newSession={props.newSession}
-        draft={draft}
-        commands={commandsEnabled ? commands : undefined}
-        inputRef={inputRef}
-        editingMessage={editing}
-        draftActionError={actionError ? t(actionError, { count: messageQuoteLimit }) : ''}
-        onRemoveQuote={(id) => {
-          if (draftDisabled) return;
-          onDraftChange((previous) => ({
-            ...previous,
-            messageQuotes: previous.messageQuotes?.filter((item) => item.id !== id),
-          }));
-          setActionError(undefined);
-          focusInput();
-        }}
-        defaultModel={props.defaultModel}
-        nativeExecution={props.nativeExecution}
-        onModelChange={props.onModelChange}
-        onEffortChange={props.onEffortChange}
-        onModeChange={props.onModeChange}
-        getDraft={getDraft}
-        subscribeDraft={props.subscribeDraft}
-        onDraftChange={props.onDraftChange}
-        onSend={handleSend}
-        onStop={props.onStop}
-        stopPendingRunId={stopPendingRunId}
-        modeNotice={props.modeNotice}
-        submitting={submitting}
-      />
+      <Suspense fallback={null}>
+        <ActiveComposer
+          key={`composer:${snapshot.session.id}`}
+          snapshot={snapshot}
+          sideChatMode={props.sideChatMode}
+          sideChatToggle={props.sideChatToggle}
+          newSession={props.newSession}
+          onOpenSession={props.onOpenSession}
+          draft={draft}
+          commands={commandsEnabled ? commands : undefined}
+          inputRef={inputRef}
+          editingMessage={editing}
+          draftActionError={actionError ? t(actionError, { count: messageQuoteLimit }) : ''}
+          onRemoveQuote={(id) => {
+            if (draftDisabled) return;
+            onDraftChange((previous) => ({
+              ...previous,
+              messageQuotes: previous.messageQuotes?.filter((item) => item.id !== id),
+            }));
+            setActionError(undefined);
+            focusInput();
+          }}
+          defaultModel={props.defaultModel}
+          nativeExecution={props.nativeExecution}
+          onModelChange={props.onModelChange}
+          onEffortChange={props.onEffortChange}
+          onModeChange={props.onModeChange}
+          getDraft={getDraft}
+          subscribeDraft={props.subscribeDraft}
+          onDraftChange={props.onDraftChange}
+          onSend={handleSend}
+          onStop={props.onStop}
+          stopPendingRunId={stopPendingRunId}
+          modeNotice={props.modeNotice}
+          submitting={submitting}
+        />
+      </Suspense>
       {rewind ? (
         <RewindMessageDialog
           message={rewind.message}

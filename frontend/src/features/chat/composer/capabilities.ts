@@ -1,7 +1,7 @@
 /**
  * @file 派生会话输入器的权限模式、上下文/附件能力、可发送状态与 ComposerProps 类型。
- * @implementation 从 composer.tsx 抽离纯状态派生逻辑与属性契约，复用 selectComposerPolicy 与 message-quotes 限制。
- * @updated 2027-01-01T02:14:35+08:00
+ * @implementation 结合工作区、绑定引擎和运行状态裁剪附件、技能与实时插话。
+ * @updated 2027-01-01T09:44:43+08:00
  */
 import type { RefObject } from 'react';
 import { composerTextLimit, formatMessageText } from '@shared/sessions/message-quotes';
@@ -19,6 +19,8 @@ import { selectComposerPolicy } from './policy';
 export interface ComposerProps {
   snapshot: Snapshot;
   newSession?: boolean;
+  externalAllowed?: boolean;
+  onOpenSession?: (sessionId: string) => void;
   sideChatMode?: SideChatMode;
   sideChatToggle?: SideChatToggleProps;
   draft: Draft;
@@ -59,6 +61,7 @@ export function deriveComposerCapabilities({
   submitting: boolean;
   stopPendingRunId?: string;
 }) {
+  const external = Boolean(snapshot.session.engine && snapshot.session.engine !== 'claude');
   const discussion = sideChatMode === 'discussion';
   const readonlySideChat = Boolean(
     sideChatMode &&
@@ -76,9 +79,10 @@ export function deriveComposerCapabilities({
   const planningNow = policy.run?.livePlan?.phase === 'planning';
   const planBlockedRun = planningNext && policy.queueing;
   const planBlockedInput = planningNext && hasNonPlanInput(draft);
-  const contextAllowed = !workspaceFree && !discussion && policy.contextAllowed && !planningNext;
+  const contextAllowed =
+    !external && !workspaceFree && !discussion && policy.contextAllowed && !planningNext;
   const attachmentsAllowed =
-    !workspaceFree && !planningNext && (discussion || policy.attachmentsAllowed);
+    !external && !workspaceFree && !planningNext && (discussion || policy.attachmentsAllowed);
   const planAttachmentHint:
     | 'composer.uploadPlanRunning'
     | 'composer.uploadPlanUnavailable'
@@ -90,8 +94,11 @@ export function deriveComposerCapabilities({
       : undefined;
   const directoryAvailable = discussion || policy.directoryAvailable;
   const canPickContext = contextAllowed && directoryAvailable && !policy.archived && !submitting;
-  const insertRunId = sideChatMode || planningNow || planningNext ? undefined : policy.insertRunId;
-  const skillsDisabled = workspaceFree || discussion || policy.archived || submitting;
+  const insertRunId =
+    snapshot.session.engine === 'acp' || sideChatMode || planningNow || planningNext
+      ? undefined
+      : policy.insertRunId;
+  const skillsDisabled = external || workspaceFree || discussion || policy.archived || submitting;
   const skillMode: 'native' | 'automatic' | 'controlled' =
     mode === 'native' || mode === 'automatic' ? mode : 'controlled';
   const stopping =
@@ -104,6 +111,7 @@ export function deriveComposerCapabilities({
 
   return {
     ...policy,
+    external,
     discussion,
     readonlySideChat,
     workspaceFree,

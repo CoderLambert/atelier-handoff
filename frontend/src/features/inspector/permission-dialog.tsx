@@ -1,8 +1,9 @@
 /**
  * @file 展示工具操作内容与审批记录。
- * @implementation 消费审批复核状态，呈现操作或文件差异、子代理发起方及手动审批与自动批准来源。
- * @updated 2026-11-21T02:17:11+08:00
+ * @implementation 呈现操作或文件差异、发起方和审批来源，翻译已知引擎及协作请求并保留其他原文。
+ * @updated 2027-01-01T09:44:43+08:00
  */
+import { interopPermissionReason } from '@/i18n/interop-permission';
 import { useUiTranslation, translateError } from '@/i18n';
 import { Check, LoaderCircle, Shield, X } from 'lucide-react';
 import { Badge } from '@components/ui/badge';
@@ -106,7 +107,7 @@ export default function PermissionDialog({
               label={t('permission.reason')}
               className="sm:grid-cols-[5rem_1fr] sm:gap-x-3"
             >
-              {permission.reason || t('permission.notProvided')}
+              {interopPermissionReason(permission.reason) || t('permission.notProvided')}
             </DetailField>
             {permission.status === 'pending' ? (
               <DetailField

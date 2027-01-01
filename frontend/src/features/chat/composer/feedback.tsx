@@ -1,7 +1,7 @@
 /**
  * @file 提供输入反馈与文件选择，连接对话额度和插件扩展槽位。
- * @implementation 将运行与错误反馈置于输入框上方，并通过会话槽位渲染用量与插件。
- * @updated 2027-01-01T02:14:35+08:00
+ * @implementation 展示运行、输入与错误反馈，按引擎传递可用的快捷键说明。
+ * @updated 2027-01-01T09:44:43+08:00
  */
 import type { ComponentProps, RefObject } from 'react';
 import { SessionControlSlot } from '@components/session-controls/session-control-slot';
@@ -22,6 +22,7 @@ export function ComposerUsage(props: ComponentProps<typeof ContextUsagePopover>)
 }
 
 export function ComposerFeedback({
+  external,
   scopedId,
   dragging,
   dropAllowed,
@@ -45,6 +46,7 @@ export function ComposerFeedback({
   fileAccept,
   onFilesSelected,
 }: {
+  external: boolean;
   scopedId: (id: string) => string;
   dragging: boolean;
   dropAllowed: boolean;
@@ -97,6 +99,7 @@ export function ComposerFeedback({
         </SessionControlSlot>
       </div>
       <ComposerInputHelp
+        external={external}
         id={scopedId('input-help')}
         discussion={discussion}
         mode={mode}

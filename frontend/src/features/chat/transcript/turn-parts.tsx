@@ -1,7 +1,7 @@
 /**
  * @file 有序对话与旧历史共用的气泡、消息页脚、审批及运行结果。
- * @implementation 在本轮首条消息上下文展示记忆依据，保留消息操作、时间格式与验收回执验证。
- * @updated 2027-01-01T01:06:00+08:00
+ * @implementation 展示记忆依据、消息操作与执行回执，按当前语言标明已知引擎及协作审批原因。
+ * @updated 2027-01-01T09:44:43+08:00
  */
 import { MemoryTraceButton } from './memory-trace';
 import { useMemo } from 'react';
@@ -9,6 +9,7 @@ import { Activity, File, FileCode2, Folder, RotateCcw, Shield } from 'lucide-rea
 import type { Message, Permission, Run, ToolCall } from '@shared/types';
 import { acceptanceReceipt } from '@shared/run/acceptance';
 import { looksLikeFileReference } from '@/app/workspace/composer-insert';
+import { interopPermissionReason } from '@/i18n/interop-permission';
 import { useUiTranslation } from '@/i18n';
 import { Button } from '@components/ui/button';
 import { AdvisorSnapshotPill } from '@features/advisors';
@@ -338,7 +339,7 @@ export function ChatApproval({
           <p className="chat-approval-target">{permission.path || permission.command}</p>
         ) : null}
         {pending && permission.reason ? (
-          <p className="chat-approval-reason">{permission.reason}</p>
+          <p className="chat-approval-reason">{interopPermissionReason(permission.reason)}</p>
         ) : null}
       </div>
       <Button

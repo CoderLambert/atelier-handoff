@@ -1,10 +1,11 @@
 /**
  * @file 初始化离线界面翻译。
- * @implementation 从双语目录构建 i18next 类型化资源，由各进程独立消费。
- * @updated 2026-12-07T07:24:00-06:00
+ * @implementation 从双语目录构建 i18next 类型化资源，注册引擎与协作命名空间。
+ * @updated 2027-01-01T09:44:43+08:00
  */
 import i18next from 'i18next';
 import { browser } from './catalogs/browser.js';
+import { interop } from './catalogs/interop/selector.js';
 import { chat } from './catalogs/chat.js';
 import { common } from './catalogs/common.js';
 import { desktop } from './catalogs/desktop.js';
@@ -24,6 +25,7 @@ export const catalogs = {
   common,
   workbench,
   chat,
+  interop,
   inspector,
   extensions,
   desktop,

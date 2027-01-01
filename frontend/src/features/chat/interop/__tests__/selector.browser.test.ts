@@ -1,0 +1,341 @@
+/**
+ * @file 在隔离浏览器验证引擎选择与跨会话委派。
+ * @implementation 使用真实会话与新建草稿入口，回环 HTTP 替身复用 IA13 样本并模拟协作、审批和流式更新。
+ * @updated 2027-01-01T09:46:18+08:00
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test } from '#e2e/component-fixtures.js';
+import { REPO_ROOT } from '#e2e/drivers/env.js';
+import { interopEnginesSchema } from '@shared/sessions/interop/http';
+import { readResolvedCss } from '@/test-utils/read-resolved-css';
+
+const entryCode = `
+ import React,{useState} from 'react';
+ import {createRoot} from 'react-dom/client';
+ import {Provider} from 'react-redux';
+ import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+ import {createMemoryHistory,createRootRoute,createRouter,RouterProvider} from '@tanstack/react-router';
+ import {TooltipProvider} from '@components/ui/tooltip';
+ import {store} from '@/app/store';
+ import {uiI18n} from '@/i18n';
+ import SessionChat from '@/app/session/chat';
+ import NewSessionChat from '@/app/session/new-chat';
+ import {useSessionSnapshot} from '@/use-query/sessions/use-session-snapshot';
+ import {sessionKeys} from '@/use-query/sessions/keys';
+ const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+ function Fixture(){
+  const [id,select]=useState('');
+  const {data}=useSessionSnapshot(id||undefined);
+  const [error,setError]=useState('');
+  const refresh=()=>client.invalidateQueries({queryKey:sessionKeys.snapshot(id)});
+  window.fixture={select,refresh,english:()=>uiI18n.changeLanguage('en')};
+  const common={defaultModel:'claude-sonnet-4-5',onError:setError,nativeExecution:true};
+  return <>{error&&<output>{error}</output>}{!id?<NewSessionChat {...common} project={{id:'p',name:'fixture',available:true,path:'/fixture',branch:'',createdAt:''}} onSent={async(_,next)=>select(next)}/>:data&&<SessionChat key={id} {...common} snapshot={data} onSent={refresh} onOpenSession={select}/>}</>
+ }
+ const router=createRouter({routeTree:createRootRoute({component:Fixture}),history:createMemoryHistory()});
+ createRoot(document.getElementById('app')).render(<Provider store={store}><QueryClientProvider client={client}><TooltipProvider><RouterProvider router={router}/></TooltipProvider></QueryClientProvider></Provider>);
+`;
+
+test('engine picker isolates source drafts and routes collaboration, permissions and stop to the active session', async ({
+  page,
+  mountBundle,
+}) => {
+  const sample = JSON.parse(
+    readFileSync(join(REPO_ROOT, 'scripts/linux/interop/http.json'), 'utf8'),
+  );
+  const { engines } = interopEnginesSchema.parse(sample.inspect);
+  const at = '2027-01-01T00:00:00Z';
+  let id = '';
+  let inspected = 0;
+  let login = false;
+  let task = 'running';
+  let text = '';
+  let model = '';
+  let mode = 'readonly';
+  let phase = 'idle';
+  let delta = 'stream A';
+  const posts: Record<string, unknown>[] = [];
+  const session = () => ({
+    id,
+    projectId: 'p',
+    engine: 'codex',
+    status: 'active',
+    sdkSessionId: null,
+    memoryDisabled: true,
+    title: 'Codex',
+    createdAt: at,
+    updatedAt: at,
+    draft: {
+      text,
+      mode,
+      model,
+      executionPreference: 'project-v1',
+      contextPaths: [],
+      attachmentIds: [],
+    },
+  });
+  const run = () => ({
+    id: 'run',
+    sessionId: id,
+    projectId: 'p',
+    status: phase,
+    prompt: 'request',
+    mode: 'edit',
+    executor: 'project-v1',
+    memoryDisabled: true,
+    startedAt: at,
+    createdAt: at,
+    endedAt: null,
+    error: null,
+    reason: null,
+    retryOf: null,
+    plan: [],
+    contextPaths: [],
+    attachmentIds: [],
+    usage: null,
+    config: { gateway: '', model, maxTurns: 1, timeoutMs: 1000 },
+  });
+  const approval = () => ({
+    sessionId: id,
+    runId: 'run',
+    id: 'approval',
+    kind: 'mcp',
+    path: null,
+    command: 'read',
+    before: null,
+    after: null,
+    diff: '',
+    baseFingerprint: null,
+    version: 'v1',
+    status: 'pending',
+    createdAt: at,
+    expiresAt: '2099-01-01T00:00:00Z',
+    reason: 'codex · native',
+    toolCallId: 'tool',
+  });
+  const view = () => ({
+    available: true,
+    targets: [
+      { sessionId: 'peer', engine: 'claude', busy: false },
+      { sessionId: 'hidden', engine: 'codex', busy: false },
+    ],
+    tasks: [
+      {
+        taskId: 'a',
+        targetSessionId: 'peer',
+        engine: 'claude',
+        status: task,
+        deadline: at,
+        summary: 'notes',
+        replies: [{ messageId: 'm', summary: 'checked' }],
+      },
+    ],
+  });
+  await page.route('**/api/**', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const path = url.pathname;
+    const body = req.postDataJSON();
+    const reply = (json: unknown, status = 200) => route.fulfill({ status, json });
+    if (path === '/api/bootstrap') return reply({ csrfToken: 'token' });
+    if (path === '/api/interop/engines') {
+      inspected++;
+      return reply({
+        engines: engines.map((item) =>
+          item.engine === 'codex'
+            ? { ...item, models: ['gpt-5.4', 'gpt-alt'] }
+            : item.engine === 'acp' && login
+              ? { ...item, reason: 'login_required' }
+              : item,
+        ),
+        ...(url.searchParams.get('sessionId') === id && id
+          ? { target: { ...sample.inspect.target, sessionId: id } }
+          : {}),
+      });
+    }
+    if (path === '/api/interop/sessions') {
+      posts.push(body);
+      id = body.draftId;
+      model = body.model;
+      return reply({ target: { ...sample.created.target, sessionId: id } }, 201);
+    }
+    if (path === '/api/interop/collaboration') return reply(view());
+    if (path === '/api/interop/collaboration/cancel') {
+      posts.push(body);
+      task = 'cancelled';
+      return reply(view());
+    }
+    if (path === '/api/sessions/' + id + '/messages') {
+      posts.push(body);
+      return reply({ queuedMessage: { id: 'q', createdAt: at, text: 'request', error: null } });
+    }
+    if (path === '/api/permissions/approval') return reply({ permission: approval() });
+    if (path === '/api/permissions/approval/diff') return reply(approval());
+    if (path === '/api/permissions/approval/decision') {
+      posts.push(body);
+      phase = 'running';
+      return reply({ permission: { ...approval(), status: 'denied' } });
+    }
+    if (path === '/api/runs/run/stop') {
+      phase = 'stopping';
+      return reply({ run: run() });
+    }
+    if (path === '/api/sessions/' + id) {
+      if (req.method() === 'PATCH') {
+        text = body.draft.text;
+        model = body.draft.model;
+        mode = body.draft.mode;
+        return reply({ session: session() });
+      }
+      const pending = phase === 'awaiting_permission';
+      const owned = { sessionId: id, runId: 'run' };
+      return reply({
+        session: session(),
+        project: {
+          id: 'p',
+          name: 'fixture',
+          path: '/fixture',
+          available: true,
+          createdAt: at,
+          branch: '',
+        },
+        cursor: 0,
+        events: [],
+        attachments: [],
+        artifacts: [],
+        messages:
+          phase === 'idle'
+            ? []
+            : [
+                { ...owned, id: 'user', createdAt: at, role: 'user', text: 'request' },
+                { ...owned, id: 'assistant', createdAt: at, role: 'assistant', text: delta },
+              ],
+        runs: phase === 'idle' ? [] : [run()],
+        tools: pending
+          ? [
+              {
+                ...owned,
+                id: 'tool',
+                name: 'native_approval',
+                inputSummary: 'review',
+                output: '',
+                status: phase,
+                startedAt: at,
+                endedAt: null,
+                permissionId: 'approval',
+              },
+            ]
+          : [],
+        permissions: pending ? [approval()] : [],
+      });
+    }
+    if (path === '/api/advisors') return reply({ items: [], domains: [], issues: [] });
+    return reply({});
+  });
+  // 组件夹具不经过 Tailwind，补齐 Radix Portal 定位所需的工具类。
+  const css = process.env.ATELIER_SELECTOR_CSS
+    ? readFileSync(process.env.ATELIER_SELECTOR_CSS, 'utf8')
+    : ['styles.css', 'features/chat/chat.css']
+        .map((file) => readResolvedCss(join(REPO_ROOT, 'frontend/src', file)))
+        .concat(
+          '.fixed{position:fixed}.inset-0{inset:0}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden}',
+        )
+        .join('\n');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mountBundle({
+    entryCode,
+    headHtml: '<style>' + css + '</style>',
+    bodyHtml: '<div id="app" class="flex h-screen flex-col"></div>',
+  });
+  const screenshot = async (name: string) => {
+    const folder = process.env.ATELIER_SELECTOR_EVIDENCE;
+    if (folder) await page.screenshot({ path: join(folder, name + '.png') });
+  };
+  await page.evaluate("document.documentElement.dataset.theme='classic'");
+  const editor = page.locator('.chat-composer').getByRole('textbox');
+  await editor.fill('unsent draft');
+  const trigger = page.getByRole('button', {
+    name: /会话引擎与协作|Session engine and collaboration/,
+  });
+  expect(inspected).toBe(0);
+  await trigger.press('Enter');
+  await page.getByRole('radio', { name: 'Codex' }).click();
+  await page.getByRole('radio', { name: 'Codex' }).press('ArrowRight');
+  await expect(page.getByText('未启用此引擎。')).toBeVisible();
+  login = true;
+  await page.getByRole('button', { name: '重新检测' }).click();
+  await expect(page.getByText(/尚未登录/)).toBeVisible();
+  await screenshot('01-unavailable');
+  await page.getByRole('radio', { name: 'Codex' }).click();
+  await page.getByRole('combobox', { name: '模型', exact: true }).click();
+  await page.getByRole('option', { name: 'gpt-alt' }).click();
+  await page.getByRole('button', { name: '复制当前草稿文字' }).click();
+  const summary = page.getByRole('dialog').getByRole('textbox');
+  await expect(summary).toHaveValue('unsent draft');
+  await summary.fill('reviewed');
+  await screenshot('02-new');
+  await page.getByRole('button', { name: '创建并打开' }).click();
+  await expect(editor).toHaveText('reviewed');
+  expect(posts[0]).toEqual({ engine: 'codex', projectId: 'p', model: 'gpt-alt', draftId: id });
+  await page.evaluate("window.fixture.select('')");
+  await expect(editor).toHaveText('unsent draft');
+  await page.evaluate('window.fixture.select(' + JSON.stringify(id) + ')');
+  await expect(editor).toHaveText('reviewed');
+  await expect(page.locator('.composer-command-launcher')).toHaveCount(0);
+  await trigger.press('Enter');
+  await page.getByText('可请求的工具').click();
+  await expect(page.getByText('terminal_input')).toHaveCount(0);
+  await page.getByRole('radio', { name: '逐次审批' }).click();
+  await expect(page.getByText('terminal_input')).toBeVisible();
+  await page.getByRole('combobox', { name: '模型', exact: true }).click();
+  await page.getByRole('option', { name: 'gpt-5.4' }).click();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate("document.documentElement.dataset.theme='midnight';window.fixture.english()");
+  await trigger.press('Enter');
+  await page.getByRole('tab', { name: 'Current session' }).press('End');
+  await page.getByRole('combobox', { name: 'Target session' }).click();
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await page.getByRole('option', { name: /peer/ }).click();
+  await page.getByLabel('Task summary').fill('verify input');
+  await screenshot('03-collaboration');
+  await page.getByRole('button', { name: 'Send delegation request' }).click();
+  await expect(page.getByText(/Request sent/)).toBeVisible();
+  expect(posts[1]).toMatchObject({
+    text: expect.stringContaining('"targetSessionId":"peer"'),
+    model: 'gpt-5.4',
+    mode: 'edit',
+    executionPreference: 'project-v1',
+    attachmentIds: [],
+    contextPaths: [],
+  });
+  expect(String(posts[1]?.text)).not.toContain('reviewed');
+  await page.getByRole('button', { name: 'Cancel task' }).click();
+  await expect(page.getByText('Cancelled')).toBeVisible();
+  expect(posts[2]).toEqual({ projectId: 'p', sessionId: id, taskId: 'a' });
+  await page.keyboard.press('Escape');
+  await expect(editor).toHaveText('reviewed');
+  phase = 'running';
+  await page.evaluate('window.fixture.refresh()');
+  await expect(page.getByText('stream A')).toBeVisible();
+  delta = 'stream AB';
+  phase = 'awaiting_permission';
+  await page.evaluate('window.fixture.refresh()');
+  await expect(page.getByText('stream AB')).toBeVisible();
+  await trigger.press('Enter');
+  await expect(page.getByText(/Approval pending · Native engine request/)).toBeVisible();
+  await screenshot('04-approval');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#input-help')).not.toContainText('MCP');
+  await page.getByRole('button', { name: 'Review and approve' }).click();
+  await expect(page.getByRole('dialog').getByText('Codex native request')).toBeVisible();
+  await screenshot('05-deny');
+  await page.getByRole('button', { name: 'Deny', exact: true }).click();
+  await expect.poll(() => posts[3]).toEqual({ decision: 'deny', version: 'v1' });
+  await page.keyboard.press('Escape');
+  await page.locator('.composer-stop-button').click();
+  await expect.poll(() => phase).toBe('stopping');
+  await expect(editor).toHaveText('reviewed');
+});

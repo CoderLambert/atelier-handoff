@@ -1,7 +1,7 @@
 /**
  * @file 组合会话输入编辑器、补全、草稿上下文与发送操作。
- * @implementation 将反馈置于输入框之前，保持编辑器与草稿控制器的连接，并向会话顶栏提供用量。
- * @updated 2027-01-01T02:14:35+08:00
+ * @implementation 连接工具栏、上下文和输入反馈。外部引擎仅展示已接通的输入功能，保留原有草稿和停止操作。
+ * @updated 2027-01-01T09:44:43+08:00
  */
 import { composerTextLimit } from '@shared/sessions/message-quotes';
 import { cn } from '@components/ui/utils';
@@ -60,6 +60,7 @@ export function Composer(props: ComposerProps) {
         }}
       />
       <ComposerFeedback
+        external={caps.external}
         scopedId={ctrl.scopedId}
         dragging={attachments.dragging}
         dropAllowed={ctrl.dropAllowed}
@@ -85,6 +86,7 @@ export function Composer(props: ComposerProps) {
       />
       <div className="composer-box">
         <ComposerBoxHeader
+          external={caps.external}
           advisorChip={ctrl.advisorSlot.chip}
           commands={commands}
           command={commandInput.command}
@@ -112,45 +114,48 @@ export function Composer(props: ComposerProps) {
           onDismissUpload={attachments.dismissUpload}
           onRemoveQuote={onRemoveQuote}
         />
-        <ComposerExtensions
-          snapshot={snapshot}
-          newSession={newSession}
-          workspaceFree={caps.workspaceFree}
-          discussion={caps.discussion}
-          archived={caps.archived}
-          submitting={submitting}
-          projectId={ctrl.projectId}
-          sessionId={ctrl.sessionId}
-          skillScope={ctrl.skillScope}
-          sessionSkills={ctrl.sessionSkills}
-          skillsDisabled={caps.skillsDisabled}
-          canPickContext={caps.canPickContext}
-          draft={draft}
-          mode={caps.mode}
-          onDraftChange={onDraftChange}
-          input={ctrl.input}
-          planningNext={caps.planningNext}
-          commandLauncher={ctrl.commandLauncher}
-          commandMenuId={ctrl.commandMenuId}
-          commandMenuOpen={ctrl.commandMenuOpen}
-          launcherDisabled={ctrl.launcherDisabled}
-          closeCommandMenu={ctrl.closeCommandMenu}
-          planArgument={Boolean(commandInput.command) || commandInput.pickedPlan}
-          onUpload={ctrl.openUpload}
-          uploadUnavailableHint={caps.planAttachmentHint ? t(caps.planAttachmentHint) : undefined}
-          leaveTemporaryCommand={ctrl.leaveTemporaryCommand}
-          contextOpen={ctrl.contextOpen}
-          setContextOpen={ctrl.setContextOpen}
-          onPickPlan={commands ? commandInput.pickPlan : undefined}
-          onPickCompact={commands ? commandInput.pickCompact : undefined}
-          onDismissPlan={commandInput.transient ? ctrl.exitCommandMode : undefined}
-          extraShortcuts={ctrl.pluginCommands.shortcuts}
-          planDisabled={caps.planPending}
-          composing={keymap.composing}
-          pickerKeyHandlerRef={ctrl.pickerKeyHandlerRef}
-          run={caps.run}
-        />
+        {!caps.external && (
+          <ComposerExtensions
+            snapshot={snapshot}
+            newSession={newSession}
+            workspaceFree={caps.workspaceFree}
+            discussion={caps.discussion}
+            archived={caps.archived}
+            submitting={submitting}
+            projectId={ctrl.projectId}
+            sessionId={ctrl.sessionId}
+            skillScope={ctrl.skillScope}
+            sessionSkills={ctrl.sessionSkills}
+            skillsDisabled={caps.skillsDisabled}
+            canPickContext={caps.canPickContext}
+            draft={draft}
+            mode={caps.mode}
+            onDraftChange={onDraftChange}
+            input={ctrl.input}
+            planningNext={caps.planningNext}
+            commandLauncher={ctrl.commandLauncher}
+            commandMenuId={ctrl.commandMenuId}
+            commandMenuOpen={ctrl.commandMenuOpen}
+            launcherDisabled={ctrl.launcherDisabled}
+            closeCommandMenu={ctrl.closeCommandMenu}
+            planArgument={Boolean(commandInput.command) || commandInput.pickedPlan}
+            onUpload={ctrl.openUpload}
+            uploadUnavailableHint={caps.planAttachmentHint ? t(caps.planAttachmentHint) : undefined}
+            leaveTemporaryCommand={ctrl.leaveTemporaryCommand}
+            contextOpen={ctrl.contextOpen}
+            setContextOpen={ctrl.setContextOpen}
+            onPickPlan={commands ? commandInput.pickPlan : undefined}
+            onPickCompact={commands ? commandInput.pickCompact : undefined}
+            onDismissPlan={commandInput.transient ? ctrl.exitCommandMode : undefined}
+            extraShortcuts={ctrl.pluginCommands.shortcuts}
+            planDisabled={caps.planPending}
+            composing={keymap.composing}
+            pickerKeyHandlerRef={ctrl.pickerKeyHandlerRef}
+            run={caps.run}
+          />
+        )}
         <ComposerToolbar
+          {...ctrl.engineControls}
           workspaceFree={caps.workspaceFree}
           discussion={caps.discussion}
           sideChatMode={sideChatMode}
@@ -160,10 +165,7 @@ export function Composer(props: ComposerProps) {
           commandMenuId={ctrl.commandMenuId}
           commandMenuOpen={ctrl.commandMenuOpen}
           launcherDisabled={ctrl.launcherDisabled}
-          onToggleCommandMenu={() => {
-            ctrl.input?.focus();
-            ctrl.setCommandMenuOpen(!ctrl.commandMenuOpen);
-          }}
+          onToggleCommandMenu={ctrl.toggleCommandMenu}
           enhancement={enhancement}
           advisorTrigger={ctrl.advisorSlot.trigger}
           memory={{
@@ -204,7 +206,11 @@ export function Composer(props: ComposerProps) {
               sessionUsage={ctrl.sessionUsage}
               sessionId={ctrl.sessionId}
               compactDisabled={
-                caps.archived || submitting || Boolean(caps.run) || caps.hasQueuedMessages
+                caps.external ||
+                caps.archived ||
+                submitting ||
+                Boolean(caps.run) ||
+                caps.hasQueuedMessages
               }
             />
           }
@@ -230,13 +236,7 @@ export function Composer(props: ComposerProps) {
               editingMessage && ctrl.scopedId('composer-edit-help'),
               commands && ctrl.commandStatusId,
             )}
-            placeholder={t(
-              caps.planningNext
-                ? 'commands.planPlaceholder'
-                : caps.discussion
-                  ? 'sideChat.inputPlaceholder'
-                  : 'composer.placeholder',
-            )}
+            placeholder={ctrl.placeholder}
             onCompositionStart={keymap.onCompositionStart}
             onCompositionEnd={keymap.onCompositionEnd}
             onKeyDownCapture={keymap.onKeyDown}
