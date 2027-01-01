@@ -1,7 +1,7 @@
 /**
  * @file 授予单次提案中显式点名的前台只读调查资格。
- * @implementation 装配前校验接收时固定的角色身份，派发和读取复核会话、绑定与规划阶段，父级提交前永久封口。
- * @updated 2027-01-01T00:34:00+08:00
+ * @implementation 装配前校验接收时固定的角色身份，指引独立调查同批派发，读取复核会话与绑定，父级提交前永久封口。
+ * @updated 2027-01-02T01:21:07+08:00
  */
 import type { AgentDefinition, PreToolUseHookInput } from '@anthropic-ai/claude-agent-sdk';
 import { resolveRunScope } from '#shared/run/scope.js';
@@ -129,7 +129,7 @@ export async function bindProposalInvestigation(
     agents: Object.fromEntries(Object.entries(agents).filter(([name]) => names.has(name))),
     guidance: [
       targets.requested.length &&
-        `仅在提交方案前逐一调用前台 Agent 调查，subagent_type 精确匹配：${targets.requested.join('、')}。只传调查目标和范围，不传历史。仅依据实际报告引用证据。`,
+        `仅在提交方案前调用前台 Agent 调查，subagent_type 精确匹配：${targets.requested.join('、')}。独立目标应在同一条助手回复中发出多条 Agent 工具调用，有依赖的目标等待前置报告后再派发。每条调用只传当前目标和范围，不传历史或其他子任务的提示。仅依据各自实际返回的报告引用证据。`,
       targets.unavailable.length && `不可用，须说明未派发：${targets.unavailable.join('、')}。`,
     ]
       .filter(Boolean)

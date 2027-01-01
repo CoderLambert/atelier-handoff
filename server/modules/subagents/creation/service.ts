@@ -1,7 +1,7 @@
 /**
  * @file 为经过宿主认证的手动 HTTP 请求管理项目子代理新建确认。
  * @implementation 服务实例持有有界一次性摘要；锁内重算草稿和目录冲突，发布后仅重读同源同版本，不重试写入。
- * @updated 2026-12-31T22:25:00+08:00
+ * @updated 2027-01-02T13:00:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -15,6 +15,7 @@ import {
 import { draftRequestSchema } from '#shared/subagents/draft.js';
 import { previewNewSubagent, previewSubagentDraft, supportsProjectCreation } from '../draft.js';
 import { listSubagents } from '../registry.js';
+import { createSubagentManager } from './manage.js';
 import { inspectDestination, publishDefinition } from './publication.js';
 
 const ttl = 5 * 60_000;
@@ -54,6 +55,7 @@ export function createSubagentCreationService(host: {
   const tickets = new Map<string, Ticket>();
   const reviewing = new Map<string, string>();
   const busy = new Set<string>();
+  const manager = createSubagentManager(host, busy);
   const now = host.now ?? (() => performance.now());
   function context({ projectId, mode }: Context) {
     const projectRoot = host.resolveProjectRoot(projectId);
@@ -160,6 +162,8 @@ export function createSubagentCreationService(host: {
         markdown: result.markdown,
         guard,
         revalidate,
+        record: (directories, info) =>
+          manager.remember(projectId, target, directories, info, result.markdown, null),
       });
       let reloaded = false;
       try {
@@ -184,5 +188,5 @@ export function createSubagentCreationService(host: {
       busy.delete(projectRoot);
     }
   }
-  return { preview, apply };
+  return { preview, apply, manage: manager.manage };
 }

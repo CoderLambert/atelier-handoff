@@ -1,7 +1,7 @@
 /**
  * @file 定义智能体管理、编辑器与诊断问题双语词条。
  * @implementation 维护 agents、agentEditor 与 agentIssue 词条，包含项目版本委派授权、原生角色草稿和诊断。
- * @updated 2027-01-01T00:57:00+08:00
+ * @updated 2027-01-02T01:20:33+08:00
  */
 export const extensionsAgents = {
   'agents.pageTitle': ['项目智能体', 'Project agents'],
@@ -25,6 +25,61 @@ export const extensionsAgents = {
   'agents.nativeIncomplete': [
     '目录存在扫描或兼容性问题，请核对文件并刷新。',
     'Scan or compatibility issues detected. Check the files and refresh.',
+  ],
+  'agents.nativeEditDescription': ['编辑描述', 'Edit description'],
+  'agents.nativeEditTarget': [
+    '编辑 {{target}} 的角色描述。',
+    'Edit the description in {{target}}.',
+  ],
+  'agents.nativeWithdraw': ['撤回', 'Withdraw'],
+  'agents.nativeWithdrawTarget': [
+    '撤回 {{target}} 的最近一次 Atelier 操作。',
+    'Withdraw the latest Atelier change to {{target}}.',
+  ],
+  'agents.nativeWithdrawCreation': [
+    '确认后将删除刚创建的角色文件。',
+    'Confirming will delete the newly created agent file.',
+  ],
+  'agents.nativeWithdrawEdit': [
+    '确认后将恢复本次编辑前的文件。',
+    'Confirming will restore the file as it was before this edit.',
+  ],
+  'agents.nativeReading': ['正在读取角色文件…', 'Reading the agent file…'],
+  'agents.nativeReadFailed': [
+    '无法读取该版本。请刷新目录后重试。',
+    'Could not read this version. Refresh the catalog and try again.',
+  ],
+  'agents.nativeEditUnavailable': [
+    '此文件的描述需在源码中编辑。',
+    'Edit this file’s description in its source.',
+  ],
+  'agents.nativeWithdrawUnavailable': [
+    '当前版本没有可撤回的 Atelier 操作。',
+    'This version has no Atelier change to withdraw.',
+  ],
+  'agents.nativeCurrentDescription': ['当前描述', 'Current description'],
+  'agents.nativeNewDescription': ['新描述', 'New description'],
+  'agents.nativeDescriptionInvalid': [
+    '无法应用此描述，请修改后重试。',
+    'Could not apply this description. Revise it and try again.',
+  ],
+  'agents.nativeConfirmDescription': ['确认修改描述', 'Confirm description change'],
+  'agents.nativeConfirmWithdraw': ['确认撤回', 'Confirm withdrawal'],
+  'agents.nativeUpdateFailed': [
+    '未确认修改结果，输入已保留。请刷新目录并核对目标文件。',
+    'Update not confirmed. Your input is preserved. Refresh the catalog and check the target file.',
+  ],
+  'agents.nativeWithdrawFailed': [
+    '未确认撤回结果。请刷新目录并核对目标文件。',
+    'Withdrawal not confirmed. Refresh the catalog and check the target file.',
+  ],
+  'agents.nativeDescriptionSaved': [
+    '已更新 {{target}} 的描述。',
+    'Updated the description in {{target}}.',
+  ],
+  'agents.nativeWithdrawn': [
+    '已撤回 {{target}} 的最近一次 Atelier 操作。',
+    'Withdrew the latest Atelier change to {{target}}.',
   ],
   'agents.nativeHint': [
     '项目：{{project}}。只新建 Claude Code 文件，不覆盖已有文件，不启动角色。',

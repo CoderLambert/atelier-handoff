@@ -1,7 +1,7 @@
 /**
  * @file 验证智能体管理页原生草稿、对话导入与确认保存。
  * @implementation happy-dom 挂载真实页面和 QueryClient，覆盖源码冲突、预览过期与确认边界。
- * @updated 2027-01-01T00:56:00+08:00
+ * @updated 2027-01-02T01:20:33+08:00
  */
 import assert from 'node:assert/strict';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
@@ -11,6 +11,7 @@ import { act } from 'react';
 import type { Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { keys } from '@/use-query/workspace/keys';
+import type { SubagentCatalogItem } from '@shared/subagents/schema';
 
 const dom = new Window({ url: 'http://localhost/' });
 const originalFetch = globalThis.fetch;
@@ -36,6 +37,8 @@ const preview = { ...receipt, conflictsChecked: true, digest, confirmationId };
 const calls: { url: string; body: unknown; signal?: AbortSignal | null }[] = [];
 let onPreview: () => Response | Promise<Response>;
 let onApply: () => Response | Promise<Response>;
+let nativeItems: SubagentCatalogItem[];
+let onManage: (body: unknown) => Response;
 
 before(async () => {
   for (const key of [
@@ -133,6 +136,8 @@ beforeEach(async () => {
   calls.length = 0;
   onPreview = () => Response.json(preview);
   onApply = () => Response.json({ saved: true, target: receipt.target, reloaded: false });
+  nativeItems = [];
+  onManage = () => Response.json({}, { status: 500 });
   globalThis.fetch = async (input, init) => {
     const url = String(input);
     calls.push({
@@ -143,13 +148,14 @@ beforeEach(async () => {
     if (url === '/api/bootstrap') return Response.json({ csrfToken: 'test' });
     if (url.endsWith('/preview?mode=edit')) return onPreview();
     if (url.endsWith('/apply?mode=edit')) return onApply();
+    if (url.endsWith('/manage?mode=edit')) return onManage(calls.at(-1)?.body);
     if (url.endsWith('/subagents?mode=edit'))
       return Response.json({
         projectId: url.split('/')[3],
         mode: 'edit',
         previewOnly: true,
         complete: true,
-        items: [],
+        items: nativeItems,
         issues: [],
       });
     return Response.json({ items: [] });
@@ -164,6 +170,126 @@ async function form() {
 }
 const writes = () => calls.filter(({ url }) => url.endsWith('/apply?mode=edit'));
 const previews = () => calls.filter(({ url }) => url.endsWith('/preview?mode=edit'));
+
+test('native management uses the read snapshot and confirms only project file changes', async () => {
+  const id = 'c'.repeat(64);
+  const version = 'a'.repeat(64);
+  const editVersion = 'b'.repeat(64);
+  const original =
+    '---\r\nname: audit\r\ndescription: "inspect" # note\r\nextra: true\r\n---\r\nFull prompt\r\n';
+  const projectItem: SubagentCatalogItem = {
+    id,
+    version,
+    source: 'project_file',
+    sdkName: 'audit',
+    name: 'audit',
+    slug: 'audit',
+    description: 'inspect',
+    location: '.claude/agents/audit.md',
+    invocation: 'manual',
+    hasUnmappedFields: true,
+    tools: ['Read'],
+    missingTools: [],
+  };
+  nativeItems = [
+    projectItem,
+    { ...projectItem, id: 'user_file:personal', source: 'user_file', name: 'personal' },
+  ];
+  const updated = original.replace('"inspect"', '"Review: changes"');
+  let canWithdraw = false;
+  let shouldFail = true;
+  let saved = original;
+  onManage = (body) => {
+    assert.ok(body && typeof body === 'object' && 'action' in body);
+    if (body.action === 'update') {
+      if (shouldFail) return Response.json({ error: { message: 'stale' } }, { status: 409 });
+      assert.ok('markdown' in body && typeof body.markdown === 'string');
+      saved = body.markdown;
+      canWithdraw = true;
+      nativeItems = nativeItems.map((item) =>
+        item.id === id ? { ...item, description: 'Review: changes' } : item,
+      );
+      return Response.json({ markdown: saved });
+    }
+    if (body.action === 'withdraw') {
+      saved = original;
+      nativeItems = nativeItems.map((item) => (item.id === id ? projectItem : item));
+      return Response.json({ markdown: original });
+    }
+    return Response.json({
+      markdown: saved,
+      version: editVersion,
+      withdrawal: canWithdraw ? 'restore' : 'none',
+    });
+  };
+  const manage = () => calls.filter(({ url }) => url.endsWith('/manage?mode=edit'));
+  client.setQueryData(['subagents', 'p', 'readonly'], {});
+  await click('Cancel');
+  await click('Refresh');
+  const summary = document.querySelector('summary');
+  assert.ok(summary);
+  await act(async () => summary.click());
+  assert.equal(
+    [...document.querySelectorAll('button')].filter((b) => b.textContent === 'Edit description')
+      .length,
+    1,
+  );
+  await click('Edit description');
+  assert.deepEqual(
+    manage().map(({ body }) => body),
+    [{ action: 'read', id, version }],
+  );
+  assert.equal(control('New description').value, 'inspect');
+  assert.equal(button('Confirm description change').disabled, true);
+  await fill('New description', 'Review: changes');
+  assert.equal(manage().length, 1);
+  await click('Confirm description change');
+  assert.deepEqual(manage().at(-1)?.body, {
+    action: 'update',
+    id,
+    version: editVersion,
+    markdown: updated,
+    confirmed: true,
+  });
+  assert.equal(control('New description').value, 'Review: changes');
+  assert.equal(button('Confirm description change').disabled, true);
+  assert.match(document.querySelector('[role=dialog]')?.textContent ?? '', /refresh/i);
+  await click('Cancel');
+  await click('Withdraw');
+  assert.deepEqual(manage().at(-1)?.body, { action: 'read', id, version });
+  assert.equal(manage().length, 3);
+  assert.equal(button('Confirm withdrawal').disabled, true);
+  await click('Cancel');
+  assert.equal(manage().length, 3);
+  shouldFail = false;
+  await click('Edit description');
+  await fill('New description', 'Review: changes');
+  await act(async () => {
+    const confirm = button('Confirm description change');
+    confirm.click();
+    confirm.click();
+  });
+  await tick();
+  assert.equal(manage().length, 5);
+  assert.equal(document.querySelector('[role=dialog]'), null);
+  assert.match(document.body.textContent, /Updated the description in/);
+  await click('Withdraw');
+  assert.equal(button('Confirm withdrawal').disabled, false);
+  const beforeCancel = manage().length;
+  await click('Cancel');
+  assert.equal(manage().length, beforeCancel);
+  await click('Withdraw');
+  await click('Confirm withdrawal');
+  assert.deepEqual(manage().at(-1)?.body, {
+    action: 'withdraw',
+    id,
+    version: editVersion,
+    confirmed: true,
+  });
+  assert.equal(document.querySelector('[role=dialog]'), null);
+  assert.match(document.body.textContent, /Withdrew the latest Atelier change/);
+  assert.equal(client.getQueryState(['subagents', 'p', 'readonly'])?.isInvalidated, true);
+});
 
 test('form preview is inert; confirmation sends the original input once and refreshes both modes', async () => {
   client.setQueryData(['subagents', 'p', 'readonly'], {});

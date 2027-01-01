@@ -1,7 +1,7 @@
 /**
  * @file 提供按项目管理智能体的目录页面。
  * @implementation 按项目展示原生角色目录与新建入口，独立保留已有 Profile 管理和开启会话操作。
- * @updated 2026-12-31T22:27:00+08:00
+ * @updated 2027-01-02T01:20:33+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useDeferredValue, useRef, useState } from 'react';
@@ -193,7 +193,14 @@ function ProjectAgents({
           {t('agents.create')}
         </Button>
       </CatalogToolbar>
-      {canManage ? <NativeCatalog query={native} search={searchText} /> : null}
+      {canManage ? (
+        <NativeCatalog
+          projectId={projectId}
+          query={native}
+          search={searchText}
+          onSaved={setNotice}
+        />
+      ) : null}
       {modal?.type === 'native' && canManage ? (
         <NativeDraftDialog
           key={project?.path}

@@ -1,7 +1,7 @@
 /**
  * @file 验证核心前端响应契约 Schema 对服务端真实载荷与兼容边界的解析行为。
  * @implementation 覆盖本机引擎、旧会话、云端轮次及其他前端响应契约的解析边界。
- * @updated 2027-01-02T00:00:00+08:00
+ * @updated 2027-01-02T01:20:33+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -21,6 +21,7 @@ import {
 import { extensionMutationItemResponseSchema } from '@/use-query/extensions/use-extension-mutation';
 import { lspDocumentHighlightSchema } from '@shared/lsp';
 import { PLUGIN_WS_SUBPROTOCOL, pluginWsTicketResponseSchema } from '@shared/plugins';
+import { subagentManageResponseSchema } from '@shared/subagents/manage';
 import { lspDocumentHighlightsResponseSchema } from '../lsp';
 import { historyResponseSchema, historyVerifiedResponseSchema } from '../memory-history';
 import { curatorResponseSchema } from '../curator';
@@ -44,6 +45,21 @@ import {
   bootstrapSchema,
   snapshotSchema,
 } from '../session-schemas';
+
+test('native agent receipts retain source bytes, allow empty withdrawals, and retain future fields', () => {
+  const source = {
+    markdown: '---\r\nname: audit\r\ndescription: Read\r\n---\r\nRead files.',
+    version: 'a'.repeat(64),
+    withdrawal: 'none',
+    nextField: 'extension',
+  };
+  assert.deepEqual(subagentManageResponseSchema.parse(source), source);
+  assert.deepEqual(subagentManageResponseSchema.parse({ markdown: '' }), { markdown: '' });
+  assert.equal(
+    subagentManageResponseSchema.safeParse({ ...source, withdrawal: 'true' }).success,
+    false,
+  );
+});
 
 test('cloud turn responses support missing bindings and retain additional response fields', () => {
   const turn = {

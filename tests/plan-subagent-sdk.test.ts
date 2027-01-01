@@ -1,7 +1,7 @@
 /**
  * @file 验证提案调查在真实 SDK、SQLite 与运行时权限边界上的行为。
- * @implementation 接收时解析点名快照，以本地固定 SSE 回环驱动子任务读取、原生评审和实施后重放，隔离 HOME、角色和项目。
- * @updated 2027-01-01T00:34:00+08:00
+ * @implementation 固定 SSE 回环验证同批读取、独立停止、目标与报告归属、方案重审和权限封口，隔离 HOME、角色和项目。
+ * @updated 2027-01-02T01:21:07+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -53,6 +53,7 @@ const denied = z.object({
 
 for (const scenario of [
   'enabled',
+  'parallel',
   'disabled',
   'context',
   'missing',
@@ -107,7 +108,8 @@ for (const scenario of [
       const projectId = randomUUID();
       const sessionId = randomUUID();
       const runId = randomUUID();
-      const live = scenario === 'enabled';
+      const parallel = scenario === 'parallel';
+      const live = scenario === 'enabled' || parallel;
       const enabled = live || scenario === 'legacy' || narrow;
       const exposed = enabled || scenario === 'skip';
       const expectedTools = new Set(narrow ? ['Read'] : ['Read', 'Glob', 'Grep']);
@@ -117,6 +119,14 @@ for (const scenario of [
       let childRounds = 0;
       let rounds = 0;
       let checked = false;
+      const arrived = new Set<string>();
+      let releaseSibling: () => void = () => assert.fail('Sibling response is not initialized');
+      const siblingReleased = new Promise<void>((resolve) => {
+        releaseSibling = resolve;
+      });
+      t.after(() => releaseSibling());
+      let stoppedSibling = false;
+      let revised: string | undefined;
       const gateway = createServer(async (req, res) => {
         try {
           const chunks: Buffer[] = [];
@@ -141,6 +151,31 @@ for (const scenario of [
             assert.ok(enabled);
             assert.match(messages, /CHILD_TASK/);
             assert.deepEqual(new Set(tools), expectedTools);
+            if (parallel) {
+              const targets = ['A', 'B', 'C'].filter((target) =>
+                messages.includes(`CHILD_TASK_${target}`),
+              );
+              assert.equal(targets.length, 1, 'Each task must receive only its own goal');
+              if (targets[0] === 'C') {
+                assert.doesNotMatch(messages, /CHILD_REPORT_B|FIXTURE_EVIDENCE/u);
+                return send('CHILD_REPORT_C');
+              }
+              if (targets[0] === 'A') {
+                arrived.add('A');
+                res.once('close', () => arrived.delete('A'));
+                // Hold the first branch indefinitely. Only a specific task stop can release it.
+                return;
+              }
+              if (!results.length) {
+                arrived.add('B');
+                res.once('close', () => arrived.delete('B'));
+                await siblingReleased;
+                return send(tool('Read', 'sample', { file_path: sample }));
+              }
+              assert.match(messages, /FIXTURE_EVIDENCE/u);
+              assert.ok(results.some((r) => r.tool_use_id === 'toolu_sample' && !r.is_error));
+              return send('CHILD_REPORT_B');
+            }
             if (++childRounds === 1)
               return send(
                 tool('Read', 'sample', { file_path: sample }),
@@ -198,9 +233,23 @@ for (const scenario of [
             if (scenario === 'skip') return send(tool('ExitPlanMode', 'premature', {}));
             if (!enabled) return send('NO_DELEGATION');
             assert.match(system, /reviewer/);
+            assert.match(system, /同一条助手回复中发出多条 Agent/u);
             draft =
               messages.match(/(\/[^\s"`]+\/atelier-plan-[^/\s"`]+\/plans\/[\w-]+\.md)/u)?.[1] ?? '';
             assert.ok(draft);
+            if (parallel)
+              return send(
+                tool('Agent', 'target_a', {
+                  ...spawn,
+                  description: 'Target A',
+                  prompt: 'CHILD_TASK_A',
+                }),
+                tool('Agent', 'target_b', {
+                  ...spawn,
+                  description: 'Target B',
+                  prompt: 'CHILD_TASK_B',
+                }),
+              );
             return send(
               tool('Agent', 'background', { ...spawn, run_in_background: true }),
               tool('Agent', 'worker', { ...spawn, subagent_type: 'atelier-worker' }),
@@ -211,16 +260,48 @@ for (const scenario of [
             rejected('premature');
             return send('NO_REPORT');
           }
-          if (rounds === 2) {
-            rejected('background');
-            rejected('worker');
+          if (parallel && rounds === 2) {
+            rejected('target_a');
+            assert.ok(results.some((r) => r.tool_use_id === 'toolu_target_b' && !r.is_error));
+            assert.match(messages, /CHILD_REPORT_B/u);
+            return send(
+              tool('Agent', 'target_c', {
+                ...spawn,
+                description: 'Target C',
+                prompt: 'CHILD_TASK_C',
+              }),
+            );
+          }
+          if (parallel && rounds === 5) {
+            rejected('submit');
+            assert.match(messages, /Update the evidence summary/u);
+            return send(
+              tool('Agent', 'revised_agent', spawn),
+              tool('Write', 'revised_draft', {
+                file_path: draft,
+                content: '# Revised\nInspect the sample.',
+              }),
+            );
+          }
+          if (parallel && rounds === 6) {
+            rejected('revised_agent');
+            return send(tool('ExitPlanMode', 'submit_revised', {}));
+          }
+          if (rounds === (parallel ? 3 : 2)) {
+            if (parallel) {
+              assert.ok(results.some((r) => r.tool_use_id === 'toolu_target_c' && !r.is_error));
+              assert.match(messages, /CHILD_REPORT_C/u);
+            } else {
+              rejected('background');
+              rejected('worker');
+            }
             assert.match(messages, /CHILD_REPORT/);
             return send(
               tool('Write', 'draft', { file_path: draft, content: '# Proposal\nInspect sample.' }),
             );
           }
-          if (rounds === 3) return send(tool('ExitPlanMode', 'submit', {}));
-          if (rounds === 4) {
+          if (rounds === (parallel ? 4 : 3)) return send(tool('ExitPlanMode', 'submit', {}));
+          if (rounds === (parallel ? 7 : 4)) {
             assert.equal(store.get('runs', runId).livePlan?.phase, 'editing');
             return send(tool('Agent', 'late', spawn));
           }
@@ -402,8 +483,40 @@ for (const scenario of [
             runner.stop(runId);
             break;
           }
-          const item = current.livePlan?.revisions[0];
-          if (item) {
+          if (parallel && arrived.size === 2 && !stoppedSibling) {
+            const active = store.sessionSnapshots.read(sessionId).subagents;
+            const target = active.find((entry) => entry.title === 'Target A');
+            if (
+              target?.status === 'running' &&
+              active.some((entry) => entry.title === 'Target B' && entry.status === 'running')
+            ) {
+              await runner.stopSubagent(runId, target.id);
+              stoppedSibling = true;
+              releaseSibling();
+            }
+          }
+          const item = current.livePlan?.revisions.at(-1);
+          if (item?.state === 'review') {
+            if (parallel && !revised) {
+              revised = item.revision;
+              decideLivePlan(store, sessionId, runId, {
+                revision: revised,
+                action: 'revise',
+                feedback: 'Update the evidence summary',
+              });
+              continue;
+            }
+            const previousRevision = revised;
+            if (previousRevision)
+              assert.throws(
+                () =>
+                  decideLivePlan(store, sessionId, runId, {
+                    revision: previousRevision,
+                    action: 'approve',
+                  }),
+                { code: 'PLAN_STALE' },
+              );
+            assert.equal(current.mode, 'readonly');
             decideLivePlan(store, sessionId, runId, { revision: item.revision, action: 'approve' });
             break;
           }
@@ -415,20 +528,40 @@ for (const scenario of [
       const snapshot = store.sessionSnapshots.read(sessionId);
       assert.equal(final.status, missing ? 'failed' : 'completed', final.error ?? '');
       if (missing) assert.match(final.error ?? '', /未派发/);
-      assert.equal(rounds, live ? 5 : enabled ? 3 : exposed ? 2 : 1);
-      assert.equal(childRounds, enabled ? 2 : 0);
-      assert.equal(snapshot.subagents.length, enabled ? 1 : 0);
+      assert.equal(rounds, parallel ? 8 : live ? 5 : enabled ? 3 : exposed ? 2 : 1);
+      assert.equal(childRounds, enabled && !parallel ? 2 : 0);
+      assert.equal(snapshot.subagents.length, parallel ? 3 : enabled ? 1 : 0);
+      if (parallel) {
+        assert.ok(stoppedSibling);
+        assert.equal(
+          snapshot.subagents.find(({ title }) => title === 'Target A')?.status,
+          'stopped',
+        );
+        assert.deepEqual(
+          snapshot.subagents
+            .filter(({ status }) => status === 'completed')
+            .map(({ title, summary }) => [title, summary]),
+          [
+            ['Target B', 'CHILD_REPORT_B'],
+            ['Target C', 'CHILD_REPORT_C'],
+          ],
+        );
+        assert.deepEqual(
+          final.livePlan?.revisions.map(({ state }) => state),
+          ['revised', 'approved'],
+        );
+      }
       if (enabled) {
         assert.ok(checked);
-        if (live) assert.equal(final.livePlan?.revisions[0]?.state, 'approved');
+        if (live) assert.equal(final.livePlan?.revisions.at(-1)?.state, 'approved');
         else assert.equal(final.proposal?.state, 'review');
-        const child = snapshot.subagents[0];
+        const child = snapshot.subagents.find(({ status }) => status === 'completed');
         assert.ok(child);
         assert.equal(child.agentType, 'reviewer');
-        assert.equal(child.summary, 'CHILD_REPORT');
+        assert.equal(child.summary, parallel ? 'CHILD_REPORT_B' : 'CHILD_REPORT');
         assert.deepEqual(
           new Set(snapshot.tools.filter((t) => t.subagentId === child.id).map((t) => t.name)),
-          expectedTools,
+          parallel ? new Set(['Read']) : expectedTools,
         );
       }
       assert.equal(await readFile(sample, 'utf8'), 'FIXTURE_EVIDENCE');

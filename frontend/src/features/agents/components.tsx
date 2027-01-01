@@ -1,7 +1,7 @@
 /**
  * @file 提供智能体列表与编辑器复用的基础 UI 子组件。
  * @implementation 封装字段标签、卡片分组与状态展示元素，供 agents 视图复用。
- * @updated 2026-12-04T09:28:00Z
+ * @updated 2027-01-02T01:20:33+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import type { ReactNode } from 'react';
@@ -19,6 +19,7 @@ export function AgentDialog({
   busy = false,
   wide = false,
   onClose,
+  onCloseAutoFocus,
   children,
 }: {
   title: string;
@@ -26,6 +27,7 @@ export function AgentDialog({
   busy?: boolean;
   wide?: boolean;
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
   children: ReactNode;
 }) {
   return (
@@ -39,6 +41,7 @@ export function AgentDialog({
         className={`agent-dialog${wide ? ' agent-dialog-wide' : ''}`}
         showCloseButton={!busy}
         aria-busy={busy}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

@@ -1,7 +1,7 @@
 /**
- * @file 提供原生子代理目录、预览与项目确认保存的类型化客户端。
- * @implementation 统一经 api 传输并校验响应和项目边界，仅接受与预览目标一致的保存回执。
- * @updated 2026-12-31T22:23:00+08:00
+ * @file 提供原生子代理目录、预览和项目文件管理的类型化客户端。
+ * @implementation 统一经 api 传输并按操作校验响应内容及项目预览边界。
+ * @updated 2027-01-02T01:20:33+08:00
  */
 import type { z } from 'zod';
 import { draftRequestSchema } from '@shared/subagents/draft';
@@ -11,6 +11,11 @@ import {
   subagentApplyResponseSchema,
 } from '@shared/subagents/creation';
 import { subagentCatalogResponseSchema } from '@shared/subagents/schema';
+import {
+  subagentManageRequestSchema,
+  subagentManageResponseSchema,
+  type SubagentManageRequest,
+} from '@shared/subagents/manage';
 import { api } from './client';
 
 export type DraftInput = z.infer<typeof draftRequestSchema>;
@@ -57,5 +62,21 @@ export function applyDraft(
     schema: subagentApplyResponseSchema.refine(
       (value) => value.target === `.claude/agents/${input.file}`,
     ),
+  });
+}
+
+export function manageSubagent(id: string, input: SubagentManageRequest, signal: AbortSignal) {
+  return api(`${endpoint(id)}/manage?mode=edit`, {
+    method: 'POST',
+    signal,
+    body: subagentManageRequestSchema.parse(input),
+    schema: subagentManageResponseSchema.refine((value) => {
+      if (input.action === 'read')
+        return (
+          Boolean(value.version) && value.markdown.length > 0 && value.withdrawal !== undefined
+        );
+      if (input.action === 'update') return value.markdown === input.markdown;
+      return true;
+    }),
   });
 }

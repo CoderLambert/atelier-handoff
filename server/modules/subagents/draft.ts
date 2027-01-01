@@ -1,7 +1,7 @@
 /**
  * @file 为主对话与手动入口生成 Claude Code 原生子代理草稿，不执行或保存。
- * @implementation 共用原生解析器与四源冲突检查；区分可复制草稿和可人工确认的新建白名单。
- * @updated 2026-12-31T22:22:00+08:00
+ * @implementation 复用凭据检查、原生解析器与四源冲突检查；区分可复制草稿和可人工确认的新建白名单。
+ * @updated 2027-01-02T01:28:00+08:00
  */
 import { stringify } from 'yaml';
 import type { z } from 'zod';
@@ -29,6 +29,11 @@ function render(draft: Request['draft']) {
   const header = stringify({ name, description, tools, model, maxTurns }, { lineWidth: 0 });
   return `---\n${header}---\n\n${instructions}\n`;
 }
+export function assertSafeRoleText(text: string) {
+  if (redactSecrets(text, 'diagnostic') !== text || /:\/\/[^/\s@]+:[^/\s@]+@/u.test(text))
+    throw new AppError('INVALID_INPUT', '请先移除草稿中的凭据。');
+}
+
 function projectDraft({ scope, file, draft }: Request, { projectId, mode }: Context) {
   const markdown = render(draft);
   if (
@@ -37,11 +42,7 @@ function projectDraft({ scope, file, draft }: Request, { projectId, mode }: Cont
     markdown.includes('\0')
   )
     throw new AppError('INVALID_INPUT', '子代理草稿须是 64 KiB 以内的有效 UTF-8 文本。');
-  if (
-    redactSecrets(markdown, 'diagnostic') !== markdown ||
-    /:\/\/[^/\s@]+:[^/\s@]+@/u.test(markdown)
-  )
-    throw new AppError('INVALID_INPUT', '请先移除草稿中的凭据。');
+  assertSafeRoleText(markdown);
   let data;
   try {
     data = parseNativeAgent(markdown);
