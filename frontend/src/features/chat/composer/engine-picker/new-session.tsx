@@ -1,7 +1,7 @@
 /**
  * @file 审阅引擎、模型和新会话摘要。
- * @implementation 按注册表展示本机引擎，保留摘要并就地修复，新建与协作目标使用独立草稿编号，回读成功后只向空白新草稿写入经确认的文本。
- * @updated 2027-01-01T16:17:00+08:00
+ * @implementation 按项目探测模型与原生扩展风险，创建或修复目标引擎并保留用户摘要。
+ * @updated 2027-01-01T20:27:00+08:00
  */
 import { useId, useState } from 'react';
 import { localEngineIds } from '@shared/sessions/interop/local';
@@ -17,6 +17,7 @@ import { useUpdateSessionDraft } from '@/use-query/sessions/use-update-session-d
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
 import { LocalEnginesPanel } from '@components/session-controls/local-engines';
 import { Unavailable } from '@components/session-controls/engine-status';
+import { CodexExtensionPanel } from './codex-extensions';
 import { EngineTools, ModelField, engineNames } from './controls';
 
 type Engine = InteropEngine['engine'];
@@ -122,6 +123,7 @@ export function NewSession({
         )
       ) : (
         <>
+          {entry.engine === 'codex' && <CodexExtensionPanel trusted={entry.codexTrusted} />}
           <ModelField entry={entry} model={model} onChange={setSelected} disabled={pending} />
           {!collaboration && <EngineTools entry={entry} mode="readonly" />}
         </>

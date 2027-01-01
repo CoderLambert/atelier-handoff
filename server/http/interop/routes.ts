@@ -1,7 +1,7 @@
 /**
  * @file 注册受控引擎发现及会话创建接口。
  * @implementation 在配对与令牌门禁内提供引擎探测、会话创建及独立协作查询和取消路由，支持本机隔离和 Codex 命令。
- * @updated 2027-01-01T16:47:00+08:00
+ * @updated 2027-01-01T20:25:00+08:00
  */
 import {
   codexActionSchema,
@@ -32,7 +32,7 @@ const query = z.strictObject({ projectId: identifier, sessionId: identifier.opti
 export function createInteropRoutes(sessions: {
   command(
     sessionId: string,
-    action: 'skills' | 'usage' | 'fork',
+    action: 'skills' | 'usage' | 'fork' | 'extensions',
     signal: AbortSignal,
   ): Promise<unknown>;
   local(signal: AbortSignal, input?: LocalAction): Promise<LocalEngines>;

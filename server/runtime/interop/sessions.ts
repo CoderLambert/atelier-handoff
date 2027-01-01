@@ -1,7 +1,7 @@
 /**
  * @file 按当前项目和受控引擎创建会话并读取可用目标。
  * @implementation 按注册表核对配置和模型，校验原生分叉代次，在事务内绑定身份并复核归属。
- * @updated 2027-01-01T16:47:00+08:00
+ * @updated 2027-01-01T20:25:00+08:00
  */
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
 import { localEngineIds } from '#shared/sessions/interop/local.js';
@@ -173,7 +173,7 @@ export function interopSessions(deps: SessionPorts) {
   }
   async function command(
     sessionId: string,
-    action: 'fork' | 'usage' | 'skills',
+    action: 'fork' | 'usage' | 'skills' | 'extensions',
     signal: AbortSignal,
   ) {
     const source = store.get('sessions', sessionId);
@@ -213,10 +213,12 @@ export function interopSessions(deps: SessionPorts) {
       return current;
     };
     const before = verify();
+    if (interop.trustedRoot && (before.scope.worktreeId || path !== interop.trustedRoot)) stale();
     const cwd = await deps.worktrees.resolveSession(source, before.scope);
     verify();
     const result = await interop.command(cwd, binding.nativeSessionId, action, signal);
     verify();
+    if (action === 'extensions') return { extensions: result.extensions };
     if (action === 'skills') return { skills: result.skills ?? [] };
     if (action === 'usage') return { usage: result.usage };
     const nativeSessionId = result.threadId;

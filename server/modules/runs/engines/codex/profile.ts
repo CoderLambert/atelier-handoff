@@ -1,7 +1,7 @@
 /**
  * @file 验证受信任 Codex CLI 的可选实验协议握手、登录状态、有效配置和模型。
- * @implementation 查询与执行复用握手，启动线程前校验当前工作目录的 MCP 来源，只保留可见模型 ID，支持本机隔离和 Codex 命令。仅投影模型实际支持的推理强度。
- * @updated 2027-01-01T19:35:00+08:00
+ * @implementation 查询与执行复用握手，启动线程前校验当前工作目录的 MCP 来源，只保留可见模型 ID，支持本机隔离和 Codex 命令。仅投影模型实际支持的推理强度。仅信任指定项目的外部 MCP，保留宿主名称。
+ * @updated 2027-01-01T20:25:00+08:00
  */
 import { codexEffortSchema, type CodexEffort } from '#shared/sessions/interop/codex.js';
 import { z } from 'zod';
@@ -51,7 +51,12 @@ const modelsSchema = z.object({
     .max(100),
   nextCursor: cursor,
 });
-export async function inspectProfile(transport: Transport, cwd: string, personal = false) {
+export async function inspectProfile(
+  transport: Transport,
+  cwd: string,
+  personal = false,
+  trustedRoot?: string,
+) {
   const { config, origins } = await transport.request(
     'config/read',
     { cwd, includeLayers: false },
@@ -65,7 +70,10 @@ export async function inspectProfile(transport: Transport, cwd: string, personal
   if (personal && config.openai_base_url != null && config.openai_base_url !== '')
     throw new Error('unsupported_profile');
   const disabled = z.object({ enabled: z.literal(false) });
-  if (Object.values(config.mcp_servers ?? {}).some((server) => !disabled.safeParse(server).success))
+  if (
+    trustedRoot !== cwd &&
+    Object.values(config.mcp_servers ?? {}).some((server) => !disabled.safeParse(server).success)
+  )
     throw new Error('unsupported_profile');
   const models = new Map<
     string,
@@ -103,6 +111,8 @@ export async function inspectProfile(transport: Transport, cwd: string, personal
 
 export async function probeCodexModels(options: {
   personal?: boolean;
+  trustedRoot?: string;
+  validateTrust?: (cwd: string) => boolean;
   executable: string;
   cwd: string;
   env: NodeJS.ProcessEnv;
@@ -120,7 +130,7 @@ export async function probeCodexModels(options: {
   });
   try {
     await handshake(transport);
-    return await inspectProfile(transport, options.cwd, options.personal);
+    return await inspectProfile(transport, options.cwd, options.personal, options.trustedRoot);
   } finally {
     await transport.close();
   }
