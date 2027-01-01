@@ -1,13 +1,14 @@
 /**
  * @file 初始化离线界面翻译。
- * @implementation 从双语目录构建 i18next 类型化资源，由各进程独立消费。
- * @updated 2026-12-07T07:24:00-06:00
+ * @implementation 从包含诊断交接的双语目录构建 i18next 类型化资源，由各进程独立消费。
+ * @updated 2027-01-01T03:22:00+08:00
  */
 import i18next from 'i18next';
 import { browser } from './catalogs/browser.js';
 import { chat } from './catalogs/chat.js';
 import { common } from './catalogs/common.js';
 import { desktop } from './catalogs/desktop.js';
+import { diagnosticHandoff } from './catalogs/diagnostic-handoff/preview.js';
 import { extensions } from './catalogs/extensions.js';
 import { git } from './catalogs/git.js';
 import { inspector } from './catalogs/inspector.js';
@@ -27,6 +28,7 @@ export const catalogs = {
   inspector,
   extensions,
   desktop,
+  diagnosticHandoff,
   browser,
   navigation,
   plugins,

@@ -1,8 +1,9 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
- * @implementation 装配本机领域路由，向受控引擎入口注入会话生命周期、工作树、运行时和插件状态。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 装配本机领域路由，向受控引擎和诊断入口注入会话生命周期、工作树、运行时和插件状态。
+ * @updated 2027-01-01T03:19:00+08:00
  */
+import { createDiagnosticRoutes } from './interop/diagnostic-handoff.js';
 import { createInteropRoutes } from './interop/routes.js';
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
 import type {
@@ -39,7 +40,7 @@ import type { PermissionService } from '../infra/agent/permissions.js';
 import type { SkillInheritance } from '../infra/skills/inheritance.js';
 import { readSkillToolBindings, saveSkillToolBindings } from '../infra/skills/tool-bindings.js';
 import type { Store } from '../store.js';
-import type { QueueActions } from '#server/modules/message-queue/index.js';
+import { createDiagnosticHandoff, type QueueActions } from '#server/modules/message-queue/index.js';
 import { createAdvisorRoutes } from './advisors/routes.js';
 import { createAgentRoutes } from './agents/routes.js';
 import { createBootstrapRoutes } from './bootstrap/routes.js';
@@ -127,7 +128,7 @@ export function buildRuntimeRoutes(deps: {
   externalPluginInstaller: ExternalPluginInstallerService;
   externalPluginWorkerHost?: ExternalPluginWorkerHost;
 }): RouteHandler[] {
-  const { store, files } = deps;
+  const { store, files, createRun, queue } = deps;
   const desktopNative = deps.desktopPaired && getPlatformCapabilities().os !== 'other';
   const resolveProjectRoot = (projectId: string): string | null => {
     try {
@@ -138,6 +139,7 @@ export function buildRuntimeRoutes(deps: {
   };
   return [
     createInteropRoutes(deps.interop),
+    createDiagnosticRoutes(createDiagnosticHandoff(deps)),
     createScheduleTriggerRoutes(deps.schedules, deps.scheduleScheduler),
     createTerminalRoutes(deps.terminals, (id) => store.sideChats.get(id)?.promoted === false, {
       isPluginEnabled: (pluginId, projectId) => deps.pluginLifecycle.isEnabled(pluginId, projectId),
@@ -307,17 +309,8 @@ export function buildRuntimeRoutes(deps: {
       snapshot: deps.snapshot,
       forks: deps.forks,
       worktrees: deps.worktrees,
-      messages: createSessionMessageRoutes({
-        store,
-        createRun: deps.createRun,
-        queue: deps.queue,
-        desktopPlan: desktopNative,
-      }),
-      commands: createSessionCommandRoutes({
-        store,
-        createRun: deps.createRun,
-        desktopPlan: desktopNative,
-      }),
+      messages: createSessionMessageRoutes({ store, createRun, queue, desktopPlan: desktopNative }),
+      commands: createSessionCommandRoutes({ store, createRun, desktopPlan: desktopNative }),
       attachments: createAttachmentRoutes({
         directory: store.directory,
         files,

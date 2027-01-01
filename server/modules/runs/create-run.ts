@@ -1,7 +1,7 @@
 /**
  * @file 接收消息并创建会话运行。
- * @implementation 按绑定选择原生引擎或 Claude 路由，事务内复核权限与执行槽，委派独立认领且不覆盖草稿或转入普通队列。
- * @updated 2027-01-01T03:12:31+08:00
+ * @implementation 按绑定选择原生引擎或 Claude 路由，事务内复核诊断目标、权限与执行槽，委派独立认领且不覆盖草稿或转入普通队列。
+ * @updated 2027-01-01T03:19:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -90,6 +90,7 @@ export function createRunStarter({
       channelRoute: requestedChannelRoute,
       targetProjectId,
       scheduleDispatch: requestedDispatch,
+      validateDiagnostic,
       validateChannelAdmission,
       delegation,
       command,
@@ -325,6 +326,7 @@ export function createRunStarter({
     );
     const validateSession = (checkLease = true, acceptedRunId?: string) => {
       validateChannelAdmission?.();
+      if (!acceptedRunId) validateDiagnostic?.();
       delegation?.validate();
       if (runScopeKey(currentScope(acceptedRunId)) !== runScopeKey(runScope))
         throw new AppError(queueScopeChanged, '执行范围已变化，请重新发送。', 409);
@@ -355,7 +357,7 @@ export function createRunStarter({
           executor,
           retryOf,
           messageExtensions,
-          Boolean(validateChannelRoute || command || delegation),
+          Boolean(validateChannelRoute || command || delegation || validateDiagnostic),
           livePlan,
         ),
       );

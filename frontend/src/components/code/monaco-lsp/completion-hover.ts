@@ -1,7 +1,7 @@
 /**
  * @file 注册 Monaco LSP 补全、悬浮提示与函数签名帮助 Provider。
- * @implementation 维护按语言动态同步的补全触发字符与委托服务器注册表，桥接 Hover、SignatureHelp 及 CompletionItem 延迟解析。
- * @updated 2026-12-26T03:22:00-06:00
+ * @implementation 悬停诊断链接固定查询时的模型版本。维护按语言动态同步的补全触发字符与委托服务器注册表，桥接 Hover、SignatureHelp 及 CompletionItem 延迟解析。
+ * @updated 2027-01-01T03:20:00+08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PrunedMonaco } from '../monaco/monaco-runtime';
@@ -203,6 +203,7 @@ export function registerCompletionAndHoverProviders(monaco: PrunedMonaco, lang: 
       const ac = new AbortController();
       const cancelSub = token.onCancellationRequested(() => ac.abort());
       try {
+        const documentVersion = model.getVersionId();
         const hoverRange = {
           startLineNumber: position.lineNumber,
           startColumn: position.column,
@@ -233,6 +234,8 @@ export function registerCompletionAndHoverProviders(monaco: PrunedMonaco, lang: 
               projectId: ctx.projectId,
               filePath: ctx.filePath,
               modelUri: model.uri.toString(),
+              modelId: model.id,
+              documentVersion,
               line: position.lineNumber,
               column: position.column,
               locale: isZh ? 'zh' : 'en',
