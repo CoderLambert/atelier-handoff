@@ -1,7 +1,7 @@
 /**
  * @file 验证 Monaco 工具栏动作的就绪时机、重复挂载与实例隔离。
- * @implementation 使用 React StrictMode、受控 LSP 回执和可替换模型，验证已确认挂载、跨模型保存锁及旧写入失败的同步隔离。
- * @updated 2027-01-01T19:45:00+08:00
+ * @implementation 使用 React StrictMode、受控 LSP 回执和可替换模型，验证已确认挂载、跨模型保存锁、旧写入失败的同步隔离及 Vim 关闭回执。
+ * @updated 2027-01-01T21:51:31+08:00
  */
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
@@ -9,6 +9,7 @@ import { Window } from 'happy-dom';
 import { act, createElement, StrictMode, useEffect, useState } from 'react';
 import { BUILTIN_EDITOR_EXTENSIONS } from '@shared/editor-extensions';
 import { runSavePipeline } from '@components/code/monaco-mode-coordinator';
+import { mountMonacoVimMode, type MonacoVimAdapterLike } from '@components/code/monaco-vim-mode';
 import { publishEditorExtensionsSnapshot } from '@/app/editor-extensions/store';
 import { createRoot } from 'react-dom/client';
 import type * as Monaco from 'monaco-editor';
@@ -344,3 +345,81 @@ for (const action of ['find', 'save'] as const) {
     assert.deepEqual(calls, [result, result, result]);
   });
 }
+
+test(':wq only closes the file whose pending write is still current', async (t) => {
+  const root = mount(t);
+  let model = textModel('A');
+  const editor = {
+    getModel: () => model,
+    getValue: () => model.getValue(),
+  } as Monaco.editor.IStandaloneCodeEditor;
+  const params = paramsFor(editor);
+  const writing = gate();
+  const release = gate();
+  const writes: string[] = [];
+  const closes: string[] = [];
+  params.onSaveRef.current = async (value) => {
+    writes.push(value);
+    if (value === 'A') {
+      writing.resolve();
+      await release.promise;
+    }
+  };
+
+  let triggerSave: ((editor: Monaco.editor.IStandaloneCodeEditor) => Promise<boolean>) | undefined;
+  function VimEditor() {
+    const { triggerSaveWithFormat } = useMonacoActions(params);
+    useEffect(() => {
+      triggerSave = triggerSaveWithFormat;
+    }, [triggerSaveWithFormat]);
+    return null;
+  }
+  await act(async () => root.render(createElement(VimEditor)));
+
+  let runWq: ((adapter: MonacoVimAdapterLike) => void) | undefined;
+  let saveResult: Promise<boolean> | undefined;
+  const adapter: MonacoVimAdapterLike = { editor, dispose() {} };
+  const handle = mountMonacoVimMode({
+    editor,
+    statusBarNode: null,
+    getCallbacks: () => ({
+      onSave: () => {
+        assert.ok(triggerSave);
+        saveResult = triggerSave(editor);
+        return saveResult;
+      },
+      onVimCommand: (command) => {
+        if (command === 'close-tab') closes.push(params.filePathRef.current ?? '');
+      },
+    }),
+    loadModule: async () => ({
+      VimMode: {
+        Vim: {
+          unmap() {},
+          defineEx(name, _prefix, callback) {
+            if (name === 'wq') runWq = callback;
+          },
+          defineAction() {},
+          mapCommand() {},
+        },
+      },
+      initVimMode: () => adapter,
+    }),
+  });
+  t.after(() => handle.dispose());
+  assert.equal(await handle.ready, true);
+  assert.ok(runWq);
+
+  runWq(adapter);
+  await writing.promise;
+  model = textModel('B');
+  params.filePathRef.current = 'b.ts';
+  release.resolve();
+  await saveResult;
+  assert.deepEqual(closes, []);
+
+  runWq(adapter);
+  await saveResult;
+  assert.deepEqual(writes, ['A', 'B']);
+  assert.deepEqual(closes, ['b.ts']);
+});

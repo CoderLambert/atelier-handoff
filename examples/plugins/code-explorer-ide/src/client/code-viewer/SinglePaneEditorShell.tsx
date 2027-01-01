@@ -1,13 +1,12 @@
 /**
  * @file 单窗格编辑器外壳组件：组装 TabBar、工具栏、状态横幅、主内容区与底部元信息栏。
- * @implementation 从 CodeViewerSurface 拆分单窗格 JSX 编排，保持主 Surface 组件职责清晰且低于行数上限。
- * @updated 2027-01-01T16:56:40+08:00
+ * @implementation 编排单窗格 JSX 并渲染 Surface 传入的 Vim 速查弹层。
+ * @updated 2027-01-01T21:50:41+08:00
  */
-import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react';
 import { EditorTabBar } from '../EditorTabBar';
 import { type PluginMessageKey } from '../i18n';
 import { type HistoryNavigationDirection } from '../keyboard-navigation';
-import { VimCheatsheetModal } from '../VimCheatsheetModal';
 import { PLUGIN_ID, type BottomDrawerTab, type CodeExplorerActions } from '../types';
 import type { EditorMainContentProps } from './EditorMainContent';
 import { BinaryViewerTabs } from './BinaryViewerTabs';
@@ -33,7 +32,7 @@ export interface SinglePaneEditorShellProps {
     ? never
     : Parameters<typeof EditorStatusBanners>[0]['externalChange'];
   readonly diagnosticsByFile: Parameters<typeof EditorTabBar>[0]['diagnosticsByFile'];
-  readonly vimCheatsheetOpen: boolean;
+  readonly vimCheatsheet: ReactNode;
   readonly saveTab: (path: string, content: string) => Promise<boolean>;
   readonly mainContent: EditorMainContentProps;
   readonly toolbar: Omit<
@@ -107,7 +106,7 @@ export function SinglePaneEditorShell({
   pendingCloseTabPath,
   externalChange,
   diagnosticsByFile,
-  vimCheatsheetOpen,
+  vimCheatsheet,
   mainContent,
   saveTab,
   toolbar,
@@ -134,7 +133,7 @@ export function SinglePaneEditorShell({
   setConflictsByPath,
   t,
 }: SinglePaneEditorShellProps) {
-  const { editorTabs, sdk, sdkRef, setReloadNonce, setVimCheatsheetOpen, handleSave } = mainContent;
+  const { editorTabs, sdk, setReloadNonce, setVimCheatsheetOpen, handleSave } = mainContent;
 
   const clearActiveConflict = () => {
     setConflictsByPath((prev) => {
@@ -299,15 +298,7 @@ export function SinglePaneEditorShell({
           />
         </>
       )}
-      {vimCheatsheetOpen && (
-        <VimCheatsheetModal
-          snapshot={metaFooter.editorExtSnapshot}
-          onClose={() => setVimCheatsheetOpen(false)}
-          onOpenVimExtensions={() => {
-            sdkRef.current.ui.focusSlot?.('ide-sidebar', 'extensions');
-          }}
-        />
-      )}
+      {vimCheatsheet}
     </div>
   );
 }

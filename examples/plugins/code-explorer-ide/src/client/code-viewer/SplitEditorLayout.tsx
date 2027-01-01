@@ -1,9 +1,9 @@
 /**
  * @file 渲染 CodeViewerSurface 的多编辑器组分屏布局（EditorGroupGrid + SplitLeafPane + 底部诊断/光标状态栏）。
- * @implementation 从 CodeViewerSurface 拆出分屏视图分支，共享外部保存、诊断与 LSP 导航回调。
- * @updated 2027-01-01T16:56:40+08:00
+ * @implementation 共享外部保存、诊断与 LSP 导航回调，按发起的活动组分派 Vim 命令。
+ * @updated 2027-01-01T21:50:41+08:00
  */
-import type { ComponentType, Dispatch, MutableRefObject, SetStateAction } from 'react';
+import type { ComponentType, Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react';
 import type {
   AtelierEditorOpenLocationMeta,
   AtelierHostCodeEditorProps,
@@ -29,9 +29,11 @@ import {
   type EditorTabsActions,
 } from '../types';
 import { HostTooltip } from '../host-ui-registry';
+import { dispatchEditorVimCommand } from './vim-commands';
 
 export interface SplitEditorLayoutProps {
   readonly projectId: string | null;
+  readonly vimCheatsheet: ReactNode;
   readonly sdk: AtelierHostSDK;
   readonly actions: CodeExplorerActions;
   readonly editorTabs: EditorTabsActions;
@@ -58,7 +60,6 @@ export interface SplitEditorLayoutProps {
   readonly closeConfirmRef: MutableRefObject<HTMLDivElement | null>;
   readonly sdkRef: MutableRefObject<AtelierHostSDK>;
   readonly editorTabsRef: MutableRefObject<EditorTabsActions>;
-  readonly activeFilePathRef: MutableRefObject<string>;
   readonly handleSaveAllDirtyTabsRef: MutableRefObject<() => Promise<void>>;
   readonly setPendingClosePath: (path: string | null) => void;
   readonly setWrapLines: Dispatch<SetStateAction<boolean>>;
@@ -96,6 +97,7 @@ export interface SplitEditorLayoutProps {
 export function SplitEditorLayout(props: SplitEditorLayoutProps) {
   const {
     projectId,
+    vimCheatsheet,
     sdk,
     actions,
     editorTabs,
@@ -117,7 +119,6 @@ export function SplitEditorLayout(props: SplitEditorLayoutProps) {
     closeConfirmRef,
     sdkRef,
     editorTabsRef,
-    activeFilePathRef,
     handleSaveAllDirtyTabsRef,
     setPendingClosePath,
     setWrapLines,
@@ -265,29 +266,21 @@ export function SplitEditorLayout(props: SplitEditorLayoutProps) {
               actions.reportEditorDiagnostics(projectId, targetPath, markers);
             }}
             onVimCommand={(command) => {
-              if (command === 'save-all') {
-                void handleSaveAllDirtyTabsRef.current();
-              } else if (command === 'close-tab') {
-                if (activeFilePathRef.current) {
-                  handleRequestCloseTabInSplit(activeGroupId, activeFilePathRef.current);
-                }
-              } else if (command === 'nav-back') {
-                executeHistoryNavigation('back');
-              } else if (command === 'nav-forward') {
-                executeHistoryNavigation('forward');
-              } else if (command === 'quick-open') {
-                void sdkRef.current.commands.execute(`${PLUGIN_ID}:quick-open`);
-              } else if (command === 'workspace-search') {
-                void sdkRef.current.commands.execute(`${PLUGIN_ID}:open-search`);
-              } else if (command === 'focus-explorer') {
-                sdkRef.current.ui.focusSlot?.('ide-sidebar', 'file-tree');
-              } else if (command === 'next-tab') {
-                editorTabsRef.current.cycleTab('next');
-              } else if (command === 'prev-tab') {
-                editorTabsRef.current.cycleTab('prev');
-              } else if (command === 'open-vim-cheatsheet') {
-                setVimCheatsheetOpen(true);
-              }
+              const tabs = editorTabsRef.current;
+              if (tabs.groupsState.activeGroupId !== leaf.id) return;
+              dispatchEditorVimCommand(command, {
+                sdkRef,
+                editorTabsRef,
+                handleSaveAllDirtyTabsRef,
+                executeHistoryNavigation,
+                closeTab: () => {
+                  const targetPath = tabs.state.activePath;
+                  if (targetPath && targetPath === leaf.activePath) {
+                    handleRequestCloseTabInSplit(leaf.id, targetPath);
+                  }
+                },
+                openVimCheatsheet: () => setVimCheatsheetOpen(true),
+              });
             }}
             editorActionRequest={isActiveGroup ? editorActionRequest : undefined}
           />
@@ -331,6 +324,7 @@ export function SplitEditorLayout(props: SplitEditorLayoutProps) {
           </span>
         </div>
       </div>
+      {vimCheatsheet}
     </div>
   );
 }
