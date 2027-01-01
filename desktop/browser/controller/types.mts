@@ -1,7 +1,7 @@
 /**
  * @file 定义原生浏览器控制器核心的公共契约与内部共享状态类型。
  * @implementation 集中维护 BrowserHost、BrowserDownloadsAdapter、BrowserControllerRuntime 与 BrowserTab/ControllerContext，供 controller 子模块共享而不产生循环依赖。
- * @updated 2026-12-26T09:42:00-06:00
+ * @updated 2027-01-01T21:54:24+08:00
  */
 import type {
   BrowserWindow,
@@ -97,6 +97,7 @@ export interface BrowserTab {
   pageEnabled?: boolean;
   pendingDialog?: PendingBrowserDialog;
   onDialogOpened?: (dialog: PendingBrowserDialog) => void;
+  onGeminiVerificationRequired?: () => void;
   extensionsReady?: Promise<void>;
 }
 

@@ -1,7 +1,7 @@
 /**
  * @file 提供云端会话追问回灌与低风险审批远程批准动作。
  * @implementation 执行登录墙拦截、输入框去重注入与陈旧引用自愈，以及二次实时快照指纹核验后的低风险远程点击批准。
- * @updated 2026-12-26T13:38:00Z
+ * @updated 2027-01-01T22:00:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import type { CloudApprovalRequest } from '#shared/branch-orchestration/index.js';
@@ -147,28 +147,24 @@ export async function sendCloudFollowUpPrompt(options: {
     }
   }
 
-  if (sendRef) {
-    await options.driver.invoke(
-      {
-        name: 'browser_click',
-        tabId: options.tabId,
-        args: { ref: sendRef },
-      },
-      options.signal,
-    );
-  } else if (options.provider.submitViaEnterFallback) {
-    await options.driver.invoke(
-      {
-        name: 'browser_press_key',
-        tabId: options.tabId,
-        args: { key: 'Enter' },
-      },
-      options.signal,
-    );
-  } else {
+  if (!sendRef && !options.provider.submitViaEnterFallback) {
     throw new AppError(
       'CLOUD_SEND_NOT_FOUND',
       '未能定位可用的发送按钮，已保留草稿，请切到单标签人工发送。',
+      409,
+    );
+  }
+  try {
+    await options.driver.invoke(
+      sendRef
+        ? { name: 'browser_click', tabId: options.tabId, args: { ref: sendRef } }
+        : { name: 'browser_press_key', tabId: options.tabId, args: { key: 'Enter' } },
+      options.signal,
+    );
+  } catch {
+    throw new AppError(
+      'CLOUD_SUBMISSION_UNCONFIRMED',
+      '云端会话可能已收到消息，请先查看原标签。',
       409,
     );
   }

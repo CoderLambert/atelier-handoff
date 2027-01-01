@@ -1,7 +1,7 @@
 /**
  * @file 覆盖 Post-MVP（低风险审批远程二次核验批准、验收失败日志回灌、设计文档 Diff 增量派发、单分支关闭/重开与一键清理已合并）的单元测试与真实 Git 夹具测试。
  * @implementation 按 TDD 方式验证安全 fail-closed 边界（高/未知风险拒绝远程点击、页面漂移拦截、maxTurns 停机、路径穿越拦截与清理标签回收）。
- * @updated 2026-12-23T03:10:00+08:00
+ * @updated 2027-01-01T22:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFile as execFileCb } from 'node:child_process';
@@ -297,6 +297,48 @@ test('buildVerificationFailureFeedbackPrompt summarizes failed commands and out-
   assert.doesNotMatch(prompt, /npm run lint/);
 });
 
+function createTaskFollowUpDriver(sessionUrl: string, priorTurns = 1) {
+  const typedPrompts: string[] = [];
+  let calls = 0;
+  let draft = '';
+  let sent = '';
+  const driver: CloudSessionBrowserDriver = {
+    async invoke(call) {
+      calls += 1;
+      if (call.name === 'browser_snapshot' && call.args.geminiTask) {
+        return {
+          text: JSON.stringify({
+            url: sessionUrl,
+            mode: 'task',
+            blocked: 'none',
+            inputReady: true,
+            inputText: draft,
+            generating: Boolean(sent),
+            inputRef: 'r1-1',
+            sendRef: draft ? 'r1-2' : undefined,
+            userCount: sent ? priorTurns + 1 : priorTurns,
+            lastUserText: sent || 'Implement alpha',
+            replyCount: priorTurns,
+            lastReplyText: sent ? '' : 'Implementation completed',
+          }),
+        };
+      }
+      if (call.name === 'browser_type') {
+        draft = String(call.args.text ?? '');
+        typedPrompts.push(draft);
+        return { text: 'typed' };
+      }
+      if (call.name === 'browser_click' && call.args.target === 'r1-2') {
+        sent = draft;
+        draft = '';
+        return {};
+      }
+      throw new Error(`Unexpected browser call ${call.name}`);
+    },
+  };
+  return { driver, typedPrompts, callCount: () => calls };
+}
+
 test('verifyTask with autoFeedbackOnFailure feeds back failure logs to cloud session and stops at maxTurns', async () => {
   const fixture = await createTempGitRepo();
   try {
@@ -306,27 +348,8 @@ test('verifyTask with autoFeedbackOnFailure feeds back failure logs to cloud ses
     await git(fixture.repoDir, ['commit', '-m', 'add alpha']);
     await git(fixture.repoDir, ['checkout', 'main']);
 
-    const typedPrompts: string[] = [];
-    const driver: CloudSessionBrowserDriver = {
-      async invoke(call) {
-        if (call.name === 'browser_snapshot' && call.args.find) {
-          const findObj = call.args.find as { role?: string };
-          const role = findObj.role;
-          if (role === 'textbox') {
-            return { text: 'url: https://gemini.google.com/app/c1\n- textbox "Prompt" [ref=r1-1]' };
-          }
-          if (role === 'button') {
-            return { text: 'url: https://gemini.google.com/app/c1\n- button "Send" [ref=r1-2]' };
-          }
-        }
-        if (call.name === 'browser_type') {
-          typedPrompts.push(String(call.args.text ?? ''));
-          return { text: 'typed' };
-        }
-        return { text: 'ok' };
-      },
-    };
-
+    const sessionUrl = 'https://gemini.google.com/app/feedback-thread';
+    const { driver, typedPrompts, callCount } = createTaskFollowUpDriver(sessionUrl);
     const repo = createMemoryRepo();
     const service = createBranchOrchestrationService({
       repo,
@@ -364,6 +387,15 @@ test('verifyTask with autoFeedbackOnFailure feeds back failure logs to cloud ses
       ],
     });
 
+    await assert.rejects(
+      service.sendTaskFollowUp('proj-1', detail.wave.id, 'task-1', {
+        promptText: 'Do not guess the thread',
+      }),
+      { code: 'CLOUD_THREAD_REQUIRED' },
+    );
+    assert.equal(callCount(), 0);
+    service.syncTaskCloudSession('proj-1', detail.wave.id, 'task-1', { sessionUrl });
+
     // First failure: turnCount 1 < maxTurns 2 -> auto-feedback sent, status becomes running, turnCount=2
     const first = await service.verifyTask('proj-1', detail.wave.id, 'task-1', {
       fetchRemote: false,
@@ -400,25 +432,8 @@ test('planDesignDocDiff matches affected tasks, rejects path traversal, and disp
       'utf8',
     );
 
-    const typedPrompts: string[] = [];
-    const driver: CloudSessionBrowserDriver = {
-      async invoke(call) {
-        if (call.name === 'browser_snapshot' && call.args.find) {
-          const findObj = call.args.find as { role?: string };
-          if (findObj.role === 'textbox') {
-            return { text: 'url: https://gemini.google.com/app/c2\n- textbox "Prompt" [ref=r1-1]' };
-          }
-          if (findObj.role === 'button') {
-            return { text: 'url: https://gemini.google.com/app/c2\n- button "Send" [ref=r1-2]' };
-          }
-        }
-        if (call.name === 'browser_type') {
-          typedPrompts.push(String(call.args.text ?? ''));
-          return { text: 'typed' };
-        }
-        return { text: 'ok' };
-      },
-    };
+    const sessionUrl = 'https://gemini.google.com/app/design-delta-thread';
+    const { driver, typedPrompts } = createTaskFollowUpDriver(sessionUrl, 3);
 
     const repo = createMemoryRepo();
     const service = createBranchOrchestrationService({
@@ -451,6 +466,7 @@ test('planDesignDocDiff matches affected tasks, rejects path traversal, and disp
             launchMode: 'auto-send',
             repoConnected: true,
             tabId: 'tab-alpha-1',
+            sessionUrl,
             turnCount: 3,
             maxTurns: 3,
           },

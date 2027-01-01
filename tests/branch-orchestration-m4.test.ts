@@ -1,7 +1,7 @@
 /**
  * @file 验证 M4 CloudSessionWatcher 低频判停、语义审批指纹冒泡、追问回灌与缩略图采集。
  * @implementation 使用可控时钟、模拟 CDP 驱动与临时真实 Git 仓库覆盖静默判停、串行依赖门禁、单任务故障隔离发射、审批提取与服务层闭环。
- * @updated 2026-12-28T09:45:00Z
+ * @updated 2027-01-01T22:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -489,9 +489,41 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
     const repo = createMemoryRepo();
     let mode: 'approval' | 'settled' = 'approval';
     let clock = 5_000_000;
+    let draft = '';
+    let sent = '';
+    let clicks = 0;
+    const clickResponse = new AbortController();
 
     const driver: CloudSessionBrowserDriver = {
       async invoke(call) {
+        if (call.name === 'browser_type') {
+          draft = String(call.args.text);
+        }
+        if (call.name === 'browser_click' && call.args.target === 'r1-2') {
+          sent = draft;
+          draft = '';
+          clicks += 1;
+          clickResponse.abort();
+          throw new Error('IPC disconnected after click');
+        }
+        if (call.name === 'browser_snapshot' && call.args.geminiTask) {
+          return {
+            text: JSON.stringify({
+              url: 'https://gemini.google.com/app/s555',
+              mode: 'task',
+              blocked: 'none',
+              inputReady: true,
+              inputText: draft,
+              generating: Boolean(sent),
+              inputRef: 'r1-1',
+              sendRef: draft ? 'r1-2' : undefined,
+              userCount: sent ? 2 : 1,
+              lastUserText: sent || 'build m4',
+              replyCount: 1,
+              lastReplyText: sent ? '' : 'All done',
+            }),
+          };
+        }
         if (call.name === 'browser_snapshot') {
           const find = call.args.find as Record<string, unknown> | undefined;
           if (find?.editable) {
@@ -574,13 +606,27 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       assert.equal(resumed.tasks[0]?.status, 'running');
       assert.equal(resumed.tasks[0]?.pendingApproval, null);
 
-      // Send follow-up prompt -> increments turnCount to 2
       mode = 'settled';
-      const followUp = await service.sendTaskFollowUp('proj-m4', created.wave.id, task.id, {
-        promptText: 'Also add unit tests',
+      const input = { promptText: 'Also add unit tests' };
+      await assert.rejects(
+        service.sendTaskFollowUp('proj-m4', created.wave.id, task.id, input, clickResponse.signal),
+        { code: 'CLOUD_SUBMISSION_UNCONFIRMED' },
+      );
+      assert.equal(
+        repo.getTask(created.wave.id, task.id)?.cloudBinding?.submissionUnconfirmed,
+        true,
+      );
+      await assert.rejects(service.sendTaskFollowUp('proj-m4', created.wave.id, task.id, input), {
+        code: 'CLOUD_SUBMISSION_UNCONFIRMED',
       });
-      assert.equal(followUp.turnCount, 2);
-      assert.equal(followUp.status, 'running');
+      assert.equal(clicks, 1);
+      const checked = await service.pollCloudTasks('proj-m4', created.wave.id, {
+        taskIds: [task.id],
+      });
+      assert.equal(checked.detail.tasks[0]?.status, 'running');
+      assert.equal(checked.detail.tasks[0]?.cloudBinding?.turnCount, 2);
+      assert.equal(checked.detail.tasks[0]?.cloudBinding?.submissionUnconfirmed, undefined);
+      assert.equal(clicks, 1);
     } finally {
       fixture.cleanup();
     }
@@ -810,7 +856,7 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       cloudBinding: {
         providerId: 'gemini-web',
         entryUrl: 'https://gemini.google.com/app',
-        sessionKind: 'task',
+        sessionKind: 'chat',
         launchMode: 'auto-send',
         repoConnected: true,
         tabId: '44444444-4444-4444-8444-444444444444',
@@ -921,7 +967,7 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       cloudBinding: {
         providerId: 'gemini-web',
         entryUrl: 'https://gemini.google.com/app',
-        sessionKind: 'task',
+        sessionKind: 'chat',
         launchMode: 'auto-send',
         repoConnected: true,
         tabId: '55555555-5555-4555-8555-555555555555',
@@ -935,7 +981,7 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       cloudBinding: {
         providerId: 'gemini-web',
         entryUrl: 'https://gemini.google.com/app',
-        sessionKind: 'task',
+        sessionKind: 'chat',
         launchMode: 'auto-send',
         repoConnected: true,
         tabId: '66666666-6666-4666-8666-666666666666',
@@ -1742,4 +1788,77 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
       await fixture.cleanup();
     }
   });
+});
+
+test('a delayed launch preflight cannot reuse a stale Gemini task after another request submitted', async () => {
+  const repo = createMemoryRepo();
+  let preflights = 0;
+  let batches = 0;
+  let finishSecond: () => void = () => undefined;
+  const waitForSecond = new Promise<void>((resolve) => {
+    finishSecond = resolve;
+  });
+  const service = createBranchOrchestrationService({
+    repo,
+    resolveProjectRoot: () => '/tmp/nonexistent',
+    resolveBaseCommit: async () => 'deadbeef0000',
+    runPreflight: async () => {
+      preflights += 1;
+      if (preflights === 2) await waitForSecond;
+      return {
+        ok: true,
+        parentBranch: 'main',
+        remoteRef: 'origin/main',
+        aheadCount: 0,
+        behindCount: 0,
+        issues: [],
+      };
+    },
+    launchCloudBatch: async (targets) => {
+      batches += 1;
+      return targets.map((target) => ({
+        branchName: target.branchName,
+        providerId: target.provider.id,
+        status: 'failed',
+        tabId: '55555555-5555-4555-8555-555555555555',
+        submissionUnconfirmed: true,
+        promptText: target.promptText,
+        message: 'Click outcome unknown',
+      }));
+    },
+  });
+  const projectId = 'proj-stale-preflight';
+  const wave = await service.createWave({
+    projectId,
+    title: 'Stale launch',
+    parentBranch: 'main',
+    tasks: [
+      {
+        title: 'Task A',
+        branchName: 'feat/task-a',
+        executor: 'cloud-web',
+        exclusivePaths: ['a.ts'],
+        sharedAppendPaths: [],
+        verificationCommands: [],
+        promptText: 'Do A',
+        dependsOnTaskIds: [],
+      },
+    ],
+  });
+  const taskId = wave.tasks[0]?.id;
+  assert.ok(taskId);
+  const args = {
+    providerId: 'gemini-web',
+    sessionKind: 'task',
+    mode: 'auto-send',
+    staggerMs: 0,
+    taskIds: [taskId],
+  } as const;
+  const first = service.launchCloudTasks(projectId, wave.wave.id, { ...args, taskIds: [taskId] });
+  const second = service.launchCloudTasks(projectId, wave.wave.id, { ...args, taskIds: [taskId] });
+  const recorded = await first;
+  assert.equal(recorded.detail.tasks[0]?.cloudBinding?.submissionUnconfirmed, true);
+  finishSecond();
+  await assert.rejects(second, { code: 'CLOUD_SUBMISSION_UNCONFIRMED' });
+  assert.equal(batches, 1);
 });

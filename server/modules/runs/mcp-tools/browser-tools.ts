@@ -1,11 +1,15 @@
 /**
  * @file 注册桌面原生浏览器的运行工具。
- * @implementation 以固定浏览器修订和取消信号复核控制权，按运行模式审批交互，通过宿主能力保存 PNG 截图。
- * @updated 2026-12-17T14:20:00+08:00
+ * @implementation 以固定浏览器修订和取消信号复核控制权，按运行模式审批交互，只公开通用无障碍快照。
+ * @updated 2027-01-01T20:00:00+08:00
  */
 import type { z } from 'zod';
 import { AppError } from '#shared/errors.js';
-import { desktopBrowserArgs, type DesktopBrowserToolName } from '#shared/desktop/browser.js';
+import {
+  desktopBrowserAccessibilitySnapshotSchema,
+  desktopBrowserArgs,
+  type DesktopBrowserToolName,
+} from '#shared/desktop/browser.js';
 import { callDesktopBrowser } from '#server/infra/desktop/browser.js';
 import type { RunMcpToolHost, ToolRegistration } from './types.js';
 
@@ -32,7 +36,10 @@ export function registerBrowserTools(
     ) => {
       mcpTools.push(
         custom(name, description, shape, async (args, toolCallId) => {
-          const input = desktopBrowserArgs[name].parse(args);
+          const input =
+            name === 'browser_snapshot'
+              ? desktopBrowserAccessibilitySnapshotSchema.parse(args)
+              : desktopBrowserArgs[name].parse(args);
           const operationSignal = AbortSignal.any([
             toolSignal(),
             browserAccess.signal(projectId, browserRevision),
@@ -81,7 +88,7 @@ export function registerBrowserTools(
     registerBrowser(
       'browser_snapshot',
       'Read the native browser accessibility tree and element refs. When a long page truncates the snapshot, use find (for example {role:"textbox"} or {editable:true}) to locate controls directly without scrolling. Role matches exactly and name matches a case-insensitive literal substring. Up to 10 matches are returned; narrow the query if ambiguous. Use refs in subsequent actions.',
-      desktopBrowserArgs.browser_snapshot.shape,
+      desktopBrowserAccessibilitySnapshotSchema.shape,
     );
     registerBrowser(
       'browser_scroll',

@@ -1,8 +1,9 @@
 /**
  * @file 提供原生浏览器 CDP 页面等待、JS 弹窗解析格式化与截图能力。
  * @implementation 支持可取消轮询等待文本出现/消失、解析 Page.javascriptDialogOpening 事件参数，并调用 Page.captureScreenshot 生成 PNG Base64。
- * @updated 2026-12-27T04:05:00-06:00
+ * @updated 2027-01-01T20:00:00+08:00
  */
+import type { WebContents } from 'electron';
 import { z } from 'zod';
 import { callFunctionResultSchema, screenshotSchema, type CdpTabSession } from './core.mjs';
 
@@ -75,6 +76,54 @@ const dialogOpeningSchema = z.object({
   url: z.string().optional(),
   defaultPrompt: z.string().optional(),
 });
+
+export async function settleAfterAction(
+  wc: WebContents,
+  signal: AbortSignal,
+  waitForNative: <V>(pending: Promise<V>) => Promise<V>,
+  dialogOpened: Promise<PendingBrowserDialog>,
+): Promise<PendingBrowserDialog | undefined> {
+  let navStarted = false;
+  const onNav = (_event: unknown, _url: string, isInPlace: boolean, isMainFrame: boolean) => {
+    if (isMainFrame && !isInPlace) navStarted = true;
+  };
+  wc.on('did-start-navigation', onNav);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  const shortWait = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), 150);
+    onAbort = () => {
+      if (timer) clearTimeout(timer);
+      resolve(undefined);
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  let maybeDialog: PendingBrowserDialog | undefined;
+  try {
+    maybeDialog = await Promise.race([shortWait, dialogOpened]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+    wc.removeListener('did-start-navigation', onNav);
+  }
+  if (maybeDialog) return maybeDialog;
+  if (!navStarted || signal.aborted || !wc.isLoadingMainFrame()) return undefined;
+
+  let done = () => {};
+  const settled = new Promise<undefined>((resolve) => {
+    done = () => resolve(undefined);
+    wc.once('did-finish-load', done);
+    wc.once('did-fail-load', done);
+    wc.once('did-stop-loading', done);
+  });
+  try {
+    return await Promise.race([waitForNative(settled), dialogOpened]);
+  } finally {
+    wc.removeListener('did-finish-load', done);
+    wc.removeListener('did-fail-load', done);
+    wc.removeListener('did-stop-loading', done);
+  }
+}
 
 export function parseJavascriptDialogOpening(params: unknown): PendingBrowserDialog | undefined {
   const parsed = dialogOpeningSchema.safeParse(params);

@@ -1,11 +1,15 @@
 /**
  * @file 验证核心前端响应契约 Schema 对服务端真实载荷与兼容边界的解析行为。
- * @implementation 覆盖本机引擎状态、当前引擎、旧会话及未知引擎边界，并回归记忆和其他前端响应契约。
- * @updated 2027-01-01T13:39:00+08:00
+ * @implementation 覆盖本机引擎、旧会话、云端轮次及其他前端响应契约的解析边界。
+ * @updated 2027-01-02T00:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { localEnginesSchema } from '@shared/sessions/interop/local';
+import {
+  cloudTurnResponseSchema,
+  cloudTurnStatusResponseSchema,
+} from '@shared/desktop/cloud-sessions';
 import {
   agentMutationResponseSchema,
   agentsResponseSchema,
@@ -40,6 +44,23 @@ import {
   bootstrapSchema,
   snapshotSchema,
 } from '../session-schemas';
+
+test('cloud turn responses support missing bindings and retain additional response fields', () => {
+  const turn = {
+    turnId: 'turn-1',
+    requestId: 'request-1',
+    branchName: 'fixture',
+    status: 'preparing',
+    turnCount: 1,
+    futureMetadata: { observedAt: 123 },
+  };
+  assert.deepEqual(cloudTurnResponseSchema.parse({ turn }), { turn });
+  assert.deepEqual(cloudTurnStatusResponseSchema.parse({ turns: [] }), { turns: [] });
+  assert.equal(
+    cloudTurnStatusResponseSchema.safeParse({ turns: [{ ...turn, status: 'unknown' }] }).success,
+    false,
+  );
+});
 
 test('extension response schemas accept skill/mcp items, DELETE ok payloads, and non-absolute stdio commands', () => {
   const mcpItem = {

@@ -1,11 +1,10 @@
 /**
  * @file 渲染分支编排波次的分组筛选条与任务卡片网格。
  * @implementation 展示每个分支任务的独占路径、云会话绑定、验证面板、追问发送、状态流转与关闭/重开操作。
- * @updated 2026-12-29T22:40:00-08:00
+ * @updated 2027-01-01T22:00:00+08:00
  */
 import {
   Check,
-  CheckCircle2,
   Copy,
   ExternalLink,
   Hand,
@@ -27,6 +26,7 @@ import {
   type DesktopBrowserState,
 } from '@shared/desktop/browser';
 import { RemoteGitBadge, SessionJumpBadge } from './task-badges';
+import { TaskReviewButton } from './task-review-button';
 import { TaskVerificationPanel } from './task-verification-panel';
 import type { BranchWaveActions } from './use-branch-wave-actions';
 import type { BranchWaveState } from './use-branch-wave-state';
@@ -57,7 +57,6 @@ export function WaveTaskListSection({
     setFollowUpDrafts,
     sendingFollowUpTaskId,
     startVerifyTask,
-    updateTaskStatus,
     launchCloud,
     closeTask,
     reopenTask,
@@ -369,6 +368,7 @@ export function WaveTaskListSection({
                     {!isClosed &&
                     task.status !== 'merged' &&
                     task.executor === 'cloud-web' &&
+                    !task.cloudBinding?.submissionUnconfirmed &&
                     task.cloudBinding?.tabId &&
                     task.cloudBinding.turnCount < task.cloudBinding.maxTurns ? (
                       <div className="flex items-center gap-2 pt-0.5">
@@ -465,32 +465,12 @@ export function WaveTaskListSection({
                           </Button>
                         ) : null}
                         {task.status === 'needs_human_review' ? (
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant="secondary"
-                            disabled={updateTaskStatus.isPending || isGitActionPending}
-                            onClick={() => {
-                              const targetWaveId = detail.wave.id;
-                              setLocalError(null);
-                              setActionNotice(null);
-                              void updateTaskStatus
-                                .mutateAsync({
-                                  waveId: targetWaveId,
-                                  taskId: task.id,
-                                  status: 'verified',
-                                })
-                                .catch((err) => {
-                                  setLocalError(
-                                    err instanceof Error ? err.message : String(err),
-                                    targetWaveId,
-                                  );
-                                });
-                            }}
-                          >
-                            <CheckCircle2 className="h-3 w-3 mr-1" aria-hidden="true" />
-                            {t('branchWaves.approveHumanReview')}
-                          </Button>
+                          <TaskReviewButton
+                            task={task}
+                            waveId={detail.wave.id}
+                            waveState={waveState}
+                            actions={actions}
+                          />
                         ) : null}
                         {(() => {
                           const navTarget = resolveCloudSessionNavigationTarget({
