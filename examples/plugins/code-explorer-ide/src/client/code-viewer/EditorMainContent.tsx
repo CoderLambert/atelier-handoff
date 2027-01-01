@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 主编辑区视图分发组件。
- * @implementation 根据当前激活查看器类型在媒体/Markdown 预览、自定义查看器、错误态与 Monaco CodeEditor/CodeViewer 之间切换。
- * @updated 2027-01-01T03:11:25+08:00
+ * @implementation 在媒体/Markdown 预览、自定义查看器、错误态与 Monaco CodeEditor/CodeViewer 之间切换，并接入共享 Vim 分派。
+ * @updated 2027-01-01T21:50:41+08:00
  */
 import {
   useCallback,
@@ -31,7 +31,7 @@ import {
   type ClassifiedEditorFile,
   type EditorViewerOption,
 } from '../media-preview-utils';
-import { basename, PLUGIN_ID, type CodeExplorerActions } from '../types';
+import { basename, type CodeExplorerActions } from '../types';
 import { EditableTextViewer } from './EditableTextViewer';
 import { EditorMediaPreview } from './EditorMediaPreview';
 import { buildPastedImageTarget } from './markdown-image-paste';
@@ -41,6 +41,7 @@ import {
 } from './markdown-relative-link';
 import { MarkdownSplitView } from './MarkdownSplitView';
 import type { ConflictState } from './types';
+import { dispatchEditorVimCommand } from './vim-commands';
 
 type EditorTabsHandle = ReturnType<CodeExplorerActions['useEditorTabs']>;
 
@@ -398,31 +399,20 @@ export function EditorMainContent({
           onRegenerateInlineDiff={onRegenerateInlineDiff}
           onEscalateInlineDiff={onEscalateInlineDiff}
           onPasteImage={fileMeta.isMarkdown && !isReadOnlyFile ? handlePasteImage : undefined}
-          onVimCommand={(command) => {
-            if (command === 'save-all') {
-              void handleSaveAllDirtyTabsRef.current();
-            } else if (command === 'close-tab') {
-              if (activeFilePathRef.current) {
-                handleRequestCloseTabRef.current(activeFilePathRef.current);
-              }
-            } else if (command === 'nav-back') {
-              executeHistoryNavigation('back');
-            } else if (command === 'nav-forward') {
-              executeHistoryNavigation('forward');
-            } else if (command === 'quick-open') {
-              void sdkRef.current.commands.execute(`${PLUGIN_ID}:quick-open`);
-            } else if (command === 'workspace-search') {
-              void sdkRef.current.commands.execute(`${PLUGIN_ID}:open-search`);
-            } else if (command === 'focus-explorer') {
-              sdkRef.current.ui.focusSlot?.('ide-sidebar', 'file-tree');
-            } else if (command === 'next-tab') {
-              editorTabsRef.current.cycleTab('next');
-            } else if (command === 'prev-tab') {
-              editorTabsRef.current.cycleTab('prev');
-            } else if (command === 'open-vim-cheatsheet') {
-              setVimCheatsheetOpen(true);
-            }
-          }}
+          onVimCommand={(command) =>
+            dispatchEditorVimCommand(command, {
+              sdkRef,
+              editorTabsRef,
+              handleSaveAllDirtyTabsRef,
+              executeHistoryNavigation,
+              closeTab: () => {
+                const targetPath = activeFilePathRef.current;
+                if (targetPath && targetPath === filePath)
+                  handleRequestCloseTabRef.current(targetPath);
+              },
+              openVimCheatsheet: () => setVimCheatsheetOpen(true),
+            })
+          }
         />
       ) : (
         <CodeViewer

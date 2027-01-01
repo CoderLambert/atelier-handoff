@@ -1,7 +1,7 @@
 /**
  * @file 封装 Monaco 编辑器的保存格式化、手动格式化、自动修复全部与工具栏动作派发 Hook。
- * @implementation 按文件或模型锁定保存，异步返回复核目标及 LSP 句柄；仅在挂载确认后由 effect 消费工具栏请求。
- * @updated 2027-01-01T19:40:00+08:00
+ * @implementation 按文件或模型锁定保存，回执复核当前文件和 LSP 句柄；仅在挂载确认后由 effect 消费工具栏请求。
+ * @updated 2027-01-01T21:51:41+08:00
  */
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
 import type { DirectMonacoOnMount as OnMount } from './direct-monaco-editor';
@@ -152,7 +152,7 @@ export function useMonacoActions({
           handle?.cancelSync();
           try {
             await onSaveRef.current?.(finalValue);
-            return true;
+            return isCurrent();
           } catch {
             if (isCurrent() && lspHandleRef.current === handle)
               handle?.scheduleSync(editor.getValue());

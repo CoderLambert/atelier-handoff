@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
- * @implementation 组合单窗格与分屏布局；工具栏请求绑定发起时的项目、组、文件和视图，内容就绪后交给宿主，切换目标即丢弃。
- * @updated 2027-01-01T19:40:00+08:00
+ * @implementation 组合单窗格与分屏布局及共享 Vim 速查；工具栏请求绑定原项目、组、文件和视图，内容就绪后交给宿主。
+ * @updated 2027-01-01T21:50:41+08:00
  */
 import type { ComponentType } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -39,6 +39,7 @@ import { isSplitLayout, listGroupLeaves } from './editor-groups-store';
 import { getEditorTab } from './editor-tabs-store';
 import { usePluginI18n } from './i18n';
 import { useLspProgressState } from './LspProgressIndicator';
+import { VimCheatsheetModal } from './VimCheatsheetModal';
 import {
   CODE_EDITOR_RESOURCE_KEY,
   inferLanguage,
@@ -371,26 +372,32 @@ export function CodeViewerSurface({
     return filePath.replace(/\\/gu, '/').split('/').filter(Boolean);
   }, [filePath, t]);
 
-  const handleRequestCloseTabInSplit = useCallback(
-    (groupId: string, targetPath: string) => {
-      const leaves = listGroupLeaves(editorTabs.groupsState.root);
-      const openGroupCount = leaves.filter((l) => l.tabs.includes(targetPath)).length;
-      const buf = editorTabs.groupsState.buffers[targetPath];
-      if (!buf?.isDirty || openGroupCount > 1) {
-        editorTabs.closeTabInGroup(groupId, targetPath);
-        return;
-      }
-      editorTabs.focusGroup(groupId);
-      editorTabs.openTabInGroup(groupId, targetPath);
-      setPendingCloseGroupId(groupId);
-      setPendingClosePath(targetPath);
-    },
-    [editorTabs],
+  const handleRequestCloseTabInSplit = useCallback((groupId: string, targetPath: string) => {
+    const tabs = editorTabsRef.current;
+    const leaves = listGroupLeaves(tabs.groupsState.root);
+    const openGroupCount = leaves.filter((leaf) => leaf.tabs.includes(targetPath)).length;
+    const buf = tabs.groupsState.buffers[targetPath];
+    if (!buf?.isDirty || openGroupCount > 1) {
+      tabs.closeTabInGroup(groupId, targetPath);
+      return;
+    }
+    tabs.focusGroup(groupId);
+    tabs.openTabInGroup(groupId, targetPath);
+    setPendingCloseGroupId(groupId);
+    setPendingClosePath(targetPath);
+  }, []);
+  const vimCheatsheet = vimCheatsheetOpen && (
+    <VimCheatsheetModal
+      snapshot={ext.editorExtSnapshot}
+      onClose={() => setVimCheatsheetOpen(false)}
+      onOpenVimExtensions={() => sdkRef.current.ui.focusSlot?.('ide-sidebar', 'extensions')}
+    />
   );
 
   if (split) {
     return (
       <SplitEditorLayout
+        vimCheatsheet={vimCheatsheet}
         projectId={projectId}
         sdk={sdk}
         actions={actions}
@@ -413,7 +420,6 @@ export function CodeViewerSurface({
         closeConfirmRef={closeConfirmRef}
         sdkRef={sdkRef}
         editorTabsRef={editorTabsRef}
-        activeFilePathRef={activeFilePathRef}
         handleSaveAllDirtyTabsRef={handleSaveAllDirtyTabsRef}
         setPendingClosePath={(next: string | null) => {
           if (next === null) setPendingCloseGroupId(null);
@@ -448,7 +454,7 @@ export function CodeViewerSurface({
       pendingCloseTabPath={pendingCloseTab?.path ?? null}
       externalChange={externalChange}
       diagnosticsByFile={diagSummary.byFile}
-      vimCheatsheetOpen={vimCheatsheetOpen}
+      vimCheatsheet={vimCheatsheet}
       langOverrideKey={langOverrideKey}
       canSave={canSave}
       saving={saving}
