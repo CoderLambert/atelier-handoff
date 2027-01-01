@@ -1,7 +1,7 @@
 /**
- * @file 验证 Agent 只读 LSP MCP 工具（lsp_diagnostics / lsp_definition / lsp_references）契约与安全边界。
- * @implementation 覆盖真实 TS7 原生 LSP 工具调用、readOnlyHint 注解、项目级诊断过滤、100 条引用截断、过期 run 拦截、AbortSignal 透传与路径越界拦截。
- * @updated 2026-12-20T08:46:00-08:00
+ * @file 验证 Agent 只读 LSP 工具的注册契约和项目安全边界。
+ * @implementation 真实 TS7 项目覆盖五个只读工具的注解、诊断过滤和位置解析，结合替身验证取消、权限与引用上限。
+ * @updated 2027-01-01T02:40:18+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -59,6 +59,7 @@ function createCapturingRegistrar(): {
 function makeMinimalHost(overrides: {
   lsp?: LspToolHost['lsp'];
   projectId: string | null;
+  workingDirectory?: string;
   signal?: AbortSignal;
   verifyCurrent?: () => void;
 }): LspToolHost {
@@ -66,6 +67,7 @@ function makeMinimalHost(overrides: {
   const signal = overrides.signal ?? ac.signal;
   return {
     projectId: overrides.projectId,
+    workingDirectory: overrides.workingDirectory ?? '/test',
     lsp: overrides.lsp,
     verifyCurrent: overrides.verifyCurrent ?? (() => undefined),
     toolSignal: () => signal,
@@ -126,12 +128,17 @@ test('Agent read-only LSP MCP tools execute against real TS7 native LSP with rea
       resolveProjectRoot: (id) => (id === 'proj-mcp' ? root : null),
     });
     const { captured, registration } = createCapturingRegistrar();
-    registerLspTools(makeMinimalHost({ lsp, projectId: 'proj-mcp' }), registration);
+    registerLspTools(
+      makeMinimalHost({ lsp, projectId: 'proj-mcp', workingDirectory: root }),
+      registration,
+    );
 
     try {
       assert.deepEqual([...captured.keys()].sort(), [
         'lsp_definition',
         'lsp_diagnostics',
+        'lsp_document_symbols',
+        'lsp_hover',
         'lsp_references',
       ]);
       for (const tool of captured.values()) {
@@ -203,6 +210,9 @@ test('lsp_references caps at 100, verifyCurrent rejects stale runs, and AbortSig
   let capturedDefSignal: AbortSignal | undefined;
   let capturedRefSignal: AbortSignal | undefined;
   const stubLsp: NonNullable<LspToolHost['lsp']> = {
+    verifyWorktree: () => {},
+    getHover: async () => null,
+    getDocumentSymbols: async () => [],
     getReferences: async (
       _projectId: string,
       _path: string,

@@ -1,7 +1,7 @@
 /**
  * @file 提供工作区级会话与项目查询缓存协调动作。
  * @implementation 封装会话快照重验、移除、拉取及项目 Git 与引导缓存失效，使页面层不直接操作 QueryClient。
- * @updated 2026-11-27T19:25:00+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import { useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -32,8 +32,8 @@ export function useWorkspaceCache() {
       invalidateProjectGit(projectId: string) {
         void client.invalidateQueries({ queryKey: gitKeys.project(projectId) });
       },
-      fetchSessionSnapshot(id: string) {
-        return client.fetchQuery(sessionSnapshotOptions(id));
+      fetchSessionSnapshot(id: string, fresh = false) {
+        return client.fetchQuery({ ...sessionSnapshotOptions(id), ...(fresh && { staleTime: 0 }) });
       },
     }),
     [client],

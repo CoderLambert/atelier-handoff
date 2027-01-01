@@ -1,7 +1,7 @@
 /**
  * @file 提供工作区路由解析、启动恢复、删会话回退与布局覆盖的纯状态流转。
- * @implementation 将无副作用的布局覆盖释放、视图/标签判定和会话落点选择抽离为纯函数，便于工作区与测试共用。
- * @updated 2026-12-15T12:25:00+08:00
+ * @implementation 纯函数处理布局覆盖、设置分区与视图判定；启动时依次验证保存路径、服务端和本地会话，再回退到默认会话。
+ * @updated 2027-01-01T19:40:00+08:00
  */
 import {
   allBuiltinPluginManifests,
@@ -29,6 +29,7 @@ export const collectionPaths = {
 
 export const settingsPaths = {
   models: '/settings/models',
+  engines: '/settings/engines',
   voice: '/settings/voice',
   'task-planning': '/settings/task-planning',
   layout: '/settings/layout',
@@ -55,6 +56,7 @@ export function sessionTab(contentPath: string, sessionId?: string): Tab {
 }
 
 export function settingsSection(pathname: string): SettingsSection {
+  if (pathname === settingsPaths.engines) return 'engines';
   if (pathname === settingsPaths.voice) return 'voice';
   if (pathname === settingsPaths['task-planning']) return 'task-planning';
   if (pathname === settingsPaths.layout) return 'layout';
@@ -104,9 +106,9 @@ export function resolveInitialWorkspaceRoute(
       return { kind: 'replace-raw', path: fallback };
     }
   }
-  const previous = ready.workspaceLastSession ?? rememberedSessionId ?? undefined;
   const restored =
-    ready.sessions.find(({ id }) => id === previous) ??
+    ready.sessions.find(({ id }) => id === ready.workspaceLastSession) ??
+    ready.sessions.find(({ id }) => id === rememberedSessionId) ??
     ready.sessions.find(({ status }) => status === 'active') ??
     ready.sessions[0];
   const openProjects = ready.projects.length === 0;

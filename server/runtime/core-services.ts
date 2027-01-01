@@ -1,8 +1,10 @@
 /**
  * @file 装配 Atelier 运行时的核心领域服务、执行槽位、工作树与终端。
- * @implementation 从 server/app.ts 抽取初始化与依赖接线逻辑，保持插件钩子、AgentRunner 与终端装配顺序一致。
- * @updated 2026-12-29T00:42:00-08:00
+ * @implementation 沿用单一执行槽、工作树和审批服务，在显式启用的桌面运行时装配并回收协作调度器，支持本机引擎配置与隔离。
+ * @updated 2027-01-01T13:40:15+08:00
  */
+import { interopSessions } from './interop/sessions.js';
+import { createInteropRuntime } from './interop/service.js';
 import { realpath } from 'node:fs/promises';
 import { type Run } from '#shared/types.js';
 import { AgentProfiles } from '#server/infra/agent/profiles.js';
@@ -16,9 +18,16 @@ import { ProjectExtensions } from '#server/infra/skills/extensions.js';
 import { SkillInheritance } from '#server/infra/skills/inheritance.js';
 import { createAdvisorService } from '#server/modules/advisors/index.js';
 import { CommitAnalysisSessions, DevelopmentWorktrees } from '#server/modules/git/index.js';
-import { AgentRunner, createExecutionSlots, MessageQueue } from '#server/modules/runs/index.js';
+import {
+  createCollaborationRuntime,
+  type StartRun,
+  AgentRunner,
+  createExecutionSlots,
+  MessageQueue,
+} from '#server/modules/runs/index.js';
 import { createSchedulesRuntime } from '#server/modules/schedules/index.js';
 import {
+  type SessionLifecycle,
   SessionForks,
   createSessionOperations,
   forkSessionTranscriptForRun,
@@ -106,6 +115,10 @@ export async function createCoreRuntimeServices({
     sameSessionRunning: execution.sameSessionRunning,
     isShuttingDown,
   });
+  const interop = createInteropRuntime(
+    desktopPaired && nativeExecution && !options.runnerFactory,
+    options.data,
+  );
   const runner =
     options.runnerFactory?.(store, permissions, files) ??
     new AgentRunner(
@@ -119,6 +132,7 @@ export async function createCoreRuntimeServices({
       schedulesRuntime.mcpHost,
       undefined,
       forkSessionTranscriptForRun,
+      interop.factories,
     );
   runner.pluginLifecycle = plugins.pluginLifecycle;
   runner.pluginStorage = plugins.pluginStorage;
@@ -158,8 +172,48 @@ export async function createCoreRuntimeServices({
   if (pluginHostServices)
     plugins.bindSecretCleaner((id) => pluginHostServices.container.clearPluginCredentials(id));
 
+  let collaboration: ReturnType<typeof createCollaborationRuntime> | undefined;
   return {
     platformCaps,
+    interop: {
+      async close() {
+        await Promise.all([collaboration?.close(), interop.close()]);
+      },
+      sessions: (lifecycle: SessionLifecycle, createRun: StartRun) => {
+        collaboration ??= createCollaborationRuntime({
+          store,
+          runner,
+          createRun,
+          execution,
+          messageQueue,
+          worktrees,
+          isShuttingDown,
+          profileId: interop.profileId,
+          enabled:
+            process.env.ATELIER_INTEROP_COLLABORATION === '1' &&
+            desktopPaired &&
+            nativeExecution &&
+            !options.runnerFactory,
+        });
+        runner.collaboration = collaboration.bind;
+        return {
+          collaboration,
+          local: interop.local,
+          ...interopSessions({
+            store,
+            interop,
+            lifecycle,
+            operations,
+            worktrees,
+            terminals,
+            pluginLifecycle: plugins.pluginLifecycle,
+            gateway,
+            nativeExecution,
+            isShuttingDown,
+          }),
+        };
+      },
+    },
     plugins,
     lsp,
     messageQueue,

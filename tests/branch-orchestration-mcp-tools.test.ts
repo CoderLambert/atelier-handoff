@@ -1,14 +1,14 @@
 /**
  * @file 验证并行分支编排主会话极简 MCP 工具（branch_wave_status / branch_wave_act）的按需挂载、冷却保护与安全权限边界（UT-11）。
- * @implementation 覆盖普通会话免挂载、活跃波次/意图按需挂载、只读标注与紧凑负载、refresh 冷却、plan 模式隐藏 act、schema 层剔除高风险动作及 verify/follow_up 审批与浏览器控制权校验。
- * @updated 2026-12-23T05:39:00-08:00
+ * @implementation 覆盖双入口实际注册、普通会话免挂载、活跃波次/意图按需挂载、只读标注与紧凑负载、refresh 冷却、plan 模式隐藏 act、schema 层剔除高风险动作及 verify/follow_up 审批与浏览器控制权校验。
+ * @updated 2027-01-01T02:26:00+08:00
  */
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import test from 'node:test';
 import { z } from 'zod';
+import { buildRunMcpTools } from '#server/modules/runs/mcp-tools/index.js';
+import { buildRunToolCatalog } from '#server/modules/runs/capabilities/catalog/index.js';
 import type { ActiveBranchWaveSummaryResponse } from '#shared/branch-orchestration/index.js';
 import type { Run } from '#shared/types.js';
 import {
@@ -445,10 +445,21 @@ test('UT-11: branch_wave_act follow_up fails closed when browserAccess.verify re
   assert.equal(calls.followUp.length, 0);
 });
 
-test('UT-11: mcp-tools/index.ts wires registerBranchOrchestrationTools', () => {
-  const source = readFileSync(
-    resolve(process.cwd(), 'server/modules/runs/mcp-tools/index.ts'),
-    'utf8',
-  );
-  assert.match(source, /registerBranchOrchestrationTools\(host,\s*registration\)/);
+test('UT-11: both run catalogs register the branch tools allowed by the current mode', () => {
+  for (const mode of ['edit', 'readonly'] as const) {
+    const { host } = createHost({ run: { mode } });
+    const catalog = buildRunToolCatalog(host);
+    const claude = buildRunMcpTools(host);
+    const expected =
+      mode === 'edit' ? ['branch_wave_status', 'branch_wave_act'] : ['branch_wave_status'];
+    assert.deepEqual(
+      [...catalog.tools.keys()].filter((name) => name.startsWith('branch_wave_')),
+      expected,
+    );
+    assert.deepEqual(
+      claude.mcpTools.map((tool) => tool.name).filter((name) => name.startsWith('branch_wave_')),
+      expected,
+    );
+    assert.equal(claude.mcpInputs.has('mcp__atelier__branch_wave_act'), mode === 'edit');
+  }
 });

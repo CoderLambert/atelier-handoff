@@ -1,7 +1,7 @@
 /**
  * @file 编排智能体运行生命周期、实时输入插入与取消控制。
- * @implementation 从原 server/infra/agent/agent.ts 拆分至 runs/runner；单次运行执行委托给 execute-run.ts。
- * @updated 2026-12-29T00:42:00-08:00
+ * @implementation 每轮独立传入会话工厂与协作绑定端口，沿用既有取消和审批生命周期。
+ * @updated 2027-01-01T03:22:44+08:00
  */
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '#shared/run/bash-execution.js';
@@ -17,7 +17,7 @@ import type { Store } from '#server/store.js';
 import type { RunMcpToolHost } from '../mcp-tools/index.js';
 import type { RunCancelReason } from '../run-outcome.js';
 import { defaultAgentRuntimeAdapter, type AgentRuntimeAdapter } from '../sdk/runtime-adapter.js';
-import { executeSideDiscussion } from '../side-chat/discussion.js';
+import type { EngineFactories } from '../engines/router/types.js';
 import { ProjectWrites } from '../tools/invocation-gate.js';
 import type { CompactForkTranscript } from './compact-resume.js';
 import { executeAgentRun } from './execute-run.js';
@@ -26,6 +26,9 @@ import type { AttachmentImages, LiveInput, LiveRun, Runner } from './types.js';
 export type { AttachmentImages, LiveInput, Runner } from './types.js';
 
 export class AgentRunner implements Runner {
+  experience?: Runner['experience'];
+  learning?: Runner['learning'];
+  collaboration?: Runner['collaboration'];
   tickets?: RunMcpToolHost['tickets'];
   branchOrchestration?: RunMcpToolHost['branchOrchestration'];
   pluginLifecycle?: RunMcpToolHost['pluginLifecycle'];
@@ -49,6 +52,7 @@ export class AgentRunner implements Runner {
     private readonly schedules?: RunMcpToolHost['schedules'],
     private readonly runtimeAdapter: AgentRuntimeAdapter = defaultAgentRuntimeAdapter,
     private readonly forkTranscript?: CompactForkTranscript,
+    private readonly engineFactories?: EngineFactories,
   ) {}
 
   start(
@@ -62,52 +66,43 @@ export class AgentRunner implements Runner {
   ): Promise<void> {
     const live: LiveRun = { cancellation: new AbortController(), done: Promise.resolve() };
     this.active.set(run.id, live);
-    live.done = (
-      run.sideChat?.mode === 'discussion'
-        ? executeSideDiscussion({
-            store: this.store,
-            run,
-            input,
-            live,
-            validate: validateAgent,
-            images,
-            promptMessageId,
-            timeout: () => this.cancel(run.id, 'timeout'),
-          })
-        : executeAgentRun(
-            {
-              store: this.store,
-              permissions: this.permissions,
-              files: this.files,
-              mcpSessions: this.mcpSessions,
-              writes: this.writes,
-              runtimeAdapter: this.runtimeAdapter,
-              browserAccess: this.browserAccess,
-              verifyWorkspace: this.verifyWorkspace,
-              onInputCheckpoint: this.onInputCheckpoint,
-              schedules: this.schedules,
-              forkTranscript: this.forkTranscript,
-              tickets: this.tickets,
-              branchOrchestration: this.branchOrchestration,
-              pluginLifecycle: this.pluginLifecycle,
-              pluginStorage: this.pluginStorage,
-              pluginWorkerHost: this.pluginWorkerHost,
-              lsp: this.lsp,
-              terminals: this.terminals,
-              quickCommands: this.quickCommands,
-              resolveModelPricing: this.resolveModelPricing,
-              cancel: (id, reason) => this.cancel(id, reason),
-              cleanError: (error, maxChars) => this.clean(error, maxChars),
-            },
-            run,
-            input,
-            live,
-            mcp,
-            skills,
-            validateAgent,
-            images,
-            promptMessageId,
-          )
+    live.done = executeAgentRun(
+      {
+        engineFactories: this.engineFactories,
+        experience: this.experience,
+        learning: this.learning,
+        store: this.store,
+        permissions: this.permissions,
+        files: this.files,
+        mcpSessions: this.mcpSessions,
+        writes: this.writes,
+        runtimeAdapter: this.runtimeAdapter,
+        browserAccess: this.browserAccess,
+        verifyWorkspace: this.verifyWorkspace,
+        onInputCheckpoint: this.onInputCheckpoint,
+        schedules: this.schedules,
+        forkTranscript: this.forkTranscript,
+        collaboration: this.collaboration,
+        tickets: this.tickets,
+        branchOrchestration: this.branchOrchestration,
+        pluginLifecycle: this.pluginLifecycle,
+        pluginStorage: this.pluginStorage,
+        pluginWorkerHost: this.pluginWorkerHost,
+        lsp: this.lsp,
+        terminals: this.terminals,
+        quickCommands: this.quickCommands,
+        resolveModelPricing: this.resolveModelPricing,
+        cancel: (id, reason) => this.cancel(id, reason),
+        cleanError: (error, maxChars) => this.clean(error, maxChars),
+      },
+      run,
+      input,
+      live,
+      mcp,
+      skills,
+      validateAgent,
+      images,
+      promptMessageId,
     ).finally(() => this.active.delete(run.id));
     return live.done;
   }

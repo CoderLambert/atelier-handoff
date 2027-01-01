@@ -1,7 +1,7 @@
 /**
  * @file 导出前端工作台插件宿主公共接口（显式命名导出，零通配符透传）。
- * @implementation 统一复导出类型、图标解析、生命周期控制器、注册表派生纯函数、Hook、视图宿主组件以及 Tier 2 受信宿主槽位与同步接口。
- * @updated 2026-12-26T07:02:00-08:00
+ * @implementation 统一复导出类型、图标解析、生命周期控制器、注册表派生纯函数、Hook、视图宿主组件以及 Tier 2 受信宿主槽位与同步接口，命令桥由消费者直接引用。
+ * @updated 2027-01-01T09:51:05+08:00
  */
 export type {
   ActivityRailPluginEntry,
@@ -56,7 +56,6 @@ export {
   type PluginSurfaceTab,
 } from './surfaces/surface-store';
 export { WorkspacePluginChrome } from './slots/workspace-plugin-chrome';
-export { workbenchPluginBridge } from './host-sdk/workbench-bridge';
 export {
   collectDeferredCommandSummaries,
   CrossPluginBus,

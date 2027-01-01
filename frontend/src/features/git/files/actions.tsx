@@ -1,7 +1,7 @@
 /**
  * @file 提供 Git 文件阅读、终端 nvim 打开和本机定位入口。
- * @implementation 将所选文件版本交给标签管理器，通过终端运行总线一键在内置终端 nvim 打开当前检出路径，并通过桌面文件桥定位文件。
- * @updated 2026-12-24T15:46:00+08:00
+ * @implementation 文本文件支持阅读标签和终端 nvim，图片与文本均可通过桌面文件桥定位工作区文件。
+ * @updated 2026-12-31T22:35:00+08:00
  */
 import { useState } from 'react';
 import { FileText, FolderOpen, TerminalSquare } from 'lucide-react';
@@ -107,33 +107,39 @@ export function GitFileActions({
   initialColumn,
   onOpenFile,
   onRevealFailed,
+  image,
 }: GitOpenFile & {
   projectId: string;
+  image?: boolean;
   onOpenFile: (file: GitOpenFile) => void;
   onRevealFailed?: (message: string, type: 'error') => void;
 }) {
   const { t } = useUiTranslation('git');
   return (
     <div className="git-file-actions">
-      <AppTooltip content={t('diff.fullFile')} side="top">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
+      {!image && (
+        <AppTooltip content={t('diff.fullFile')} side="top">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
 
-          aria-label={t('diff.fullFile')}
-          onClick={() => onOpenFile({ target, worktreeId, revealPath })}
-        >
-          <FileText aria-hidden="true" />
-        </Button>
-      </AppTooltip>
-      <GitOpenInNvimButton
-        projectId={projectId}
-        path={revealPath}
-        line={initialLine}
-        column={initialColumn}
-        onOpenFailed={onRevealFailed}
-      />
+            aria-label={t('diff.fullFile')}
+            onClick={() => onOpenFile({ target, worktreeId, revealPath })}
+          >
+            <FileText aria-hidden="true" />
+          </Button>
+        </AppTooltip>
+      )}
+      {!image && (
+        <GitOpenInNvimButton
+          projectId={projectId}
+          path={revealPath}
+          line={initialLine}
+          column={initialColumn}
+          onOpenFailed={onRevealFailed}
+        />
+      )}
       <GitRevealFileButton
         projectId={projectId}
         worktreeId={worktreeId}

@@ -1,11 +1,14 @@
 /**
  * @file 管理会话草稿、运行偏好与消息提交。
- * @implementation 引入按会话单调递增的 revision 收敛 store/pendingLocal/localStorage/服务端四副本写入竞争，防止旧版本覆盖新草稿，并统一从 storage-keys 读取存储键。
- * @updated 2026-12-26T02:22:00-06:00
+ * @implementation 持久模式参与草稿修订、排队指纹与回执，Codex 提交绑定原生权限，分支来源只从运行时快照读取。
+ * @updated 2027-01-01T20:10:22+08:00
  */
+import { codexDraft } from './session/codex-draft';
+import { codexPreferencesSchema } from '@shared/sessions/interop/codex';
 import {
   composerTextLimit,
   formatMessageText,
+  messageQuoteLimit,
   messageQuotesSchema,
   type FileQuoteSource,
 } from '@shared/sessions/message-quotes';
@@ -20,7 +23,7 @@ import {
   leadingSlashSelection,
   matchComposerReferences,
 } from '@shared/sessions/composer-references';
-import { appendInlineQuote, parseSearchChargeLimit } from '@features/chat';
+import { appendDraftQuote, appendInlineQuote, parseSearchChargeLimit } from '@features/chat';
 import { draftSelectionLimit } from '@features/extensions';
 import { getTranslator } from '@/i18n';
 import type {
@@ -164,8 +167,21 @@ function localDraft(id: string): Partial<Draft> {
   }
 }
 function persistedDraft(draft: Draft): Draft {
+  const preferences = codexPreferencesSchema.safeParse(draft);
   return {
+    ...(preferences.success && preferences.data.codexMode
+      ? { codexMode: preferences.data.codexMode }
+      : {}),
+    ...(preferences.success && preferences.data.codexAccess
+      ? { codexAccess: preferences.data.codexAccess }
+      : {}),
+    ...(preferences.success && preferences.data.codexEffort
+      ? { codexEffort: preferences.data.codexEffort }
+      : {}),
     text: draft.text,
+    ...(draft.memoryPause === 'turn' || draft.memoryPause === 'session'
+      ? { memoryPause: draft.memoryPause }
+      : {}),
     ...(draft.composerReferences?.length ? { composerReferences: draft.composerReferences } : {}),
     ...(draft.messageQuotes?.length ? { messageQuotes: draft.messageQuotes } : {}),
     contextPaths: draft.contextPaths,
@@ -195,10 +211,14 @@ export function readDraft(id: string, server?: Draft): Draft {
     // A complete local draft can explicitly clear either saved preference.
     ...(local.mode
       ? {
+          memoryPause: local.memoryPause,
           approvalMode: local.approvalMode,
           executionPreference: local.executionPreference,
           model: local.model,
           effort: local.effort,
+          codexMode: local.codexMode,
+          codexAccess: local.codexAccess,
+          codexEffort: local.codexEffort,
           advisorId: local.advisorId,
           messageQuotes: local.messageQuotes,
           composerReferences: local.composerReferences,
@@ -262,6 +282,9 @@ export function syncServerDraftControls(id: string, server: Draft, baseRevision?
     ...current,
     model: server.model,
     effort: server.effort,
+    codexMode: server.codexMode,
+    codexAccess: server.codexAccess,
+    codexEffort: server.codexEffort,
     mode: server.mode,
     executionPreference: server.executionPreference,
     approvalMode: server.approvalMode,
@@ -269,6 +292,9 @@ export function syncServerDraftControls(id: string, server: Draft, baseRevision?
   if (
     current.model === next.model &&
     current.effort === next.effort &&
+    current.codexMode === next.codexMode &&
+    current.codexAccess === next.codexAccess &&
+    current.codexEffort === next.codexEffort &&
     current.mode === next.mode &&
     current.executionPreference === next.executionPreference &&
     current.approvalMode === next.approvalMode
@@ -328,6 +354,19 @@ export function updateDraft(
   return revision;
 }
 
+// 提交挂在独立的引用区，不重写编辑器正文或移动其选区。
+export function appendCommitQuote(id: string, server: Draft, oid: string, text: string) {
+  if (store.getState().workspace.submitting[id]) return 'unavailable';
+  const draft = readDraft(id, server);
+  const quote = { id: `git-commit:${oid}`, text };
+  const result = appendDraftQuote(draft, quote);
+  if (result.status !== 'added') return result.status;
+  const inlineCount = draft.composerReferences?.filter(({ kind }) => kind === 'quote').length ?? 0;
+  if (inlineCount + result.messageQuotes.length > messageQuoteLimit) return 'limit';
+  updateDraft(id, { ...draft, messageQuotes: result.messageQuotes }, server, true);
+  return 'added';
+}
+
 export function appendFileQuote(id: string, server: Draft, file: FileQuoteSource, text: string) {
   if (store.getState().workspace.submitting[id]) return 'unavailable';
   const draft = readDraft(id, server);
@@ -347,10 +386,12 @@ export async function submitDraft(
   sideChatMode?: import('@shared/sessions/side-chat').SideChatMode,
   plan?: { expectedVersion: string | null; planning: boolean },
   workspaceFree = false,
+  codex = false,
 ) {
   if (store.getState().workspace.submitting[id]) return;
   const save = lane(id);
-  const draft = readDraft(id, server);
+  const currentDraft = readDraft(id, server);
+  const draft = codex ? codexDraft(currentDraft, readonlyProfile) : currentDraft;
   flushLocalDraft(id, save);
   const searchChargeLimit = store.getState().workspace.searchChargeLimits[id];
   const approvalMode =
@@ -361,7 +402,8 @@ export async function submitDraft(
     (draft.executionPreference === 'native-v1' && (!nativeExecution || readonlyProfile))
       ? 'project-v1'
       : draft.executionPreference;
-  const { messageQuotes, composerReferences, ...input } = draft;
+  const { messageQuotes, composerReferences, memoryPause, ...input } = draft;
+  const disableSessionMemory = !workspaceFree && isNewSessionDraft(id) && memoryPause === 'session';
   const slashSelection = leadingSlashSelection(input.text, composerReferences);
   const extensionSelections = slashSelection
     ? [
@@ -393,6 +435,7 @@ export async function submitDraft(
       }
     : {
         ...input,
+        ...(memoryPause ? { memoryDisabled: true } : {}),
         text,
         extensionSelections,
         ...(slashSelection && sideChatMode !== 'discussion'
@@ -409,7 +452,7 @@ export async function submitDraft(
           ? { maxSearchChargeFen: parseSearchChargeLimit(searchChargeLimit ?? '0') }
           : {}),
       };
-  const fingerprint = JSON.stringify(payload);
+  const fingerprint = JSON.stringify({ payload, disableSessionMemory });
   if (save.attempt?.fingerprint !== fingerprint)
     save.attempt = { fingerprint, key: crypto.randomUUID() };
   const attempt = save.attempt;
@@ -420,6 +463,7 @@ export async function submitDraft(
     await save.write;
     const result = await send({
       sessionId: id,
+      ...(disableSessionMemory ? { disableSessionMemory: true } : {}),
       body: {
         ...payload,
         ...(plan ? { expectedPlanModeVersion: plan.expectedVersion } : {}),
@@ -437,6 +481,9 @@ export async function submitDraft(
         executionPreference,
         model: draft.model,
         effort: draft.effort,
+        codexMode: payload.codexMode,
+        codexAccess: payload.codexAccess,
+        codexEffort: payload.codexEffort,
         ...(draft.advisorId ? { advisorId: draft.advisorId } : {}),
         extensionSelections:
           sideChatMode === 'discussion'
@@ -447,6 +494,9 @@ export async function submitDraft(
                   draft.extensionSelections?.some((selection) => selection.id === id),
               ),
       });
+    } else if (memoryPause === 'turn' && readDraft(id, server).memoryPause === 'turn') {
+      // Typing may have advanced the revision while this turn was in flight.
+      updateDraft(id, (current) => ({ ...current, memoryPause: undefined }), server);
     }
     save.attempt = undefined;
     return result;

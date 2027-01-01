@@ -1,7 +1,7 @@
 /**
- * @file 提供模型、语音、任务规划、布局、快捷操作、通知和诊断设置页面。
+ * @file 提供模型、本机引擎、语音、任务规划、布局、快捷操作、通知和诊断设置页面。
  * @implementation 组织设置分区导航、界面语言切换、构建版本信息展示、诊断包导出与配置加载壳层，并挂载各领域设置面板。
- * @updated 2026-12-28T12:40:00-08:00
+ * @updated 2027-01-01T13:39:00+08:00
  */
 import { useUiTranslation, getTranslator, useUiLanguage } from '@/i18n';
 import { useId, useRef, useState } from 'react';
@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Bell,
+  Cpu,
   Download,
   LayoutPanelLeft,
   ListChecks,
@@ -21,6 +22,7 @@ import {
   Settings2,
   Volume2,
 } from 'lucide-react';
+import { LocalEnginesPanel } from '@components/session-controls/local-engines';
 import { Button } from '@components/ui/button';
 import {
   Select,
@@ -58,6 +60,7 @@ export interface SettingsPageProps {
 function translatedSections() {
   const t = getTranslator('inspector');
   const shortcuts = getTranslator('shortcuts');
+  const interop = getTranslator('interop');
   const plugins = getTranslator('plugins');
   return [
     {
@@ -65,6 +68,12 @@ function translatedSections() {
       label: t('settings.models'),
       description: t('settings.modelsNavDescription'),
       icon: Plug,
+    },
+    {
+      id: 'engines',
+      label: interop('localTitle'),
+      description: interop('localNav'),
+      icon: Cpu,
     },
     {
       id: 'voice',
@@ -195,6 +204,7 @@ export default function SettingsPage({
               <GatewaySettings active={currentSection === 'models'} />
             </section>
           ) : null}
+          {currentSection === 'engines' && <LocalEnginesPanel />}
           {visited.includes('voice') ? (
             <section hidden={currentSection !== 'voice'} aria-labelledby="settings-voice-heading">
               <div className="settings-section-intro">

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "mode": "reviewed-offline-html",
+  "source": "https://github.com/stablyai/orca-community-mirror/tree/333aeecc2de7536c7a77d56506024fd7498c456b",
+  "pluginId": "release-downloads",
+  "pluginVersion": "1.0.0",
+  "entry": "panel.html",
+  "sha256": "8025e89d53f975fb1e8a100ab584f7a32f4cccc0d363c588513f79c86770198d",
+  "actions": [
+    {
+      "click": "diff",
+      "target": "status",
+      "text": "Recorded example / Change since earlier check"
+    },
+    { "click": "demo", "target": "status", "text": "Recorded example / Lifetime totals" }
+  ]
+}

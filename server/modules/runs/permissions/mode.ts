@@ -1,7 +1,7 @@
 /**
  * @file 提供运行中即时切换审批档位的领域用例。
- * @implementation 校验运行状态、执行器与范围约束后，在事务内原子更新 Run 审批字段、同步待执行桌面受控编辑队列项并写入审计事件。
- * @updated 2026-12-15T00:05:00-08:00
+ * @implementation 拒绝外部会话提升至自动化档位，保留受控运行降权，并在同一事务内同步队列与审计事件。
+ * @updated 2027-01-01T03:11:44+08:00
  */
 import type { RunPermissionModeInput } from '#shared/run/permission-tier.js';
 import { AppError, activeStatuses, type Run } from '#shared/types.js';
@@ -29,7 +29,9 @@ export function changeRunPermissionMode(
     if (!activeStatuses.includes(run.status) || run.status === 'stopping')
       throw new AppError('RUN_NOT_ACTIVE', '当前运行已停止或结束，无法切换权限档位。', 409);
 
+    const binding = store.repos.interop.binding(run.sessionId);
     if (
+      (binding && binding.engine !== 'claude' && input.approvalMode) ||
       run.mode !== 'edit' ||
       run.executor === 'native-v1' ||
       run.retryOf !== null ||

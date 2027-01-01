@@ -1,10 +1,15 @@
 /**
  * @file 验证核心前端响应契约 Schema 对服务端真实载荷与兼容边界的解析行为。
- * @implementation 覆盖 Extension、AgentCard 与 ConfigInfo 结构化响应校验，确保历史存储或非表单约束载荷不被误拒。
- * @updated 2026-12-26T12:42:00+08:00
+ * @implementation 覆盖本机引擎、旧会话、云端轮次及其他前端响应契约的解析边界。
+ * @updated 2027-01-02T00:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { localEnginesSchema } from '@shared/sessions/interop/local';
+import {
+  cloudTurnResponseSchema,
+  cloudTurnStatusResponseSchema,
+} from '@shared/desktop/cloud-sessions';
 import {
   agentMutationResponseSchema,
   agentsResponseSchema,
@@ -17,6 +22,13 @@ import { extensionMutationItemResponseSchema } from '@/use-query/extensions/use-
 import { lspDocumentHighlightSchema } from '@shared/lsp';
 import { PLUGIN_WS_SUBPROTOCOL, pluginWsTicketResponseSchema } from '@shared/plugins';
 import { lspDocumentHighlightsResponseSchema } from '../lsp';
+import { historyResponseSchema, historyVerifiedResponseSchema } from '../memory-history';
+import { curatorResponseSchema } from '../curator';
+import { skillEvolutionResponseSchema } from '../skill-evolution';
+import { experienceViewResponseSchema } from '../memory-experience';
+import { learningViewResponseSchema } from '../memory-learning';
+import { personalMemoryResponseSchema, personalPreviewResponseSchema } from '../personal-memory';
+import { ruleReviewPreviewResponseSchema, ruleReviewResultResponseSchema } from '../rule-review';
 import { configInfoSchema } from '../types';
 import {
   attachmentResponseSchema,
@@ -32,6 +44,23 @@ import {
   bootstrapSchema,
   snapshotSchema,
 } from '../session-schemas';
+
+test('cloud turn responses support missing bindings and retain additional response fields', () => {
+  const turn = {
+    turnId: 'turn-1',
+    requestId: 'request-1',
+    branchName: 'fixture',
+    status: 'preparing',
+    turnCount: 1,
+    futureMetadata: { observedAt: 123 },
+  };
+  assert.deepEqual(cloudTurnResponseSchema.parse({ turn }), { turn });
+  assert.deepEqual(cloudTurnStatusResponseSchema.parse({ turns: [] }), { turns: [] });
+  assert.equal(
+    cloudTurnStatusResponseSchema.safeParse({ turns: [{ ...turn, status: 'unknown' }] }).success,
+    false,
+  );
+});
 
 test('extension response schemas accept skill/mcp items, DELETE ok payloads, and non-absolute stdio commands', () => {
   const mcpItem = {
@@ -376,6 +405,15 @@ test('Session, Snapshot, and message command response schemas accept full and le
 
   const parsedSession = sessionResponseSchema.parse({ session }).session;
   assert.equal(parsedSession.id, 'sess-1');
+  assert.equal(parsedSession.engine, undefined);
+  assert.equal(
+    sessionResponseSchema.parse({ session: { ...session, engine: 'codex' } }).session.engine,
+    'codex',
+  );
+  assert.equal(
+    sessionResponseSchema.safeParse({ session: { ...session, engine: 'other' } }).success,
+    false,
+  );
   assert.equal(
     'extraServerField' in parsedSession ? parsedSession.extraServerField : undefined,
     'preserved',
@@ -651,4 +689,167 @@ test('logStreamMetaSchema and logStreamOutputPageSchema preserve forward-compati
     extra: 'kept',
   });
   assert.equal((page as Record<string, unknown>).extra, 'kept');
+});
+
+test('personal preferences preserve response extensions and reject unknown behaviors', () => {
+  const profile = {
+    revision: 1,
+    projectRevision: 0,
+    enabled: true,
+    choices: ['research'],
+    future: 1,
+  };
+  const preview = { available: true, choices: ['english'], future: 2 };
+  assert.deepEqual(personalMemoryResponseSchema.parse(profile), profile);
+  assert.deepEqual(personalPreviewResponseSchema.parse(preview), preview);
+  assert.equal(
+    personalMemoryResponseSchema.safeParse({ ...profile, choices: ['raw text'] }).success,
+    false,
+  );
+  assert.equal(
+    personalPreviewResponseSchema.safeParse({ ...preview, available: 0 }).success,
+    false,
+  );
+});
+
+test('rule review keeps extended evidence fields, rejecting duplicates and unknown judgments', () => {
+  const revision = '4'.repeat(64);
+  const item = {
+    id: 'e1',
+    source: 'AGENTS.md',
+    scope: 'project',
+    kind: 'project',
+    paths: [],
+    line: 2,
+    excerpt: 'Use npm.',
+    extra: 42,
+  };
+  const preview = {
+    revision,
+    partial: false,
+    sensitive: false,
+    model: 'default',
+    evidence: [item],
+    extra: 1,
+  };
+  const result = {
+    revision,
+    suggestion: 'Use npm.',
+    findings: [{ evidenceId: 'e1', relation: 'duplicate', explanation: 'same tool', extra: 42 }],
+    extra: 1,
+  };
+  assert.deepEqual(ruleReviewPreviewResponseSchema.parse(preview), preview);
+  assert.deepEqual(ruleReviewResultResponseSchema.parse(result), result);
+  assert.equal(
+    ruleReviewPreviewResponseSchema.safeParse({ ...preview, evidence: [item, item] }).success,
+    false,
+  );
+  assert.equal(
+    ruleReviewResultResponseSchema.safeParse({
+      ...result,
+      findings: [{ ...result.findings[0], relation: 'write' }],
+    }).success,
+    false,
+  );
+});
+
+test('project learning allows response metadata and rejects unknown behaviors', () => {
+  const item = {
+    choice: 'conclusion',
+    sessions: 2,
+    explicit: false,
+    expiresAt: 123,
+    signal: 'routine',
+    extra: 1,
+  };
+  const data = {
+    revision: 2,
+    enabled: true,
+    model: 'model',
+    route: 'a'.repeat(64),
+    reauthorize: false,
+    remaining: 3,
+    choices: [],
+    candidates: [item],
+    extra: 1,
+  };
+  assert.deepEqual(learningViewResponseSchema.parse(data), data);
+  assert.equal(
+    learningViewResponseSchema.safeParse({ ...data, choices: ['unsafe'] }).success,
+    false,
+  );
+});
+
+test('project experience decodes additional metadata but refuses unverified status', () => {
+  const sample = { revision: 0, enabled: false, entries: [], extra: true };
+  assert.deepEqual(experienceViewResponseSchema.parse(sample), sample);
+  assert.equal(
+    experienceViewResponseSchema.safeParse({ ...sample, entries: [{ status: 'assumed' }] }).success,
+    false,
+  );
+});
+
+test('skill evolution binds approval previews to a catalog digest', () => {
+  const sample = { revision: 1, snapshot: '0'.repeat(64), proposals: [], history: [], extra: true };
+  assert.deepEqual(skillEvolutionResponseSchema.parse(sample), sample);
+  assert.equal(
+    skillEvolutionResponseSchema.safeParse({ ...sample, snapshot: 'stale' }).success,
+    false,
+  );
+});
+
+test('knowledge review validates the complete report and bounded result kinds', () => {
+  const sample = {
+    revision: 0,
+    snapshot: '1'.repeat(64),
+    available: false,
+    partial: false,
+    findings: [],
+    experiences: [],
+    skills: [],
+    extra: true,
+  };
+  assert.deepEqual(curatorResponseSchema.parse(sample), sample);
+  assert.equal(
+    curatorResponseSchema.safeParse({
+      ...sample,
+      findings: [{ kind: 'delete', left: 'a', right: 'b', pinned: false }],
+    }).success,
+    false,
+  );
+});
+
+test('history reads tolerate metadata and require explicit source verification', () => {
+  const view = { hits: [], next: { sessionId: 's', before: 17 }, partial: false, extra: 1 };
+  assert.deepEqual(historyResponseSchema.parse(view), view);
+  assert.equal(
+    historyResponseSchema.safeParse({ ...view, hits: [{ kind: 'rule' }] }).success,
+    false,
+  );
+  assert.equal(historyVerifiedResponseSchema.safeParse({ valid: false }).success, false);
+  assert.deepEqual(historyVerifiedResponseSchema.parse({ valid: true, extra: true }), {
+    valid: true,
+    extra: true,
+  });
+});
+
+test('local engine status keeps response extensions but requires explicit sign-in capability', () => {
+  const entry = {
+    engine: 'codex',
+    source: 'automatic',
+    installed: true,
+    enabled: true,
+    available: false,
+    reason: 'login_required',
+    models: [],
+    loginPending: false,
+    canLogin: true,
+    extension: true,
+  };
+  const response = { engines: [entry], extension: true };
+  assert.deepEqual(localEnginesSchema.parse(response), response);
+  assert.equal(
+    localEnginesSchema.safeParse({ engines: [{ ...entry, canLogin: undefined }] }).success,
+    false,
+  );
 });

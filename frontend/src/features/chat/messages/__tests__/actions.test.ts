@@ -1,11 +1,12 @@
 /**
  * @file 验证消息引用格式化、分支/回退入口可见性及回退阻断条件。
  * @implementation 使用纯函数与 React SSR 校验消息操作约束，浏览器交互用例已迁移至 actions.browser.test.ts。
- * @updated 2026-12-30T23:59:00+08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
+import { TooltipProvider } from '@components/ui/tooltip';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { formatMessageText } from '@shared/sessions/message-quotes';
 import { activeStatuses, type Draft, type Permission, type Run } from '@shared/types';
@@ -127,11 +128,15 @@ test('fork affordance requires both an anchored message and an integration callb
   const anchor = { sdkSessionId: 'sdk', messageId: 'native', configKey: 'config' };
   const render = (anchored: boolean, handler: boolean) =>
     renderToStaticMarkup(
-      createElement(MessageActions, {
-        message: { ...message, forkAnchor: anchored ? anchor : undefined },
-        disabled: false,
-        onFork: handler ? () => {} : undefined,
-      }),
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(MessageActions, {
+          message: { ...message, forkAnchor: anchored ? anchor : undefined },
+          disabled: false,
+          onFork: handler ? () => {} : undefined,
+        }),
+      ),
     );
   assert.ok(!render(false, true).includes('从这里分支'));
   assert.ok(!render(true, false).includes('从这里分支'));
@@ -143,13 +148,17 @@ test('rewind is independent from fork and requires a valid anchor, callback and 
   assert.ok(message);
   const render = (options: Partial<Parameters<typeof MessageActions>[0]> = {}) =>
     renderToStaticMarkup(
-      createElement(MessageActions, {
-        message,
-        disabled: false,
-        onRewind: () => {},
-        subsequentMessageCount: 2,
-        ...options,
-      }),
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(MessageActions, {
+          message,
+          disabled: false,
+          onRewind: () => {},
+          subsequentMessageCount: 2,
+          ...options,
+        }),
+      ),
     );
   assert.ok(render().includes('回退对话到此处'));
   assert.ok(!render().includes('从这里分支'));
@@ -163,7 +172,9 @@ test('rewind is independent from fork and requires a valid anchor, callback and 
     }).includes('回退对话到此处'),
   );
   assert.ok(
-    render({ rewindDisabledReason: '请先处理队列' }).includes('title="请先处理队列" disabled=""'),
+    render({ rewindDisabledReason: '请先处理队列' }).includes(
+      'aria-description="请先处理队列" disabled=""',
+    ),
   );
 });
 

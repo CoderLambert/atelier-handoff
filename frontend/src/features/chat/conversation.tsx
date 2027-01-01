@@ -1,30 +1,40 @@
 /**
  * @file 组合会话对话、历史轮次和审批与输出弹窗。
- * @implementation 分派记忆化轮次并管理滚动与消息操作，在所属运行尾部接入方案评审和预览。
- * @updated 2026-12-14T23:06:00-08:00
+ * @implementation 选择虚拟时间线或旧轮次，协调尾部首挂载、目标跳转及审批弹窗。非焦点分屏使用只读简明行与独立滚动位置。
+ * @updated 2027-01-01T22:16:00+08:00
  */
-import { Fragment, memo, useCallback, useMemo, useState, type MouseEvent } from 'react';
-import { Sparkles } from 'lucide-react';
-import type { Permission, ToolCall } from '@shared/types';
+import { memo, useId, useMemo, useState } from 'react';
+import {
+  useTranscriptQuestions,
+  useTranscriptWindow,
+} from '@/use-query/sessions/transcript-context';
 import type { Snapshot } from '@/api/types';
 import { RunInspectorDialogs } from '@features/inspector';
+import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import { ChatWebLinkDialog, type ChatLinkOpener } from './chat-web-link-dialog';
-import { formatMessageTime } from './transcript/turn-parts';
-import { buildConversationTurns, isActive, recoverable, type TurnState } from './transcript/turns';
-import { LegacyMessageTurn } from './transcript/legacy-message-turn';
-import { Markdown } from './markdown';
+import type { ChatFileLinkLocation } from './transcript/markdown-link-target';
+import { buildConversationTurns, isActive } from './transcript/turns';
+import { ConversationTurn } from './transcript/conversation-turn';
+import { ConversationWelcome } from './transcript/conversation-welcome';
+import { InheritedTranscript, InheritedTranscriptMessage } from './transcript/inherited-transcript';
 import type { MessageDraftAction } from './messages/actions';
-import { OrderedRun } from './transcript/ordered-run';
+import type { OrderedRunWindow } from './transcript/ordered-run';
 import { useTurnActions } from './transcript/use-turn-actions';
 import { ScrollToBottomButton, TurnNavigator } from './transcript/turn-navigator';
 import type { OpenPlanPreview } from './plan/preview-target';
-import { RunPlanReviews } from './run/plan-reviews';
 import { SelectionQuote, type QuoteSelectionAction } from './selection-quote';
 import { useAutoFollowScroll } from './use-auto-follow-scroll';
+import { VirtualThread } from './transcript/virtual-thread';
+import { useFocusTranscriptMessage, useTranscriptJump } from './transcript/use-transcript-jump';
+import { buildVirtualTranscriptRows } from './transcript/virtual-rows';
+import { useConversationDialogs } from './hooks/use-conversation-dialogs';
+import { ConversationPreviewBoundary, PreviewTurn } from './transcript/preview-turn';
 
 interface ConversationProps {
   snapshot: Snapshot;
+  preview?: boolean;
+  focusMessageId?: string;
   composerPlanRunId?: string;
   stopPendingRunId?: string;
   onRetry: (id: string) => void;
@@ -32,7 +42,8 @@ interface ConversationProps {
   onOpenSchedule?: (taskId: string) => void;
   onOpenLink?: ChatLinkOpener;
   onSendUiReply?: (text: string) => boolean | void;
-  onOpenUiFile?: (path: string) => boolean | void;
+  onOpenUiFile?: (path: string, location?: ChatFileLinkLocation) => boolean | void;
+  onInvalidFileLink?: (rawHref: string) => void;
   onOpenUiPanel?: (target: string, actionId?: string) => boolean | void;
   onCreateTicketDraft?: (draft: {
     title: string;
@@ -61,6 +72,7 @@ interface ConversationProps {
 export const Conversation = memo(function Conversation(props: ConversationProps) {
   const {
     snapshot,
+    preview,
     composerPlanRunId,
     stopPendingRunId,
     onOpenLink,
@@ -70,6 +82,7 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
     submitting,
   } = props;
   const { t, locale } = useUiTranslation('chat');
+  const previewId = useId();
   const messageTime = useMemo(
     () => ({
       full: new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }),
@@ -77,54 +90,37 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
     }),
     [locale],
   );
+  const transcript = useTranscriptWindow(snapshot);
+  const windowed = transcript !== undefined;
+  const hasNewer = transcript?.hasNewer ?? false;
+  const [requestQuestions, setRequestQuestions] = useState(false);
+  const questions = useTranscriptQuestions(snapshot, windowed && requestQuestions);
   const scroll = useAutoFollowScroll({
     ...snapshot,
+    positionKey: JSON.stringify([
+      preview ? 'preview' : props.sideChat ? 'side' : 'main',
+      snapshot.session.projectId,
+      snapshot.session.id,
+    ]),
     scrollToBottomRequest: props.scrollToBottomRequest,
+    windowed,
+    refreshTail: transcript?.hasNewer ? transcript.refreshTail : undefined,
   });
-  const [permissionId, setPermissionId] = useState<string>();
-  const [outputToolId, setOutputToolId] = useState<string>();
-  const [webLink, setWebLink] = useState<{ url: string; trigger?: HTMLAnchorElement }>();
-  const onPermission = useCallback((permission: Permission) => setPermissionId(permission.id), []);
-  const onOutput = useCallback((tool: ToolCall) => setOutputToolId(tool.id), []);
-  const chooseWebLink = useCallback((url: string, event: MouseEvent<HTMLAnchorElement>) => {
-    setWebLink({ url, trigger: event.currentTarget });
-  }, []);
-  const openUiUrl = useCallback((url: string) => {
-    setWebLink({ url });
-  }, []);
-  const actions = useTurnActions(props, onPermission, onOutput, chooseWebLink, openUiUrl);
-  const {
-    session,
-    inheritedMessages,
-    messages,
-    runs,
-    tools,
-    events,
-    artifacts,
-    permissions,
-    subagents,
-    attachments,
-  } = snapshot;
-  const turns = useMemo(
-    () =>
-      buildConversationTurns({
-        messages,
-        runs,
-        tools,
-        events,
-        artifacts,
-        permissions,
-        subagents,
-        attachments,
-      }),
-    [messages, runs, tools, events, artifacts, permissions, subagents, attachments],
+  const dialogs = useConversationDialogs(snapshot, preview);
+  const { outputTool, permission, webLink } = dialogs;
+  const actions = useTurnActions(
+    { ...props, projectPath: snapshot.project?.path },
+    dialogs.onPermission,
+    dialogs.onOutput,
+    dialogs.chooseWebLink,
+    dialogs.openUiUrl,
   );
-  const outputTool = outputToolId
-    ? tools.find((tool) => tool.sessionId === session.id && tool.id === outputToolId)
-    : undefined;
-  const permission = permissionId
-    ? permissions.find((item) => item.id === permissionId)
-    : undefined;
+  const { session, inheritedMessages, messages, runs, permissions } = snapshot;
+  const viewportId = props.sideChat ? `side-conversation-${session.id}` : 'conversation-content';
+  const turns = useMemo(
+    () => buildConversationTurns(snapshot, hasNewer, windowed),
+    [snapshot, hasNewer, windowed],
+  );
   const archived = session.status === 'archived';
   const retryDisabled = submitting || archived || runs.some(isActive);
   const turnState = {
@@ -139,10 +135,42 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
     messageTime,
   };
 
+  const projection = useMemo(
+    () => (windowed ? buildVirtualTranscriptRows(turns, inheritedMessages) : undefined),
+    [windowed, turns, inheritedMessages],
+  );
+  const { jump, jumpToMessage, clearJump } = useTranscriptJump(transcript, projection?.messages);
+  useFocusTranscriptMessage(props.focusMessageId, windowed, scroll, jumpToMessage);
+  const renderTurn = (turn: (typeof turns)[number], window?: OrderedRunWindow) =>
+    preview ? (
+      <PreviewTurn
+        key={turn.kind === 'ordered' ? turn.slice.run.id : turn.message.id}
+        turn={turn}
+        window={window}
+      />
+    ) : (
+      <ConversationTurn
+        key={turn.kind === 'ordered' ? turn.slice.run.id : turn.message.id}
+        turn={turn}
+        window={window}
+        turnState={turnState}
+        composerPlanRunId={composerPlanRunId}
+        stopPendingRunId={stopPendingRunId}
+        retryDisabled={retryDisabled}
+        latestRunId={runs.at(-1)?.id}
+        agentRevisionId={session.agentRevisionId}
+        desktopCommands={props.desktopCommands}
+        onOpenPlan={props.onOpenPlan}
+        readonlyProfile={snapshot.agent?.mode === 'readonly'}
+        planBlocked={props.planBlocked}
+      />
+    );
+
   return (
     <div
       ref={scroll.viewport}
-      id={props.sideChat ? `side-conversation-${session.id}` : 'conversation-content'}
+      data-transcript-viewport
+      id={preview ? previewId : viewportId}
       className="conversation-content chat-conversation"
       role="region"
       aria-label={t('conversation.label')}
@@ -150,123 +178,97 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
       onClickCapture={scroll.handleClickCapture}
       onScroll={scroll.handleScroll}
     >
-      <TurnNavigator
-        messages={messages}
-        viewport={scroll.viewport}
-        timeFormat={messageTime.short}
-        sideChat={props.sideChat}
-        onBeforeJump={scroll.pauseFollow}
-      />
-      <div ref={scroll.thread} className="message-thread" data-session-id={session.id}>
-        {inheritedMessages?.length ? (
-          <section className="inherited-messages" aria-label={t('conversation.inheritedLabel')}>
-            <header>
-              <h3>{t('conversation.inheritedTitle')}</h3>
-              <p>
-                {t('conversation.inheritedDescription', {
-                  title: session.fork?.sourceTitle ?? t('conversation.sourceSession'),
-                })}
-              </p>
-            </header>
-            {inheritedMessages.map((message) => (
-              <article key={message.id} className="inherited-message">
-                <div className="message-meta">
-                  <strong>
-                    {message.role === 'assistant' ? 'atelier' : t('conversation.you')}
-                  </strong>
-                  <time dateTime={message.createdAt}>
-                    {formatMessageTime(message.createdAt, messageTime.full)}
-                  </time>
-                </div>
-                {message.role === 'assistant' ? (
-                  <Markdown text={message.text} onLinkClick={actions.onLinkClick} />
-                ) : (
-                  <div className="message-text">{message.text}</div>
-                )}
-              </article>
-            ))}
-          </section>
-        ) : null}
-        {turns.length ? (
-          turns.map((turn) => {
-            const { run } = turn.slice;
-            const ownsRunStatus = turn.kind === 'ordered' || turn.isFooterOwner;
-            const state: TurnState = {
-              ...turnState,
-              isComposerPlanOwner: ownsRunStatus && Boolean(run && run.id === composerPlanRunId),
-              stopPending: ownsRunStatus && Boolean(run && run.id === stopPendingRunId),
-              retryDisabled: retryDisabled && ownsRunStatus && Boolean(run && recoverable(run)),
-            };
-            const key = turn.kind === 'ordered' ? `ordered:${turn.slice.run.id}` : turn.message.id;
-            return (
-              <Fragment key={key}>
-                {turn.kind === 'ordered' ? (
-                  <OrderedRun turn={turn} {...state} />
-                ) : (
-                  <LegacyMessageTurn turn={turn} {...state} />
-                )}
-                {ownsRunStatus && run && (run.livePlan || run.proposal) ? (
-                  <RunPlanReviews
-                    run={run}
-                    latestRunId={runs.at(-1)?.id}
-                    agentRevisionId={session.agentRevisionId}
-                    actionable={Boolean(!archived && props.desktopCommands)}
-                    onOpen={props.onOpenPlan}
-                    readonlyProfile={snapshot.agent?.mode === 'readonly'}
-                    busy={Boolean(props.planBlocked)}
-                  />
-                ) : null}
-              </Fragment>
-            );
-          })
-        ) : !inheritedMessages?.length ? (
-          <div className="welcome">
-            <div className="welcome-badge" aria-hidden="true">
-              <Sparkles />
-            </div>
-            <h2>{t(props.sideChat ? 'sideChat.welcomeTitle' : 'conversation.welcomeTitle')}</h2>
-            <p>{t(props.sideChat ? 'sideChat.welcomeHelp' : 'conversation.welcomeHelp')}</p>
-            {!props.sideChat && props.onSelectPrompt ? (
-              <div
-                className="welcome-prompts"
-                role="group"
-                aria-label={t('conversation.quickPrompts')}
-              >
-                {(
-                  [
-                    'conversation.promptExplore',
-                    'conversation.promptReview',
-                    'conversation.promptPlan',
-                    'conversation.promptDebug',
-                  ] as const
-                ).map((key) => {
-                  const promptText = t(key);
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      className="welcome-prompt-chip"
-                      onClick={() => props.onSelectPrompt?.(promptText)}
-                    >
-                      {promptText}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : !props.sideChat && !snapshot.project && props.onBindProject ? (
-              <div
-                className="welcome-prompts"
-                role="group"
-                aria-label={t('conversation.quickPrompts')}
-              >
-                <button type="button" className="welcome-prompt-chip" onClick={props.onBindProject}>
-                  {t('conversation.bindProjectChip')}
-                </button>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+      {!preview ? (
+        <TurnNavigator
+          messages={messages}
+          viewport={scroll.viewport}
+          timeFormat={messageTime.short}
+          sideChat={props.sideChat}
+          onBeforeJump={scroll.pauseFollow}
+          onJump={windowed ? jumpToMessage : undefined}
+          questions={questions}
+          historyAvailable={transcript?.hasOlder}
+          onRequestQuestions={() => setRequestQuestions(true)}
+        />
+      ) : null}
+      <ConversationPreviewBoundary preview={preview}>
+        <div
+          ref={scroll.thread}
+          className={cn('message-thread', windowed && 'windowed-message-thread')}
+          data-session-id={session.id}
+        >
+          {transcript && projection?.rows.length ? (
+            <VirtualThread
+              viewport={scroll.viewport}
+              projection={projection}
+              jump={jump}
+              startAtEnd={!hasNewer && !props.focusMessageId}
+              hasOlder={transcript.hasOlder}
+              hasNewer={transcript.hasNewer}
+              isFetching={transcript.isFetching}
+              onLoadOlder={() => void transcript.loadOlder()}
+              onLoadNewer={() => void transcript.loadNewer()}
+              render={(row) => {
+                switch (row.kind) {
+                  case 'inherited-head':
+                    return <InheritedTranscript sourceTitle={session.fork?.sourceTitle} />;
+                  case 'inherited-message':
+                    return (
+                      <div className="virtual-thread-inherited">
+                        <InheritedTranscriptMessage
+                          message={row.message}
+                          timeFormat={messageTime.full}
+                          onLinkClick={actions.onLinkClick}
+                        />
+                      </div>
+                    );
+                  case 'inherited-tail':
+                    return <div className="virtual-thread-inherited-end" aria-hidden="true" />;
+                  case 'legacy':
+                    return renderTurn(row.turn);
+                  case 'ordered':
+                    return (
+                      <div
+                        className={cn(
+                          'virtual-thread-run-row',
+                          row.firstInTurn && 'virtual-thread-run-first',
+                        )}
+                      >
+                        {renderTurn(row.turn, row.window)}
+                      </div>
+                    );
+                }
+              }}
+            />
+          ) : (
+            <>
+              {inheritedMessages?.length ? (
+                <InheritedTranscript sourceTitle={session.fork?.sourceTitle}>
+                  {inheritedMessages.map((message) => (
+                    <InheritedTranscriptMessage
+                      key={message.id}
+                      message={message}
+                      timeFormat={messageTime.full}
+                      onLinkClick={actions.onLinkClick}
+                    />
+                  ))}
+                </InheritedTranscript>
+              ) : null}
+              {turns.map((turn) => renderTurn(turn))}
+            </>
+          )}
+          {!snapshot.session.draft.codexOrigin?.pane &&
+          !turns.length &&
+          !inheritedMessages?.length ? (
+            <ConversationWelcome
+              sideChat={props.sideChat}
+              hasProject={Boolean(snapshot.project)}
+              onSelectPrompt={props.onSelectPrompt}
+              onBindProject={props.onBindProject}
+            />
+          ) : null}
+        </div>
+      </ConversationPreviewBoundary>
       {onQuoteSelection && !submitting && !archived && !webLink && !outputTool && !permission ? (
         <SelectionQuote
           viewport={scroll.viewport}
@@ -276,9 +278,12 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
       ) : null}
       <ScrollToBottomButton
         unseen={scroll.unseen}
-        awayFromBottom={scroll.awayFromBottom}
+        awayFromBottom={scroll.awayFromBottom || Boolean(transcript?.hasNewer)}
         permissions={permissions}
-        onClick={scroll.scrollToBottom}
+        onClick={() => {
+          clearJump();
+          scroll.scrollToBottom();
+        }}
       />
       {webLink && onOpenLink ? (
         <ChatWebLinkDialog
@@ -286,7 +291,7 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
           url={webLink.url}
           trigger={webLink.trigger}
           onOpenLink={onOpenLink}
-          onClose={() => setWebLink(undefined)}
+          onClose={dialogs.closeLink}
         />
       ) : null}
       <RunInspectorDialogs
@@ -295,8 +300,8 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
         permission={permission}
         outputFallback={<p role="status">{t('conversation.openingOutput')}</p>}
         approvalFallback={<p role="status">{t('conversation.openingApproval')}</p>}
-        onCloseOutput={() => setOutputToolId(undefined)}
-        onCloseApproval={() => setPermissionId(undefined)}
+        onCloseOutput={dialogs.closeOutput}
+        onCloseApproval={dialogs.closePermission}
         outputFirst
       />
     </div>

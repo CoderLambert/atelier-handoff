@@ -1,9 +1,36 @@
 /**
  * @file 定义工作区、会话导航、统一快捷入口与高危确认的双语词条。
- * @implementation 词条通过稳定语义键与动态参数映射到工作区视图、快捷入口浮层及运行状态反馈。
- * @updated 2026-12-27T10:26:00-08:00
+ * @implementation 词条通过稳定语义键与动态参数映射到工作区视图、分屏标签、Git 面板切换、快捷入口浮层及运行状态反馈。
+ * @updated 2027-01-01T18:48:00+08:00
  */
 export const workbench = {
+  'grid.presets': ['分屏布局', 'Session layout'],
+  'grid.short': ['分屏', 'Split'],
+  'grid.one': ['单栏', 'Single pane'],
+  'grid.two': ['左右双栏', 'Two columns'],
+  'grid.three': ['三栏', 'Three columns'],
+  'grid.lead': ['一主两辅', 'Main and two stacked panes'],
+  'grid.four': ['四宫格', 'Four panes'],
+  'grid.six': ['六宫格', 'Six panes'],
+  'grid.splitRight': ['向右拆分', 'Split right'],
+  'grid.splitDown': ['向下拆分', 'Split down'],
+  'grid.paneActions': ['分栏操作', 'Pane actions'],
+  'grid.pane': ['第 {{count}} 栏', 'Pane {{count}}'],
+  'grid.empty': ['空会话栏', 'Empty session pane'],
+  'grid.select': ['选择会话', 'Choose a session'],
+  'grid.merge': ['合并到', 'Merge into'],
+  'grid.swap': ['与分栏交换', 'Swap with pane'],
+  'grid.move': ['移动标签到', 'Move tab to'],
+  'grid.moveLeft': ['向左移动标签', 'Move tab left'],
+  'grid.moveRight': ['向右移动标签', 'Move tab right'],
+  'grid.maximize': ['最大化分栏', 'Maximize pane'],
+  'grid.restore': ['恢复分屏', 'Restore splits'],
+  'grid.resize': ['调整分栏大小', 'Resize panes'],
+  'grid.equalize': ['均分', 'Equalize panes'],
+  'grid.close': ['关闭标签', 'Close tab'],
+  'grid.undoClose': ['撤销关闭标签', 'Reopen closed tab'],
+  'grid.tabs': ['会话标签', 'Session tabs'],
+  'grid.focused': ['焦点栏', 'Focused pane'],
   'section.runs': ['执行记录', 'Runs'],
   'section.artifacts': ['交付物', 'Deliverables'],
   'section.extensions': ['扩展', 'Extensions'],
@@ -12,6 +39,9 @@ export const workbench = {
   'section.settings': ['工作台设置', 'Workbench settings'],
   'tab.conversation': ['会话', 'Conversation'],
   'tab.newSession': ['新会话', 'New session'],
+  'toolbar.gitShort': ['Git', 'Git'],
+  'toolbar.openGit': ['打开 Git 面板', 'Open Git panel'],
+  'toolbar.collapseGit': ['收起 Git 面板', 'Collapse Git panel'],
   'toolbar.workspaceTools': ['工作区工具', 'Workspace tools'],
   'tab.trace': ['执行轨迹', 'Activity'],
   'tab.toolCount_one': ['{{count}} 次工具调用', '{{count}} tool call'],

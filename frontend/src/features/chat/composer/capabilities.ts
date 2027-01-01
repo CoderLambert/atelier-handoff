@@ -1,11 +1,13 @@
 /**
  * @file 派生会话输入器的权限模式、上下文/附件能力、可发送状态与 ComposerProps 类型。
- * @implementation 从 composer.tsx 抽离纯状态派生逻辑与属性契约，复用 selectComposerPolicy 与 message-quotes 限制。
- * @updated 2026-12-27T04:07:00-06:00
+ * @implementation 根据工作区和引擎模式裁剪输入能力，阻止跨模式实时插话。
+ * @updated 2027-01-01T21:45:00+08:00
  */
+import { supportsInsertion } from '../interop/selection';
 import type { RefObject } from 'react';
 import { composerTextLimit, formatMessageText } from '@shared/sessions/message-quotes';
-import type { Draft, ReasoningEffort, Run } from '@shared/types';
+import type { Draft, ReasoningEffort } from '@shared/types';
+import type { InteropEngine } from '@shared/sessions/interop/http';
 import type { SideChatMode } from '@shared/sessions/side-chat';
 import type { Snapshot } from '@/api/types';
 import type { SessionCommandsHandle } from '../commands/menu';
@@ -19,10 +21,14 @@ import { selectComposerPolicy } from './policy';
 export interface ComposerProps {
   snapshot: Snapshot;
   newSession?: boolean;
+  externalAllowed?: boolean;
+  quickEntry?: InteropEngine;
+  onOpenSession?: (sessionId: string) => void;
+  onOpenCodexSide?: (sessionId: string, draft: Draft, question?: string) => boolean;
+  codexSideQuestion?: { text: string; consume: () => boolean };
   sideChatMode?: SideChatMode;
   sideChatToggle?: SideChatToggleProps;
   draft: Draft;
-  taskPlanRun?: Run;
   commands?: SessionCommandsHandle;
   inputRef?: RefObject<ComposerEditorHandle | null>;
   editingMessage?: boolean;
@@ -60,6 +66,7 @@ export function deriveComposerCapabilities({
   submitting: boolean;
   stopPendingRunId?: string;
 }) {
+  const external = Boolean(snapshot.session.engine && snapshot.session.engine !== 'claude');
   const discussion = sideChatMode === 'discussion';
   const readonlySideChat = Boolean(
     sideChatMode &&
@@ -77,9 +84,10 @@ export function deriveComposerCapabilities({
   const planningNow = policy.run?.livePlan?.phase === 'planning';
   const planBlockedRun = planningNext && policy.queueing;
   const planBlockedInput = planningNext && hasNonPlanInput(draft);
-  const contextAllowed = !workspaceFree && !discussion && policy.contextAllowed && !planningNext;
+  const contextAllowed =
+    !external && !workspaceFree && !discussion && policy.contextAllowed && !planningNext;
   const attachmentsAllowed =
-    !workspaceFree && !planningNext && (discussion || policy.attachmentsAllowed);
+    !external && !workspaceFree && !planningNext && (discussion || policy.attachmentsAllowed);
   const planAttachmentHint:
     | 'composer.uploadPlanRunning'
     | 'composer.uploadPlanUnavailable'
@@ -91,8 +99,15 @@ export function deriveComposerCapabilities({
       : undefined;
   const directoryAvailable = discussion || policy.directoryAvailable;
   const canPickContext = contextAllowed && directoryAvailable && !policy.archived && !submitting;
-  const insertRunId = sideChatMode || planningNow || planningNext ? undefined : policy.insertRunId;
-  const skillsDisabled = workspaceFree || discussion || policy.archived || submitting;
+  const insertRunId =
+    !supportsInsertion(snapshot.session.engine) ||
+    (snapshot.session.engine === 'codex' && policy.run?.config.codexMode !== draft.codexMode) ||
+    sideChatMode ||
+    planningNow ||
+    planningNext
+      ? undefined
+      : policy.insertRunId;
+  const skillsDisabled = external || workspaceFree || discussion || policy.archived || submitting;
   const skillMode: 'native' | 'automatic' | 'controlled' =
     mode === 'native' || mode === 'automatic' ? mode : 'controlled';
   const stopping =
@@ -105,6 +120,7 @@ export function deriveComposerCapabilities({
 
   return {
     ...policy,
+    external,
     discussion,
     readonlySideChat,
     workspaceFree,

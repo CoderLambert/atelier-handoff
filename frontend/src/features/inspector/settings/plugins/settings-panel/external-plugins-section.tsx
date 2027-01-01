@@ -1,8 +1,9 @@
 /**
- * @file 外部插件分区视图（诊断刷新、本地批量更新、已安装列表与官方示例目录）。
- * @implementation 将外部插件工具栏、批量更新结果提示、空态及官方示例插件卡片从主设置面板中拆出。
- * @updated 2026-12-29T22:40:00-08:00
+ * @file 外部插件分区视图（诊断刷新、本地批量更新、已安装列表、官方示例与 Orca 本机扩展目录）。
+ * @implementation 将外部插件工具栏、批量更新结果提示、空态及官方示例、Orca 市场入口和本机插件卡片从主设置面板中拆出。
+ * @updated 2027-01-01T03:07:32+08:00
  */
+import { orcaLocalSource, orcaPackages } from '@shared/plugins/orca-catalog';
 import type { ReactNode } from 'react';
 import { CircleArrowUp, Download, Plus, Puzzle, RefreshCw, Sparkles, X } from 'lucide-react';
 import type {
@@ -13,10 +14,31 @@ import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
 import type { ResolvedWorkbenchPlugin } from '@/app/plugins';
+import { OrcaMarketDialog } from '../orca-market/market-dialog';
 import { OFFICIAL_PLUGIN_EXAMPLES } from '../external-plugin-manager';
 import { AppTooltip } from '@components/ui/tooltip';
 
+const catalogs = [
+  { heading: 'external.officialExamplesHeading', examples: OFFICIAL_PLUGIN_EXAMPLES, orca: false },
+  {
+    heading: 'external.orca.heading',
+    examples: orcaPackages.map(
+      ({ id, directory }) =>
+        ({
+          id,
+          source: orcaLocalSource(directory),
+          trustLevel: 'trusted-host',
+          titleKey: `external.orca.${directory}.title`,
+          descriptionKey: `external.orca.${directory}.description`,
+        }) as const,
+    ),
+    orca: true,
+  },
+] as const;
+
 export interface ExternalPluginsSectionProps {
+  projects: readonly { id: string; name: string }[];
+  activeProjectId?: string;
   externalPlugins: ResolvedWorkbenchPlugin[];
   installedCount: number;
   installedById: ReadonlyMap<string, InstalledExternalPlugin>;
@@ -33,6 +55,8 @@ export interface ExternalPluginsSectionProps {
 }
 
 export function ExternalPluginsSection({
+  projects,
+  activeProjectId,
   externalPlugins,
   installedCount,
   installedById,
@@ -178,60 +202,71 @@ export function ExternalPluginsSection({
         </div>
       )}
 
-      <div className="space-y-2 pt-2">
-        <div className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
-          <Sparkles size={13} aria-hidden="true" />
-          <span>{t('external.officialExamplesHeading')}</span>
-        </div>
-        <div className="space-y-2">
-          {OFFICIAL_PLUGIN_EXAMPLES.map((example) => {
-            const isInstalled = installedById.has(example.id);
-            return (
-              <div
-                key={example.id}
-                data-official-plugin-example={example.id}
-                className="border-border bg-card flex items-center justify-between gap-4 rounded-xl border p-3.5"
-              >
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium">{t(example.titleKey)}</span>
-                    <Badge
-                      variant={example.trustLevel === 'trusted-host' ? 'destructive' : 'outline'}
-                    >
-                      {t(
-                        example.trustLevel === 'trusted-host'
-                          ? 'trusted.badgeTrustedHost'
-                          : 'trusted.badgeSandboxed',
-                      )}
-                    </Badge>
-                    <span className="text-muted-foreground font-mono text-xs">{example.id}</span>
+      {catalogs.map((catalog) => (
+        <div key={catalog.heading} className="space-y-2 pt-2">
+          <div className="text-muted-foreground flex items-center gap-1.5 text-xs font-medium">
+            <Sparkles size={13} aria-hidden="true" />
+            <span>{t(catalog.heading)}</span>
+            {catalog.orca ? (
+              <OrcaMarketDialog
+                projects={projects}
+                activeProjectId={activeProjectId}
+                onInstall={onInstallOfficialExample}
+              />
+            ) : null}
+          </div>
+          <div className="space-y-2">
+            {catalog.examples.map((example) => {
+              const isInstalled = installedById.has(example.id);
+              return (
+                <div
+                  key={example.id}
+                  data-official-plugin-example={catalog.orca ? undefined : example.id}
+                  data-orca-plugin={catalog.orca ? example.id : undefined}
+                  className="border-border bg-card flex items-center justify-between gap-4 rounded-xl border p-3.5"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium">{t(example.titleKey)}</span>
+                      <Badge
+                        variant={example.trustLevel === 'trusted-host' ? 'destructive' : 'outline'}
+                      >
+                        {t(
+                          example.trustLevel === 'trusted-host'
+                            ? 'trusted.badgeTrustedHost'
+                            : 'trusted.badgeSandboxed',
+                        )}
+                      </Badge>
+                      <span className="text-muted-foreground font-mono text-xs">{example.id}</span>
+                    </div>
+                    <p className="text-muted-foreground text-xs leading-relaxed">
+                      {t(example.descriptionKey)}
+                    </p>
                   </div>
-                  <p className="text-muted-foreground text-xs leading-relaxed">
-                    {t(example.descriptionKey)}
-                  </p>
+                  <div className="shrink-0">
+                    {isInstalled ? (
+                      <Badge variant="secondary">{t('external.exampleInstalled')}</Badge>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-install-official-example={catalog.orca ? undefined : example.id}
+                        data-install-orca-plugin={catalog.orca ? example.id : undefined}
+                        className="h-8 shrink-0 text-xs whitespace-nowrap"
+                        onClick={() => onInstallOfficialExample(example.source)}
+                      >
+                        <Download size={13} className="mr-1.5" aria-hidden="true" />
+                        {t('external.installExampleButton')}
+                      </Button>
+                    )}
+                  </div>
                 </div>
-                <div className="shrink-0">
-                  {isInstalled ? (
-                    <Badge variant="secondary">{t('external.exampleInstalled')}</Badge>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      data-install-official-example={example.id}
-                      className="h-8 shrink-0 text-xs whitespace-nowrap"
-                      onClick={() => onInstallOfficialExample(example.source)}
-                    >
-                      <Download size={13} className="mr-1.5" aria-hidden="true" />
-                      {t('external.installExampleButton')}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
-      </div>
+      ))}
     </div>
   );
 }

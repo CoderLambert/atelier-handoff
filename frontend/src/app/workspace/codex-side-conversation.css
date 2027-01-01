@@ -1,0 +1,46 @@
+/**
+ * @file 定义 Codex 会话右侧分屏的独立滚动容器。
+ * @implementation 在父布局内分配空间，关闭分屏后父会话占满原有容器。
+ * @updated 2027-01-01T21:45:00+08:00
+ */
+.codex-conversation,
+.codex-conversation-parent,
+.codex-side-pane {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.codex-conversation-parent,
+.codex-side-pane {
+  flex-direction: column;
+}
+
+.codex-side-pane {
+  flex: 0 0 47%;
+  border-inline-start: 1px solid var(--ui-border);
+  background: var(--ui-background);
+}
+
+.codex-side-pane-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.codex-side-pane-header h2 {
+  flex: 1;
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+.codex-side-pane-note {
+  padding: 0.45rem 0.75rem;
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+}

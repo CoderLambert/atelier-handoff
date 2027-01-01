@@ -1,7 +1,7 @@
 /**
  * @file git 领域模块根出口。
- * @implementation 统一向其他服务端领域模块暴露公共契约与用例入口。
- * @updated 2026-12-30T04:40:00-08:00
+ * @implementation 按领域导出 Git 工作树读写、文件文本与图片版本读取、历史和提交计划入口。
+ * @updated 2026-12-31T22:35:00+08:00
  */
 export {
   assertIdleGit,
@@ -33,6 +33,7 @@ export {
   resolveWorktreeCommitPlan,
   type CommitPlanStore,
 } from './commit-plan/operations.js';
+export { readGitFileImage } from './git-file-image.js';
 export { readGitFileContent } from './git-file-content.js';
 export {
   applyMergedBranchFlags,

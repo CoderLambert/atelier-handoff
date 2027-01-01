@@ -1,0 +1,23 @@
+
+> atelier-workbench@0.2.0 test:frontend
+> node --import tsx scripts/run-frontend-tests.mts tests/e2e/session-performance/consistency.test.ts
+
+(node:2089778) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ ten interleaved host streams converge through paging, out-of-order replay, reconnect and authorization changes (211.437573ms)
+ℹ 10 scopes crossed two ordered revisions with ten simultaneous reads and reverse release
+ℹ cross-page replay merged newer history without resurrecting a removed row
+ℹ future replay retried the prior cursor and duplicate replay preserved the cache
+ℹ real SSE reconnect caught up ten scopes after notifications were withheld
+ℹ retention expiry and instance replacement each rebuilt once, repeated 410 stopped
+ℹ revocation and accepted deletion cleared target caches and aborted late replies
+✔ mixed host and server versions select exclusive query paths, and a v1 denial never falls back (16.592071ms)
+ℹ old and unknown capabilities used the legacy query, v1 used bounded history and context, denial did not fall back
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1530.377605

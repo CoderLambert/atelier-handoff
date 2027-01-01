@@ -4,23 +4,21 @@
 
 ## 常用命令与环境
 
-- **Node 版本**：要求 `>= 24`（见 `.node-version` 与 `package.json`）。
+- **Node 版本**：要求 `>= 24`（见 `.node-version` 与 `package.json`；npm 12 安装含 SheetJS 远程包的锁文件时传 `--allow-remote=all`）。
 - **日常检查与构建**：
-  - `npm run format:check`：Oxfmt 格式检查（仅改少数文件时可用 `npx oxfmt --check <files>`）。
-  - `npm run check:lint`：Oxlint 全仓静态检查与循环依赖门禁（编辑后优先运行 `npx oxlint <变更文件>` 做亚秒级写后自愈）。
-  - `npm run check`：全量门禁（`check:architecture`、`check:deps`、`check:query`、`check:type-safety`、`check:i18n`、`check:ui`、`check:lint:type-aware`、`check:knip`、`tsc`、`check:desktop`、`check:tools`、`check:plugins`；债务下降时用 `npm run check:knip:update` 收紧基线）。
-  - **小功能 / 小修复精简快车道（默认）**：仅涉及单个模块、插件或局部交互的小改动，不必每次跑全仓全量门禁或重型审查流程。直接跑定向检查即可：`npx oxfmt --write/--check <变更文件>` + `npx oxlint <变更文件>` + 对应域单项门禁（如插件改动跑 `npm run check:ui && npm run build:plugins && npm run check:plugins`；前端改动跑 `tsc -p frontend/tsconfig.json && npm run check:ui && npm run check:architecture`；后端改动跑 `tsc --noEmit && npm run check:architecture`）+ `npm run check:headers -- --base main` + 受影响的单测文件（`node --import tsx --test <test-files>`）。复用现有样式且无布局变动时，可跳过独立审查子代理与双主题浏览器截图；仅在大型功能、跨层架构重构、安全/权限边界变更或明显布局改版时跑全量 `npm run check`、独立审查与真实浏览器双主题验收。
-  - `npm run check:headers -- --base <基线提交>`：文件维护头检查（无参数时仅检 `git diff --cached`）。
-  - `npm run hooks:install`：启用仓内只读 `.githooks/pre-commit`（提交前校验 `check:headers`、`check:ui`、`check:architecture`）与 `.githooks/pre-push`（推送前运行全量 `npm run check` 与 `npm run check:headers -- --base origin/main`）。GitHub `dependency-checks.yml` 已改为仅 `workflow_dispatch` 手动触发，合并 PR 前以本地全量门禁通过为准。
-  - `npm test`：后端与前端单测；`npm run build`：前端生产构建。
-  - `npm run desktop`：开发桌面（随 Git 检出自动重建）；`npm run desktop:build`：桌面全量构建；`npm run desktop:update-local`：本机菜单版一键更新。
-- **Git 概览输出**：若环境已安装 `rtk`（或 `"$HOME/.local/bin/rtk"`），查状态/日志/统计可优先用 `rtk git …`；未安装或需完整/机器可读输出时直接用 `git`。不启用改写命令的 Hook。
+  - `npm run format:check` / `npx oxfmt --check <files>`：Oxfmt 格式检查；`npm run check:lint` / `npx oxlint <files>`：Oxlint 静态检查与循环依赖门禁。
+  - `npm run check`：12 项全量门禁（架构、依赖、查询、类型安全、i18n、UI、type-aware lint、knip、`tsc`、desktop、tools、plugins；债务下降用 `npm run check:knip:update` 收紧）。
+  - **按影响范围验证 + 复用有效结果**：纯文档只核差异/格式/链接；局部代码跑变更文件格式、静态检查、对应领域门禁与受影响测试；大型/跨层/安全/权限/明显布局变更保留全量门禁与独立审查。输入与环境未变且有可核对通过记录时直接复用，不因换会话/提交/推送/建 PR 手动重跑（按[提交与合并自检](docs/agent-engineering-standards.md#三提交与合并自检)补缺）。
+  - `npm run check:headers`：暂存区默认，未提交用 `-- --files <文件...>`，已提交用 `-- --base <基线>`，避免零文件假通过。
+  - `npm run hooks:install`：启用只读钩子（提交前检维护头/UI/i18n/架构，推送前跑全量门禁+维护头或文档快车道）；不提前重复手跑、不绕过。
+  - `npm test`（后端+前端+插件单测）、`npm run build`（前端构建）、`npm run desktop`（开发桌面）、`npm run desktop:build`（桌面构建）、`npm run desktop:update-local`（本机菜单版更新）。
+- **Git 概览**：已装 `rtk` 时查状态/日志/统计可优先用 `rtk git …`，需完整输出直接用 `git`；不启用改写命令 Hook。
 
 ## 编辑前
 
-1. **重要技术决策先调研后记录**：遵循[调研与决策规则](.claude/rules/technical-decisions.md)，查官方文档与成熟开源源码，将取舍、依据、回退路径与验证计划写入 `docs/decisions/` 再动手。
+1. **按需调研与决策**：沿用未变化的已读规则/快照，只补查变化；重要技术决策遵循[调研与决策规则](.claude/rules/technical-decisions.md)，先调研官方文档与成熟开源源码并写入 `docs/decisions/` 再动手。
 2. **明确本轮范围与验收**：动工前说明用户可执行操作、涉及进程与验收方式；仅提交已验证且属于本任务的改动。
-3. **按改动范围读取领域规则**（支持 `paths` 的 Agent 会按路径自动加载，其他 Agent 与子代理按表手动读取；跨层改动同时遵循所有命中规则）：
+3. **按改动范围读取领域规则**（支持 `paths` 的 Agent 自动加载，其余按表手动读取；跨层同时遵循全部命中项）：
 
 | 改动范围                                                              | 先读                                                                                                                                                                                                                            |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -40,50 +38,34 @@
 
 ## 语言、架构与质量门槛
 
-- **成熟方案优先（禁止闭门造车与敷衍拼凑）**：实现任何非平凡能力（文件监听、文本 Diff、语法解析、LSP/协议接入、编辑器同步、虚拟列表、调度队列、鉴权加密等）前，必须先盘点仓库现有依赖（`package.json`）与业界成熟开源方案/主流 IDE 参考实现，优先复用成熟库（如 `chokidar`、`diff`、`vscode-languageserver-protocol`、`emmet`、`@tanstack/react-query`、`shadcn/ui`）与生产级模式，**严禁**为了省事手写脆弱的临时替代（例如用裸 `fs.watch` 忽略原子写替换、全量 `setValue` 破坏光标与撤销栈、或仅靠单一内部钩子漏掉外部修改）。
-- **严格 TypeScript（门禁职责划分）**：产品与发行工具可执行源码统一用 `.ts`/`.tsx`/`.mts`/`.cts`（开启 `strict`、`noUncheckedIndexedAccess`）；新边界从 `unknown` 解析并做运行时校验，**Schema-first `z.infer` SSOT**（契约与 DTO 统一由 Zod Schema 单源推导，禁止手写重复接口）。
-  - `check:architecture`（`scripts/checks/import-boundaries.mts`）零容忍拦截：`any`、`as any`、`@ts-ignore`、`@ts-expect-error`、`@ts-nocheck`。
-  - `check:type-safety`（`scripts/checks/type-safety-legacy.json`）棘轮管控：`nonNullAssertions`（`!`）与 `apiLegacy` 已清零锁死，`asNever` 严禁新增，并禁止新增 `doubleAssertions`（`as unknown as`，全仓仅保留 2 处已登记的第三方 `.d.ts` 边界）。
-  - `check:knip`（`scripts/checks/knip-ratchet.json`）死代码防误删约定：本轮改动自己制造的断线文件/导出须立即修复引用或删除；触及既有基线文件时**严禁为过门禁擅自删除**，需先确认属废弃残骸再单独提交清理；有意保留的高价值未接线模块优先补最小单测（自然进入依赖图并保鲜）或登记到 `knip.json` `entry`，`npm run check:knip:update` 默认只允许收紧（禁止无故使用 `--allow-increase`）。
-- **通用 UI 组件库优先（宿主与插件复用）**：凡属跨功能或插件共用的 UI 渲染与交互能力（如代码/JSON 格式化与高亮、结构树、Diff、基础控件等），一律优先在 `frontend/src/components/` 实现或升级并通过 `sdk.ui.components` 透出，禁止在业务功能或单个插件内重复手写粗糙渲染（详见 `.claude/rules/component-ui.md` 与 `docs/plugin-development.md` 第 7 节）。
-- **Tooltip 统一规范（机械门禁拦截）**：所有悬浮提示一律使用 `@components/ui/tooltip`（`AppTooltip` / `Tooltip`），严禁手写 CSS `content: attr(aria-label|title|data-tooltip)` 伪元素提示、手写 `role="tooltip"` 或新增原生 HTML `title=`（`<iframe>` 除外）；由 `npm run check:ui` 与 `scripts/checks/ui-tooltip-ratchet.json` 零容忍拦截新增与重复双层提示。
-- **双语 i18n**：新增自有界面文案、无障碍名称与原生对话框须同步补齐中英文类型化词条（`check:i18n` 强制校验），验收时在双语下核对提示与错误态。
-- **状态与查询边界**：React 服务端状态统一走 TanStack Query（`frontend/src/use-query/<领域>/`，`npm run check:query` 零容忍拦截，已移除历史 `query-legacy.json`）。例外白名单：Monaco 命令式 LSP 调用允许直接走 `@/api/lsp`；后端轻量 HTTP 路由允许直接读取 `store.get`。局部高频状态就近留在消费面板或子控制器内，不挂回 `Workspace`；交互信号（聚焦、滚动等）保持单一权威通道，乐观覆盖态确认后显式释放。
-- **模块化、单文件 SRP 与防回归**：严格遵循单文件单一职责（禁止 `*-and-*` 复合命名与多域混装的 `helpers`/`utils`，声明式文件免行数不免职责，全仓业务源码 >600 行零豁免、构建/测试脚本 >800 行棘轮由 `scripts/checks/import-boundaries.mts` 机械拦截）。新增未登记硬规则速查：`server/http/` 单文件 **≤ 350 行**、生产源码禁止 `export *` / `export * as ns` 通配重导出、禁止 `../..` 深层相对导入（改用 `@/*`、`@features/*`、`@components/*`、`#server/*`、`#shared/*`、`#desktop/*`）、受管目录根层仅允许 `ROOT_FILE_ALLOWLIST` 已登记文件；`frontend/src/` 下所有 `*.test.{ts,tsx}` 与 `*.browser.test.{ts,tsx}` 必须收拢至所属目录的直接子目录 `__tests__/`（由 `scripts/checks/architecture.mts` 机械拦截，严禁平铺或移出所属业务域）；行数门禁为业务 `>550` 软棘轮 / `>600` 零豁免红线 / `>1200` 强制上限，以及 `scripts/` `>800` 棘轮（`scripts/checks/*.mts` 为 `>800` 软提示，支持 `--diff=<ref>` 仅报告变更文件；脚本拆分规范见 `.claude/rules/repo-structure.md` 第五节）。共享类型独立放 `types.ts`，禁止同目录子模块反向导入 `index.ts` 与任何循环依赖；前端新增重型三方库须同步配置 `vite.config.ts` `vendor-*` 分包与 chunk 预算；桌面 IPC 复用 `desktop/host/rpc/trusted-guard.mts` 并在组合入口显式绑定；Git 持久状态与 Worktree 变更走安全原子 I/O 与租约包装；高吞吐流式通道明确背压水位。
-- **零噪声棘轮原则（Zero-Noise Ratchet）**：`*-legacy.json` 只减不增，任何存量债务下降后必须同步收紧基线；新增门禁对存量采用精确棘轮锁定、对增量零容忍。
-- **三层键盘快捷键优先级契约（Decision 3A）**：① 终端全屏 `window` 捕获阶段监听 → ② 工作台外壳键位映射（`Ctrl+B` 等侧栏/编辑器通用键显式透传）→ ③ `document` 级 `ShortcutHost` → ④ `xterm` 内部消费，避免多处监听互相吞键或抢占。
-- **并行分支 `exclusivePaths` 纪律**：波次拆分与多 Worktree 协作时严格遵守各分支 `exclusivePaths` 文件边界，禁止跨界顺手改动他人目录，公共注册表/聚合入口由协调者按序合并。
-- **原生 SDK 对齐**：Agent 执行行为以 Claude CLI 与项目锁定的原生 Claude Agent SDK 为基准（含环境变量透传、统一原生权限/审批体系及同批前台子代理调度，见[统一原生执行与审批决策](docs/decisions/2026-12-06-unified-native-execution-and-approval.md)）。任何偏离原生行为的限制或语义变更必须先说明差异并获用户确认。
-- **隔离验收**：使用隔离项目、临时数据根与独立 `userData` 测试；桌面改动在真实 Electron 窗口验证，发行改动从实际安装件验证。汇报明确区分替身、真实 SDK、实际模型与系统包测试，失败保留复现步骤。
+- **成熟方案优先**：实现非平凡能力（文件监听、Diff、语法解析、LSP、编辑器同步、虚拟列表、调度队列、鉴权加密等）前先盘点现有依赖与主流开源参考，优先复用成熟库（`chokidar`、`diff`、`vscode-languageserver-protocol`、`emmet`、`@tanstack/react-query`、`shadcn/ui`），严禁手写脆弱替代。
+- **严格 TypeScript 与门禁**：可执行源码统一 `.ts`/`.tsx`/`.mts`/`.cts`（`strict` + `noUncheckedIndexedAccess`），**Schema-first `z.infer` SSOT**。
+  - `check:architecture` 零容忍：`any`、`as any`、`@ts-ignore`、`@ts-expect-error`、`@ts-nocheck`。
+  - `check:type-safety`：`nonNullAssertions`、`apiLegacy`、`doubleAssertions` 均已清零锁死，严禁新增 `asNever`。
+  - `check:knip`：本轮自造断线立即修或删；既有基线文件禁止擅自删除，高价值未接线模块补最小单测或登 `knip.json` `entry`，`check:knip:update` 只允许收紧。
+- **通用 UI 与 Tooltip**：跨功能/插件共用 UI 能力优先在 `frontend/src/components/` 实现并经 `sdk.ui.components` 透出（见 `.claude/rules/component-ui.md`、`docs/plugin-development.md`）。悬浮提示一律用 `@components/ui/tooltip`（`AppTooltip` / `Tooltip`），禁止伪元素提示、手写 `role="tooltip"` 或新增原生 `title=`（`<iframe>` 除外，由 `check:ui` 零容忍拦截）。
+- **双语 i18n**：新增自有文案、无障碍名称与原生对话框同步补中英文类型化词条（`check:i18n` 强校验），双语验收提示与错误态。
+- **状态与查询边界**：React 服务端状态统一走 TanStack Query（`frontend/src/use-query/<领域>/`，`check:query` 零容忍拦截；仅 Monaco 命令式 LSP `@/api/lsp` 与后端轻量 HTTP 路由直读 `store.get` 例外）。局部高频状态就近留存，交互信号单一通道，乐观覆盖确认后释放。
+- **模块化、单文件 SRP 与防回归**：遵循单一职责，禁 `*-and-*` 与多域 `helpers`/`utils`；业务源码 `>550` 软棘轮 / `>600` 红线 / `>1200` 上限，`server/http/` ≤ 350 行，`scripts/` `>800` 棘轮；禁 `export *` 与 `../..` 深层相对导入（用 `@/*`、`@features/*`、`@components/*`、`#server/*`、`#shared/*`、`#desktop/*`）；`frontend/src/` 测试必须放所属目录 `__tests__/`；禁反向导入 `index.ts` 与循环依赖；重型前端三方库配 `vendor-*` 分包与预算；桌面 IPC 复用 `trusted-guard.mts`；Git/Worktree 走安全原子 I/O 与租约；流式通道明确背压。细则见 `.claude/rules/repo-structure.md` 与 `docs/agent-engineering-standards.md`。
+- **零噪声棘轮**：`*-legacy.json` / `*-ratchet.json` 只减不增，存量下降同步收紧。
+- **快捷键三层契约（Decision 3A）**：① 终端全屏 `window` 捕获 → ② 工作台外壳键位（显式透传 `Ctrl+B` 等）→ ③ `document` `ShortcutHost` → ④ `xterm`。
+- **并行分支 `exclusivePaths`**：多 Worktree 协作严守各分支文件边界，公共注册表/迁移版本号/聚合入口由协调者按序合并。
+- **原生 SDK 对齐**：Agent 行为以 Claude CLI 与锁定原生 SDK 为基准（见[统一原生执行与审批决策](docs/decisions/2026-12-06-unified-native-execution-and-approval.md)）；偏离原生行为的限制先说明差异并获确认。
+- **隔离验收**：用隔离项目、临时数据根与独立 `userData` 测试；桌面在真实 Electron 验证、发行从实际安装件验证；汇报明确区分替身、真实 SDK、实际模型与系统包。
 
-## 工作台右侧工具与动作
+## 工作台右侧工具、动作与性能
 
-- Git、终端、浏览器及后续右侧工具统一由工作区管理收起、全屏（占满工作区而非系统桌面）与拖拽，收起不销毁业务资源；关闭单个标签为独立操作。
-- 面板子视图在 `frontend/src/app/panels/registry.ts` 的 `manifest.views` 单源声明；跨端共享动作在 `shared/actions/*.ts` 纯元数据声明并在 `shared/actions/index.ts` 静态聚合（单文件 ≤ 120 行，不导入 UI/图标或运行时）；跨面板动作意图统一走 Redux `workspace.panelIntent`。右侧面板工具栏高频按钮采用 Command-First：先在 `shared/actions/*.ts` 与 `PanelActionMap` 注册，再经 `usePanelActionHandlers` 绑定执行器并由按钮调用 `run(...)`，确保快捷入口自动同步且行为唯一。详见[工作台面板接入](docs/panel-development.md)、[动作开发规范](docs/action-development.md)与[统一动作架构决策](docs/decisions/2026-12-03-unified-workbench-actions.md)。
+- 右侧工具（Git、终端、浏览器等）由工作区统一管理收起（不销毁资源）、工作区内全屏与拖拽；关闭单标签独立处理。
+- 面板子视图在 `frontend/src/app/panels/registry.ts` `manifest.views` 单源声明；跨端动作在 `shared/actions/*.ts` 纯元数据声明（≤120 行）并于 `index.ts` 聚合；跨面板意图走 Redux `workspace.panelIntent`；高频按钮 Command-First（注册 `shared/actions/*.ts` + `PanelActionMap` → `usePanelActionHandlers` → `run(...)`）。详见[面板开发](docs/panel-development.md)、[动作规范](docs/action-development.md)与[统一动作决策](docs/decisions/2026-12-03-unified-workbench-actions.md)。
+- **性能优化**：先按实际负载建端到端基线（含长尾与流式交互），沿实际路径采样修复瓶颈，清旧代码与临时探针后同负载复测汇报。
 
-## 性能优化
+## 归属、权限、交接与任务路由
 
-- 先按用户报告的实际负载建立端到端基线与验收指标（含长尾延迟与流式输出期间的交互）；沿实际路径采样并修复已证实的瓶颈，验收后清理旧实现与临时探针，再用相同负载复测并汇报前后指标。
-
-## 验收收尾（过程 review 与文件维护）
-
-- **开发过程 review**：每个完整功能验收后，按[开发过程 review](docs/development-process-review.md)在执行日志记录简短反思，交付流程中发现的重复操作、多余等待或状态误报一并记录证据与改进项。
-- **公共契约反查与波次兜底**：改动公共契约、默认注册表（LSP / builtin skills / MCP 白名单）或核心运行时，合并前须全仓反查既有调用方与测试基线，并按[Agent 工程开发与防回归规范](docs/agent-engineering-standards.md)做 `origin/main` 漂移预检与 Wave 结束全量回归（已知沙盒限制按差集核对，清单外 0 容忍）。
-- **文件维护头**：每个完整功能验收后，对职责或关键实现变化的文件更新维护头（`@file`、`@implementation`、`@updated`），再跑 `npm run check:headers -- --base <变更前提交>`。支持后台只读子代理的环境可派发单批整理建议由主会话核对写入，不支持时由主会话直接更新，不绑定特定模型或外部 CLI。细则见[文件维护规则](docs/file-maintenance.md)。
-
-## 归属、权限和交接
-
-- **进程职责**：Electron main 管窗口、系统交互与原生网页视图；运行时管 SDK、授权、审批与持久化；SQLite 与不可变交付物各有唯一写者；外部网页使用按项目隔离的受限分区，人工接管期间暂停模型观察与操作，交还后重新观察。
-- **权限与安全**：工具执行前复核授权，通过统一审批服务按会话权限档位裁决并记录轨迹；登录在网页进行，凭据由本机安全配置提供；付费模型、签名、推送与发布沿用用户授权。
-- **桌面热切换**：更新验收后直接切换当前桌面实例（本机菜单版优先 `npm run desktop:update-local`）：正常退出旧窗口、等待写盘并释放锁，沿用同一 `ATELIER_DATA_DIR`、浏览器 profile 与网关配置启动新版并核验可读性；涉及数据格式升级先留可恢复副本。
-- **主会话与子代理**：主会话负责取舍、跨模块契约、最终验收与 Git。委派子代理需写明范围、交付物与证据，按当前环境或用户指定配置运行，并附带：「禁止执行任何 git 命令（不 commit、不建分支、不 add），git 由主会话按项目规则统一安排。」
-- **记录沉淀**：阶段结束更新执行日志；影响进程边界、控制权、数据根或发布承诺的决策在同一变更中记录决策与回退路径。历史证据归 `docs/evidence/`，`prototype/` 仅作设计参考。
-
-## 共享终端与交互操作
-
-- **选路**：无状态命令（单测、check、git、构建）一律走原生 `Bash`（已注入非交互环境变量）；共享终端仅用于长驻服务与人工可见交互。
-- **发送与等待**：优先 `{ type: "text", value: "...", appendEnter: true }` 原子发送并同轮传 `waitForIdle`/`patterns`/`sinceHash`/`maxSilenceMs`，禁拆步漏回车或 `sleep` 盲等。
-- **守卫与边界**：遇 `busy` 停手（中断发 `Ctrl+C`，REPL 显式传 `allowWhileBusy=true`）；遇 `awaiting_password` 请用户输入；勿在终端操控编辑器或调试器。
+- **进程与安全**：Electron main 管窗口/系统交互/原生网页；运行时管 SDK/授权/审批/持久化；SQLite 与不可变交付物各唯一写者；外部网页按项目隔离分区，人工接管暂停模型观察。工具执行前复核统一审批；付费模型、签名、推送与发布沿用用户授权。
+- **桌面热切换**：验收后优先 `npm run desktop:update-local` 安全退出旧窗、释放锁并沿用 `ATELIER_DATA_DIR` / profile / 网关配置启动新版；**含未合入主线数据库迁移（schema 升版）的分支禁止直接刷入日常菜单版**，涉及数据升级先留可恢复副本。
+- **主会话与子代理**：主会话负责取舍、跨模块契约、最终验收与 Git。委派子代理必须写明范围/交付物/证据并附带：「禁止执行任何 git 命令（不 commit、不建分支、不 add），git 由主会话按项目规则统一安排。」
+- **记录沉淀与收尾**：阶段结束更新执行日志并记录简短过程 review；关键边界决策写 `docs/decisions/`，证据归 `docs/evidence/`，`prototype/` 仅作参考；变更源文件同步更新维护头。
+- **Plane / Git / 共享终端细则**：全部开发进度同步至 Plane（`atelier` / `ATELIER`；只读咨询不建单），新分支固定四段 `<module>/<feature>/<type>/<slice>`，合并保留源分支，PR 标题 `<type>(<module>/<feature>): <简述>` 且正文含 `Plane: [atelier:<slug>]` 与 `Base:`；无状态命令走原生 `Bash`，共享终端仅用于长驻服务与人工可见交互。完整 7 步路由、查重、回写、收尾与终端守卫细则见 [任务路由、Plane 协作与共享终端操作细则](docs/task-routing-and-plane.md)。
 
 <!-- OPENWIKI:START -->
 

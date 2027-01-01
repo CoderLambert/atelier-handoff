@@ -1,7 +1,7 @@
 /**
  * @file 提供外部 MCP 生态配置的粘贴归一化与本机客户端一键发现导入弹窗。
  * @implementation 支持示例填充、快捷键解析、已存在去重标识、批量一键导入以及导入后直达测试与工具授权。
- * @updated 2026-12-08T04:55:00-06:00
+ * @updated 2027-01-01T03:07:32+08:00
  */
 import { useState, type KeyboardEvent } from 'react';
 import {
@@ -73,10 +73,12 @@ function transportSummary(item: McpAdapterCandidate) {
 export function McpImportDialog({
   projectId,
   existingNames,
+  initialText,
   onClose,
   onImported,
   onOpenAndTest,
 }: {
+  initialText?: string;
   projectId: string;
   existingNames: ReadonlySet<string>;
   onClose: () => void;
@@ -85,7 +87,7 @@ export function McpImportDialog({
 }) {
   const { t } = useUiTranslation('extensions');
   const [tab, setTab] = useState<'paste' | 'discover'>('paste');
-  const [rawText, setRawText] = useState('');
+  const [rawText, setRawText] = useState(initialText ?? '');
   const [parsedItems, setParsedItems] = useState<McpAdapterCandidate[]>([]);
   const [hasParsed, setHasParsed] = useState(false);
   const [importingKey, setImportingKey] = useState<string>();

@@ -1,7 +1,7 @@
 /**
  * @file 提交详情中的按需单文件差异卡片。
- * @implementation 折叠态与展开态共享统一的 Sticky 单行文件头（状态徽标、目录/文件名主次分层、右对齐等宽行数统计与渐显操作），展开后结合 IntersectionObserver 视口懒加载单文件 patch。
- * @updated 2026-12-29T00:34:00-08:00
+ * @implementation 折叠态与展开态共享统一的 Sticky 单行文件头（状态徽标、目录/文件名主次分层、右对齐等宽行数统计与渐显操作），展开后结合 IntersectionObserver 视口懒加载单文件 patch，按空白选项加载对应补丁。
+ * @updated 2027-01-01T01:00:00+08:00
  */
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
@@ -21,6 +21,7 @@ export interface CommitFileCardProps {
   commitOid: string;
   summary: GitCommitFileSummary;
   split: boolean;
+  ignoreWhitespace?: boolean;
   collapsible: boolean;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
@@ -47,6 +48,7 @@ export function CommitFileCard({
   commitOid,
   summary,
   split,
+  ignoreWhitespace,
   collapsible,
   isCollapsed,
   onToggleCollapse,
@@ -89,6 +91,7 @@ export function CommitFileCard({
     summary.path,
     summary.previousPath,
     !isCollapsed && inView && !summary.binary,
+    ignoreWhitespace,
   );
 
   const format = useMemo(() => new Intl.NumberFormat(locale), [locale]);

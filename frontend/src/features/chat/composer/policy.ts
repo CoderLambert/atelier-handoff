@@ -1,7 +1,7 @@
 /**
  * @file 派生输入区和队列的使用条件，校验草稿引用。
- * @implementation 从会话快照推导目录、模式及插话目标，按引用来源去重并用发送正文的实际长度校验追加。
- * @updated 2026-11-30T15:20:00+08:00
+ * @implementation 从快照派生目录、模式和插话目标；草稿与运行的记忆策略不同时只允许独立排队。
+ * @updated 2027-01-01T01:07:00+08:00
  */
 import type { Snapshot } from '@/api/types';
 import {
@@ -29,14 +29,14 @@ type DirectoryScope = {
   workspace?: Pick<NonNullable<Snapshot['workspace']>, 'state'>;
   project: Pick<NonNullable<Snapshot['project']>, 'available'> | null;
 };
-type ComposerRun = Pick<Run, 'id' | 'sessionId' | 'status'>;
+type ComposerRun = Pick<Run, 'id' | 'sessionId' | 'status' | 'memoryDisabled'>;
 type ComposerSnapshot<T extends ComposerRun> = NativeScope &
   DirectoryScope & {
     agent?: {
       mode: AgentSessionInfo['mode'];
       capabilities: ReadonlyArray<AgentSessionInfo['capabilities'][number]>;
     };
-    session: Pick<Snapshot['session'], 'agentRevisionId' | 'id' | 'status'>;
+    session: Pick<Snapshot['session'], 'agentRevisionId' | 'id' | 'status' | 'memoryDisabled'>;
     runs: readonly T[];
     messageQueue?: { items: readonly unknown[]; paused: boolean };
   };
@@ -75,6 +75,7 @@ export function selectComposerPolicy<T extends ComposerRun>(
   const nativeAvailable = isNativeAvailable(snapshot, nativeExecution);
   const readonlyProfile = agent?.mode === 'readonly';
   const run = findActiveRun(runs);
+  const memoryDisabled = Boolean(session.memoryDisabled || draft.memoryPause);
   const hasQueuedMessages = Boolean(messageQueue?.items.length);
   return {
     archived,
@@ -87,7 +88,10 @@ export function selectComposerPolicy<T extends ComposerRun>(
     run,
     hasQueuedMessages,
     queueing: Boolean(run || hasQueuedMessages || messageQueue?.paused),
-    insertRunId: archived ? undefined : findInsertableRunId(run, session.id),
+    insertRunId:
+      archived || Boolean(run?.memoryDisabled) !== memoryDisabled
+        ? undefined
+        : findInsertableRunId(run, session.id),
   };
 }
 

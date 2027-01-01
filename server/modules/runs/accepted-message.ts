@@ -1,8 +1,9 @@
 /**
  * @file 计算一条消息获接收后的会话草稿更新。
- * @implementation 计算标题与时间更新。通道消息保留桌面草稿，桌面提交仅清理仍匹配的草稿并保留适用的执行偏好。
- * @updated 2026-11-29T03:00:49+08:00
+ * @implementation 仅清理仍匹配的桌面草稿，保留 Codex 草稿档位及其配对的执行模式。
+ * @updated 2027-01-01T20:10:00+08:00
  */
+import { codexPreferencesSchema } from '#shared/sessions/interop/codex.js';
 import { formatMessageText } from '#shared/sessions/message-quotes.js';
 import {
   emptyDraft,
@@ -29,6 +30,11 @@ export function acceptedMessageChanges(
   };
   if (preserveDraft) return metadata;
   const draftText = formatMessageText(latest.draft.text, latest.draft.messageQuotes).trim();
+  const requestSetsMode =
+    !preservePreferences &&
+    !latest.draft.codexAccess &&
+    !retryOf &&
+    (request.executionPreference || (!request.approvalMode && !latest.draft.approvalMode));
   return {
     ...metadata,
     ...(JSON.stringify(latest.draft) === JSON.stringify(original.draft) &&
@@ -36,12 +42,12 @@ export function acceptedMessageChanges(
       ? {
           draft: {
             ...emptyDraft(),
-            mode:
-              request.executionPreference && !retryOf
-                ? request.mode
-                : retryOf || request.approvalMode || latest.draft.approvalMode
-                  ? latest.draft.mode
-                  : request.mode,
+            ...codexPreferencesSchema.parse(latest.draft),
+            ...(latest.draft.codexOrigin && { codexOrigin: latest.draft.codexOrigin }),
+            ...(!retryOf &&
+              !preservePreferences &&
+              request.codexMode && { codexMode: request.codexMode }),
+            mode: requestSetsMode ? request.mode : latest.draft.mode,
             ...((retryOf ? latest.draft.executionPreference : request.executionPreference)
               ? { executionPreference: retryOf ? latest.draft.executionPreference : executor }
               : {}),
@@ -58,7 +64,6 @@ export function acceptedMessageChanges(
                 ? latest.draft.extensionSelections
                 : retainedSkillSelections(used),
             ...(preservePreferences && {
-              mode: latest.draft.mode,
               executionPreference: latest.draft.executionPreference,
               approvalMode: latest.draft.approvalMode,
             }),

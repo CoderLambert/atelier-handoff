@@ -1,8 +1,9 @@
 /**
  * @file 接收消息并创建会话运行。
- * @implementation 按“校验与准备 → 状态创建与事务落库 → 启动派发”编排，消息与排队引用仅保留显式选择的 MCP，执行仍使用完整挂载范围。
- * @updated 2026-12-31T20:00:00+08:00
+ * @implementation 规范化计划命令后按绑定选择原生引擎或 Claude 路由，事务内复核诊断目标、权限与执行槽，委派独立认领且不覆盖草稿或转入普通队列。
+ * @updated 2027-01-01T20:13:00+08:00
  */
+import { codexPreferencesSchema } from '#shared/sessions/interop/codex.js';
 import { randomUUID } from 'node:crypto';
 import {
   isWorkspaceFreeScope,
@@ -31,7 +32,7 @@ import { resolveConsumerRunScope } from '#server/infra/store/consumer-scope.js';
 import { requireScheduleDispatch } from './schedule-dispatch.js';
 import { queuedIntent, sessionMessageInput } from './message-input.js';
 import { preparePlanInput } from './plan/input.js';
-import { prepareRunScope } from './prepare-run-scope.js';
+import { codexInput, prepareEngineScope, externalConfig } from './engines/router/admission.js';
 import { assertSideChatInput, prepareSideChatPolicy } from './side-chat/policy.js';
 import {
   buildRunRecord,
@@ -90,7 +91,9 @@ export function createRunStarter({
       channelRoute: requestedChannelRoute,
       targetProjectId,
       scheduleDispatch: requestedDispatch,
+      validateDiagnostic,
       validateChannelAdmission,
+      delegation,
       command,
       desktopPlan = false,
     }: CreateRunCallOptions = {},
@@ -108,7 +111,8 @@ export function createRunStarter({
     const validateChannelRoute = channelRoute
       ? () => requireChannelQueueRoute(store, channelRoute, sessionId)
       : undefined;
-    const rawInput = intent?.request ?? sessionMessageInput.parse(raw);
+    const parsed = intent?.request ?? sessionMessageInput.parse(raw);
+    const rawInput = codexInput(store.repos.interop, sessionId, parsed);
     const input = rawInput.permissionTier
       ? { ...rawInput, ...permissionTierToExecutionFields(rawInput.permissionTier) }
       : rawInput;
@@ -134,7 +138,8 @@ export function createRunStarter({
       Boolean(channelRoute || input.scheduleMeta || (!sideChat?.promoted && command)),
       session,
     );
-    const retryScope = retryOf ? resolveRunScope(store.get('runs', retryOf)) : undefined;
+    const priorRun = retryOf ? store.get('runs', retryOf) : undefined;
+    const retryScope = priorRun && resolveRunScope(priorRun);
     function currentScope(acceptedRunId?: string): RunScope {
       const route = validateChannelRoute?.();
       const task =
@@ -170,7 +175,7 @@ export function createRunStarter({
       assertWorkspaceFreeRequest(input, command, scheduleDispatch, session.agentRevisionId);
     }
     validateChannelAdmission?.();
-    const key = `${sessionId}:${command ? `command:${command.kind}:` : ''}${input.idempotencyKey}`;
+    const key = `${sessionId}:${delegation ? 'delegation:' : command ? `command:${command.kind}:` : ''}${input.idempotencyKey}`;
     const bodyHash = computeRunBodyHash({
       input,
       targetProjectId,
@@ -199,6 +204,8 @@ export function createRunStarter({
         (command?.kind === 'plan' || (!command && !pending && !retryOf && !channelRoute)),
     );
     let { request } = planInput;
+    if (session.memoryDisabled || priorRun?.memoryDisabled)
+      request = { ...request, memoryDisabled: true };
     const { livePlan } = planInput;
     const validateReview = () => {
       const latest = pending && messageQueue.pending(sessionId, pending.id);
@@ -224,11 +231,8 @@ export function createRunStarter({
     });
     if (executor === 'native-v1')
       assertNativeExecution(nativeExecution, session, request.mode, request.approvalMode);
-    if (retryOf) {
-      const priorRun = store.get('runs', retryOf);
-      if (runScopeKey(resolveRunScope(priorRun)) !== runScopeKey(runScope))
-        throw new AppError('RUN_SCOPE_MISMATCH', '重试运行的执行范围与原运行不一致。', 409);
-    }
+    if (retryScope && runScopeKey(retryScope) !== runScopeKey(runScope))
+      throw new AppError('RUN_SCOPE_MISMATCH', '重试运行的执行范围与原运行不一致。', 409);
     const project = workspaceFree ? null : store.get('projects', runScope.projectId);
     const canDeferLease = Boolean(
       !workspaceFree &&
@@ -248,6 +252,7 @@ export function createRunStarter({
       canDeferLease,
     });
     const {
+      external,
       revision,
       capabilities,
       bundle,
@@ -256,7 +261,7 @@ export function createRunStarter({
       resolvedInput,
       initialScope,
       recheckScope,
-    } = prepareRunScope({
+    } = prepareEngineScope(store.repos.interop, Boolean(sideChat || command || channelRoute), {
       agents,
       extensions,
       inheritance,
@@ -286,13 +291,18 @@ export function createRunStarter({
       };
     }
     const defaults = effectiveConfig();
-    const priorConfig = retryOf ? store.get('runs', retryOf).config : undefined;
+    const priorConfig = priorRun?.config;
     const model =
       intent?.model ?? priorConfig?.model ?? request.model ?? session.draft.model ?? defaults.model;
     const effort = priorConfig ? priorConfig.effort : (request.effort ?? session.draft.effort);
-    const resolvedRoute = resolveRunModelRoute({ gateway, defaults, model, effort });
-    const { config: selectedConfig, target: resolvedTarget } = resolvedRoute;
-    const usingMagpie = resolvedTarget.providerKind === 'magpie';
+    const resolvedRoute = external
+      ? undefined
+      : resolveRunModelRoute({ gateway, defaults, model, effort });
+    const selectedConfig = resolvedRoute?.config ?? {
+      ...externalConfig(defaults, model),
+      ...codexPreferencesSchema.parse(request),
+    };
+    const usingMagpie = resolvedRoute?.target.providerKind === 'magpie';
     const side =
       sideChat &&
       prepareSideChatPolicy({
@@ -321,6 +331,8 @@ export function createRunStarter({
     );
     const validateSession = (checkLease = true, acceptedRunId?: string) => {
       validateChannelAdmission?.();
+      if (!acceptedRunId) validateDiagnostic?.();
+      delegation?.validate();
       if (runScopeKey(currentScope(acceptedRunId)) !== runScopeKey(runScope))
         throw new AppError(queueScopeChanged, '执行范围已变化，请重新发送。', 409);
       if (isShuttingDown()) throw new AppError('SHUTTING_DOWN', '服务正在关闭。', 503);
@@ -350,7 +362,7 @@ export function createRunStarter({
           executor,
           retryOf,
           messageExtensions,
-          Boolean(validateChannelRoute || command),
+          Boolean(validateChannelRoute || command || delegation || validateDiagnostic),
           livePlan,
         ),
       );
@@ -380,8 +392,14 @@ export function createRunStarter({
         accepted,
         acceptPlanInput: planInput.accept,
       });
-    const shouldQueue = () =>
-      !pending && !retryOf && (sameSessionRunning(sessionId) || messageQueue.hasPending(sessionId));
+    const shouldQueue = () => {
+      const busy =
+        !pending &&
+        !retryOf &&
+        (sameSessionRunning(sessionId) || messageQueue.hasPending(sessionId));
+      if (busy && delegation) throw new AppError('RUN_ACTIVE', '目标会话正忙。', 409);
+      return busy;
+    };
     const defer = () => {
       const result = store.transaction(
         () => existingReceipt() ?? sendToQueue(validateSession(!canDeferLease)),
@@ -395,7 +413,8 @@ export function createRunStarter({
       throw new AppError(queueScopeChanged, '排队时的授权范围已变化，请复核后继续。', 409);
     if (
       probeGateway &&
-      resolvedTarget.providerKind !== 'provider' &&
+      resolvedRoute &&
+      resolvedRoute.target.providerKind !== 'provider' &&
       !(await connection(selectedConfig, usingMagpie)).available
     )
       throw new AppError(
@@ -425,11 +444,12 @@ export function createRunStarter({
       }
     }
     const promptMessageId = randomUUID();
-    const resolvedContext = resolveContextWindow
-      ? await Promise.resolve(resolveContextWindow(model, selectedConfig)).catch(() =>
-          fallbackResolveContextWindow(model, selectedConfig),
-        )
-      : fallbackResolveContextWindow(model, selectedConfig);
+    const resolvedContext =
+      !external && resolveContextWindow
+        ? await Promise.resolve(resolveContextWindow(model, selectedConfig)).catch(() =>
+            fallbackResolveContextWindow(model, selectedConfig),
+          )
+        : fallbackResolveContextWindow(model, selectedConfig);
     const run = buildRunRecord({
       sessionId,
       projectId: project ? project.id : null,
@@ -466,7 +486,12 @@ export function createRunStarter({
       store,
       worktrees,
       messageQueue,
-      assertExecutionSlot,
+      assertExecutionSlot: delegation
+        ? (id, path) => {
+            assertExecutionSlot(id, path, 'restricted');
+            delegation.accept(run);
+          }
+        : assertExecutionSlot,
       run,
       sessionId,
       key,

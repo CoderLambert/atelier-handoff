@@ -1,7 +1,7 @@
 /**
  * @file 外部插件 Worker 进程准入校验、受限孵化与心跳/空闲监控器。
- * @implementation 负责 ensureWorker 的引擎/信任/权限/熔断校验、受限环境变量构建、fork 孵化、禁用钩子绑定与 Tier 2 心跳/TTL 巡检。
- * @updated 2026-12-26T00:46:00-08:00
+ * @implementation 负责 ensureWorker 的引擎/信任/权限/熔断校验、安装版本与在途孵化校验、受限环境变量构建、fork 孵化、禁用钩子绑定与 Tier 2 心跳/TTL 巡检。
+ * @updated 2027-01-01T03:08:55+08:00
  */
 import { realpath } from 'node:fs/promises';
 import { join, sep } from 'node:path';
@@ -13,6 +13,7 @@ import { TIER2_WORKER_PRELOAD_DATA_URL } from '../worker-protocol.js';
 import type { WorkerDiagnosticsTracker } from './diagnostics.js';
 import type { WorkerProcessShutdownController } from './process-shutdown.js';
 import {
+  assertWorkerRevision,
   sendSafe,
   workerKey,
   type ActiveWorker,
@@ -103,7 +104,12 @@ export function createWorkerProcessSpawner(options: {
     }
 
     const existing = workers.get(key);
-    if (existing && existing.installDir === record.installDir && existing.child.connected) {
+    if (
+      existing &&
+      existing.installDir === record.installDir &&
+      existing.packageDigest === record.packageDigest &&
+      existing.child.connected
+    ) {
       existing.lastActiveAt = currentTime;
       return existing;
     }
@@ -114,11 +120,18 @@ export function createWorkerProcessSpawner(options: {
     const stopping = stoppingWorkers.get(key);
     if (stopping) {
       await stopping;
+      return ensureWorker(pluginId, normalizedProjectId);
     }
 
     const inflight = pendingSpawns.get(key);
     if (inflight) {
-      return inflight.promise;
+      if (
+        inflight.installDir === record.installDir &&
+        inflight.packageDigest === record.packageDigest
+      )
+        return inflight.promise;
+      // Invalidate the old epoch before it can fork or populate the current slot.
+      shutdown.killWorkerByKey(key, pluginId, undefined, 'restarting');
     }
 
     if (isTier2) {
@@ -174,6 +187,7 @@ export function createWorkerProcessSpawner(options: {
         ? ['--max-old-space-size=512', '--import', TIER2_WORKER_PRELOAD_DATA_URL]
         : ['--max-old-space-size=256'];
 
+      assertWorkerRevision(lifecycle, pluginId, normalizedProjectId, record);
       const child = forkImpl(scriptPath, [], {
         cwd: realRoot,
         env: sanitizedEnv,
@@ -196,6 +210,7 @@ export function createWorkerProcessSpawner(options: {
         projectId: normalizedProjectId,
         isTier2,
         installDir: record.installDir,
+        packageDigest: record.packageDigest,
         child,
         pending: new Map(),
         streams: new Map(),
@@ -319,7 +334,12 @@ export function createWorkerProcessSpawner(options: {
       return active;
     })();
 
-    pendingSpawns.set(key, { isTier2, promise: spawnPromise });
+    pendingSpawns.set(key, {
+      isTier2,
+      installDir: record.installDir,
+      packageDigest: record.packageDigest,
+      promise: spawnPromise,
+    });
     try {
       return await spawnPromise;
     } finally {

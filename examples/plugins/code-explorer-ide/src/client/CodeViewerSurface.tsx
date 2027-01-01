@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 单实例多标签源码编辑器 Surface：集成 Monaco CodeEditor、多标签草稿保护、409 冲突恢复与宿主底部面板联动。
- * @implementation 通过 singleton surface + SinglePaneEditorShell / SplitEditorLayout 消除层级重叠，统一通过 sdk.ui.focusSlot 聚焦宿主 ide-bottom-panel。
- * @updated 2026-12-30T08:16:00-08:00
+ * @implementation 组合单窗格与分屏布局；工具栏请求绑定发起时的项目、组、文件和视图，内容就绪后交给宿主，切换目标即丢弃。
+ * @updated 2027-01-01T19:40:00+08:00
  */
 import type { ComponentType } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +28,7 @@ import {
   useEditorClipboardActions,
   type EditorSelectionState,
 } from './code-viewer/useEditorClipboardActions';
+import { useEditorActionRequest } from './code-viewer/useEditorActionRequest';
 import { useEditorExtensions } from './code-viewer/useEditorExtensions';
 import { useEditorNavigation } from './code-viewer/useEditorNavigation';
 import { useEditorParamSync } from './code-viewer/useEditorParamSync';
@@ -91,27 +92,6 @@ export function CodeViewerSurface({
   const [wrapLines, setWrapLines] = useState(false);
   const [vimCheatsheetOpen, setVimCheatsheetOpen] = useState(false);
   const [selection, setSelection] = useState<EditorSelectionState | null>(null);
-  const [editorActionRequest, setEditorActionRequest] = useState<
-    | {
-        readonly action: 'find' | 'replace' | 'format' | 'save' | 'quickFix' | 'autoFixAll';
-        readonly seq: number;
-      }
-    | undefined
-  >(undefined);
-  const triggerEditorAction = useCallback(
-    (action: 'find' | 'replace' | 'format' | 'save' | 'quickFix' | 'autoFixAll') => {
-      setEditorActionRequest((prev) => ({ action, seq: (prev?.seq ?? 0) + 1 }));
-    },
-    [],
-  );
-  const ext = useEditorExtensions({
-    sdk,
-    projectId,
-    activePath: editorTabs.state.activePath,
-    locale,
-    t,
-    triggerEditorAction,
-  });
   const [reloadNonce, setReloadNonce] = useState(0);
   const [error, setError] = useState('');
   const [mediaLoading, setMediaLoading] = useState(false);
@@ -153,6 +133,22 @@ export function CodeViewerSurface({
   const filePath = activeTab?.path ?? '';
   activeFilePathRef.current = filePath;
   const viewer = useEditorViewerState({ sdk, projectId, filePath, reloadNonce, t });
+  const activeGroupId = editorTabs.groupsState.activeGroupId;
+  const split = isSplitLayout(editorTabs.groupsState);
+  const { editorActionRequest, triggerEditorAction } = useEditorActionRequest(
+    !split && viewer.isCodeEditorActive && filePath && !error
+      ? JSON.stringify([projectId, activeGroupId, filePath, viewer.activeViewerId, reloadNonce])
+      : null,
+    Boolean(activeTab?.loaded && !streaming && !statPending),
+  );
+  const ext = useEditorExtensions({
+    sdk,
+    projectId,
+    activePath: editorTabs.state.activePath,
+    locale,
+    t,
+    triggerEditorAction,
+  });
   const { copiedPath, handleCopyPath, handleQuoteToChat } = useEditorClipboardActions({
     sdk,
     activePath: editorTabs.state.activePath,
@@ -220,6 +216,7 @@ export function CodeViewerSurface({
     editorTabs,
     filePath,
     activeTab,
+    binaryViewer: Boolean(viewer.activeViewer?.customViewer?.binary),
     paramPath,
     paramHighlightLine,
     paramHighlightColumn,
@@ -334,6 +331,7 @@ export function CodeViewerSurface({
   );
   const canSave = Boolean(
     !isReadOnlyFile &&
+    !editorTabs.groupsState.buffers[filePath]?.binary?.readOnly &&
     typeof sdk.workbench?.files?.saveContent === 'function' &&
     CodeEditor &&
     filePath,
@@ -373,7 +371,6 @@ export function CodeViewerSurface({
     return filePath.replace(/\\/gu, '/').split('/').filter(Boolean);
   }, [filePath, t]);
 
-  const activeGroupId = editorTabs.groupsState.activeGroupId;
   const handleRequestCloseTabInSplit = useCallback(
     (groupId: string, targetPath: string) => {
       const leaves = listGroupLeaves(editorTabs.groupsState.root);
@@ -391,7 +388,7 @@ export function CodeViewerSurface({
     [editorTabs],
   );
 
-  if (isSplitLayout(editorTabs.groupsState)) {
+  if (split) {
     return (
       <SplitEditorLayout
         projectId={projectId}
@@ -461,7 +458,7 @@ export function CodeViewerSurface({
       handleSaveAndClose={lifecycle.handleSaveAndClose}
       handleDiscardAndClose={lifecycle.handleDiscardAndClose}
       handleSaveAllDirtyTabs={lifecycle.handleSaveAllDirtyTabs}
-      handleRequestCloseTab={lifecycle.handleRequestCloseTab}
+      handleRequestCloseTab={(path) => void lifecycle.handleRequestCloseTab(path)}
       handleSelectLanguage={ext.handleSelectLanguage}
       handleSetFileAssociation={ext.handleSetFileAssociation}
       triggerEditorAction={triggerEditorAction}
@@ -505,6 +502,7 @@ export function CodeViewerSurface({
         canSetPreferredFileViewer: Boolean(sdk.ui.setPreferredFileViewer),
         getViewerDisplayLabel: viewer.getViewerDisplayLabel,
       }}
+      saveTab={lifecycle.saveTabContent}
       mainContent={{
         projectId,
         sdk,

@@ -1,7 +1,7 @@
 /**
  * @file 注册面向 Agent 的多终端并发等待 MCP 工具（terminal_wait_any）。
- * @implementation 通过 Promise.race 并发监听多个共享终端的空闲/匹配/退出事件，支持 sinceHash 去重与 AbortSignal 取消。
- * @updated 2026-12-26T07:57:00-06:00
+ * @implementation 并发监听共享终端的空闲、匹配和退出，核验各目标附着代次，取消只释放观测。
+ * @updated 2027-01-01T02:43:47+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -79,10 +79,11 @@ export function registerTerminalWaitAnyTool(ctx: TerminalReadToolsContext): void
           .optional()
           .describe('Maximum lines for the triggered terminal snapshot (1..500, default 120).'),
       },
-      async (args) => {
+      async (args, _id, _prompt, context) => {
         assertTerminalPluginEnabled();
 
         const seenIds = new Set<string>();
+        const checks: (() => void)[] = [];
         const listedBefore = terminals.listForAgent(sessionId);
         const listedMap = new Map(listedBefore.map((item) => [item.terminalId, item]));
         const resolvedTargets: Array<{
@@ -104,13 +105,15 @@ export function registerTerminalWaitAnyTool(ctx: TerminalReadToolsContext): void
             );
           }
           seenIds.add(target.terminalId);
-          if (!listedMap.has(target.terminalId)) {
+          const item = listedMap.get(target.terminalId);
+          if (!item) {
             throw new AppError(
               'TERMINAL_NOT_FOUND',
               `当前会话未找到指定的终端：${target.terminalId}`,
               404,
             );
           }
+          if (context) checks.push(ctx.access.pin(item, context).check);
           const hasPatternOverride = target.pattern !== undefined || target.patterns !== undefined;
           const pattern = hasPatternOverride ? target.pattern : args.pattern;
           const patterns = hasPatternOverride ? target.patterns : args.patterns;
@@ -202,6 +205,8 @@ export function registerTerminalWaitAnyTool(ctx: TerminalReadToolsContext): void
             }
           });
 
+          parentSignal.throwIfAborted();
+          for (const check of checks) check();
           const latestListed = terminals.listForAgent(sessionId);
           const triggeredId = outcome.kind === 'winner' ? outcome.snap.terminalId : null;
           const others = latestListed

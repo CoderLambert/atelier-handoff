@@ -1,8 +1,10 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
- * @implementation 聚合领域路由并向子代理目录注入项目根解析器，保持既有匹配顺序。
- * @updated 2026-12-31T21:30:00+08:00
+ * @implementation 装配会话时间线、本机路由、引擎、诊断投递和 Orca 插件市场，注入会话、工作树和插件状态。接入同一授权作用域的窗口资料与提问目录，向子代理目录注入项目根解析器。
+ * @updated 2027-01-02T00:48:00+08:00
  */
+import { createDiagnosticRoutes } from './interop/diagnostic-handoff.js';
+import { createInteropRoutes } from './interop/routes.js';
 import { createSessionDeletionRoutes } from './sessions/deletion-routes.js';
 import type {
   SessionDeletion,
@@ -22,8 +24,8 @@ import type { CommitAnalysisSessions, DevelopmentWorktrees } from '#server/modul
 import type { EditorExtensionsHostServices } from '#server/modules/editor-extensions/index.js';
 import type { LspManager } from '#server/modules/lsp/index.js';
 import type { ProjectService } from '#server/modules/projects/index.js';
-import type { RunControls, StartRun } from '#server/modules/runs/index.js';
-import { createSideChats } from '#server/modules/sessions/index.js';
+import { createRunQueries, type RunControls, type StartRun } from '#server/modules/runs/index.js';
+import { createSideChats, createTranscriptService } from '#server/modules/sessions/index.js';
 import type { ScheduleScheduler, ScheduleService } from '#server/modules/schedules/index.js';
 import type { AdvisorService } from '#server/modules/advisors/index.js';
 import type { SkillScope } from '#server/modules/skills/index.js';
@@ -38,7 +40,7 @@ import type { PermissionService } from '../infra/agent/permissions.js';
 import type { SkillInheritance } from '../infra/skills/inheritance.js';
 import { readSkillToolBindings, saveSkillToolBindings } from '../infra/skills/tool-bindings.js';
 import type { Store } from '../store.js';
-import type { QueueActions } from '#server/modules/message-queue/index.js';
+import { createDiagnosticHandoff, type QueueActions } from '#server/modules/message-queue/index.js';
 import { createAdvisorRoutes } from './advisors/routes.js';
 import { createAgentRoutes } from './agents/routes.js';
 import { createBootstrapRoutes } from './bootstrap/routes.js';
@@ -52,10 +54,9 @@ import { createAstRulesRoutes } from './ast-rules/routes.js';
 import { createAstFixRoutes } from './code-actions/ast-fix-routes.js';
 import { createLspRoutes } from './lsp/routes.js';
 import { createPermissionRoutes } from './permissions/routes.js';
-import { createExternalPluginAssetRoute } from './plugins/asset-route.js';
 import { createPluginRoutes } from './plugins/routes.js';
 import { listHiddenSessionIds } from '#server/infra/store/scope-providers.js';
-import { createRunQueries } from '#server/modules/runs/index.js';
+import { createMemoryRoutes } from './memory/routes.js';
 import { createRunRoutes } from './runs/routes.js';
 import { AppError } from '#shared/errors.js';
 import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
@@ -65,6 +66,7 @@ import { createScheduleTriggerRoutes } from './schedules/trigger-routes.js';
 import { createAttachmentRoutes } from './sessions/attachment-routes.js';
 import { createSessionCommandRoutes } from './sessions/command-routes.js';
 import { createSessionMessageRoutes } from './sessions/message-routes.js';
+import { createTranscriptRoutes } from './sessions/transcript.js';
 import { createSessionRoutes } from './sessions/routes.js';
 import { createSideChatRoutes } from './sessions/side-chat-routes.js';
 import { createTaskPlanningRoutes } from './settings/task-planning.js';
@@ -81,8 +83,9 @@ import { createTextEnhancementRoutes } from './text-enhancement-routes.js';
 import { createVoiceRoutes } from './voice-routes.js';
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import type { RouteHandler } from './types.js';
-
 export function buildRuntimeRoutes(deps: {
+  interop: Parameters<typeof createInteropRoutes>[0];
+  memory: Parameters<typeof createMemoryRoutes>[0]['memory'];
   store: Store;
   projects: ProjectService;
   projectRoute: RouteHandler;
@@ -125,7 +128,7 @@ export function buildRuntimeRoutes(deps: {
   externalPluginInstaller: ExternalPluginInstallerService;
   externalPluginWorkerHost?: ExternalPluginWorkerHost;
 }): RouteHandler[] {
-  const { store, files } = deps;
+  const { store, files, createRun, queue } = deps;
   const desktopNative = deps.desktopPaired && getPlatformCapabilities().os !== 'other';
   const resolveProjectRoot = (projectId: string): string | null => {
     try {
@@ -135,13 +138,15 @@ export function buildRuntimeRoutes(deps: {
     }
   };
   return [
+    createInteropRoutes(deps.interop),
+    createDiagnosticRoutes(createDiagnosticHandoff(deps)),
     createScheduleTriggerRoutes(deps.schedules, deps.scheduleScheduler),
     createTerminalRoutes(deps.terminals, (id) => store.sideChats.get(id)?.promoted === false, {
       isPluginEnabled: (pluginId, projectId) => deps.pluginLifecycle.isEnabled(pluginId, projectId),
       sessionProjectId: (sessionId) => store.get('sessions', sessionId)?.projectId,
       projectRootFor: resolveProjectRoot,
     }),
-    createCloudSessionRoutes(),
+    createCloudSessionRoutes({ requireProject: (projectId) => store.get('projects', projectId) }),
     deps.branchOrchestrationRoute,
     createTextEnhancementRoutes(deps.gateway),
     createVoiceRoutes(store),
@@ -156,8 +161,8 @@ export function buildRuntimeRoutes(deps: {
       countTicketsNeedingAttention: () => store.repos.tickets.countNeedsAttention(),
       plugins: store.repos.plugins,
     }),
-    createExternalPluginAssetRoute(deps.pluginLifecycle),
     createPluginRoutes({
+      dataDir: store.directory,
       lifecycle: deps.pluginLifecycle,
       storage: deps.pluginStorage,
       installer: deps.externalPluginInstaller,
@@ -294,26 +299,23 @@ export function buildRuntimeRoutes(deps: {
       isShuttingDown: deps.isShuttingDown,
       ...(deps.lsp.editorExtensions ? { editorExtensions: deps.lsp.editorExtensions } : {}),
     }),
+    createMemoryRoutes(deps, resolveProjectRoot),
     deps.projectRoute,
     createSessionDeletionRoutes(deps.deletion, desktopNative),
     ...(desktopNative ? [createSideChatRoutes(createSideChats(deps))] : []),
+    createTranscriptRoutes(
+      createTranscriptService(store, files, deps.permissions),
+      deps.snapshot,
+      deps.worktrees,
+    ),
     createSessionRoutes({
       store,
       lifecycle: deps.lifecycle,
       snapshot: deps.snapshot,
       forks: deps.forks,
       worktrees: deps.worktrees,
-      messages: createSessionMessageRoutes({
-        store,
-        createRun: deps.createRun,
-        queue: deps.queue,
-        desktopPlan: desktopNative,
-      }),
-      commands: createSessionCommandRoutes({
-        store,
-        createRun: deps.createRun,
-        desktopPlan: desktopNative,
-      }),
+      messages: createSessionMessageRoutes({ store, createRun, queue, desktopPlan: desktopNative }),
+      commands: createSessionCommandRoutes({ store, createRun, desktopPlan: desktopNative }),
       attachments: createAttachmentRoutes({
         directory: store.directory,
         files,
@@ -329,14 +331,10 @@ export function buildRuntimeRoutes(deps: {
           { magpieOrigin: deps.gateway.magpie },
         );
         if (!resolved.ok) {
-          throw new AppError(
-            'MODEL_UNAVAILABLE',
-            '当前工作台未配置可用模型，无法生成脚本草稿。',
-            400,
-          );
+          const message = '当前工作台未配置可用模型，无法生成脚本草稿。';
+          throw new AppError('MODEL_UNAVAILABLE', message, 400);
         }
-        const locale = 'zh-CN' as const;
-        return generateScheduleScriptDraft(resolved.config, locale, project, input, signal);
+        return generateScheduleScriptDraft(resolved.config, 'zh-CN', project, input, signal);
       },
     }),
     ...(deps.channelRoute ? [deps.channelRoute] : []),

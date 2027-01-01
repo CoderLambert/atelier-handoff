@@ -1,8 +1,9 @@
 /**
  * @file 验证侧聊的 SQLite 持久化、项目隔离与 HTTP 生命周期。
  * @implementation 在隔离临时目录内启动真实 HTTP 和 SQLite，不访问模型服务。
- * @updated 2026-11-29T23:55:00+08:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
+import { removeTranscriptSchema } from './fixtures/legacy-workbench-database.js';
 import {
   sessionDeletionPreviewSchema,
   sessionDeletionStatusSchema,
@@ -635,6 +636,7 @@ test('migrates a v18 database and reopens a frozen thread without importing unre
         updatedAt: at,
         draft: emptyDraft(),
       });
+      removeTranscriptSchema(previous.db);
       previous.db.exec(
         'DROP TABLE telegram_updates; DROP TABLE side_chats; PRAGMA user_version=18;',
       );

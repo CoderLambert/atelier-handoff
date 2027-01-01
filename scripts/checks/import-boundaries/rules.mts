@@ -1,7 +1,7 @@
 /**
  * @file 存放导入边界检查器的静态配置常量、目录白名单与路径归属判定函数。
  * @implementation 集中定义受管源目录、三级行数阈值、FILE_LINE_LIMITS、ROOT_FILE_ALLOWLIST 与层级归属纯函数，供入口与评估器复用。
- * @updated 2026-12-30T20:05:00Z
+ * @updated 2027-01-01T02:43:47+08:00
  */
 import { isBuiltin } from 'node:module';
 
@@ -76,7 +76,6 @@ export const SOFT_LINE_RATCHET: Readonly<Record<string, number>> = {
   'server/modules/git/git-reader.ts': 582,
   'server/modules/plugins/external/installer-service.ts': 572,
   'server/modules/providers/discovery.ts': 592,
-  'server/modules/terminal/agent/input-driver.ts': 594,
   'server/modules/tickets/service.ts': 568,
 };
 

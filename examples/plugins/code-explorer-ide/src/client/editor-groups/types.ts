@@ -1,7 +1,7 @@
 /**
  * @file 定义递归分屏编辑器组树、共享文件缓冲区与持久化结构类型。
  * @implementation 集中声明 EditorGroupsState 与 PersistedEditorGroupsV2 契约，供 tree/tab-actions/buffer-actions/persistence 共享。
- * @updated 2026-12-26T19:10:00-08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import type { EditorTabRevealTarget, RecentlyClosedTabEntry } from '../editor-tabs-store.js';
 
@@ -10,7 +10,20 @@ export type SplitOrientation = 'horizontal' | 'vertical';
 export const MAX_EDITOR_GROUPS = 8;
 export const DEFAULT_GROUP_ID = 'group-1';
 
+interface BinaryFileDraft {
+  readonly version: string;
+  readonly pluginId: string;
+  readonly saved: string;
+  readonly draft: string;
+  readonly viewerId: string;
+  readonly readOnly: boolean;
+  readonly pending: boolean;
+  readonly flushOwner?: symbol;
+  readonly flush?: () => Promise<boolean>;
+}
+
 export interface SharedFileBuffer {
+  readonly binary?: BinaryFileDraft;
   readonly path: string;
   readonly savedContent: string;
   readonly draftContent: string;

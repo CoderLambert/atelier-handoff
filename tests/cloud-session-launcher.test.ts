@@ -1,7 +1,7 @@
 /**
  * @file 验证云端会话启动器（以 Gemini Web 为例）与多标签浏览器协议的底层能力。
  * @implementation 覆盖多标签协议校验、精确任务开关匹配（防侧栏污染）、标题回退核验与诊断输出、跨标签草稿清理防串扰及错峰批量调度。
- * @updated 2026-12-28T09:45:00Z
+ * @updated 2027-01-01T22:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -1134,14 +1134,23 @@ describe('task mode post-click verification (strict verify-before-operate)', () 
           };
         }
         if (call.name === 'browser_snapshot') {
-          const find = call.args.find as { name?: string } | undefined;
-          if (clickCount === 0 && find?.name === '任务') {
-            return {
-              text: 'url: https://gemini.google.com/app\ntitle: Gemini\nmatches: 1\n- tab "任务" [ref=r1-1]',
-            };
-          }
+          assert.equal(call.args.geminiTask, true);
           return {
-            text: 'url: https://accounts.google.com/v3/signin/identifier\ntitle: Sign in\n(no matching elements)',
+            text: JSON.stringify({
+              url: clickCount
+                ? 'https://accounts.google.com/v3/signin/identifier'
+                : 'https://gemini.google.com/app',
+              mode: clickCount ? 'unknown' : 'chat',
+              inputReady: false,
+              inputText: '',
+              generating: false,
+              userCount: 0,
+              lastUserText: '',
+              replyCount: 0,
+              lastReplyText: '',
+              blocked: clickCount ? 'auth' : 'none',
+              taskRef: clickCount ? undefined : 'r1-1',
+            }),
           };
         }
         if (call.name === 'browser_click') {

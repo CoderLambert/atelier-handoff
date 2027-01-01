@@ -1,7 +1,7 @@
 /**
  * @file 协调 Monaco 0.58 内置语言 Worker 格式化权责、保存前自动修复（Auto-Fix on Save）与受控格式化（Format on Save）。
- * @implementation 当 Oxfmt/Prettier/Biome 等外部格式化器启用时动态让权 monaco.css/html/json 的内置格式化器，并提供按「① Auto-Fix on Save（1.5s 超时静默降级）-> ② Format on Save -> ③ 返回最新文本」严格串行的保存前管线。
- * @updated 2026-12-30T05:25:00-08:00
+ * @implementation 外部格式化器启用时让权内置格式化；自动修复、格式化和返回文本均绑定保存发起时的模型，目标失效返回 null。
+ * @updated 2027-01-01T19:40:00+08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PrunedMonaco } from './monaco/monaco-runtime';
@@ -366,10 +366,12 @@ export interface RunSavePipelineOptions {
  * Executes the pre-save pipeline in strict order:
  * 1. Auto-Fix on Save (`source.addMissingImports` + `source.fixAll`, 1.5s budget, silent fallback)
  * 2. Format on Save (reads the post-AutoFix model buffer and versionId)
- * 3. Returns the final buffer text ready to persist to disk.
+ * 3. Returns the final buffer text, or null when the original model is no longer active.
  */
-export async function runSavePipeline(options: RunSavePipelineOptions): Promise<string> {
+export async function runSavePipeline(options: RunSavePipelineOptions): Promise<string | null> {
   const { editor, projectId, filePath, snapshot, monacoLanguage, autoFixDeps } = options;
+  const target = editor.getModel();
+  if (!target || target.isDisposed()) return null;
 
   // Exit any active snippet tabstop session before save-pipeline edits run so executeEdits
   // never leaves Monaco stranded in a zombie snippet mode that suppresses quick suggestions.
@@ -387,7 +389,9 @@ export async function runSavePipeline(options: RunSavePipelineOptions): Promise<
     });
   }
 
-  return runFormatOnSave({
+  // Auto-fix may have awaited an LSP response while the editor switched files.
+  if (target.isDisposed() || editor.getModel() !== target) return null;
+  const value = await runFormatOnSave({
     editor,
     projectId,
     filePath,
@@ -398,4 +402,5 @@ export async function runSavePipeline(options: RunSavePipelineOptions): Promise<
     formatRequest: options.formatRequest,
     onFormatError: options.onFormatError,
   });
+  return !target.isDisposed() && editor.getModel() === target ? value : null;
 }

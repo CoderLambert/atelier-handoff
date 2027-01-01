@@ -1,7 +1,7 @@
 /**
  * @file 宿主插件文件系统受保护变更操作（writeFile/mkdir/rename/copy/unlink/rm）。
  * @implementation 实现原子写入、目录创建、防 dataDir 包含与 .claude 越权的 rename/copy/unlink/rm 及审计上报。
- * @updated 2026-12-26T07:25:00-06:00
+ * @updated 2027-01-01T03:05:03+08:00
  */
 import { constants } from 'node:fs';
 import { copyFile, lstat, mkdir, readdir, rm, rmdir, unlink } from 'node:fs/promises';
@@ -45,6 +45,7 @@ export function createPluginHostFsWriteOps(options: {
       relativePath: string,
       content: string,
       encoding: 'utf8' | 'base64' = 'utf8',
+      createOnly = false,
     ): Promise<{ bytesWritten: number }> {
       const { root } = await resolveProjectRoot(projects, projectId);
       const target = await resolveProjectPath(root, relativePath, { create: true });
@@ -63,7 +64,7 @@ export function createPluginHostFsWriteOps(options: {
           413,
         );
       }
-      await atomicWriteNoFollow(target, bytes);
+      await atomicWriteNoFollow(target, bytes, createOnly);
       onAudit?.({
         pluginId,
         projectId,

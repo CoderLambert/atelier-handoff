@@ -1,8 +1,11 @@
 /**
  * @file 协调双引擎（Controlled SDK / native-v1）的 Tier 2 插件 Agent 运行时钩子。
- * @implementation 显式排除 compact、plan-proposal、workspaceFree、sideChat.discussion 与 subagent，按共享墙钟总预算调度 beforePromptAssemble、beforeToolCall、afterToolCall 与 onRunCompleted，严守 allow 永不绕过宿主审批门禁与 fail-open / fail-closed 隔离语义。
- * @updated 2026-12-21T01:02:00-08:00
+ * @implementation 按本轮任务复核标准偏好、按整条分配预算并单独返回所选项目指令，显式排除 compact、plan-proposal、workspaceFree、sideChat.discussion 与 subagent，按共享墙钟总预算调度 beforePromptAssemble、beforeToolCall、afterToolCall 与 onRunCompleted，严守 allow 永不绕过宿主审批门禁与 fail-open / fail-closed 隔离语义。
+ * @updated 2027-01-01T02:40:00+08:00
  */
+import { projectMemoryPluginId, type MemoryTrace } from '#shared/run/memory.js';
+import { callWorkerWithinBudget, PluginHookBudgetTimeoutError } from './hook-budget.js';
+import { emptyTrace, fitProjectMemory } from './memory-context.js';
 import { AppError } from '#shared/errors.js';
 import type { PluginAgentHookName } from '#shared/plugins/index.js';
 import type { Run } from '#shared/types.js';
@@ -17,7 +20,17 @@ export const PLUGIN_HOOK_RUN_COMPLETED_TIMEOUT_MS = 1_500;
 const MAX_HOOK_REASON_CHARS = 400;
 const MAX_AFTER_TOOL_PREVIEW_CHARS = 512;
 
+interface PromptHookInput {
+  readonly inputText: string;
+  readonly resumeExisting: boolean;
+  readonly taskText?: string;
+  readonly learn?: boolean;
+  readonly projectInstructions?: string;
+  readonly onMemory?: (trace: MemoryTrace, included?: string) => void;
+}
+
 export interface PluginAgentHookRunContext {
+  readonly memoryDisabled?: true;
   readonly runId: string;
   readonly sessionId: string;
   readonly projectId?: string | null;
@@ -36,7 +49,7 @@ export interface PluginAgentHooksDispatcher {
   isEligibleRun(ctx: PluginAgentHookRunContext): boolean;
   runBeforePromptAssemble(
     ctx: PluginAgentHookRunContext,
-    input: { readonly inputText: string; readonly resumeExisting: boolean },
+    input: PromptHookInput,
     signal?: AbortSignal,
   ): Promise<string>;
   runBeforeToolCall(
@@ -106,61 +119,6 @@ function extractPromptContext(raw: unknown): string {
   return '';
 }
 
-class PluginHookBudgetTimeoutError extends Error {}
-
-function callWorkerWithinBudget(
-  workerHost: Pick<ExternalPluginWorkerHost, 'call'>,
-  pluginId: string,
-  method: string,
-  params: unknown,
-  projectId: string,
-  remainingMs: number,
-  signal?: AbortSignal,
-): Promise<unknown> {
-  if (signal?.aborted) {
-    return Promise.reject(new Error('Run aborted'));
-  }
-  const boundedTimeout = Math.max(1, Math.floor(remainingMs));
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const onAbort = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(new Error('Run aborted'));
-    };
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      signal?.removeEventListener('abort', onAbort);
-      reject(
-        new PluginHookBudgetTimeoutError(
-          `Plugin hook "${pluginId}.${method}" exceeded ${boundedTimeout}ms budget`,
-        ),
-      );
-    }, boundedTimeout);
-    timer.unref?.();
-    signal?.addEventListener('abort', onAbort, { once: true });
-
-    workerHost.call(pluginId, method, params, { projectId, timeoutMs: boundedTimeout }).then(
-      (result) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', onAbort);
-        resolve(result);
-      },
-      (error: unknown) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', onAbort);
-        reject(error);
-      },
-    );
-  });
-}
-
 export function createPluginAgentHooksDispatcher(
   options: CreatePluginAgentHooksOptions,
 ): PluginAgentHooksDispatcher {
@@ -217,9 +175,16 @@ export function createPluginAgentHooksDispatcher(
     isEligibleRun,
 
     async runBeforePromptAssemble(ctx, input, signal) {
-      if (!isEligibleRun(ctx) || !ctx.projectId || signal?.aborted) return '';
+      if (signal?.aborted) return '';
+      if (!isEligibleRun(ctx) || !ctx.projectId) {
+        if (ctx.projectId) input.onMemory?.(emptyTrace('excluded'));
+        return '';
+      }
       const projectId = ctx.projectId;
-      const hooks = collectHooks('beforePromptAssemble', projectId);
+      if (ctx.memoryDisabled) input.onMemory?.(emptyTrace('disabled'));
+      const hooks = collectHooks('beforePromptAssemble', projectId).filter(
+        (hook) => !ctx.memoryDisabled || hook.pluginId !== projectMemoryPluginId,
+      );
       if (!hooks.length) return '';
 
       const deadline = Date.now() + promptTimeoutMs;
@@ -242,7 +207,13 @@ export function createPluginAgentHooksDispatcher(
               projectId,
               mode: ctx.mode,
               resumeExisting: input.resumeExisting,
-              inputText: input.inputText,
+              inputText:
+                hook.pluginId === projectMemoryPluginId
+                  ? (input.taskText ?? input.inputText)
+                  : input.inputText,
+              ...(hook.pluginId === projectMemoryPluginId && input.learn === false
+                ? { learn: false }
+                : {}),
             },
             projectId,
             remainingMs,
@@ -256,12 +227,14 @@ export function createPluginAgentHooksDispatcher(
       const perPluginQuota = Math.max(1, Math.floor(promptMaxChars / hooks.length));
       const parts: string[] = [];
       let totalChars = 0;
+      let pending: { raw: unknown; index: number } | undefined;
 
       for (let i = 0; i < hooks.length; i += 1) {
         const hook = hooks[i];
         const outcome = settled[i];
         if (!hook || !outcome) continue;
         if (outcome.status === 'rejected') {
+          if (hook.pluginId === projectMemoryPluginId) input.onMemory?.(emptyTrace('unavailable'));
           onWarning(`beforePromptAssemble skipped for ${hook.pluginId} (fail-open)`, {
             pluginId: hook.pluginId,
             method: hook.method,
@@ -270,21 +243,35 @@ export function createPluginAgentHooksDispatcher(
           });
           continue;
         }
+        if (hook.pluginId === projectMemoryPluginId) {
+          pending ??= { raw: outcome.value, index: parts.length };
+          continue;
+        }
         const extracted = extractPromptContext(outcome.value);
-        if (!extracted) continue;
         const header = `[${hook.pluginId}]\n`;
-        const maxBodyForPlugin = Math.max(1, perPluginQuota - header.length);
-        const body =
-          extracted.length > maxBodyForPlugin ? extracted.slice(0, maxBodyForPlugin) : extracted;
-        const section = `${header}${body}`;
         const separatorLen = parts.length > 0 ? 2 : 0;
         const remainingChars = promptMaxChars - totalChars - separatorLen;
-        if (remainingChars <= 0) break;
-        const fitted = section.length > remainingChars ? section.slice(0, remainingChars) : section;
-        parts.push(fitted);
-        totalChars += separatorLen + fitted.length;
+        const limit = Math.max(0, Math.min(perPluginQuota, remainingChars) - header.length);
+        const body = extracted.slice(0, limit);
+        if (!body) continue;
+        parts.push(header + body);
+        totalChars += separatorLen + header.length + body.length;
       }
 
+      // Keep other hooks' quotas and order, then spend only the actual remainder on whole rules.
+      if (pending) {
+        const header = `[${projectMemoryPluginId}]\n`;
+        const limit = promptMaxChars - totalChars - (parts.length ? 2 : 0) - header.length;
+        const { body, trace } = fitProjectMemory(
+          pending.raw,
+          extractPromptContext(pending.raw),
+          Math.max(0, limit),
+          input.projectInstructions ?? '',
+          input.taskText ?? input.inputText,
+        );
+        if (trace) input.onMemory?.(trace, body);
+        if (body) parts.splice(pending.index, 0, header + body);
+      }
       return parts.join('\n\n');
     },
 
@@ -488,10 +475,7 @@ export function createPluginAgentHooksDispatcher(
 export interface PluginRunHooksBinding {
   readonly dispatcher: PluginAgentHooksDispatcher;
   readonly context: PluginAgentHookRunContext;
-  beforePromptAssemble(
-    input: { readonly inputText: string; readonly resumeExisting: boolean },
-    signal?: AbortSignal,
-  ): Promise<string>;
+  beforePromptAssemble(input: PromptHookInput, signal?: AbortSignal): Promise<string>;
   onRunCompleted(input: {
     readonly status: string;
     readonly reason?: string | null;
@@ -504,7 +488,7 @@ export function createPluginRunHooks(
     pluginLifecycle?: PluginLifecycleService;
     pluginWorkerHost?: Pick<ExternalPluginWorkerHost, 'call'>;
   },
-  run: Pick<Run, 'id' | 'purpose' | 'sideChat' | 'mode'> & {
+  run: Pick<Run, 'id' | 'purpose' | 'sideChat' | 'mode' | 'memoryDisabled'> & {
     readonly workspacePath?: string | null;
   },
   sessionId: string,
@@ -519,6 +503,7 @@ export function createPluginRunHooks(
   });
   const context: PluginAgentHookRunContext = {
     runId: run.id,
+    memoryDisabled: run.memoryDisabled,
     sessionId,
     projectId: projectId ?? null,
     workspacePath: workspacePath ?? run.workspacePath ?? null,

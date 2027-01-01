@@ -1,22 +1,22 @@
 /**
  * @file 组合会话输入编辑器、补全、草稿上下文与发送操作。
- * @implementation 连接 useComposerController 与各聚焦子组件（header、extensions、toolbar、footer），保证单一职责与清晰边界。
- * @updated 2026-12-29T00:28:00-08:00
+ * @implementation 连接 Codex 原生命令、工具栏、上下文和输入反馈。外部引擎仅展示已接通的输入功能，保留原有草稿和停止操作。
+ * @updated 2027-01-01T17:28:00+08:00
  */
+import { CodexCommands } from '../interop/codex-commands';
 import { composerTextLimit } from '@shared/sessions/message-quotes';
 import { cn } from '@components/ui/utils';
 import { ComposerEditor } from '../editor';
 import { planCommandSpan } from '../commands/model';
 import type { ComposerProps } from './capabilities';
 import { ComposerExtensions } from './extensions';
-import { ComposerFooter } from './footer';
+import { ComposerFeedback, ComposerUsage } from './feedback';
 import { ComposerBoxHeader, ComposerTopBanner } from './header';
 import { ComposerToolbar } from './toolbar';
 import { useComposerController } from './use-composer-controller';
 
 export type { DraftChange } from '../hooks/use-composer-attachments';
 export type { ComposerProps } from './capabilities';
-
 export function Composer(props: ComposerProps) {
   const {
     snapshot,
@@ -24,18 +24,10 @@ export function Composer(props: ComposerProps) {
     sideChatMode,
     sideChatToggle,
     draft,
-    taskPlanRun,
     commands,
     editingMessage = false,
     draftActionError = '',
-    onRemoveQuote,
-    defaultModel,
-    onModelChange,
-    onEffortChange,
-    onModeChange,
     onDraftChange,
-    onStop,
-    modeNotice,
     submitting,
   } = props;
   const ctrl = useComposerController(props);
@@ -55,7 +47,6 @@ export function Composer(props: ComposerProps) {
       <ComposerTopBanner
         snapshot={snapshot}
         archived={caps.archived}
-        taskPlanRun={taskPlanRun}
         advisorBanner={ctrl.advisorSlot.banner}
         onPickStarter={(starter) => {
           enhancement.cancel();
@@ -63,8 +54,35 @@ export function Composer(props: ComposerProps) {
           ctrl.input?.focus();
         }}
       />
+      <ComposerFeedback
+        external={caps.external}
+        scopedId={ctrl.scopedId}
+        dragging={attachments.dragging}
+        dropAllowed={ctrl.dropAllowed}
+        submitting={submitting}
+        busy={attachments.busy}
+        stopping={caps.stopping}
+        runStatus={caps.run?.status}
+        discussion={caps.discussion}
+        mode={caps.mode}
+        queueing={caps.queueing}
+        insertRunId={caps.insertRunId}
+        draftActionError={draftActionError}
+        hasUnsupportedImageAttachment={attachments.hasUnsupportedImageAttachment}
+        quoteTooLong={caps.quoteTooLong}
+        voiceError={ctrl.voiceError}
+        modeNotice={props.modeNotice}
+        errorText={ctrl.errorText}
+        archived={caps.archived}
+        projectUnavailable={!snapshot.workspace && !caps.directoryAvailable}
+        fileInput={ctrl.fileInput}
+        fileAccept={attachments.fileAccept}
+        onFilesSelected={attachments.queueUpload}
+      />
+      {ctrl.codexProps && <CodexCommands key={ctrl.sessionId} {...ctrl.codexProps} />}
       <div className="composer-box">
         <ComposerBoxHeader
+          external={caps.external}
           advisorChip={ctrl.advisorSlot.chip}
           commands={commands}
           command={commandInput.command}
@@ -90,91 +108,50 @@ export function Composer(props: ComposerProps) {
           onDraftChange={onDraftChange}
           onRemoveAttachment={attachments.removeAttachment}
           onDismissUpload={attachments.dismissUpload}
-          onRemoveQuote={onRemoveQuote}
+          onRemoveQuote={props.onRemoveQuote}
         />
-        <ComposerEditor
-          ref={ctrl.bindInput}
-          id={ctrl.scopedId('prompt-input')}
-          className="composer-editor"
-          aria-labelledby={ctrl.scopedId('prompt-label')}
-          maxLength={composerTextLimit}
-          initialText={commandInput.text}
-          initialReferences={draft.composerReferences}
-          highlightRange={commands ? planCommandSpan : undefined}
-          disabled={ctrl.editorDisabled}
-          aria-invalid={
-            Boolean(commands?.commandError || (!commandInput.command && caps.quoteTooLong)) ||
-            undefined
-          }
-          aria-keyshortcuts={caps.insertRunId ? 'Control+Enter Alt+Enter' : undefined}
-          aria-describedby={cn(
-            ctrl.scopedId('input-help'),
-            ctrl.scopedId('chat-composer-error'),
-            editingMessage && ctrl.scopedId('composer-edit-help'),
-            commands && ctrl.commandStatusId,
-          )}
-          placeholder={t(
-            caps.planningNext
-              ? 'commands.planPlaceholder'
-              : caps.discussion
-                ? 'sideChat.inputPlaceholder'
-                : 'composer.placeholder',
-          )}
-          onCompositionStart={keymap.onCompositionStart}
-          onCompositionEnd={keymap.onCompositionEnd}
-          onKeyDownCapture={keymap.onKeyDown}
-          onPasteCapture={(event) =>
-            attachments.handlePaste(
-              event,
-              commandInput.blocksAttachments(event.clipboardData.getData('text/plain')),
-            )
-          }
-          onChange={(event) => {
-            if (ctrl.commandMenuOpen) ctrl.setCommandMenuOpen(false);
-            enhancement.invalidate();
-            commands?.clearError();
-            commandInput.change(event.text);
-          }}
-        />
-        <ComposerExtensions
-          snapshot={snapshot}
-          newSession={newSession}
-          workspaceFree={caps.workspaceFree}
-          discussion={caps.discussion}
-          archived={caps.archived}
-          submitting={submitting}
-          projectId={ctrl.projectId}
-          sessionId={ctrl.sessionId}
-          skillScope={ctrl.skillScope}
-          sessionSkills={ctrl.sessionSkills}
-          skillsDisabled={caps.skillsDisabled}
-          canPickContext={caps.canPickContext}
-          draft={draft}
-          mode={caps.mode}
-          onDraftChange={onDraftChange}
-          input={ctrl.input}
-          planningNext={caps.planningNext}
-          commandLauncher={ctrl.commandLauncher}
-          commandMenuId={ctrl.commandMenuId}
-          commandMenuOpen={ctrl.commandMenuOpen}
-          launcherDisabled={ctrl.launcherDisabled}
-          closeCommandMenu={ctrl.closeCommandMenu}
-          planArgument={Boolean(commandInput.command) || commandInput.pickedPlan}
-          onUpload={ctrl.openUpload}
-          uploadUnavailableHint={caps.planAttachmentHint ? t(caps.planAttachmentHint) : undefined}
-          leaveTemporaryCommand={ctrl.leaveTemporaryCommand}
-          contextOpen={ctrl.contextOpen}
-          setContextOpen={ctrl.setContextOpen}
-          onPickPlan={commands ? commandInput.pickPlan : undefined}
-          onPickCompact={commands ? commandInput.pickCompact : undefined}
-          onDismissPlan={commandInput.transient ? ctrl.exitCommandMode : undefined}
-          extraShortcuts={ctrl.pluginCommands.shortcuts}
-          planDisabled={caps.planPending}
-          composing={keymap.composing}
-          pickerKeyHandlerRef={ctrl.pickerKeyHandlerRef}
-          run={caps.run}
-        />
+        {!caps.external && (
+          <ComposerExtensions
+            snapshot={snapshot}
+            newSession={newSession}
+            workspaceFree={caps.workspaceFree}
+            discussion={caps.discussion}
+            archived={caps.archived}
+            submitting={submitting}
+            projectId={ctrl.projectId}
+            sessionId={ctrl.sessionId}
+            skillScope={ctrl.skillScope}
+            sessionSkills={ctrl.sessionSkills}
+            skillsDisabled={caps.skillsDisabled}
+            canPickContext={caps.canPickContext}
+            draft={draft}
+            mode={caps.mode}
+            onDraftChange={onDraftChange}
+            input={ctrl.input}
+            planningNext={caps.planningNext}
+            commandLauncher={ctrl.commandLauncher}
+            commandMenuId={ctrl.commandMenuId}
+            commandMenuOpen={ctrl.commandMenuOpen}
+            launcherDisabled={ctrl.launcherDisabled}
+            closeCommandMenu={ctrl.closeCommandMenu}
+            planArgument={Boolean(commandInput.command) || commandInput.pickedPlan}
+            onUpload={ctrl.openUpload}
+            uploadUnavailableHint={caps.planAttachmentHint ? t(caps.planAttachmentHint) : undefined}
+            leaveTemporaryCommand={ctrl.leaveTemporaryCommand}
+            contextOpen={ctrl.contextOpen}
+            setContextOpen={ctrl.setContextOpen}
+            onPickPlan={commands ? commandInput.pickPlan : undefined}
+            onPickCompact={commands ? commandInput.pickCompact : undefined}
+            onDismissPlan={commandInput.transient ? ctrl.exitCommandMode : undefined}
+            extraShortcuts={ctrl.pluginCommands.shortcuts}
+            planDisabled={caps.planPending}
+            composing={keymap.composing}
+            pickerKeyHandlerRef={ctrl.pickerKeyHandlerRef}
+            run={caps.run}
+          />
+        )}
         <ComposerToolbar
+          {...ctrl.engineControls}
           workspaceFree={caps.workspaceFree}
           discussion={caps.discussion}
           sideChatMode={sideChatMode}
@@ -184,12 +161,15 @@ export function Composer(props: ComposerProps) {
           commandMenuId={ctrl.commandMenuId}
           commandMenuOpen={ctrl.commandMenuOpen}
           launcherDisabled={ctrl.launcherDisabled}
-          onToggleCommandMenu={() => {
-            ctrl.input?.focus();
-            ctrl.setCommandMenuOpen(!ctrl.commandMenuOpen);
-          }}
+          onToggleCommandMenu={ctrl.toggleCommandMenu}
           enhancement={enhancement}
           advisorTrigger={ctrl.advisorSlot.trigger}
+          memory={{
+            projectId: ctrl.projectId,
+            newSession,
+            sessionDisabled: snapshot.session.memoryDisabled,
+            onChange: (memoryPause) => onDraftChange((prev) => ({ ...prev, memoryPause })),
+          }}
           advisoryLocked={ctrl.advisorSlot.advisoryLocked}
           nativeConflict={ctrl.advisorSlot.nativeConflict}
           mode={caps.mode}
@@ -203,49 +183,74 @@ export function Composer(props: ComposerProps) {
           submitting={submitting}
           planningNext={caps.planningNext}
           hasQueuedMessages={caps.hasQueuedMessages}
-          onModeChange={onModeChange}
+          onModeChange={props.onModeChange}
           draft={draft}
-          defaultModel={defaultModel}
-          onModelChange={onModelChange}
-          onEffortChange={onEffortChange}
+          defaultModel={props.defaultModel}
+          onModelChange={props.onModelChange}
+          onEffortChange={props.onEffortChange}
           stopping={caps.stopping}
-          onStop={onStop}
+          onStop={props.onStop}
           editorDisabled={ctrl.editorDisabled}
           onVoiceError={ctrl.setVoiceError}
           onVoiceTranscript={ctrl.handleVoiceTranscript}
           canSend={ctrl.canSend}
           sendLabel={ctrl.sendLabel}
           insertRunId={caps.insertRunId}
-        />
+          contextUsage={
+            <ComposerUsage
+              sample={ctrl.contextSample}
+              sessionUsage={ctrl.sessionUsage}
+              sessionId={ctrl.sessionId}
+              compactDisabled={
+                caps.external ||
+                caps.archived ||
+                submitting ||
+                Boolean(caps.run) ||
+                caps.hasQueuedMessages
+              }
+            />
+          }
+        >
+          <ComposerEditor
+            ref={ctrl.bindInput}
+            id={ctrl.scopedId('prompt-input')}
+            className="composer-editor"
+            aria-labelledby={ctrl.scopedId('prompt-label')}
+            maxLength={composerTextLimit}
+            initialText={commandInput.transient ? commandInput.text : draft.text}
+            initialReferences={draft.composerReferences}
+            highlightRange={commands ? planCommandSpan : undefined}
+            disabled={ctrl.editorDisabled}
+            aria-invalid={
+              Boolean(commands?.commandError || (!commandInput.command && caps.quoteTooLong)) ||
+              undefined
+            }
+            aria-keyshortcuts={caps.insertRunId ? 'Control+Enter Alt+Enter' : undefined}
+            aria-describedby={cn(
+              ctrl.scopedId('input-help'),
+              ctrl.scopedId('chat-composer-error'),
+              editingMessage && ctrl.scopedId('composer-edit-help'),
+              commands && ctrl.commandStatusId,
+            )}
+            placeholder={ctrl.placeholder}
+            onCompositionStart={keymap.onCompositionStart}
+            onCompositionEnd={keymap.onCompositionEnd}
+            onKeyDownCapture={keymap.onKeyDown}
+            onPasteCapture={(event) =>
+              attachments.handlePaste(
+                event,
+                commandInput.blocksAttachments(event.clipboardData.getData('text/plain')),
+              )
+            }
+            onChange={(event) => {
+              if (ctrl.commandMenuOpen) ctrl.setCommandMenuOpen(false);
+              enhancement.invalidate();
+              commands?.clearError();
+              commandInput.change(event.text);
+            }}
+          />
+        </ComposerToolbar>
       </div>
-      <ComposerFooter
-        scopedId={ctrl.scopedId}
-        dragging={attachments.dragging}
-        dropAllowed={ctrl.dropAllowed}
-        submitting={submitting}
-        busy={attachments.busy}
-        stopping={caps.stopping}
-        runStatus={caps.run?.status}
-        discussion={caps.discussion}
-        mode={caps.mode}
-        queueing={caps.queueing}
-        insertRunId={caps.insertRunId}
-        draftActionError={draftActionError}
-        hasUnsupportedImageAttachment={attachments.hasUnsupportedImageAttachment}
-        quoteTooLong={caps.quoteTooLong}
-        voiceError={ctrl.voiceError}
-        modeNotice={modeNotice}
-        errorText={ctrl.errorText}
-        archived={caps.archived}
-        projectUnavailable={!snapshot.workspace && !caps.directoryAvailable}
-        sessionId={ctrl.sessionId}
-        contextSample={ctrl.contextSample}
-        sessionUsage={ctrl.sessionUsage}
-        compactDisabled={caps.archived || submitting || Boolean(caps.run) || caps.hasQueuedMessages}
-        fileInput={ctrl.fileInput}
-        fileAccept={attachments.fileAccept}
-        onFilesSelected={attachments.queueUpload}
-      />
     </form>
   );
 }

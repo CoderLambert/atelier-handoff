@@ -1,0 +1,252 @@
+/**
+ * @file 组合单行会话顶栏与连续的消息、编辑区域。
+ * @implementation 只在会话视图覆盖外层留白，按主栏可用宽度紧凑显示操作。分隔条保留原拖动目标。
+ * @updated 2027-01-01T18:48:00+08:00
+ */
+.react-workspace.app.session-workspace {
+  padding: 0;
+  background: var(--ui-card);
+}
+.workspace-root-grid:has(
+    > .workspace-area-host > .workspace-area-pane:not(.is-hidden) .session-workspace
+  )
+  > .activity-rail,
+.session-workspace .atelier-sidebar {
+  background: color-mix(in srgb, var(--ui-sidebar) 38%, var(--ui-card));
+}
+.session-workspace .topbar-drawer-toggle[aria-pressed='true'] {
+  display: none;
+}
+.session-workspace .main,
+.session-workspace .workspace-right-tool {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--ui-card);
+}
+.session-execution-host:empty {
+  display: none;
+}
+.session-workspace .main:has(> .session-execution-host:not(:empty)) {
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 30%, 360px);
+}
+.session-execution-host {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  min-width: 0;
+  min-height: 0;
+  border-inline-start: 1px solid var(--ui-border-subtle);
+  overflow: hidden;
+}
+.react-workspace.session-workspace .main {
+  --chat-header-height: 52px;
+  grid-template-rows: var(--chat-header-height) minmax(0, 1fr);
+}
+@media (max-height: 850px) {
+  .react-workspace.session-workspace .main {
+    --chat-header-height: 44px;
+  }
+}
+.session-workspace .react-center:has(.conversation-screen),
+.session-workspace .react-conversation-body {
+  --ui-background: var(--ui-card);
+  --chat-content-max-width: clamp(770px, 54vw, 896px);
+  --chat-content-gutter: clamp(16px, 3cqw, 36px);
+  background: var(--ui-card);
+}
+.session-workspace .react-center .conversation-screen {
+  max-width: none;
+  padding: 0;
+}
+.session-workspace .workspace-separator {
+  background: linear-gradient(
+    to right,
+    transparent calc(50% - 1px),
+    var(--ui-border-subtle) 0 50%,
+    transparent 0
+  );
+}
+.session-workspace .topbar {
+  height: var(--chat-header-height);
+  padding-inline: 16px;
+  gap: 6px;
+  background: var(--ui-card);
+}
+.session-workspace .breadcrumbs h1 {
+  flex: 0 1 auto;
+  font-size: var(--text-sm);
+}
+.session-workspace .breadcrumbs .workspace-branch-trigger {
+  max-inline-size: min(47%, 19rem);
+  font-weight: 400;
+}
+.session-workspace .topbar-actions {
+  gap: 4px;
+  color: var(--ui-muted-foreground);
+}
+.topbar .workspace-session-tabs {
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.topbar .workspace-session-tabs .session-tab {
+  position: relative;
+  justify-content: center;
+  gap: 5px;
+  min-width: 28px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0 5px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--ui-muted-foreground);
+  font-size: var(--text-xs);
+  transition:
+    background-color var(--motion-feedback) ease,
+    color var(--motion-feedback) ease,
+    box-shadow var(--motion-feedback) ease;
+}
+
+.workspace-session-tabs .session-tab > svg {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.workspace-session-tabs .session-tab[aria-selected='true'] {
+  color: var(--ui-primary);
+  background: var(--ui-selected);
+  box-shadow: none;
+}
+
+.workspace-session-tabs .session-tab:hover:not([aria-selected='true']) {
+  background: color-mix(in srgb, var(--ui-card) 60%, transparent);
+  color: var(--ui-foreground);
+}
+
+.workspace-session-tabs .session-tab:focus-visible {
+  outline: 1.5px solid color-mix(in srgb, var(--ui-ring) 55%, transparent);
+  outline-offset: -2px;
+}
+
+.session-workspace .wb-topbar-capsule,
+.session-workspace .workspace-quick-actions button {
+  background: none;
+  border: 0;
+  border-radius: var(--radius-md);
+  padding-inline: 7px;
+  color: var(--ui-muted-foreground);
+}
+.session-workspace .wb-topbar-capsule:hover,
+.session-workspace .workspace-quick-actions button:hover {
+  color: var(--ui-foreground);
+  background: var(--ui-accent);
+}
+.session-workspace .topbar kbd,
+.session-control-usage:empty,
+.session-control-activity:has(> div:empty) {
+  display: none;
+}
+.session-actions-popover {
+  width: min(340px, calc(100vw - 24px));
+  max-height: var(--radix-popover-content-available-height);
+  overflow: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 10px;
+}
+.session-actions-popover h2 {
+  padding: 6px 8px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.session-actions-popover :is(.workspace-project-trigger, .workspace-branch-trigger) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+  padding-inline: 8px;
+}
+.session-actions-popover .workspace-branch-readonly {
+  font-size: var(--text-xs);
+}
+.session-control-plugins > div > *,
+.session-control-plugins .session-title-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+}
+.session-control-plugins > div > *:not(:empty) {
+  padding: 6px;
+  border-top: 1px solid var(--ui-border-subtle);
+}
+.session-control-plugins .session-header :is(button, .session-meta) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+  min-height: 28px;
+}
+.session-control-plugins > div:empty {
+  display: none;
+}
+@container (max-width:900px) {
+  .session-workspace .topbar {
+    padding-inline: 9px;
+  }
+  .session-workspace .wb-topbar-capsule :is(span, kbd),
+  .session-workspace .session-cleanup-trigger span,
+  .session-workspace .topbar .tab-count {
+    display: none;
+  }
+}
+@container (max-width:680px) {
+  .session-workspace .topbar {
+    gap: 2px;
+    padding-inline: 6px;
+  }
+  .session-workspace .topbar-actions,
+  .session-workspace .breadcrumbs {
+    gap: 1px;
+  }
+  .session-workspace
+    .topbar-actions
+    :is(.session-git-toggle span, .session-grid-toggle span, .connection-label) {
+    display: none;
+  }
+  .session-workspace
+    .topbar-actions
+    :is(
+      .session-cleanup-trigger,
+      .wb-topbar-capsule,
+      .session-git-toggle,
+      .session-grid-toggle,
+      .workspace-quick-actions button
+    ) {
+    width: 28px;
+    padding-inline: 0;
+  }
+}
+@container (max-width:475px) {
+  .session-workspace .topbar .session-tab {
+    width: 24px;
+    min-width: 24px;
+    padding: 0;
+  }
+  .session-workspace .topbar .session-execution-count {
+    display: none;
+  }
+  .session-workspace .topbar .session-execution-trigger {
+    width: 26px;
+    padding: 0;
+  }
+}

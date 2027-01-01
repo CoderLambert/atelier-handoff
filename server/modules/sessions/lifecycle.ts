@@ -1,7 +1,7 @@
 /**
  * @file 管理会话创建、归档、恢复、智能体升级和删除。
- * @implementation 在事务中按项目与草稿来源复用新会话编号。归档、恢复和删除时复核资源占用并提交状态及清理记录。
- * @updated 2026-12-02T23:32:00-06:00
+ * @implementation 按项目、草稿来源及创建时的记忆选择幂等创建，归档、恢复和删除时复核资源占用和清理记录。
+ * @updated 2027-01-01T20:10:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
@@ -66,6 +66,7 @@ export function createSessionLifecycle({
       title?: string;
       origin?: 'schedule';
       draftId?: string;
+      memoryDisabled?: true;
     },
     persist?: (session: Session) => void,
   ) {
@@ -76,6 +77,7 @@ export function createSessionLifecycle({
     if (project) await resolveProjectPath(project.path, '', { directory: true });
     const session: Session = {
       id: input.draftId ?? randomUUID(),
+      ...(input.memoryDisabled ? { memoryDisabled: true } : {}),
       ...(input.draftId ? { createdFromDraft: true } : {}),
       projectId: project ? project.id : null,
       title: input.title?.trim() || '新会话',
@@ -105,6 +107,7 @@ export function createSessionLifecycle({
           if (
             existing.projectId !== (project ? project.id : null) ||
             !existing.createdFromDraft ||
+            existing.memoryDisabled !== input.memoryDisabled ||
             store.sideChats.get(existing.id)
           )
             throw new AppError('IDEMPOTENCY_CONFLICT', '草稿编号已被使用。', 409);
@@ -176,6 +179,18 @@ export function createSessionLifecycle({
     if (update.status && store.sideChats.get(id)?.promoted === false)
       throw new AppError('SIDE_CHAT_STATUS_UNAVAILABLE', '未转正的侧聊不能归档或恢复。', 409);
     if (update.status === 'archived') terminals.assertSessionIdle(id);
+    if (update.draft?.codexMode || update.draft?.codexAccess || update.draft?.codexEffort) {
+      const draft = update.draft;
+      if (
+        store.repos.interop.binding(id)?.engine !== 'codex' ||
+        draft.approvalMode ||
+        draft.executionPreference === 'native-v1' ||
+        draft.effort ||
+        (draft.codexAccess &&
+          draft.mode !== (draft.codexAccess === 'read-only' ? 'readonly' : 'edit'))
+      )
+        throw new AppError('ENGINE_UNSUPPORTED', '会话引擎与权限配置不匹配。', 409);
+    }
     if (!prior.projectId && update.draft) {
       if (
         update.draft.mode !== 'readonly' ||
@@ -216,6 +231,10 @@ export function createSessionLifecycle({
       }
     const session = store.update('sessions', id, {
       ...update,
+      ...(update.draft &&
+        prior.draft.codexOrigin && {
+          draft: { ...update.draft, codexOrigin: prior.draft.codexOrigin },
+        }),
       updatedAt: update.title || update.status ? now() : prior.updatedAt,
     });
     const workspace =
@@ -227,7 +246,11 @@ export function createSessionLifecycle({
     if (update.status === 'archived') onSessionArchived?.(id);
     const draftControlsChanged = Boolean(
       update.draft &&
-      (update.draft.model !== prior.draft.model ||
+      (update.draft.memoryPause !== prior.draft.memoryPause ||
+        update.draft.codexAccess !== prior.draft.codexAccess ||
+        update.draft.codexMode !== prior.draft.codexMode ||
+        update.draft.codexEffort !== prior.draft.codexEffort ||
+        update.draft.model !== prior.draft.model ||
         update.draft.effort !== prior.draft.effort ||
         update.draft.mode !== prior.draft.mode ||
         update.draft.executionPreference !== prior.draft.executionPreference ||

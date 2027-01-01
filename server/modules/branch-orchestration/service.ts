@@ -1,7 +1,7 @@
 /**
  * @file 并行分支编排工作台核心业务服务薄装配层。
  * @implementation 聚合波次 CRUD、云端发射与巡检、云端追问/审批/增量文档、隔离验证、父分支同步、合并/回滚、任务生命周期与时间线协调器，对外保持 createBranchOrchestrationService 导出签名与行为 100% 兼容。
- * @updated 2026-12-28T09:45:00Z
+ * @updated 2027-01-01T22:00:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import type {
@@ -250,6 +250,7 @@ export function createBranchOrchestrationService(deps: BranchOrchestrationServic
     requireWave,
     buildWaveDetail,
     createDriver,
+    sendTaskFollowUp: cloudFollowUpOps.sendTaskFollowUp,
     onMutation: hooks?.onMutation,
     now,
   });

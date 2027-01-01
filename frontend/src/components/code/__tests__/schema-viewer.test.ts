@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { TooltipProvider } from '@components/ui/tooltip';
 import { MAX_SCHEMA_CHILDREN, MAX_UNION_VARIANTS, normalizeSchemaToTree } from '../schema-model';
 import { SchemaViewer } from '../schema-viewer';
 
@@ -166,31 +167,35 @@ test('normalizeSchemaToTree guards cyclic array.items, cyclic allOf, shared DAG 
 
 test('SchemaViewer renders structured field chips, falsy defaults/examples, duplicate enums, and root truncation', () => {
   const html = renderToStaticMarkup(
-    createElement(SchemaViewer, {
-      contentType: 'application/json',
-      schema: {
-        type: 'object',
-        required: ['authorizations_url'],
-        properties: {
-          authorizations_url: {
-            type: 'string',
-            format: 'uri-template',
-            description: 'Auth discovery endpoint',
-          },
-          count: {
-            type: 'integer',
-            default: 0,
-            example: false,
-            enum: [1, '1', null, 'null'],
-          },
-          emptyText: {
-            type: 'string',
-            default: '',
-            deprecated: true,
+    createElement(
+      TooltipProvider,
+      null,
+      createElement(SchemaViewer, {
+        contentType: 'application/json',
+        schema: {
+          type: 'object',
+          required: ['authorizations_url'],
+          properties: {
+            authorizations_url: {
+              type: 'string',
+              format: 'uri-template',
+              description: 'Auth discovery endpoint',
+            },
+            count: {
+              type: 'integer',
+              default: 0,
+              example: false,
+              enum: [1, '1', null, 'null'],
+            },
+            emptyText: {
+              type: 'string',
+              default: '',
+              deprecated: true,
+            },
           },
         },
-      },
-    }),
+      }),
+    ),
   );
 
   assert.ok(html.includes('application/json'));

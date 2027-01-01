@@ -1,7 +1,7 @@
 /**
  * @file 校验并执行运行、Bash 及子任务控制。
- * @implementation 核对工具和子任务归属，保留幂等停止及原有只读续接输入。
- * @updated 2026-12-15T00:55:00-08:00
+ * @implementation 核对工具和子任务归属，保留幂等停止、只读续接与规划重试时的记忆停用选择。
+ * @updated 2027-01-01T01:02:30+08:00
  */
 import type { BashControl } from '#shared/run/bash-execution.js';
 import type { RunPermissionModeInput } from '#shared/run/permission-tier.js';
@@ -72,6 +72,7 @@ export function createRunControls({
           {
             text: run.prompt,
             purpose: 'plan-proposal',
+            ...(run.memoryDisabled ? { memoryDisabled: true } : {}),
             model: run.config.model,
             effort: run.config.effort,
             idempotencyKey,

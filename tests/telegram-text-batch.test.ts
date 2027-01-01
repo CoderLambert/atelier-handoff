@@ -1,8 +1,9 @@
 /**
  * @file 验证 Telegram 连发的边界和可恢复派发。
  * @implementation 用虚拟时间测试合并判定，并通过隔离 SQLite、HTTP 和运行时检查控制围栏及恢复状态。
- * @updated 2026-11-30T14:00:00+08:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
+import { removeTranscriptSchema } from './fixtures/legacy-workbench-database.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -191,6 +192,7 @@ test('a v20 database from the Plan candidate also upgrades without losing its ex
   t.after(() => rm(root, { recursive: true, force: true }));
   const old = new Store(root);
   try {
+    removeTranscriptSchema(old.db);
     old.db.exec(
       "DROP TABLE telegram_updates; CREATE TABLE IF NOT EXISTS live_plan_reviews (revision TEXT PRIMARY KEY); CREATE TABLE plan_candidate_fixture (value TEXT NOT NULL); INSERT INTO plan_candidate_fixture VALUES ('keep'); PRAGMA user_version=20;",
     );
@@ -218,6 +220,7 @@ test('v20 migration preserves a pending Telegram receipt and its replay digest',
   t.after(() => rm(root, { recursive: true, force: true }));
   const old = new Store(root);
   try {
+    removeTranscriptSchema(old.db);
     old.db.exec('DROP TABLE telegram_updates');
     old.db.exec(
       readFileSync(

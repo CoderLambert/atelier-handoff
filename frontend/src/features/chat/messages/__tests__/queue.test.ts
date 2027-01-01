@@ -1,11 +1,12 @@
 /**
  * @file 验证会话消息队列的前端契约、操作和展示。
  * @implementation 使用传输替身、独立 QueryClient 和静态渲染检查插入、恢复与复核请求、状态展示、正文展开及会话精准刷新。
- * @updated 2026-11-27T02:25:28+08:00
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
+import { TooltipProvider } from '@components/ui/tooltip';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MutationObserver, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Run, SessionMessageQueue } from '@shared/types';
@@ -59,13 +60,17 @@ function renderQueue(value: SessionMessageQueue, archived = false, available = t
       createElement(
         QueryClientProvider,
         { client },
-        createElement(MessageQueue, {
-          sessionId: 'session',
-          queue: value,
-          archived,
-          available,
-          activeRun: run,
-        }),
+        createElement(
+          TooltipProvider,
+          null,
+          createElement(MessageQueue, {
+            sessionId: 'session',
+            queue: value,
+            archived,
+            available,
+            activeRun: run,
+          }),
+        ),
       ),
     );
   } finally {

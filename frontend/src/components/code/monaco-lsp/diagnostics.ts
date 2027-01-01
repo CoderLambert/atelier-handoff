@@ -1,13 +1,14 @@
 /**
  * @file 提供 Monaco LSP 诊断标记双向映射、QuickFix 直接发给 AI 修复与 CodeAction Provider。
- * @implementation 负责 LSP 诊断与 Monaco Marker 转换、仅 QuickFix 本地短路优化、工作区编辑与命令动作封装，并在存在诊断标记时注入「✨ 直接发给 AI 修复此错误」快捷动作。
- * @updated 2026-12-28T14:54:00-08:00
+ * @implementation 负责 LSP 诊断与 Monaco Marker 转换、仅 QuickFix 本地短路优化、工作区编辑与命令动作封装，并在存在诊断标记时按当前模型和版本注入「✨ 直接发给 AI 修复此错误」快捷动作。
+ * @updated 2027-01-01T09:51:05+08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PrunedMonaco } from '../monaco/monaco-runtime';
 import type { LspDiagnostic } from '@shared/lsp';
 import { getLspCodeActions } from '@/api/lsp';
 import { uiI18n } from '@/i18n';
+import { markerKey } from './handoff/selection';
 import {
   ATELIER_LSP_MARKER_OWNER,
   modelContexts,
@@ -17,10 +18,12 @@ import {
 
 export const SEND_DIAGNOSTIC_TO_AI_COMMAND_ID = 'atelier.lsp.sendDiagnosticToAi';
 
-export interface SendDiagnosticToAiPayload {
+interface SendDiagnosticToAiPayload {
   readonly projectId: string;
   readonly filePath: string;
   readonly modelUri: string;
+  readonly modelId: string;
+  readonly documentVersion: number;
   readonly diagnostics?: readonly LspDiagnostic[];
   readonly line?: number;
   readonly column?: number;
@@ -106,7 +109,7 @@ export function collectOverlappingMarkerDiagnostics(
   const result: LspDiagnostic[] = [];
   for (const marker of sourceMarkers) {
     const diag = mapSingleMarkerToDiagnostic(monaco, filePath, marker);
-    const key = `${diag.line}:${diag.column}:${diag.code ?? ''}:${diag.message}`;
+    const key = markerKey(diag);
     if (seen.has(key)) continue;
     seen.add(key);
     result.push(diag);
@@ -233,6 +236,8 @@ export function registerCodeActionProvider(monaco: PrunedMonaco, lang: string): 
                   projectId: ctx.projectId,
                   filePath: ctx.filePath,
                   modelUri: model.uri.toString(),
+                  modelId: model.id,
+                  documentVersion: model.getVersionId(),
                   diagnostics: overlappingDiagnostics,
                 })
               : null;

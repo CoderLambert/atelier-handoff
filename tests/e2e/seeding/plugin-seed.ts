@@ -1,7 +1,7 @@
 /**
  * @file 通过真实两阶段预览与安装 API 将仓库内本地官方插件安装到当前 E2E 隔离运行时。
- * @implementation 依次调用 POST /api/plugins/external/preview、按需开启 allowTrustedHostPlugins（PATCH /api/settings/plugins）并调用 POST /api/plugins/external/install，完整走过权限校验与原子复制。
- * @updated 2026-12-30T15:30:00+08:00
+ * @implementation 依次调用 POST /api/plugins/external/preview、按需开启 allowTrustedHostPlugins（PATCH /api/settings/plugins）并调用 POST /api/plugins/external/install，首次安装和重装都按预览的信任等级显式确认。
+ * @updated 2027-01-01T01:12:00+08:00
  */
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -54,7 +54,7 @@ export async function seedLocalPlugin(
       expectedDigest: preview.packageDigest,
       grantedPermissions: preview.manifest.permissions,
       confirmPermissions: true,
-      ...(preview.requiresTrustedHostApproval ? { confirmTrustedHost: true } : {}),
+      ...(preview.trustLevel === 'trusted-host' ? { confirmTrustedHost: true } : {}),
     },
   });
   if (!installRes.ok || !installRes.json) {

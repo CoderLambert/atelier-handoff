@@ -1,7 +1,7 @@
 /**
  * @file 验证 ModelCapabilities.imageInput 默认判定、目录透传与后端发送强校验闭环。
- * @implementation 覆盖 DeepSeek Flash/V4 Pro 与未知模型状态、附件归属优先校验，以及服务端网关能力解析与队列派发。
- * @updated 2026-11-29T20:20:00+08:00
+ * @implementation 在未绑定外部引擎的会话中验证模型目录、附件归属、网关能力解析和排队派发。
+ * @updated 2027-01-01T03:11:44+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -96,6 +96,7 @@ function buildStarter(options: {
       sideChats: { get: () => undefined },
       runReceipts: { find: () => undefined },
       repos: {
+        interop: { binding: () => undefined },
         runs: { findActiveBySession: () => undefined },
         projectSessionRefs: { listProjectIdsBySession: () => [projectId] },
       },

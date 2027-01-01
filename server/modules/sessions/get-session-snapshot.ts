@@ -1,7 +1,7 @@
 /**
  * @file 组合会话快照和会话级操作状态。
- * @implementation 在同一读取事务内装配有序记录、智能体升级资格与活动运行对应的队列动作。
- * @updated 2026-11-30T14:20:00+08:00
+ * @implementation 在同一读取事务内装配有序记录、智能体升级资格与活动运行对应的队列动作。可选的窗口选择器限制运行与关联实体。
+ * @updated 2027-01-01T13:42:28+08:00
  */
 import type { AgentCard, AgentSessionInfo, Run, SessionMessageQueue } from '#shared/types.js';
 import type { SessionSnapshotRepository } from './session-snapshot-repository.js';
@@ -15,9 +15,9 @@ interface SnapshotDependencies {
 }
 
 export function createGetSessionSnapshot(dependencies: SnapshotDependencies) {
-  return (sessionId: string) =>
+  return (sessionId: string, selection?: Parameters<SessionSnapshotRepository['read']>[1]) =>
     dependencies.readTransaction(() => {
-      const records = dependencies.repository.read(sessionId);
+      const records = dependencies.repository.read(sessionId, selection);
       const {
         session: { inheritedMessages, creatingFork: _creating, ...session },
         runs,
@@ -41,7 +41,7 @@ export function createGetSessionSnapshot(dependencies: SnapshotDependencies) {
       return {
         ...records,
         session,
-        ...(inheritedMessages ? { inheritedMessages } : {}),
+        ...(!selection && inheritedMessages ? { inheritedMessages } : {}),
         ...(agent
           ? {
               agent: {

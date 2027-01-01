@@ -1,7 +1,7 @@
 /**
  * @file 提供运行内单个子任务的停止操作。
- * @implementation 校验停止回执，成功后刷新所属会话和运行轨迹，失败保留界面供重试。
- * @updated 2026-11-22T16:00:00+08:00
+ * @implementation 校验停止回执，成功后刷新所属会话和运行轨迹，失败保留界面供重试。写后同步失效完整快照及当前会话的窗口资料。
+ * @updated 2027-01-01T13:42:28+08:00
  */
 import {
   mutationOptions,
@@ -32,7 +32,7 @@ export function stopSubagentOptions(run: Pick<Run, 'id' | 'sessionId'>, client: 
     retry: false,
     onSuccess: async () => {
       await Promise.all([
-        client.invalidateQueries({ queryKey: sessionKeys.snapshot(run.sessionId), exact: true }),
+        client.invalidateQueries({ queryKey: sessionKeys.snapshot(run.sessionId) }),
         client.invalidateQueries({ queryKey: runKeys.trace(run.id), exact: true }),
       ]);
     },

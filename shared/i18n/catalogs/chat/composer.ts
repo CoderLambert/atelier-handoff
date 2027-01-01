@@ -1,7 +1,7 @@
 /**
  * @file 定义输入框、草稿、附件、上下文与队列双语词条。
- * @implementation 维护 composer、draft、attachment、context、mode、model 与 queue 词条。
- * @updated 2026-12-26T02:15:00-06:00
+ * @implementation 维护输入区、记忆停用、个人偏好、草稿、附件、上下文、紧凑工具栏、模式和队列中英文词条。
+ * @updated 2027-01-01T02:14:35+08:00
  */
 export const chatComposer = {
   'attachment.description': ['会话附件 · {{size}}', 'Session attachment · {{size}}'],
@@ -118,6 +118,109 @@ export const chatComposer = {
     'Enter {{action}} · Shift + Enter 换行{{insertHelp}}',
     'Enter to {{action}} · Shift + Enter for a new line{{insertHelp}}',
   ],
+  'personal.title': ['个人偏好', 'Personal preferences'],
+  'personal.description': [
+    '偏好保存在本机，适用于多个项目、会话和模型。启用后，相关偏好会随任务发给模型。本轮要求和项目规则优先。',
+    'Preferences are stored on this device and shared across projects, chats and models. When enabled, relevant preferences are sent to the model. Your current request and project rules take priority.',
+  ],
+  'personal.enabled': ['在此项目中使用个人偏好', 'Use personal preferences in this project'],
+  'personal.enabledOn': [
+    '保存后，此项目会使用个人偏好。',
+    'After saving, this project will use personal preferences.',
+  ],
+  'personal.enabledOff': [
+    '保存后，此项目不会使用个人偏好。',
+    'After saving, this project will skip personal preferences.',
+  ],
+  'personal.choice.chinese': ['默认用中文回答', 'Reply in Chinese by default'],
+  'personal.choice.english': ['默认用英文回答', 'Reply in English by default'],
+  'personal.choice.concise': ['回答简洁', 'Keep replies concise'],
+  'personal.choice.detailed': ['详细解释', 'Give detailed explanations'],
+  'personal.choice.conclusion': [
+    '先给结论，再解释原因',
+    'Lead with the conclusion, then explain why',
+  ],
+  'personal.choice.plan': [
+    '复杂功能先给方案，再写代码',
+    'Plan complex features before writing code',
+  ],
+  'personal.choice.research': [
+    '开发新功能前优先调研成熟方案',
+    'Research established approaches before building new features',
+  ],
+  'personal.choice.visuals': [
+    '流程、架构和对比优先用图表',
+    'Use visuals for workflows, architecture and comparisons',
+  ],
+  'personal.choice.noRepeat': [
+    '不重复解释已确认的习惯',
+    'Skip explanations of established preferences',
+  ],
+  'personal.choices': ['跨项目偏好', 'Preferences across projects'],
+  'personal.editHint': [
+    '取消勾选并保存即可忘记。语言和详略各限一项。',
+    'Uncheck to forget a preference. Select one language and one level of detail at most.',
+  ],
+  'personal.preview': ['预览项目偏好', 'Preview project preferences'],
+  'personal.previewHint': [
+    '只标出通用选项。自行勾选要跨项目使用的偏好，项目原文留在本项目。',
+    'Only general options are marked. Select which to share across projects. The source text stays in this project.',
+  ],
+  'personal.source': ['来自项目', 'From project'],
+  'personal.unavailable': [
+    '项目预览不可用，仍可手动选择。',
+    'Project preview is unavailable. You can still select preferences manually.',
+  ],
+  'personal.empty': [
+    '未找到可跨项目使用的偏好。',
+    'No reusable preferences found in this project.',
+  ],
+  'personal.previewFailed': [
+    '无法读取项目偏好，请重试预览或手动选择。',
+    'Could not read project preferences. Retry the preview or select manually.',
+  ],
+  'personal.review': ['查看更改', 'Review changes'],
+  'personal.add': ['跨项目记住', 'Remember across projects'],
+  'personal.forget': ['跨项目忘记', 'Forget across projects'],
+  'personal.confirm': ['确认保存', 'Confirm and save'],
+  'personal.back': ['继续编辑', 'Keep editing'],
+  'personal.discard': ['放弃更改', 'Discard changes'],
+  'personal.unsaved': ['要放弃尚未保存的更改吗？', 'Discard your unsaved changes?'],
+  'personal.undo': ['撤销', 'Undo'],
+  'personal.saved': ['偏好已保存', 'Preferences saved'],
+  'personal.undone': ['已撤销上次更改', 'Last change undone'],
+  'personal.close': ['关闭', 'Close'],
+  'personal.loading': ['正在读取偏好…', 'Loading preferences…'],
+  'personal.saving': ['正在保存…', 'Saving…'],
+  'personal.loadFailed': ['无法读取个人偏好。', 'Could not load personal preferences.'],
+  'personal.retry': ['重试', 'Retry'],
+  'personal.conflict': [
+    '偏好已在别处更改，本次未保存。请重新加载后核对。',
+    'Preferences changed elsewhere. Your changes were not saved. Reload and review them.',
+  ],
+  'personal.reload': ['放弃草稿并重新加载', 'Discard draft and reload'],
+  'personal.saveFailed': ['无法确认保存结果。请重试。', 'Could not confirm the save. Try again.'],
+  'composer.memoryMenu': ['自动记忆', 'Automatic memory'],
+  'composer.memoryDefault': ['沿用记忆设置', 'Use memory settings'],
+  'composer.memoryTurn': ['仅本轮停用', 'Pause for this turn'],
+  'composer.memorySession': ['整个新会话停用', 'Keep off for this new session'],
+  'composer.memorySessionOff': [
+    '自动记忆已在此会话停用',
+    'Automatic memory is off for this session',
+  ],
+  'composer.memoryTurnOff': ['自动记忆已在本轮停用', 'Automatic memory is off for this turn'],
+  'composer.memoryBoundary': [
+    '停用后不自动提供记忆或学习偏好。仍可手动查询，已发送的内容无法撤回。',
+    'Pausing skips automatic recall and preference learning. Manual lookup stays available. Content already sent cannot be recalled.',
+  ],
+  'composer.memoryUnavailable': [
+    '未能确认会话已停用自动记忆，消息未发送。请更新工作台后重试。',
+    'Could not confirm automatic memory is off. Your message was not sent. Update the workbench and retry.',
+  ],
+  'composer.memoryStartConflict': [
+    '该草稿已创建会话。请恢复首次发送时的记忆设置后重试，或另建会话。',
+    'This draft already created a session. Restore the original memory setting and retry, or start a new session.',
+  ],
   'composer.modeLive': ['立即生效', 'Applies immediately'],
   'composer.modeLiveUpdated': [
     '本轮策略已更新，后续工具调用将立即生效。',
@@ -204,6 +307,7 @@ export const chatComposer = {
     'You can switch to the new agent version at the top of the session.',
   ],
   'composer.openCommands': ['添加或调用命令', 'Add or run a command'],
+  'composer.moreActions': ['更多输入操作', 'More composer actions'],
   'composer.upload': ['上传附件', 'Upload attachment'],
   'composer.uploadPlanUnavailable': [
     '用 /plan off 退出规划模式后可上传附件',

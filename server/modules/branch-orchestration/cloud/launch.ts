@@ -1,7 +1,7 @@
 /**
  * @file 分支编排云端任务批量发射协调器。
  * @implementation 负责 launchCloudTasks 的串行依赖/路径冲突/Git Preflight 门禁、inFlightLaunch 互斥锁、单任务故障隔离发射与逐项状态持久化。
- * @updated 2026-12-28T09:45:00Z
+ * @updated 2027-01-01T22:00:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -22,6 +22,11 @@ import {
   type CloudSessionProvider,
   type LaunchCloudSessionRequest,
 } from '#server/modules/cloud-sessions/index.js';
+import {
+  allowBranchGeminiRecheck,
+  clearBranchGeminiSubmission,
+  registerBranchGeminiSubmission,
+} from './gemini-pending.js';
 import { detectWaveConflicts } from '../git/conflict-radar.js';
 import {
   LAUNCHABLE_CLOUD_TASK_STATUSES,
@@ -63,7 +68,10 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
     input: LaunchWaveCloudTasksRequest,
     timestamp: string,
   ): void {
-    const nextStatus = mapLaunchStatusToTaskStatus(item.status);
+    const unconfirmed = item.submissionUnconfirmed === true;
+    const nextStatus = unconfirmed
+      ? 'needs_human_review'
+      : mapLaunchStatusToTaskStatus(item.status);
     const prevCloud = task.cloudBinding;
     const isNewTab = Boolean(item.tabId && item.tabId !== prevCloud?.tabId);
     deps.repo.upsertTask({
@@ -71,6 +79,7 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
       status: nextStatus,
       cloudBinding: {
         providerId: item.providerId,
+        submissionUnconfirmed: unconfirmed ? true : undefined,
         entryUrl: prevCloud?.entryUrl ?? provider.entryUrl,
         sessionKind: input.sessionKind,
         launchMode: input.mode,
@@ -91,6 +100,7 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
       },
       updatedAt: timestamp,
     });
+    if (!unconfirmed) clearBranchGeminiSubmission(task.id);
   }
 
   async function launchCloudTasks(
@@ -126,6 +136,10 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
 
     if (candidates.length === 0) {
       throw new AppError('BRANCH_NO_CLOUD_TASKS', '当前波次没有可发射的云端分支任务。', 400);
+    }
+
+    if (candidates.some((task) => task.cloudBinding?.submissionUnconfirmed)) {
+      throw new AppError('CLOUD_SUBMISSION_UNCONFIRMED', '请先核对原 Gemini 会话的提交结果。', 409);
     }
 
     const readyTargets: BranchTaskCard[] = [];
@@ -184,6 +198,32 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
       );
     }
 
+    // Preflight yields to other requests. Revalidate before any task can acquire the launch lock.
+    for (const task of targets) {
+      const current = deps.repo.getTask(wave.id, task.id);
+      if (current?.cloudBinding?.submissionUnconfirmed) {
+        throw new AppError(
+          'CLOUD_SUBMISSION_UNCONFIRMED',
+          '请先核对原 Gemini 会话的提交结果。',
+          409,
+        );
+      }
+      if (
+        !current ||
+        current.status !== task.status ||
+        current.updatedAt !== task.updatedAt ||
+        current.cloudBinding?.tabId !== task.cloudBinding?.tabId ||
+        current.cloudBinding?.sessionUrl !== task.cloudBinding?.sessionUrl ||
+        current.cloudBinding?.turnCount !== task.cloudBinding?.turnCount
+      ) {
+        throw new AppError(
+          'BRANCH_LAUNCH_STATE_CHANGED',
+          '任务在预检期间发生变化，请刷新后检查发射状态。',
+          409,
+        );
+      }
+    }
+
     const launchTasks: LaunchCloudSessionRequest[] = targets.map((task) => ({
       branchName: task.branchName,
       promptText: task.promptText,
@@ -193,6 +233,24 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
       mode: input.mode,
       activate: false,
       signal,
+      onGeminiSubmitting: (tabId, checkpoint) => {
+        persistLaunchedItem(
+          task,
+          {
+            branchName: task.branchName,
+            status: 'failed',
+            providerId: provider.id,
+            promptText: task.promptText,
+            message: '待核对 Gemini 提交结果。',
+            tabId,
+            submissionUnconfirmed: true,
+          },
+          provider,
+          input,
+          deps.now(),
+        );
+        registerBranchGeminiSubmission(task.id, checkpoint);
+      },
     }));
 
     const taskByBranch = new Map(targets.map((task) => [task.branchName, task]));
@@ -259,7 +317,10 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
         }
       }
     } finally {
-      for (const id of lockedTaskIds) deps.inFlightLaunch.delete(id);
+      for (const id of lockedTaskIds) {
+        allowBranchGeminiRecheck(id);
+        deps.inFlightLaunch.delete(id);
+      }
     }
     deps.onMutation?.(projectId, wave.id, 'launch_cloud');
 

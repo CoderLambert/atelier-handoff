@@ -1,9 +1,15 @@
 /**
  * @file 定义检查器工具调用详情双语词条。
- * @implementation 维护 tool 词条。
- * @updated 2026-12-26T10:12:00-06:00
+ * @implementation 维护命令、原生协作与工具回执的双语说明。
+ * @updated 2027-01-01T20:36:00+08:00
  */
 export const inspectorTools = {
+  'tool.codexChildActivity': ['Codex 子任务活动', 'Codex subtask activity'],
+  'tool.codexCollab': ['Codex 子任务协作', 'Codex subtask coordination'],
+  'tool.codexShell': ['Codex 命令', 'Codex shell'],
+  'tool.codexFiles': ['Codex 文件变更', 'Codex file changes'],
+  'tool.codexSearch': ['Codex 网页搜索', 'Codex web search'],
+  'tool.codexMcp': ['Codex MCP 调用', 'Codex MCP call'],
   'tool.recordedOutput': ['已记录输出', 'Recorded output'],
   'tool.empty': ['（空）', '(Empty)'],
   'tool.collapse': ['收起', 'Collapse'],
@@ -56,6 +62,9 @@ export const inspectorTools = {
   ],
   'tool.mergedOutput': ['stdout / stderr（合并）', 'stdout / stderr (merged)'],
   'tool.result': ['返回结果', 'Result'],
+  'tool.readContent': ['查看完整内容', 'Read full content'],
+  'tool.closeContent': ['关闭全文', 'Close full content'],
+  'tool.openRenderedOutput': ['查看执行结果', 'View execution result'],
   'tool.fullOutput': ['完整工具输出', 'Full tool output'],
   'tool.viewFullOutput': ['查看完整输出', 'View full output'],
   'tool.downloadFullOutput': ['下载完整输出', 'Download full output'],

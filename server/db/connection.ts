@@ -1,8 +1,21 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
- * @implementation 让旧 Store 与全部 Drizzle 仓储共用数据库句柄，以 repos 组合暴露仓储，提供读写事务并按版本顺序登记迁移。
- * @updated 2026-12-29T03:45:00-08:00
+ * @implementation 回填时按进度报告条数，收集事务内授权变化。启动迁移前备份旧库，共享数据库句柄，组合只读项目历史查询、委派和原生绑定仓储，登记至 v42 迁移（v41 本机引擎 + v42 转录历史与提交日志）。
+ * @updated 2027-01-01T17:15:00+08:00
  */
+import { applyTranscriptAuthorization } from './migrations/apply-transcript-authorization.js';
+import { transcriptAuthorizationRepository } from './repositories/transcript-authorization.js';
+import { applyTranscriptJournal } from './migrations/apply-transcript-journal.js';
+import { prepareTranscriptBackfill } from './repositories/transcript-changes-backfill.js';
+import { transcriptChangesRepository } from './repositories/transcript-changes.js';
+import { transcriptHistoryRepository } from './repositories/transcript-history.js';
+import { backfillTranscriptHistory } from './repositories/transcript-history-backfill.js';
+import { applyInterop, applyLocalEngines } from './migrations/apply-interop.js';
+import { createInteropRepository } from './repositories/interop/index.js';
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { backupWorkspaceDatabase } from './maintenance/workspace-backup.js';
 import SQLite from 'better-sqlite3';
 import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { appConfigRepository } from './repositories/app-config.js';
@@ -71,22 +84,55 @@ import { applyBranchOrchestration } from './migrations/apply-branch-orchestratio
 import { applyBranchOrchestrationV22 } from './migrations/apply-branch-orchestration-v22.js';
 import { applyAstRulePreferences } from './migrations/apply-ast-rule-preferences.js';
 import { applyGitCommitReviews } from './migrations/apply-git-commit-reviews.js';
+import { applyPersonalMemory } from './migrations/apply-personal-memory.js';
+import { applyMemoryLearning } from './migrations/apply-memory-learning.js';
+import { applyMemoryExperience } from './migrations/apply-memory-experience.js';
+import { applyMemorySkills } from './migrations/apply-memory-skills.js';
 import { ticketsRepository } from './repositories/tickets.js';
 import { pluginsRepository } from './repositories/plugins.js';
 import { branchOrchestrationRepository } from './repositories/branch-orchestration.js';
 import { createAstRulePreferencesRepository } from './repositories/ast-rule-preferences.js';
 import { createGitCommitReviewsRepository } from './repositories/git-commit-reviews.js';
+import { createPersonalMemoryRepository } from './repositories/personal-memory.js';
+import { createMemoryLearningRepository } from './repositories/memory-learning.js';
+import { createMemoryExperienceRepository } from './repositories/memory-experience.js';
+import { createMemorySkillsRepository } from './repositories/memory-skills.js';
+import { createMemoryHistoryRepository } from './repositories/memory-history.js';
 
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
 
-export const LATEST_SCHEMA_VERSION = 35;
+export const LATEST_SCHEMA_VERSION = 42;
 export type SchemaMigration = { version: number; apply: () => void };
 
-export function openWorkbenchDatabase(path: string) {
+export async function preservePreUpgradeDatabase(directory: string) {
+  const file = join(directory, 'atelier.sqlite');
+  if (!existsSync(file)) return;
+  const inspection = new SQLite(file, { readonly: true });
+  try {
+    const version = Number(inspection.pragma('user_version', { simple: true }));
+    if (version === 0 || version >= LATEST_SCHEMA_VERSION) return;
+  } finally {
+    inspection.close();
+  }
+  // Never overwrite a previous recovery point, even on retry after a failed migration.
+  const snapshot = await mkdtemp(join(directory, 'before-v' + LATEST_SCHEMA_VERSION + '-'));
+  try {
+    await backupWorkspaceDatabase(file, join(snapshot, 'atelier.sqlite'), LATEST_SCHEMA_VERSION);
+  } catch (error) {
+    await rm(snapshot, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+export function openWorkbenchDatabase(path: string, onMigration?: (records: number) => void) {
   const native = new SQLite(path);
   const db: LegacyDatabase = native;
   const orm = drizzle({ client: native });
+  const transcriptChanges = transcriptChangesRepository(orm);
+  const authorization = transcriptAuthorizationRepository(orm);
+  const readUserVersion = () => Number(native.pragma('user_version', { simple: true }) ?? 0);
+  let transcriptReady = readUserVersion() >= 42;
   const migrations: readonly SchemaMigration[] = [
     { version: 1, apply: () => applyBootstrapV1(native.exec.bind(native)) },
     { version: 2, apply: () => applyBootstrapV2(native.exec.bind(native)) },
@@ -230,8 +276,41 @@ export function openWorkbenchDatabase(path: string) {
         applyGitCommitReviews(native.exec.bind(native));
       },
     },
+    { version: 36, apply: () => applyPersonalMemory(native.exec.bind(native)) },
+    { version: 37, apply: () => applyMemoryLearning(native.exec.bind(native)) },
+    { version: 38, apply: () => applyMemoryExperience(native.exec.bind(native)) },
+    { version: 39, apply: () => applyMemorySkills(native.exec.bind(native)) },
+    { version: 40, apply: () => applyInterop(native.exec.bind(native)) },
+    { version: 41, apply: () => applyLocalEngines(native.exec.bind(native)) },
+    {
+      version: 42,
+      apply: () => {
+        applyTranscriptJournal(native.exec.bind(native));
+        const baseline = prepareTranscriptBackfill(orm, transcriptChanges.markUnavailable);
+        applyTranscriptAuthorization(native.exec.bind(native));
+        let records = 0;
+        let last = performance.now();
+        backfillTranscriptHistory(
+          orm,
+          (source) => {
+            baseline.install(source);
+            records++;
+            if (onMigration && records % 128 === 0 && performance.now() - last >= 2000) {
+              last = performance.now();
+              onMigration(records);
+            }
+          },
+          baseline.invalidate,
+        );
+        baseline.finish();
+        transcriptReady = true;
+      },
+    },
   ];
   const repos = {
+    interop: createInteropRepository(orm),
+    transcriptChanges,
+    transcriptHistory: transcriptHistoryRepository(orm),
     appConfig: appConfigRepository(orm),
     documents: documentTablesRepository(orm),
     sessionSnapshots: sessionSnapshotRepository(orm),
@@ -262,6 +341,11 @@ export function openWorkbenchDatabase(path: string) {
     branchOrchestration: branchOrchestrationRepository(orm),
     astRulePreferences: createAstRulePreferencesRepository(orm),
     gitCommitReviews: createGitCommitReviewsRepository(orm),
+    personalMemory: createPersonalMemoryRepository(orm),
+    memoryLearning: createMemoryLearningRepository(orm),
+    memoryExperience: createMemoryExperienceRepository(orm),
+    memorySkills: createMemorySkillsRepository(orm),
+    memoryHistory: createMemoryHistoryRepository(orm),
   };
   return {
     db,
@@ -270,7 +354,11 @@ export function openWorkbenchDatabase(path: string) {
       native.pragma('busy_timeout = 5000');
       native.pragma('foreign_keys = ON');
     },
-    readUserVersion: () => Number(native.pragma('user_version', { simple: true }) ?? 0),
+    readUserVersion,
+    flushTranscriptChanges: () =>
+      transcriptReady
+        ? { changed: transcriptChanges.flush(), revoked: authorization.drain() }
+        : { changed: [], revoked: [] },
     readTransaction: <T>(work: () => T): T => native.transaction(work).deferred(),
     writeTransaction: <T>(work: () => T): T => native.transaction(work).immediate(),
     assertForeignKeyIntegrity: () => assertForeignKeyIntegrity(db),

@@ -300,6 +300,10 @@ test('shared SourceSnapshot caches AST parses and reports single-file syntax err
         doubleAssertions: {},
       }),
       'scripts/checks/i18n-exceptions.json': '[]',
+      'scripts/checks/ui-tooltip-ratchet.json': JSON.stringify({
+        hostNativeTitle: {},
+        pluginNativeTitle: {},
+      }),
     });
     const shared = createSourceSnapshot(root);
     const [dbErrs, queryRes, tsRes, i18nRes, uiRes] = await Promise.all([

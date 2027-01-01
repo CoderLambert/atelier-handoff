@@ -1,13 +1,12 @@
 /**
  * @file 展示分支列表项的右侧弹出悬停信息卡片。
- * @implementation 经由 Portal 挂载以防容器裁切，展示完整分支名、远端同步状态、工作树绝对路径与最新提交摘要。
- * @updated 2026-12-16T17:44:00-08:00
+ * @implementation 分支信息浮层内换行显示完整分支和路径，保留同步状态和最新提交摘要。
+ * @updated 2027-01-01T00:56:00+08:00
  */
 import { createPortal } from 'react-dom';
 import { Cloud, Folder, GitBranch as BranchIcon, GitCommitHorizontal } from 'lucide-react';
 import { useUiTranslation } from '@/i18n';
 import type { GitBranch } from '@shared/git/git-workbench';
-import { AppTooltip } from '@components/ui/tooltip';
 
 export interface GitBranchHoverCardProps {
   branch: GitBranch;
@@ -49,20 +48,18 @@ export function GitBranchHoverCard({
         top: `${top}px`,
         left: `${left}px`,
         width: `${cardWidth}px`,
-        zIndex: 9999,
+        zIndex: 'var(--z-tooltip)',
       }}
       role="tooltip"
     >
       <div className="git-card-header">
-        <span className="flex items-center gap-1.5 min-w-0 font-medium text-sm truncate">
+        <span className="flex items-center gap-1.5 min-w-0 font-medium text-sm">
           {isRemote ? (
             <Cloud className="w-4 h-4 git-card-branch-remote shrink-0" aria-hidden="true" />
           ) : (
             <BranchIcon className="w-4 h-4 git-card-branch-local shrink-0" aria-hidden="true" />
           )}
-          <AppTooltip content={branch.name} side="top">
-            <span className="truncate">{branch.name}</span>
-          </AppTooltip>
+          <span className="break-all">{branch.name}</span>
         </span>
       </div>
 
@@ -101,9 +98,7 @@ export function GitBranchHoverCard({
             <Folder className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{t('card.worktreePath')}:</span>
           </span>
-          <AppTooltip content={worktreePath} side="top">
-            <div className="git-card-path font-mono text-2xs">{worktreePath}</div>
-          </AppTooltip>
+          <div className="git-card-path font-mono text-2xs">{worktreePath}</div>
         </div>
       )}
 

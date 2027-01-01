@@ -1,7 +1,7 @@
 /**
  * @file 验证会话显式删除的事务与恢复约定。
  * @implementation 使用临时 SQLite 和隔离子进程覆盖回滚、重复确认和中断续作。
- * @updated 2026-11-30T18:22:00+08:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -15,6 +15,7 @@ import { createSessionDeletion } from '../server/modules/sessions/deletion.js';
 import type { SessionDeletionParticipant } from '../server/modules/sessions/deletion-types.js';
 import { FileRecords } from '../server/infra/attachments/artifacts.js';
 import { LATEST_SCHEMA_VERSION, Store } from '../server/store.js';
+import { openLegacyWorkbenchDatabase } from './fixtures/legacy-workbench-database.js';
 
 const isError = (code: string) => (error: unknown) =>
   error instanceof AppError && error.code === code;
@@ -55,14 +56,14 @@ function coordinator(
 
 test('v23 upgrade, stale impact, transaction rollback and subsequent retry retain atomicity', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'atelier-deletion-'));
-  let store = new Store(dir);
   const id = randomUUID();
-  store.put('sessions', session(id));
-  store.db.exec(
-    'DROP TABLE session_deletion_members; DROP TABLE session_deletions; PRAGMA user_version=23;',
-  );
-  store.close();
-  store = new Store(dir);
+  const legacy = openLegacyWorkbenchDatabase(dir, 23);
+  try {
+    legacy.repos.documents.put('sessions', session(id));
+  } finally {
+    legacy.db.close();
+  }
+  const store = new Store(dir);
   assert.equal(store.db.prepare('PRAGMA user_version').get()?.user_version, LATEST_SCHEMA_VERSION);
   assert.equal(store.get('sessions', id).id, id);
   const events: string[] = [];

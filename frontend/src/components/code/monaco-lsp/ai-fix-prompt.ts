@@ -1,7 +1,7 @@
 /**
  * @file 构造发送给 Agent 对话的结构化诊断修复提示词。
- * @implementation 支持单条诊断与按文件/按规则批量诊断，自动附带未保存缓冲区前后约 10 行上下文源码及 `.oxlintrc.json` 根治约束（禁止使用 `oxlint-disable` 绕过）。
- * @updated 2026-12-28T14:50:00-08:00
+ * @implementation 悬停链接仅携带定位及模型版本。支持单条诊断与按文件/按规则批量诊断，自动附带未保存缓冲区前后约 10 行上下文源码及 `.oxlintrc.json` 根治约束（禁止使用 `oxlint-disable` 绕过）。
+ * @updated 2027-01-01T03:20:00+08:00
  */
 import type { LspDiagnostic } from '@shared/lsp';
 
@@ -126,6 +126,8 @@ export interface HoverSendToAiLinkInput {
   readonly projectId: string;
   readonly filePath: string;
   readonly modelUri: string;
+  readonly modelId?: string;
+  readonly documentVersion?: number;
   readonly line: number;
   readonly column: number;
   readonly locale: 'zh' | 'en';
@@ -142,6 +144,8 @@ export function buildHoverSendToAiMarkdown(input: HoverSendToAiLinkInput): {
         projectId: input.projectId,
         filePath: input.filePath,
         modelUri: input.modelUri,
+        modelId: input.modelId,
+        documentVersion: input.documentVersion,
         line: input.line,
         column: input.column,
       },

@@ -1,16 +1,11 @@
 /**
  * @file 执行单次智能体运行的 SDK 会话装配、工具钩子与流消费。
- * @implementation 从原 server/infra/agent/agent.ts 拆分；收尾清理委托给 finalize-run.ts。
- * @updated 2026-12-30T21:44:00-08:00
+ * @implementation 按引擎选择执行器，Claude 在运行工具装配时绑定当前委派身份和独立审批。
+ * @updated 2027-01-01T03:22:44+08:00
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import {
-  findPluginManifest,
-  isPluginEnabled,
-  toRuntimePluginManifest,
-} from '#shared/plugins/index.js';
 import { AppError, isErrnoException, now, type Run } from '#shared/types.js';
 import {
   createRunHarnessProgress,
@@ -26,12 +21,11 @@ import type { EnabledMcp } from '#server/infra/skills/extensions.js';
 import { executeSkillPackage } from '#server/infra/skills/package-runtime.js';
 import type { RunSkill } from '#server/infra/skills/run-skills.js';
 import { readSkillToolBindings } from '#server/infra/skills/tool-bindings.js';
-import {
-  createPluginLifecycleService,
-  createPluginRunHooks,
-  createPluginStorageService,
-} from '#server/modules/plugins/index.js';
+import { createPluginRunHooks } from '#server/modules/plugins/index.js';
 import { resolveModelTarget } from '#server/modules/providers/index.js';
+import { selectEngine } from '../engines/router/selection.js';
+import { executeExternalRun } from '../engines/router/execute.js';
+import { executeSideDiscussion } from '../side-chat/discussion.js';
 import { RunAcceptanceStop } from '../acceptance/stop.js';
 import { supportsDeferredMcpToolLoading } from '../mcp-tools/disclosure-policy.js';
 import { assembleRunTools } from '../plan/live-sdk.js';
@@ -48,9 +42,10 @@ import type { AttachmentImages } from '../sdk/turn-coordinator.js';
 import { createToolCallRecorder } from '../tools/call-recorder.js';
 import { createRunToolHooks } from '../tools/hooks.js';
 import { ToolInvocationGate } from '../tools/invocation-gate.js';
+import { pluginServices } from './plugin-services.js';
 import { recordTurnAnchor, resolveRunSdkResume } from './compact-resume.js';
 import { finalizeAgentRun } from './finalize-run.js';
-import { createRunTurnState, startRunRuntimeSession } from './start-connection.js';
+import { bindRunMemory, createRunTurnState, startRunRuntimeSession } from './start-connection.js';
 import type { AgentRunContext, LiveRun } from './types.js';
 
 export async function executeAgentRun(
@@ -64,6 +59,22 @@ export async function executeAgentRun(
   images?: AttachmentImages,
   promptMessageId?: NonNullable<SDKUserMessage['uuid']>,
 ): Promise<void> {
+  const external = selectEngine(ctx, run, Boolean(images?.length));
+  if (external) {
+    const input = { inputText, promptMessageId, validateAgent };
+    return executeExternalRun({ ctx, run, live, external, ...input });
+  }
+  if (run.sideChat?.mode === 'discussion')
+    return executeSideDiscussion({
+      store: ctx.store,
+      run,
+      input: inputText,
+      live,
+      validate: validateAgent,
+      images,
+      promptMessageId,
+      timeout: () => ctx.cancel(run.id, 'timeout'),
+    });
   const signal = live.cancellation.signal;
   const native = run.executor === 'native-v1';
   if (
@@ -221,14 +232,6 @@ export async function executeAgentRun(
     getStopSubagent: () => live.stopSubagent,
     cleanError: (error, maxChars) => ctx.cleanError(error, maxChars),
   });
-  const pluginBase = {
-    repo: ctx.store.plugins,
-    transaction: <T>(w: () => T) => ctx.store.transaction(w),
-    emitEvent: ctx.store.event.bind(ctx.store),
-  };
-  const pluginLifecycle = ctx.pluginLifecycle ?? createPluginLifecycleService(pluginBase);
-  const pluginStorage =
-    ctx.pluginStorage ?? createPluginStorageService({ ...pluginBase, lifecycle: pluginLifecycle });
   const deferredMcpSupported = supportsDeferredMcpToolLoading(resolveModelTarget(run.config));
   const { mcpServers, bindingGuidance, mcpInputs, deferredMcpTools, livePlan } = assembleRunTools(
     {
@@ -262,16 +265,11 @@ export async function executeAgentRun(
       getExtension: (id) => ctx.store.get('extensions', id),
       event: (type, payload) => ctx.store.event(run.id, session.id, type, payload),
       hasActiveUiClient: () => ctx.store.events.listenerCount('sse.client') > 0,
-      isPluginEnabled: (pluginId, targetProjectId = projectId) => {
-        const external = ctx.store.plugins.listInstalled().map(toRuntimePluginManifest);
-        const manifest = findPluginManifest(pluginId, external);
-        if (!manifest) return false;
-        return isPluginEnabled(manifest, ctx.store.plugins.readPreferences(), targetProjectId);
-      },
-      pluginLifecycle,
-      pluginStorage,
-      pluginWorkerHost: ctx.pluginWorkerHost,
+      ...pluginServices(ctx, projectId),
       lsp: ctx.lsp,
+      collaboration: ctx.collaboration?.(run, 'claude', (operation, scope) =>
+        ctx.permissions.request(run, workingDirectory, operation, scope),
+      ),
       terminals: ctx.terminals,
       quickCommands: ctx.quickCommands,
       approve: (operation, scope) =>
@@ -449,6 +447,7 @@ export async function executeAgentRun(
       turn,
       onTimeout: () => ctx.cancel(run.id, 'timeout'),
       pluginHooks,
+      ...bindRunMemory(ctx.store, run.id, projectId, ctx.learning, ctx.experience),
       signal,
       inputText,
       hasSelectedSkill: execCtx.hasSelectedSkill,

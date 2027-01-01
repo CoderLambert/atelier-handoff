@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台插件偏好设置、通用 PluginStorage、外部插件生命周期以及 Tier 2 运行时桥接与受信资产的 HTTP 路由。
  * @implementation 校验关停状态与 Zod 入参，委托 PluginLifecycleService、PluginStorageService 与 ExternalPluginInstallerService 执行权威门控与持久化，并挂载 runtime-shims 与 trusted-assets 子路由。
- * @updated 2026-12-20T02:06:00-08:00
+ * @updated 2027-01-01T03:11:25+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -23,10 +23,13 @@ import type {
 import { body } from '../body.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
+import { createExternalPluginAssetRoute } from './asset-route.js';
+import { createOrcaMarketRoutes } from './orca-market.js';
 import { createPluginRuntimeShimRoute } from './runtime-shims.js';
 import { createTrustedPluginAssetRoute } from './trusted-asset-route.js';
 
 export function createPluginRoutes(options: {
+  dataDir?: string;
   lifecycle: PluginLifecycleService;
   storage: PluginStorageService;
   installer: ExternalPluginInstallerService;
@@ -34,6 +37,8 @@ export function createPluginRoutes(options: {
   isShuttingDown(): boolean;
 }): RouteHandler {
   const { lifecycle, storage, installer, workerHost, isShuttingDown } = options;
+  const assetRoute = createExternalPluginAssetRoute(lifecycle);
+  const orcaMarketRoute = createOrcaMarketRoutes(options.dataDir);
   const runtimeShimRoute = createPluginRuntimeShimRoute();
   const trustedAssetRoute = createTrustedPluginAssetRoute(lifecycle);
   const workerCallSchema = z.strictObject({
@@ -49,6 +54,8 @@ export function createPluginRoutes(options: {
   }
 
   return async (request) => {
+    if (await assetRoute(request)) return true;
+    if (await orcaMarketRoute(request)) return true;
     if (await runtimeShimRoute(request)) return true;
     if (await trustedAssetRoute(request)) return true;
 

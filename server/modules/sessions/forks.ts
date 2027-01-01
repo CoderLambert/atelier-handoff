@@ -1,7 +1,7 @@
 /**
  * @file 从已完成的消息创建同项目独立会话。
- * @implementation 在源会话工作目录读取 SDK 记录并复制到新会话，持久化来源和继承的工作树绑定。
- * @updated 2026-11-30T14:35:00+08:00
+ * @implementation 复制来源 SDK 记录并绑定工作树，继承会话级停用记忆选择，不延长单轮例外。
+ * @updated 2027-01-01T01:02:30+08:00
  */
 import { lstat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -255,6 +255,7 @@ export class SessionForks {
       id,
       projectId: project.id,
       ...(run.agent ? { agentRevisionId: run.agent.revisionId } : {}),
+      ...(source.memoryDisabled ? { memoryDisabled: true } : {}),
       title,
       status: 'active',
       sdkSessionId: null,

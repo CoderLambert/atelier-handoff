@@ -1,8 +1,12 @@
 /**
  * @file 渲染工作区中心区域的主视图切换（设置、代理、定时任务、扩展、运行/产物与会话区）。
- * @implementation 将中心区的懒加载页面与会话页头/追踪/产物分支从 workspace.tsx 拆出，保持外壳文件聚焦布局与编排。
- * @updated 2026-12-27T02:40:00-06:00
+ * @implementation 分屏复用唯一焦点内容，会话元信息随当前会话投射进顶栏操作区，工作树异常仍在正文前展示；其他页面保持原分派与懒加载。
+ * @updated 2027-01-01T16:48:00+08:00
  */
+import type { useSessionGrid } from './session-grid/use-session-grid';
+import { SessionGridHost } from './session-grid/session-grid-host';
+import { SettingsDraftProvider } from './settings-draft-provider';
+import { SessionControlSlot } from '@components/session-controls/session-control-slot';
 import { lazy, Suspense, type ReactNode } from 'react';
 import type { WorkspaceLayout } from '@shared/workspace/workspace-layout';
 import type { Project, Run, Session } from '@shared/types';
@@ -38,6 +42,7 @@ export const workspaceSectionNames = {
 } as const;
 
 export interface WorkspaceCenterContentProps {
+  grid?: ReturnType<typeof useSessionGrid>;
   readyError: unknown;
   isReadyError: boolean;
   onRetryReady: () => void;
@@ -77,6 +82,7 @@ export interface WorkspaceCenterContentProps {
 }
 
 export function WorkspaceCenterContent({
+  grid,
   readyError,
   isReadyError,
   onRetryReady,
@@ -120,17 +126,19 @@ export function WorkspaceCenterContent({
       {isReadyError ? <WorkspaceErrorBanner error={readyError} onRetry={onRetryReady} /> : null}
       <Suspense fallback={loading}>
         {view === 'settings' && (
-          <Settings
-            section={section}
-            onSectionChange={onSectionChange}
-            onBack={() => onOpenView('chat')}
-            layout={{
-              layout,
-              pending: layoutPending,
-              error: layoutError,
-              onApply: onApplyLayout,
-            }}
-          />
+          <SettingsDraftProvider>
+            <Settings
+              section={section}
+              onSectionChange={onSectionChange}
+              onBack={() => onOpenView('chat')}
+              layout={{
+                layout,
+                pending: layoutPending,
+                error: layoutError,
+                onApply: onApplyLayout,
+              }}
+            />
+          </SettingsDraftProvider>
         )}
         {view === 'agents' ? (
           <div className="react-collections">
@@ -176,16 +184,22 @@ export function WorkspaceCenterContent({
             data-has-session={Boolean(sessionId || draftActive)}
           >
             {sessionId && snapshot ? (
-              <WorkspaceSessionHeader
-                snapshot={snapshot}
-                sessions={sessions}
-                upgradePending={upgradePending}
-                onUpgradeAgent={onUpgradeAgent}
-                onOpenAgents={() => onOpenView('agents')}
-                onShowWorktree={gitEnabled && snapshot.project ? onShowWorktree : undefined}
-                onRefreshWorktree={onRefreshWorktree}
-                onOpenOriginMessage={onOpenOriginMessage}
-              />
+              <SessionControlSlot
+                name={
+                  snapshot.workspace && snapshot.workspace.state !== 'ready' ? 'inline' : 'plugins'
+                }
+              >
+                <WorkspaceSessionHeader
+                  snapshot={snapshot}
+                  sessions={sessions}
+                  upgradePending={upgradePending}
+                  onUpgradeAgent={onUpgradeAgent}
+                  onOpenAgents={() => onOpenView('agents')}
+                  onShowWorktree={gitEnabled && snapshot.project ? onShowWorktree : undefined}
+                  onRefreshWorktree={onRefreshWorktree}
+                  onOpenOriginMessage={onOpenOriginMessage}
+                />
+              </SessionControlSlot>
             ) : null}
             <div
               className="react-conversation-body"
@@ -193,17 +207,30 @@ export function WorkspaceCenterContent({
               role={sessionId ? 'tabpanel' : undefined}
               aria-labelledby={sessionId ? `${sessionContentId}-${tab}` : undefined}
             >
-              {sessionId && tab === 'trace' ? (
-                <SessionChangesTrigger
-                  pendingPermissions={pendingPermissions}
-                  changesLabel={changesLabel}
-                  onOpenDetails={onOpenDetails}
-                />
+              {sessionId ? (
+                <SessionControlSlot name={tab === 'trace' ? 'inline' : 'plugins'}>
+                  <SessionChangesTrigger
+                    pendingPermissions={pendingPermissions}
+                    changesLabel={changesLabel}
+                    onOpenDetails={onOpenDetails}
+                  />
+                </SessionControlSlot>
               ) : null}
               <Suspense fallback={loading}>
-                {!isWorkbenchAgentDocked && ((snapshot && tab === 'conversation') || !snapshot)
-                  ? renderAgentConversation()
-                  : null}
+                {!isWorkbenchAgentDocked && ((snapshot && tab === 'conversation') || !snapshot) ? (
+                  grid ? (
+                    <SessionGridHost
+                      key={grid.layout.projectId}
+                      grid={grid}
+                      loading={loading}
+                      snapshot={snapshot}
+                    >
+                      {renderAgentConversation()}
+                    </SessionGridHost>
+                  ) : (
+                    renderAgentConversation()
+                  )
+                ) : null}
                 {snapshot && tab === 'trace' ? (
                   <div className="react-scroll-view">
                     <RunTrace snapshot={snapshot} runId={selectedRunId} onSelect={onOpenTrace} />

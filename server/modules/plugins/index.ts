@@ -1,7 +1,7 @@
 /**
  * @file 导出服务端工作台插件领域模块公共入口。
- * @implementation 聚合生命周期协调器、通用插件存储服务、外部插件安装器与对称服务端插件注册工厂。
- * @updated 2026-12-26T07:25:00-06:00
+ * @implementation 聚合生命周期、存储、插件安装、工具名称冲突分析与服务端插件注册工厂。
+ * @updated 2027-01-01T16:51:18+08:00
  */
 export type {
   InstalledExternalPluginRecord,
@@ -45,6 +45,7 @@ export {
   type ExternalPluginMcpHost,
   type ExternalPluginMcpSource,
 } from './external/mcp-governance.js';
+export { analyzePluginToolConflicts } from './external/tool-conflicts/analyze.js';
 export {
   registerExternalPluginStorageTools,
   type ExternalStorageToolRegistrar,
@@ -132,3 +133,6 @@ export {
   resolvePluginDataScopeDir,
   resolvePluginGlobalDataDir,
 } from './external/plugin-data-paths.js';
+
+export { assertEditorAsset } from './orca/editor-release.js';
+export { createMarket, inspectOrcaUrl } from './orca/catalog.js';

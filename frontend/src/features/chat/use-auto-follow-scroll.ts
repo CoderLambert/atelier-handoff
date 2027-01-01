@@ -1,7 +1,7 @@
 /**
  * @file 管理对话滚动跟随、离底回底提示与新消息状态。
- * @implementation 结合滚动方向与距底距离避免流式内容撑高时误脱钩；支持离底常驻回底按钮、标记展开暂停跟随以及发送消息后强制回底。
- * @updated 2026-12-10T08:48:00-08:00
+ * @implementation 结合方向与距底距离跟随流式内容，历史窗口主动回到底部时先刷新会话尾部。
+ * @updated 2027-01-01T13:39:00+08:00
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import type { Message } from '@shared/types';
@@ -63,6 +63,9 @@ export function hasAppendedUserMessage(
   );
 }
 
+const rememberedPositions = new Map<string, number>();
+const rememberedPositionLimit = 64;
+
 export function useAutoFollowScroll({
   messages,
   runs,
@@ -71,12 +74,19 @@ export function useAutoFollowScroll({
   artifacts,
   permissions,
   scrollToBottomRequest = 0,
+  positionKey,
+  windowed = false,
+  refreshTail,
 }: Pick<Snapshot, 'messages' | 'runs' | 'tools' | 'subagents' | 'artifacts' | 'permissions'> & {
   scrollToBottomRequest?: number;
+  positionKey: string;
+  windowed?: boolean;
+  refreshTail?: () => Promise<void>;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   const thread = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
+  const returningToTail = useRef(false);
   const lastScrollTop = useRef(0);
   const lastScrollRequest = useRef(scrollToBottomRequest);
   const lastUserMessage = useRef({
@@ -94,13 +104,19 @@ export function useAutoFollowScroll({
   }, []);
 
   const scrollToBottom = useCallback(() => {
-    nearBottom.current = true;
-    follow();
+    if (refreshTail) {
+      returningToTail.current = true;
+      void refreshTail();
+    } else {
+      nearBottom.current = true;
+      follow();
+    }
     setUnseen(false);
     setAwayFromBottom(false);
-  }, [follow]);
+  }, [follow, refreshTail]);
 
   const pauseFollow = useCallback(() => {
+    returningToTail.current = false;
     nearBottom.current = false;
     const element = viewport.current;
     if (!element) return;
@@ -111,12 +127,17 @@ export function useAutoFollowScroll({
   const handleScroll = useCallback(() => {
     const element = viewport.current;
     if (!element) return;
+    if (refreshTail) {
+      nearBottom.current = false;
+      lastScrollTop.current = element.scrollTop;
+      return;
+    }
     const next = resolveFollowStateOnScroll(nearBottom.current, lastScrollTop.current, element);
     lastScrollTop.current = element.scrollTop;
     nearBottom.current = next.nearBottom;
     setAwayFromBottom(next.awayFromBottom);
     if (next.nearBottom) setUnseen(false);
-  }, []);
+  }, [refreshTail]);
 
   const handleClickCapture = useCallback((event: MouseEvent<HTMLDivElement>) => {
     if (event.target instanceof Element && event.target.closest('[data-preserve-scroll]')) {
@@ -125,38 +146,70 @@ export function useAutoFollowScroll({
   }, []);
 
   useLayoutEffect(() => {
+    const element = viewport.current;
+    if (!element) return;
+    const savedTop = windowed ? undefined : rememberedPositions.get(positionKey);
+    nearBottom.current = savedTop === undefined;
+    if (savedTop !== undefined) {
+      element.scrollTop = savedTop;
+      lastScrollTop.current = element.scrollTop;
+    }
+    return () => {
+      rememberedPositions.delete(positionKey);
+      if (windowed || nearBottom.current) return;
+      rememberedPositions.set(positionKey, lastScrollTop.current);
+      if (rememberedPositions.size > rememberedPositionLimit) {
+        const oldest = rememberedPositions.keys().next().value;
+        if (oldest !== undefined) rememberedPositions.delete(oldest);
+      }
+    };
+  }, [positionKey, windowed]);
+
+  useLayoutEffect(() => {
     const nextUserMessage = {
       count: messages.length,
       lastUserId: latestUserMessageId(messages),
     };
     const requested = scrollToBottomRequest !== lastScrollRequest.current;
-    const appendedUser = hasAppendedUserMessage(lastUserMessage.current, nextUserMessage);
+    const appendedUser =
+      !windowed && hasAppendedUserMessage(lastUserMessage.current, nextUserMessage);
     lastScrollRequest.current = scrollToBottomRequest;
     lastUserMessage.current = nextUserMessage;
 
     if (!viewport.current) return;
     if (requested || appendedUser) {
-      nearBottom.current = true;
-      setUnseen(false);
-      setAwayFromBottom(false);
-      follow();
+      scrollToBottom();
       return;
     }
-    if (nearBottom.current) {
+    if (!refreshTail && (nearBottom.current || returningToTail.current)) {
+      returningToTail.current = false;
+      nearBottom.current = true;
       follow();
       setAwayFromBottom(false);
     } else {
-      setUnseen(true);
+      if (!refreshTail) setUnseen(true);
       setAwayFromBottom(distanceFromBottom(viewport.current) >= AWAY_FROM_BOTTOM_THRESHOLD);
     }
-  }, [messages, runs, tools, subagents, artifacts, permissions, scrollToBottomRequest, follow]);
+  }, [
+    messages,
+    runs,
+    tools,
+    subagents,
+    artifacts,
+    permissions,
+    scrollToBottomRequest,
+    follow,
+    scrollToBottom,
+    refreshTail,
+    windowed,
+  ]);
 
   useEffect(() => {
     const element = viewport.current;
     const content = thread.current;
     if (!element || !content || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      if (nearBottom.current) {
+      if (!refreshTail && nearBottom.current) {
         follow();
         setAwayFromBottom(false);
       } else {
@@ -166,7 +219,7 @@ export function useAutoFollowScroll({
     observer.observe(content);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [follow]);
+  }, [follow, refreshTail]);
 
   return {
     viewport,

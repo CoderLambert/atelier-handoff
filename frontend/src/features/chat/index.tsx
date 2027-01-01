@@ -1,11 +1,25 @@
 /**
  * @file 组合会话消息、待处理队列、任务清单和输入界面。
- * @implementation 从会话快照协调活动运行、队列与规划操作；使用统一输入焦点信号衔接历史交互。
- * @updated 2026-12-26T12:20:00-06:00
+ * @implementation 协调消息、队列、聚焦与外部会话输入，向工作区提供可独立挂载的时间线；仅已绑定的外部会话装载探测守卫并按统一插话规则隐藏队列插入。
+ * @updated 2027-01-01T21:45:00+08:00
  */
+import {
+  SessionControlSlot,
+  SessionGitProject,
+} from '@components/session-controls/session-control-slot';
+import { supportsInsertion } from './interop/selection';
 import { useUiTranslation } from '@/i18n';
 import { TtsMiniPlayerBar } from '@features/voice-tts';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useIsMutating } from '@tanstack/react-query';
 import type { SideChatMode } from '@shared/sessions/side-chat';
 import { composerTextLimit, messageQuoteLimit } from '@shared/sessions/message-quotes';
@@ -16,11 +30,13 @@ import { permissionKeys } from '@/use-query/permissions/keys';
 import { useRunStopPending } from '@/use-query/runs/use-stop-run';
 import { sessionKeys } from '@/use-query/sessions/keys';
 import type { ChatLinkOpener } from './chat-web-link-dialog';
-import { Composer, type DraftChange } from './composer/composer';
+import { Composer, type ComposerProps, type DraftChange } from './composer/composer';
 import type { ComposerEditorHandle } from './editor';
 import type { SideChatToggleProps } from './side-chat-toggle';
 import { appendInlineQuote, findActiveRun, isDirectoryAvailable } from './composer/policy';
 import { Conversation } from './conversation';
+import type { ChatFileLinkLocation } from './transcript/markdown-link-target';
+export type { ChatFileLinkLocation };
 import { useSessionCommands } from './hooks/use-session-commands';
 import type { OpenPlanPreview } from './plan/preview-target';
 import { MessageQueue } from './messages/queue';
@@ -33,7 +49,15 @@ import {
 import type { ComposerMode } from './run/mode';
 import './chat.css';
 
+const ExternalComposer = lazy(() => import('./interop/external-composer'));
+const SessionExecutionDetails = lazy(() =>
+  import('./run/session-execution-details').then((module) => ({
+    default: module.SessionExecutionDetails,
+  })),
+);
+
 export interface ChatProps {
+  focusMessageId?: string;
   snapshot: Snapshot;
   newSession?: boolean;
   desktopCommands?: boolean;
@@ -56,12 +80,15 @@ export interface ChatProps {
   onStop: (runId: string) => void;
   onRetry: (runId: string) => void;
   onTrace: (runId: string) => void;
+  onOpenSession?: (sessionId: string) => void;
+  onOpenCodexSide?: ComposerProps['onOpenCodexSide'];
+  codexSideQuestion?: ComposerProps['codexSideQuestion'];
   onOpenSchedule?: (taskId: string) => void;
   onForkMessage?: (messageId: string) => void;
   onRewindMessage?: (messageId: string, expectedHeadId: string) => Promise<void>;
   forkingMessageId?: string;
   onOpenLink?: ChatLinkOpener;
-  onOpenFile?: (path: string) => void;
+  onOpenFile?: (path: string, location?: ChatFileLinkLocation) => boolean | void;
   onBindProject?: () => void;
   onOpenVoiceSettings?: () => void;
   onOpenUiPanel?: (target: string, actionId?: string) => boolean | void;
@@ -100,6 +127,7 @@ function SessionChat(props: ChatProps) {
   );
   const activeRun = findActiveRun(snapshot.runs);
   const stopPendingRunId = useRunStopPending(activeRun) ? activeRun?.id : undefined;
+  const gitProjectId = useContext(SessionGitProject);
   const currentRun = activeRun ?? snapshot.runs.at(-1);
   const composerPlan = currentRun?.plan.length ? currentRun : undefined;
   const inputRef = useRef<ComposerEditorHandle>(null);
@@ -134,7 +162,11 @@ function SessionChat(props: ChatProps) {
   const [editing, setEditing] = useState(false);
   const [scrollToBottomRequest, setScrollToBottomRequest] = useState(0);
   const [actionError, setActionError] = useState<
-    'draft.tooLong' | 'draft.quoteLimit' | 'draft.quoteTooLong' | 'draft.selectionTooLong'
+    | 'draft.tooLong'
+    | 'draft.quoteLimit'
+    | 'draft.quoteTooLong'
+    | 'draft.selectionTooLong'
+    | 'link.fileInvalid'
   >();
   const archived = snapshot.session.status === 'archived';
   const draftDisabled = archived || submitting;
@@ -154,7 +186,7 @@ function SessionChat(props: ChatProps) {
     const editor = inputRef.current;
     const input = editor?.element;
     if (!editor || !input || input.closest('[inert]')) return;
-    editor.focus(composerFocus.caretToEnd);
+    editor.focus(composerFocus.restoreSelection ? 'restore' : composerFocus.caretToEnd);
     input.scrollIntoView({ block: 'nearest' });
     if (document.activeElement === input) {
       dispatch(actions.acknowledgeComposerFocus(composerFocus.requestId));
@@ -166,6 +198,8 @@ function SessionChat(props: ChatProps) {
   }, [dispatch, sessionId]);
 
   const directoryAvailable = Boolean(props.sideChatMode) || isDirectoryAvailable(snapshot);
+  const ActiveComposer =
+    snapshot.session.engine && snapshot.session.engine !== 'claude' ? ExternalComposer : Composer;
   const commandsEnabled = Boolean(props.desktopCommands && !props.newSession && !archived);
   const planBlocked = Boolean(
     submitting ||
@@ -208,13 +242,17 @@ function SessionChat(props: ChatProps) {
   );
 
   const openUiFile = useCallback(
-    (path: string) => {
+    (path: string, location?: ChatFileLinkLocation) => {
       if (!onOpenFile) return false;
-      onOpenFile(path);
-      return true;
+      setActionError(undefined);
+      const handled = onOpenFile(path, location);
+      return handled !== false;
     },
     [onOpenFile],
   );
+  const handleInvalidFileLink = useCallback(() => {
+    setActionError('link.fileInvalid');
+  }, []);
 
   const replaceText = useCallback(
     (text: string) => {
@@ -326,10 +364,22 @@ function SessionChat(props: ChatProps) {
 
   return (
     <>
+      {!props.sideChatMode && !props.newSession && currentRun && (
+        <SessionControlSlot name="activity">
+          <Suspense fallback={null}>
+            <SessionExecutionDetails
+              snapshot={snapshot}
+              onTrace={onTrace}
+              gitEnabled={Boolean(gitProjectId && gitProjectId === snapshot.project?.id)}
+            />
+          </Suspense>
+        </SessionControlSlot>
+      )}
       <Conversation
         key={`conversation:${snapshot.session.id}`}
+        focusMessageId={props.focusMessageId}
         snapshot={snapshot}
-        composerPlanRunId={composerPlan?.id}
+        composerPlanRunId={props.sideChatMode ? undefined : composerPlan?.id}
         stopPendingRunId={stopPendingRunId}
         onRetry={onRetry}
         onTrace={onTrace}
@@ -337,6 +387,7 @@ function SessionChat(props: ChatProps) {
         onOpenLink={onOpenLink}
         onSendUiReply={sendUiReply}
         onOpenUiFile={props.onOpenFile ? openUiFile : undefined}
+        onInvalidFileLink={handleInvalidFileLink}
         onOpenUiPanel={props.onOpenUiPanel}
         onCreateTicketDraft={
           props.onCreateTicketDraft ??
@@ -377,47 +428,51 @@ function SessionChat(props: ChatProps) {
           activeRun={findActiveRun(snapshot.runs, { includeQueued: false })}
           archived={archived}
           available={directoryAvailable}
-          allowInsertion={!props.sideChatMode}
+          allowInsertion={!props.sideChatMode && supportsInsertion(snapshot.session.engine)}
         />
       ) : null}
       {!props.sideChatMode ? (
         <TtsMiniPlayerBar onOpenVoiceSettings={props.onOpenVoiceSettings} />
       ) : null}
-      <Composer
-        key={`composer:${snapshot.session.id}`}
-        snapshot={snapshot}
-        sideChatMode={props.sideChatMode}
-        sideChatToggle={props.sideChatToggle}
-        newSession={props.newSession}
-        draft={draft}
-        taskPlanRun={composerPlan}
-        commands={commandsEnabled ? commands : undefined}
-        inputRef={inputRef}
-        editingMessage={editing}
-        draftActionError={actionError ? t(actionError, { count: messageQuoteLimit }) : ''}
-        onRemoveQuote={(id) => {
-          if (draftDisabled) return;
-          onDraftChange((previous) => ({
-            ...previous,
-            messageQuotes: previous.messageQuotes?.filter((item) => item.id !== id),
-          }));
-          setActionError(undefined);
-          focusInput();
-        }}
-        defaultModel={props.defaultModel}
-        nativeExecution={props.nativeExecution}
-        onModelChange={props.onModelChange}
-        onEffortChange={props.onEffortChange}
-        onModeChange={props.onModeChange}
-        getDraft={getDraft}
-        subscribeDraft={props.subscribeDraft}
-        onDraftChange={props.onDraftChange}
-        onSend={handleSend}
-        onStop={props.onStop}
-        stopPendingRunId={stopPendingRunId}
-        modeNotice={props.modeNotice}
-        submitting={submitting}
-      />
+      <Suspense fallback={null}>
+        <ActiveComposer
+          key={`composer:${snapshot.session.id}`}
+          snapshot={snapshot}
+          sideChatMode={props.sideChatMode}
+          sideChatToggle={props.sideChatToggle}
+          newSession={props.newSession}
+          onOpenSession={props.onOpenSession}
+          onOpenCodexSide={props.onOpenCodexSide}
+          codexSideQuestion={props.codexSideQuestion}
+          draft={draft}
+          commands={commandsEnabled ? commands : undefined}
+          inputRef={inputRef}
+          editingMessage={editing}
+          draftActionError={actionError ? t(actionError, { count: messageQuoteLimit }) : ''}
+          onRemoveQuote={(id) => {
+            if (draftDisabled) return;
+            onDraftChange((previous) => ({
+              ...previous,
+              messageQuotes: previous.messageQuotes?.filter((item) => item.id !== id),
+            }));
+            setActionError(undefined);
+            focusInput();
+          }}
+          defaultModel={props.defaultModel}
+          nativeExecution={props.nativeExecution}
+          onModelChange={props.onModelChange}
+          onEffortChange={props.onEffortChange}
+          onModeChange={props.onModeChange}
+          getDraft={getDraft}
+          subscribeDraft={props.subscribeDraft}
+          onDraftChange={props.onDraftChange}
+          onSend={handleSend}
+          onStop={props.onStop}
+          stopPendingRunId={stopPendingRunId}
+          modeNotice={props.modeNotice}
+          submitting={submitting}
+        />
+      </Suspense>
       {rewind ? (
         <RewindMessageDialog
           message={rewind.message}
@@ -445,6 +500,7 @@ function SessionChat(props: ChatProps) {
   );
 }
 
+export { Conversation };
 export { ModelPicker } from './model-picker/model-picker';
 export {
   appendDraftQuote,

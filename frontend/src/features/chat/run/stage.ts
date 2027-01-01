@@ -1,8 +1,9 @@
 /**
  * @file 推导对话运行的展示阶段和本地化工具名称。
- * @implementation 以同一优先级组合停止请求、运行状态、前后台工具、子任务和模型事件。
- * @updated 2026-11-27T16:59:48+08:00
+ * @implementation 优先呈现前台操作，原生协作等待期间展示正在执行的子任务数量，进度事件覆盖旧模型状态。
+ * @updated 2027-01-01T20:36:00+08:00
  */
+import { parseNativeTool } from '@shared/sessions/interop/native-tool';
 import type { getTranslator } from '@/i18n';
 import type { Subagent } from '@shared/run/subagents';
 import type { Run, RunEvent, ToolCall } from '@shared/types';
@@ -79,6 +80,7 @@ const modelEvents = new Set([
   'tool.started',
   'tool.finished',
   'subagent.started',
+  'subagent.progress',
   'subagent.finished',
   'message.delta',
 ]);
@@ -132,7 +134,12 @@ export function deriveRunStage(
       tool.status === 'running' &&
       !tool.subagentId &&
       tool.bashExecution?.phase !== 'background' &&
-      !runningSubagents.has(tool.id),
+      !runningSubagents.has(tool.id) &&
+      !(
+        runningSubagents.size &&
+        (tool.name === 'collabAgentToolCall' || tool.name === 'subAgentActivity') &&
+        parseNativeTool(tool.name, tool.inputSummary)
+      ),
   );
   if (ongoing?.bashExecution?.phase === 'stopping')
     return stage('progress.stoppingBash', t('progress.stoppingBash'));

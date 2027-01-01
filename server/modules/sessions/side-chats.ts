@@ -1,7 +1,7 @@
 /**
  * @file 实现侧聊创建、冻结上下文、模式切换和转正。
- * @implementation 在 SQLite 事务内核对归属与幂等性，首次打开可复用同一父会话的侧聊，否则校验模型路线并冻结上下文。
- * @updated 2026-12-01T01:18:00-06:00
+ * @implementation 在 SQLite 事务内核对归属与幂等性，首次打开可复用同一父会话的侧聊，否则校验模型路线、继承停用记忆选择并冻结上下文。
+ * @updated 2027-01-01T01:04:00+08:00
  */
 import { resolveConsumerRunScope, requireConsumerWorkspace } from '#server/modules/runs/index.js';
 import type { DevelopmentCreate } from '#shared/git/git-workbench.js';
@@ -160,6 +160,7 @@ export function createSideChats({
         projectId: project.id,
         status: 'active',
         title: '侧聊',
+        ...(source.memoryDisabled ? { memoryDisabled: true } : {}),
         sdkSessionId: null,
         createdAt,
         updatedAt: createdAt,

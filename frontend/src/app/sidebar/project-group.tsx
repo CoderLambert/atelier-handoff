@@ -1,7 +1,7 @@
 /**
  * @file 记忆化渲染侧栏单个项目分组及其标题拖拽控制。
- * @implementation 复用 SidebarSessionGroupBody 处理排序、渐进折叠与相对时间透传，收敛为 agy 极简项目标题与空状态层次。
- * @updated 2026-12-02T06:16:00-06:00
+ * @implementation 活跃项目的时间排序增加日期标题，保留项目拖拽、折叠与排序选择。
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { memo, useEffect, useMemo, useState, type DragEvent } from 'react';
 import type { Transition } from 'motion/react';
@@ -191,6 +191,13 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
     group.project?.available && (onNewProject || activeProjectId === group.projectId);
   const canDragProject = !filter;
   const isActiveProject = activeProjectId === group.projectId;
+  const dateSort =
+    isActiveProject &&
+    !filter &&
+    !autoPinActive &&
+    (sessionSort === 'created' || sessionSort === 'updated')
+      ? sessionSort
+      : undefined;
 
   const handleProjectDragStart = (event: DragEvent<HTMLDivElement>) => {
     if (!canDragProject) return;
@@ -272,13 +279,14 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
             className="sidebar-project-toggle"
             aria-expanded={expanded}
             aria-controls={groupDomId}
-
             onClick={() => onToggleProject(group.projectId, expanded)}
             disabled={Boolean(filter)}
           >
             <Chevron aria-hidden="true" />
-            <FolderOpen aria-hidden="true" />
-            <span className="truncate">{projectTitle}</span>
+            {isActiveProject ? null : <FolderOpen aria-hidden="true" />}
+            <span className="truncate">
+              {isActiveProject ? t('sidebar.recentSessions') : projectTitle}
+            </span>
             {group.sessionCount > 0 ? (
               <span className="sidebar-project-count">
                 {numberFormat.format(group.sessionCount)}
@@ -286,14 +294,13 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
             ) : null}
           </button>
         </AppTooltip>
-        {canCreate ? (
+        {canCreate && !isActiveProject ? (
           <AppTooltip content={t('sidebar.newProjectSession', { title: projectTitle })} side="top">
             <Button
               size="icon-sm"
               variant="ghost"
               className="sidebar-project-new"
               aria-label={t('sidebar.newProjectSession', { title: projectTitle })}
-
               onClick={() => (onNewProject ? onNewProject(group.projectId) : onNew())}
             >
               <Plus aria-hidden="true" />
@@ -306,6 +313,8 @@ export const SidebarProjectGroup = memo(function SidebarProjectGroup({
         groupDomId={groupDomId}
         title={projectTitle}
         expanded={expanded}
+        flat={isActiveProject}
+        dateSort={dateSort}
         visibleNodes={visibleNodes}
         visibleRootIds={visibleRootIds}
         hiddenCount={hiddenCount}

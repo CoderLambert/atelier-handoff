@@ -1,7 +1,7 @@
 /**
  * @file 为 Tier 2 受信宿主扩展提供类型安全的原生 Atelier UI 原语适配器集合。
- * @implementation 将宿主共享的 DiffBlock、CodeViewer、CodeEditor、SchemaViewer、FilePreview、Button、Badge、Input、Switch 包装为满足 AtelierHostUiPrimitives 契约的冻结对象，避免双重类型断言并保持 shared 层零 React 依赖。
- * @updated 2026-12-30T08:22:00-08:00
+ * @implementation 将宿主共享的 DiffBlock、CodeViewer、CodeEditor、SchemaViewer、FilePreview、Button、Badge、Input、Switch 包装为满足 AtelierHostUiPrimitives 契约的冻结对象，透传按钮选中状态并保持 shared 层零 React 依赖。
+ * @updated 2027-01-01T01:40:00+08:00
  */
 import {
   Fragment,
@@ -126,6 +126,7 @@ function HostPluginButton({
   className,
   title,
   'aria-label': ariaLabel,
+  'aria-pressed': ariaPressed,
   onClick,
   children,
 }: AtelierHostButtonProps) {
@@ -137,6 +138,7 @@ function HostPluginButton({
       disabled={disabled}
       className={className}
       aria-label={ariaLabel}
+      aria-pressed={ariaPressed}
       onClick={onClick ? (event) => onClick(event) : undefined}
     >
       {children as ReactNode}

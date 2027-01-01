@@ -1,15 +1,12 @@
 /**
  * @file 实现面向 Agent 的共享终端受控输入驱动器。
- * @implementation 支持 DECCKM (SS3/CSI) 方向键自动切换、F1..F12 与修饰方向键、单字符与 Ctrl/Alt 组合键、key.repeat 重复限额、text 逐字符敲键（delayMs）、防逃逸 Bracketed Paste、透传等待条件与三段式敏感密码提示阻断。
- * @updated 2026-12-25T12:45:00+08:00
+ * @implementation 校验按键及文本预算，编码方向键和粘贴，逐字、重复键及追加回车均通过同一写前守卫，保留等待与死循环保护。
+ * @updated 2027-01-01T02:43:47+08:00
  */
 import { createHash } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import {
-  isBusyInterruptAction,
-  isTerminalBusyForInput,
-  TERMINAL_BUSY_HINT,
   TERMINAL_LOOP_GUARD_HINT,
   type TerminalInputAction,
   type TerminalInputKey,
@@ -18,6 +15,7 @@ import {
   type TerminalModesSnapshot,
 } from '#shared/terminal/agent.js';
 import { isTerminalRunning, type TerminalInstance } from '../terminal-instance.js';
+import { isBusy, stoppedInput, writeToProcess } from './write-guard.js';
 import { buildPatternsMatcher, captureTerminalSnapshot, computeScreenHash } from './observer.js';
 
 export const MAX_TERMINAL_INPUT_ACTIONS = 20;
@@ -290,48 +288,6 @@ function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-async function writeToProcess(
-  entry: TerminalInstance,
-  payload: string,
-  options: TerminalInputOptions,
-  executedActions: number,
-): Promise<TerminalInputResult | null> {
-  if (!isTerminalRunning(entry.record, entry.observedExit) || !entry.process) {
-    const snap = await captureTerminalSnapshot(entry, {
-      view: options.view,
-      maxLines: options.maxLines,
-      settleMs: 0,
-      signal: options.signal,
-    });
-    return {
-      ...snap,
-      reason: 'exited',
-      executedActions,
-      blockedByPasswordPrompt: false,
-    };
-  }
-  try {
-    entry.process.write(payload);
-    return null;
-  } catch {
-    if (!isTerminalRunning(entry.record, entry.observedExit)) {
-      const snap = await captureTerminalSnapshot(entry, {
-        view: options.view,
-        maxLines: options.maxLines,
-        settleMs: 0,
-        signal: options.signal,
-      });
-      return {
-        ...snap,
-        reason: 'exited',
-        executedActions,
-        blockedByPasswordPrompt: false,
-      };
-    }
-    throw new AppError('TERMINAL_NOT_RUNNING', '终端写入失败或进程已关闭。', 409);
-  }
-}
-
 async function writeTrailingEnterIfNeeded(
   entry: TerminalInstance,
   options: TerminalInputOptions,
@@ -360,33 +316,8 @@ export async function sendTerminalInput(
     throw new AppError('TERMINAL_NOT_RUNNING', '终端未处于运行状态，无法写入输入。', 409);
   }
 
-  if (!options.allowWhileBusy && !options.actions.every(isBusyInterruptAction)) {
-    const busyState = await entry.enqueue(() => {
-      const osc = entry.screen?.oscState();
-      return {
-        commandPhase: osc?.phase ?? ('unknown' as const),
-        bufferType: entry.screen?.bufferType() ?? ('normal' as const),
-        awaitingPasswordPrompt: entry.screen?.isAwaitingPasswordPrompt() ?? false,
-        awaitingInputPrompt: entry.screen?.isAwaitingInputPrompt() ?? false,
-      };
-    });
-    if (isTerminalBusyForInput(busyState)) {
-      const snap = await captureTerminalSnapshot(entry, {
-        view: options.view,
-        maxLines: options.maxLines,
-        settleMs: 0,
-        signal,
-      });
-      return {
-        ...snap,
-        reason: 'busy',
-        executedActions: 0,
-        blockedByPasswordPrompt: false,
-        blockedByBusyCommand: true,
-        busyHint: TERMINAL_BUSY_HINT,
-      };
-    }
-  }
+  if (await entry.enqueue(() => isBusy(entry, options)))
+    return stoppedInput(entry, options, 0, 'busy');
 
   const isWaitOnly = options.actions.every((action) => action.type === 'wait');
   const isLoopGuardExempt = options.actions.every(isLoopGuardExemptAction);
@@ -433,38 +364,13 @@ export async function sendTerminalInput(
     if (!action) continue;
     signal?.throwIfAborted();
 
-    if (!isTerminalRunning(entry.record, entry.observedExit) || !entry.process) {
-      const snap = await captureTerminalSnapshot(entry, {
-        view: options.view,
-        maxLines: options.maxLines,
-        settleMs: 0,
-        signal,
-      });
-      return {
-        ...snap,
-        reason: 'exited',
-        executedActions,
-        blockedByPasswordPrompt: false,
-      };
-    }
-
+    if (!isTerminalRunning(entry.record, entry.observedExit) || !entry.process)
+      return stoppedInput(entry, options, executedActions, 'exited');
     const awaitingPassword = await entry.enqueue(
       () => entry.screen?.isAwaitingPasswordPrompt() ?? false,
     );
-    if (awaitingPassword && !isEscapeInterruptAction(action)) {
-      const snap = await captureTerminalSnapshot(entry, {
-        view: options.view,
-        maxLines: options.maxLines,
-        settleMs: 0,
-        signal,
-      });
-      return {
-        ...snap,
-        reason: 'awaiting_password',
-        executedActions,
-        blockedByPasswordPrompt: true,
-      };
-    }
+    if (awaitingPassword && (options.verifyWrite || !isEscapeInterruptAction(action)))
+      return stoppedInput(entry, options, executedActions, 'awaiting_password');
 
     if (action.type === 'wait') {
       await abortableDelay(action.ms, signal);

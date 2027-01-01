@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { access, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -468,9 +468,22 @@ test(
     const repoRoot = process.cwd();
     await withTempDir(async (root) => {
       const model = 'fixture-real-repo';
-      const gateway = await startLoopbackGateway((body, stage, res) => {
-        const allText = JSON.stringify(body.messages);
-        const lastMessage = JSON.stringify(body.messages.at(-1));
+      const expandPersistedOutputs = async (text: string): Promise<string> => {
+        const chunks = [text];
+        for (const match of text.matchAll(/Full output saved to:\s*([^\s\\"'`]+)/gu)) {
+          const savedPath = match[1];
+          if (!savedPath) continue;
+          try {
+            chunks.push(await readFile(savedPath, 'utf8'));
+          } catch {
+            // Keep inline text if the spill file is unavailable.
+          }
+        }
+        return chunks.join('\n');
+      };
+      const gateway = await startLoopbackGateway(async (body, stage, res) => {
+        const allText = await expandPersistedOutputs(JSON.stringify(body.messages));
+        const lastMessage = await expandPersistedOutputs(JSON.stringify(body.messages.at(-1)));
         if (stage === 1) {
           assert.ok(
             allText.includes('.claude/rules/repo-structure.md'),

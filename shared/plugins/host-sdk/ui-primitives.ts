@@ -1,8 +1,9 @@
 /**
  * @file 定义宿主暴露给插件的共享 UI 原语、代码编辑器与文件查看器注册契约。
- * @implementation 描述 DiffBlock、CodeViewer、CodeEditor、SchemaViewer、FilePreview、LogStreamViewer 及基础控件的 Props 契约。
- * @updated 2026-12-30T08:22:00-08:00
+ * @implementation 描述 DiffBlock、CodeViewer、CodeEditor、SchemaViewer、FilePreview、LogStreamViewer 及可选宿主规则顾问的 Props 契约。
+ * @updated 2027-01-01T16:56:40+08:00
  */
+import type { RuleReviewProps } from '#shared/memory/rule-review.js';
 import type { AstFixStep } from '#shared/code-actions/ast-fix.js';
 import type { LspDiagnostic, LspLocation, LspRange, LspTextEdit } from '#shared/lsp/index.js';
 
@@ -166,6 +167,7 @@ export interface AtelierHostButtonProps {
   readonly className?: string;
   readonly title?: string;
   readonly 'aria-label'?: string;
+  readonly 'aria-pressed'?: boolean;
   readonly onClick?: (event: unknown) => void;
   readonly children?: unknown;
 }
@@ -289,6 +291,13 @@ export interface AtelierFileViewerRenderProps {
   readonly mimeType?: string;
   readonly sizeBytes?: number;
   readonly content?: string;
+  /** For editableText viewers only. Replaces the current draft if its base still matches. */
+  readonly replaceDraft?: (expected: string, next: string) => boolean;
+  readonly base64Content?: string;
+  readonly replaceBinaryDraft?: (expectedBase64: string, nextBase64: string) => boolean;
+  readonly registerFlush?: (flush: () => Promise<boolean>) => () => void;
+  readonly markDirty?: () => void;
+  readonly save?: () => Promise<boolean>;
   readonly onReload?: () => void;
 }
 
@@ -296,12 +305,17 @@ export interface AtelierFileViewerRegistration {
   readonly id: string;
   readonly label: string;
   readonly extensions?: readonly string[];
+  /** Open matched text files in this editor by default, subject to user preference. */
+  readonly editableText?: true;
+  readonly binary?: 'readonly' | 'editable';
   readonly priority?: number;
   readonly match?: (filePath: string) => boolean;
   readonly render: (props: AtelierFileViewerRenderProps) => unknown;
 }
 
 export interface AtelierRegisteredFileViewer {
+  readonly editableText?: true;
+  readonly binary?: 'readonly' | 'editable';
   readonly id: string;
   readonly pluginId: string;
   readonly label: string;
@@ -364,6 +378,7 @@ export interface AtelierHostLogStreamViewerProps {
 }
 
 export interface AtelierHostUiPrimitives {
+  readonly RuleReview?: (props: RuleReviewProps) => unknown;
   readonly DiffBlock: (props: AtelierHostDiffBlockProps) => unknown;
   readonly CodeViewer: (props: AtelierHostCodeViewerProps) => unknown;
   readonly CodeEditor: (props: AtelierHostCodeEditorProps) => unknown;

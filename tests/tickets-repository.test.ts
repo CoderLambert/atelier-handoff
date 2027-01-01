@@ -1,8 +1,9 @@
 /**
  * @file 验证 v29 项目工单迁移、仓储读写与 /tickets 位置白名单。
  * @implementation 覆盖工单序号分配、阶段与会话引用持久化、待介入计数及 v29 迁移幂等重放。
- * @updated 2026-12-07T06:56:00-06:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
+import { removeTranscriptSchema } from './fixtures/legacy-workbench-database.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -109,6 +110,7 @@ test('v29 migration creates ticket tables, persists ticket/stages/sessionRefs, a
       assert.equal(detail.sessionRefs.length, 1);
 
       // Idempotent replay check
+      removeTranscriptSchema(store.db);
       store.db.exec('PRAGMA user_version = 28');
     } finally {
       store.close();

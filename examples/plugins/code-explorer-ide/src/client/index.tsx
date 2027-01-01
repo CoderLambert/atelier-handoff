@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 插件入口：接入宿主工作台 ide-sidebar / ide-main / ide-bottom-panel / status-bar 槽位并编排运行时。
  * @implementation 组合 diagnostics/editor-groups/ai-touched/workspace-panels 四个隔离运行时，并注册宿主槽位、表面、命令与全局快捷键。
- * @updated 2026-12-29T22:27:00-08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import type {
   AtelierHostSDK,
@@ -86,7 +86,12 @@ export function activate(sdk: AtelierHostSDK): void {
       });
     },
     prefetchFileContent(filePath: string, projectId?: string | null) {
-      if (!filePath || classifyEditorFile(filePath).isMedia) return;
+      if (
+        !filePath ||
+        classifyEditorFile(filePath).isMedia ||
+        sdk.ui.getFileViewers?.(filePath).some((v) => v.binary)
+      )
+        return;
       sdk.workbench?.files?.prefetchContent?.({ path: filePath, projectId });
     },
     openDiffSurface(filePath?: string) {

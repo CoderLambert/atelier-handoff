@@ -1,0 +1,15 @@
+session-height chat 1280 640 {"height":528,"top":44,"bottom":68,"width":992,"overflow":0}
+session-height chat 1280 720 {"height":608,"top":44,"bottom":68,"width":992,"overflow":0}
+session-height chat 1366 768 {"height":656,"top":44,"bottom":68,"width":1078,"overflow":0}
+session-height chat 1440 900 {"height":731,"top":52,"bottom":117.5,"width":1152,"overflow":0}
+session-height chat 1920 1080 {"height":908,"top":52,"bottom":120,"width":1632,"overflow":0}
+session-height git 1280 640 {"height":528,"top":44,"bottom":68,"width":584,"overflow":0}
+session-height git 1280 720 {"height":608,"top":44,"bottom":68,"width":584,"overflow":0}
+session-height git 1366 768 {"height":656,"top":44,"bottom":68,"width":670,"overflow":0}
+session-height git 1440 900 {"height":731,"top":52,"bottom":117.5,"width":744,"overflow":0}
+session-height git 1920 1080 {"height":908,"top":52,"bottom":120,"width":984,"overflow":0}
+session-height execution 1280 640 {"height":528,"width":672,"overflow":0}
+session-height execution 1280 720 {"height":608,"width":672,"overflow":0}
+session-height execution 1366 768 {"height":656,"width":755,"overflow":0}
+session-height execution 1440 900 {"height":731,"width":806,"overflow":0}
+session-height execution 1920 1080 {"height":908,"width":1272,"overflow":0}

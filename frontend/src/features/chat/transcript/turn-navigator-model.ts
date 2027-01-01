@@ -1,7 +1,7 @@
 /**
  * @file 构建长会话提问目录与上下轮次跳转索引的纯逻辑。
  * @implementation 从会话消息列表提取用户提问摘要，提供上一条/下一条索引计算与展示文案格式化。
- * @updated 2026-12-09T12:05:00+08:00
+ * @updated 2027-01-01T12:00:00+08:00
  */
 import type { Message } from '@shared/types';
 
@@ -27,7 +27,9 @@ function summarizePromptText(text: string): string {
   return `${normalized.slice(0, PREVIEW_MAX_LENGTH - 1)}…`;
 }
 
-export function buildTurnOutlineItems(messages: readonly Message[]): TurnOutlineItem[] {
+export function buildTurnOutlineItems(
+  messages: readonly Pick<Message, 'id' | 'role' | 'text' | 'createdAt'>[],
+): TurnOutlineItem[] {
   const items: TurnOutlineItem[] = [];
   for (const message of messages) {
     if (message.role !== 'user') continue;

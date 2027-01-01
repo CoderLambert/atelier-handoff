@@ -1,15 +1,17 @@
 /**
  * @file 注册面向 Agent 的受控交互式终端输入 MCP 工具（terminal_input）。
- * @implementation 实施编辑/命令模式门禁、审批前密码与正则校验、审批后 TOCTOU 复检、前景忙碌守卫与死循环保护。
- * @updated 2026-12-26T07:52:00-06:00
+ * @implementation 沿用 Claude 的审批路径，外部引擎要求主代理先观察、由宿主审批、逐次核验输入与附着代次。
+ * @updated 2027-01-01T02:43:47+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import {
+  type TerminalInputAction,
   isBusyInterruptAction,
   isTerminalBusyForInput,
   TERMINAL_BUSY_HINT,
 } from '#shared/terminal/agent.js';
+import type { TerminalAccess } from './access.js';
 import type { TerminalToolService, ToolRegistration } from '../types.js';
 import {
   MAX_INPUT_ACTIONS,
@@ -29,7 +31,15 @@ import {
   sanitizeTerminalText,
 } from './validation.js';
 
+const externalBusyHint = '目标终端正忙，请等待当前命令结束或请用户接管。';
+
+function isInterrupt(action: TerminalInputAction) {
+  if (action.type === 'key') return /^(?:Ctrl\+[cdz\\]|Escape)$/i.test(action.key);
+  return action.type !== 'wait' && /[\x03\x04\x1a-\x1c]/.test(action.value);
+}
+
 export interface TerminalInputToolContext {
+  readonly access: TerminalAccess;
   readonly host: TerminalToolHost;
   readonly terminals: TerminalToolService;
   readonly sessionId: string;
@@ -49,7 +59,9 @@ export function registerTerminalInputTool(ctx: TerminalInputToolContext): void {
         terminalId: z
           .uuid()
           .optional()
-          .describe('Target terminal ID. Optional when the session has exactly one open terminal.'),
+          .describe(
+            'Target terminal ID. External callers must specify the exact ID observed with terminal_snapshot.',
+          ),
         actions: z
           .array(terminalInputActionSchema)
           .min(1)
@@ -129,7 +141,7 @@ export function registerTerminalInputTool(ctx: TerminalInputToolContext): void {
           .optional()
           .describe('Short human-readable explanation shown on the approval card when required.'),
       },
-      async (args, toolCallId) => {
+      async (args, toolCallId, _prompt, context) => {
         assertTerminalPluginEnabled();
         const assertEditMode = () => {
           const current = host.getCurrentRun ? host.getCurrentRun() : run;
@@ -139,6 +151,8 @@ export function registerTerminalInputTool(ctx: TerminalInputToolContext): void {
         };
         assertEditMode();
 
+        if (context && (!args.terminalId || context.actor.kind !== 'main' || !host.verifyDispatch))
+          throw new AppError('FORBIDDEN', '外部输入需要已确认的主代理和明确的终端 ID。', 403);
         const toolCall = host.getTool?.(toolCallId);
         if (toolCall?.subagentId) {
           throw new AppError('FORBIDDEN', '子代理禁止向人工终端写入输入。', 403);
@@ -153,14 +167,16 @@ export function registerTerminalInputTool(ctx: TerminalInputToolContext): void {
           throw new AppError('TERMINAL_NOT_RUNNING', '终端未处于运行状态，无法写入输入。', 409);
         }
 
-        // Stage 1: Pre-approval password prompt check (only pure interrupt batches bypass).
-        if (target.awaitingPasswordPrompt && !args.actions.every(isEscapeInterrupt)) {
+        const pin = context && ctx.access.pin(target, context, true);
+        // Only the existing Claude path accepts escape interrupts at password prompts.
+        if (target.awaitingPasswordPrompt && (context || !args.actions.every(isEscapeInterrupt))) {
           const snap = await terminals.snapshot(sessionId, target.terminalId, {
             view: args.view,
             maxLines: args.maxLines,
             settleMs: 0,
             signal,
           });
+          pin?.finish(snap.terminalId);
           const { text, charTruncated } = sanitizeTerminalText(snap.text);
           return {
             ...snap,
@@ -172,7 +188,7 @@ export function registerTerminalInputTool(ctx: TerminalInputToolContext): void {
           };
         }
 
-        if (!host.native && !host.approve) {
+        if ((context || !host.native) && !host.approve) {
           throw new AppError('FORBIDDEN', '当前运行环境缺少审批通道，禁止向终端写入输入。', 403);
         }
 
@@ -188,6 +204,7 @@ export function registerTerminalInputTool(ctx: TerminalInputToolContext): void {
             settleMs: 0,
             signal,
           });
+          pin?.finish(snap.terminalId);
           const { text, charTruncated } = sanitizeTerminalText(snap.text);
           return {
             ...snap,
@@ -197,21 +214,43 @@ export function registerTerminalInputTool(ctx: TerminalInputToolContext): void {
             executedActions: 0,
             blockedByPasswordPrompt: false,
             blockedByBusyCommand: true,
-            busyHint: TERMINAL_BUSY_HINT,
+            busyHint: context ? externalBusyHint : TERMINAL_BUSY_HINT,
           };
         }
 
-        // Local approval gate: non-native runs require explicit user approval.
-        if (!host.native && host.approve) {
-          await host.approve(
+        // The external engine's native approval cannot authorize Atelier's PTY.
+        if ((context || !host.native) && host.approve) {
+          const approval = await host.approve(
             {
               toolCallId,
               kind: 'command',
-              command: formatActionsPreview(target, args.actions),
+              command: context
+                ? JSON.stringify({
+                    terminalId: target.terminalId,
+                    title: target.title ?? target.shellName,
+                    cwd: target.liveCwd ?? target.initialCwd,
+                    allowWhileBusy: args.allowWhileBusy,
+                    actions: args.actions,
+                  })
+                : formatActionsPreview(target, args.actions),
+              ...(context && args.actions.some(isInterrupt) && { requireManual: true }),
               reason: args.reason ?? '向共享终端发送交互输入',
             },
             signal,
           );
+          if (
+            context &&
+            !z
+              .object({
+                status: z.literal('allowed'),
+                toolCallId: z.literal(toolCallId),
+                sessionId: z.literal(sessionId),
+                runId: z.literal(context.runId),
+                subagentId: z.undefined().optional(),
+              })
+              .safeParse(approval).success
+          )
+            throw new AppError('FORBIDDEN', '终端输入缺少有效的审批回执。', 403);
         }
 
         // Stage 2: Post-approval TOCTOU re-checks (approval may have waited up to 120s).
@@ -221,7 +260,10 @@ export function registerTerminalInputTool(ctx: TerminalInputToolContext): void {
         assertTerminalPluginEnabled();
         assertEditMode();
 
+        signal.throwIfAborted();
+        pin?.check();
         const result = await terminals.sendInput(sessionId, target.terminalId, {
+          verifyWrite: pin?.verifyWrite,
           actions: args.actions,
           allowWhileBusy: args.allowWhileBusy,
           settleMs: args.settleMs,
@@ -235,14 +277,23 @@ export function registerTerminalInputTool(ctx: TerminalInputToolContext): void {
           maxLines: args.maxLines,
           signal,
         });
+        pin?.finish(result.terminalId);
         const { text, charTruncated } = sanitizeTerminalText(result.text);
         return {
           ...result,
+          ...(context && result.blockedByBusyCommand && { busyHint: externalBusyHint }),
           truncated: result.truncated || charTruncated,
           text,
         };
       },
       { annotations: WRITE_TERMINAL_ANNOTATIONS },
+      {
+        source: { sourceKind: 'builtin', ownerId: 'atelier.terminal', localName: 'terminal_input' },
+        access: 'approval',
+        revision: '1',
+        publicDescription:
+          'Read terminal_snapshot first, then send approved input to that exact attached terminalId. Never retry a refusal via another terminal or shell. Stop on busy or password prompts. For a shell command use a text action with appendEnter=true and a wait condition.',
+      },
     ),
   );
 }

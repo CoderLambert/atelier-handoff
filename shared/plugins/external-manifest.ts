@@ -1,9 +1,10 @@
 /**
  * @file 定义外部独立安装插件包（atelier-plugin.json）、已安装记录及通用 PluginStorage 接口的共享校验契约。
- * @implementation 锁定外部插件命名空间（禁止抢占 atelier.* 官方前缀）、Tier 1/Tier 2 信任级别与权限隔离校验、声明式工具及存储键值边界。
- * @updated 2026-12-29T05:55:00-08:00
+ * @implementation Validates sandbox and trusted-host manifests, including reserved Orca editor contributions.
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { z } from 'zod';
+import { orcaEditorKindSchema, orcaThemeSchema } from './orca-conversion.js';
 import {
   activityBarGroups,
   externalPluginPermissions,
@@ -70,6 +71,7 @@ export const RESERVED_WORKER_TOOL_PARAM_NAMES: ReadonlySet<string> = new Set([
 export const BUILTIN_SLASH_COMMAND_NAMES: ReadonlySet<string> = new Set(['plan', 'compact']);
 
 export const externalWorkerToolSchema = z.strictObject({
+  mcpOnly: z.literal(true).optional(),
   name: z
     .string()
     .regex(/^[a-z][a-z0-9_]{2,63}$/u, 'Tool name must match /^[a-z][a-z0-9_]{2,63}$/.'),
@@ -232,6 +234,8 @@ export const externalPluginManifestSchema = z
             scope: z.enum(['workspace', 'session']).default('workspace'),
           })
           .optional(),
+        orcaEditor: orcaEditorKindSchema.optional(),
+        orcaThemes: z.array(orcaThemeSchema).min(1).max(32).optional(),
         storageTools: z.array(externalStorageToolSchema).max(16).optional(),
         workerTools: z.array(externalWorkerToolSchema).max(16).optional(),
         surfaces: z.array(externalSurfaceSchema).max(16).optional(),
@@ -357,6 +361,7 @@ export type ExternalPluginManifestFile = z.infer<typeof externalPluginManifestSc
 export const externalPluginSourceSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('github'),
+    orca: z.literal(true).optional(),
     owner: z.string().min(1).max(120),
     repo: z.string().min(1).max(120),
     ref: z.string().min(1).max(256),
@@ -370,6 +375,13 @@ export const externalPluginSourceSchema = z.discriminatedUnion('kind', [
 ]);
 
 export type ExternalPluginSource = z.infer<typeof externalPluginSourceSchema>;
+
+export function githubPluginVersionKey(
+  source: Extract<ExternalPluginSource, { kind: 'github' }>,
+  digest: string,
+): string {
+  return source.orca ? 'orca-' + source.commitSha + '-' + digest.slice(0, 16) : source.commitSha;
+}
 
 export const installedExternalPluginSchema = z.strictObject({
   id: externalPluginIdSchema,

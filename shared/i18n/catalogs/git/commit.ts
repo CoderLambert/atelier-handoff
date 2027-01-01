@@ -1,9 +1,26 @@
 /**
  * @file 定义 Git 提交与差异视图双语词条。
- * @implementation 维护 commit 与 diff 词条。
- * @updated 2026-12-29T00:54:00-08:00
+ * @implementation 提供提交、文件差异、提交引用、图片预览失败与容量提示的中英文词条。
+ * @updated 2027-01-01T00:51:21+08:00
  */
 export const gitCommit = {
+  'commit.askDescription': [
+    '将所选提交的摘要引用到当前项目的会话草稿',
+    'Quote the selected commit summary in the current project draft',
+  ],
+  'commit.quote': [
+    '提交 {{oid}} · {{project}}\n{{subject}}\n{{files}} 个文件 · +{{added}} −{{removed}}',
+    'Commit {{oid}} · {{project}}\n{{subject}}\nFiles changed: {{files}} · +{{added}} −{{removed}}',
+  ],
+  'commit.quoteUnavailable': [
+    '请先打开或新建此仓库的可编辑会话，再询问提交。',
+    'Open or start an editable conversation for this repository first.',
+  ],
+  'commit.quoteTooLong': [
+    '草稿和提交摘要超出长度限制，请先缩短草稿。',
+    'Shorten the draft before adding this commit summary.',
+  ],
+  'commit.quoteDuplicate': ['此提交已在草稿中。', 'This commit is already in the draft.'],
   'commit.ai': ['AI 提交', 'AI commit'],
   'commit.aiTooltip': [
     '快速提交改动，留空可由 AI 后台自动生成提交信息',
@@ -96,6 +113,19 @@ export const gitCommit = {
   'diff.choose': ['选择文件查看差异。', 'Select a file to see its diff.'],
   'diff.file': ['{{path}} 的差异', 'Diff for {{path}}'],
   'diff.commit': ['提交 {{oid}} 的差异', 'Diff for commit {{oid}}'],
+  'diff.imageSize': ['{{size}} 字节', '{{size}} bytes'],
+  'diff.imageBytes': [
+    '图片大小为 {{actual}} 字节，预览上限为 {{limit}} MiB。',
+    'Image size is {{actual}} bytes. The preview limit is {{limit}} MiB.',
+  ],
+  'diff.imagePixels': [
+    '图片共有 {{actual}} 像素，预览上限为 {{limit}} 像素。',
+    'The image has {{actual}} pixels. The preview limit is {{limit}} pixels.',
+  ],
+  'diff.imageInvalid': [
+    '图片内容无效或格式与扩展名不符。',
+    'The image is invalid or its format does not match the extension.',
+  ],
   'diff.binary': ['二进制文件已变动。', 'Binary file changed.'],
   'diff.preview': ['差异预览', 'Diff preview'],
   'diff.change': ['变动', 'Change'],

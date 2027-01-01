@@ -1,7 +1,7 @@
 /**
  * @file 渲染单行提交图 SVG 拓扑单元格（节点圆点、透传竖线与平滑分支/合并贝塞尔曲线）。
- * @implementation 仅使用语义 CSS 变量着色并标记 aria-hidden="true"，限制最大可见泳道宽度并使用 overflow-hidden 防止挤压提交标题。
- * @updated 2026-12-30T04:22:00-08:00
+ * @implementation 通过 36px 视口与提交行对齐，统一语义色、曲线中心与上下边缘坐标。
+ * @updated 2027-01-01T00:53:00+08:00
  */
 import { memo } from 'react';
 import type { CommitGraphRowLayout } from './commit-graph-layout';
@@ -30,7 +30,7 @@ export interface CommitGraphCellProps {
 export const CommitGraphCell = memo(function CommitGraphCell({
   row,
   maxLanes,
-  height = 44,
+  height = 36,
   laneWidth = 13,
 }: CommitGraphCellProps) {
   const effectiveLanes = Math.min(MAX_VISIBLE_GRAPH_LANES, Math.max(1, maxLanes));
@@ -45,7 +45,7 @@ export const CommitGraphCell = memo(function CommitGraphCell({
       width={width}
       height={height}
       viewBox={`0 0 ${width} ${height}`}
-      className="shrink-0 overflow-hidden"
+      className="git-commit-graph"
       aria-hidden="true"
     >
       {row.passThroughLanes.map((lane) => {

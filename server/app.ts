@@ -1,8 +1,9 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
- * @implementation 委托 core-services 装配核心依赖，透传本机自动化令牌，协调请求、连接和关停。开发重启前检查写请求、活动终端和运行，并预留关停状态。
- * @updated 2026-12-28T11:32:00-08:00
+ * @implementation 透传启动迁移进度回调。将唯一消息启动器交给已配对的协作服务，关停时同步撤销运行和引擎连接。
+ * @updated 2027-01-01T13:14:00+08:00
  */
+import { bindRunMemory } from '#server/modules/memory/index.js';
 import { randomBytes } from 'node:crypto';
 import { createPluginWsUpgradeRoute } from './http/plugins/ws-transport.js';
 import { createProjectRoutes } from './http/projects/routes.js';
@@ -40,10 +41,11 @@ export async function createApp(options: CreateAppOptions) {
   const nativeExecution = !!options.nativeExecution && desktopPaired && platformCaps.os !== 'other';
   let shuttingDown = false;
   const isShuttingDown = () => shuttingDown;
-  const store = new Store(options.data);
+  const store = await Store.openRuntime(options.data, options.onMigration);
   store.recover();
   let scheduler: { wake(): void } | undefined;
   const {
+    interop,
     plugins,
     lsp,
     messageQueue,
@@ -76,6 +78,9 @@ export async function createApp(options: CreateAppOptions) {
     isShuttingDown,
     getScheduler: () => scheduler,
   });
+  const memory = bindRunMemory(store, gateway, (run) => worktrees.verifyRun(run));
+  runner.learning = memory.learning;
+  runner.experience = memory.experience;
   const csrfToken = randomBytes(32).toString('hex');
   const { createRun, queue, queueScheduler, readQueue } = createMessageRuntime({
     store,
@@ -164,6 +169,8 @@ export async function createApp(options: CreateAppOptions) {
       automationToken: options.automationToken,
       isShuttingDown,
       routes: buildRuntimeRoutes({
+        interop: interop.sessions(lifecycle, createRun),
+        memory,
         store,
         projects,
         projectRoute: projectRoutes.route,
@@ -226,6 +233,7 @@ export async function createApp(options: CreateAppOptions) {
     stopListening,
     drainConnections,
     onBeforeClose: () => {
+      memory.close();
       projectRoutes.cancelPicker();
       commitAnalyses.close();
       queueScheduler.detachRunnerEvents();
@@ -237,6 +245,7 @@ export async function createApp(options: CreateAppOptions) {
       channels?.close(),
       deletion.close(),
       runner.shutdown(),
+      interop.close(),
       gateway.dispose(),
       queueScheduler.waitForDrain(),
       scheduleScheduler.stop(),

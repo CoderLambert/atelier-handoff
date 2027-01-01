@@ -1,7 +1,7 @@
 /**
  * @file 展示对话场景专属的项目与会话二级抽屉。
- * @implementation 移除与全局 ActivityRail 重复的一级导航和折叠态图标轨，仅聚焦 48px 抽屉顶栏（新建会话/搜索/收起）、列表筛选顶栏、置顶与多模式会话树及底部添加项目入口。
- * @updated 2026-12-28T12:40:00-08:00
+ * @implementation 将项目选择与视图控制放入单行标题区，新建和搜索位于列表上方，置顶和其他分组共享会话树动作。
+ * @updated 2027-01-01T02:14:35+08:00
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type Project, type RunStatus, type Session } from '@shared/types';
@@ -24,7 +24,7 @@ import { SidebarSessionList } from './session-list';
 import type { SessionAction } from './session-menu';
 import type { ActiveSessionDrag } from './session-row';
 import { SidebarToolbar } from './toolbar';
-import { SidebarListHeader } from './view-menu';
+import { SidebarViewMenu } from './view-menu';
 import { LazyPluginSlotHost } from '../plugins';
 import { actions, useAppDispatch, useWorkspace, type View } from '../store';
 import './sidebar.css';
@@ -218,13 +218,35 @@ export function Sidebar({
     [],
   );
 
-  const handlePinSession = useCallback((_groupId: string, sessionId: string) => {
-    pinSidebarSession(sessionId);
-  }, []);
+  const restoreMovedSessionFocus = useCallback(
+    (sessionId: string) => {
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
+        menuBoundary
+          ?.querySelector<HTMLButtonElement>(
+            `[data-session-node="${CSS.escape(sessionId)}"] > .history-node-row > .history-item`,
+          )
+          ?.focus();
+      });
+    },
+    [menuBoundary],
+  );
 
-  const handleUnpinSession = useCallback((_groupId: string, sessionId: string) => {
-    unpinSidebarSession(sessionId);
-  }, []);
+  const handlePinSession = useCallback(
+    (_groupId: string, sessionId: string) => {
+      pinSidebarSession(sessionId);
+      restoreMovedSessionFocus(sessionId);
+    },
+    [restoreMovedSessionFocus],
+  );
+
+  const handleUnpinSession = useCallback(
+    (_groupId: string, sessionId: string) => {
+      unpinSidebarSession(sessionId);
+      restoreMovedSessionFocus(sessionId);
+    },
+    [restoreMovedSessionFocus],
+  );
 
   const handleMoveSession = useCallback(
     (
@@ -253,17 +275,20 @@ export function Sidebar({
         search={search}
         searchInput={searchInput}
         searchTrigger={searchTrigger}
+        projectName={project?.name}
+        viewControl={
+          <SidebarViewMenu
+            prefs={prefs}
+            hasUnseenOutcomes={hasUnseenOutcomes}
+            onMarkAllRead={handleMarkAllRead}
+          />
+        }
         onSearchChange={setSearch}
         onOpenSearch={() => setSearchOpen(true)}
         onCloseSearch={closeSearch}
         onNew={onNew}
+        onProjects={onProjects}
         onToggleCollapsed={onToggleCollapsed}
-      />
-      <SidebarListHeader
-        prefs={prefs}
-        hasUnseenOutcomes={hasUnseenOutcomes}
-        onMarkAllRead={handleMarkAllRead}
-        onAddProject={onProjects}
       />
       <SidebarSessionList
         prefs={prefs}

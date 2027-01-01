@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 主编辑区视图分发组件。
  * @implementation 根据当前激活查看器类型在媒体/Markdown 预览、自定义查看器、错误态与 Monaco CodeEditor/CodeViewer 之间切换。
- * @updated 2026-12-30T08:25:00-08:00
+ * @updated 2027-01-01T03:11:25+08:00
  */
 import {
   useCallback,
@@ -32,6 +32,7 @@ import {
   type EditorViewerOption,
 } from '../media-preview-utils';
 import { basename, PLUGIN_ID, type CodeExplorerActions } from '../types';
+import { EditableTextViewer } from './EditableTextViewer';
 import { EditorMediaPreview } from './EditorMediaPreview';
 import { buildPastedImageTarget } from './markdown-image-paste';
 import {
@@ -291,20 +292,55 @@ export function EditorMainContent({
   }
 
   if (isCustomViewerActive && activeViewer?.customViewer) {
+    const viewer = activeViewer.customViewer;
+    const file = {
+      filePath,
+      fileName: basename(filePath),
+      projectId,
+      rawUrl: rawMediaUrl,
+      mimeType: fileMeta.mimeType,
+      sizeBytes: fileSize,
+      onReload: () => setReloadNonce((n) => n + 1),
+    };
+    if (viewer.editableText) {
+      if (error)
+        return (
+          <div className="ce-error-box" role="alert">
+            {error}
+          </div>
+        );
+      if (!isLoaded || streaming || statPending)
+        return <div role="status">{t('editor.loadingDocument')}</div>;
+      const writable =
+        projectId && !isReadOnlyFile && !filePath.startsWith('@external/') && !fileMeta.isMedia;
+      return (
+        <div className="ce-custom-viewer-shell">
+          <EditableTextViewer
+            key={JSON.stringify([projectId, filePath, viewer.pluginId, viewer.id, reloadNonce])}
+            viewer={viewer}
+            file={{ ...file, content }}
+            write={
+              writable
+                ? (next) => {
+                    const tabs = editorTabsRef.current;
+                    if (
+                      sdk.context.getActiveProjectId() !== projectId ||
+                      tabs.state.activePath !== filePath ||
+                      activeFilePathRef.current !== filePath
+                    )
+                      return false;
+                    tabs.updateDraft(filePath, next);
+                    return true;
+                  }
+                : undefined
+            }
+          />
+        </div>
+      );
+    }
     return (
       <div className="ce-custom-viewer-shell">
-        {
-          activeViewer.customViewer.render({
-            filePath,
-            fileName: basename(filePath),
-            projectId: projectId ?? null,
-            rawUrl: rawMediaUrl,
-            mimeType: fileMeta.mimeType,
-            sizeBytes: fileSize,
-            content: fileMeta.isMedia ? undefined : content,
-            onReload: () => setReloadNonce((n) => n + 1),
-          }) as ReactNode
-        }
+        {viewer.render({ ...file, content: fileMeta.isMedia ? undefined : content }) as ReactNode}
       </div>
     );
   }

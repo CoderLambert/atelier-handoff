@@ -1,0 +1,246 @@
+Linux x64 / Node v26.13.1 / 2027-01-01 / IA20
+Source SHA-256 at verification
+d6082d8068f8e3003b0e9525712b009a4b08811d885199315b394b861c485800 tests/interop/faults/crash.ts
+a36e6876878ebbef862252ffb27b7b52e2ca09cd2928125f41d5a855f1c67ab2 tests/interop/faults/unresponsive.ts
+4a8dc87c3ec6b770c3f4c87958aff54e67a1a8358cb044d0609f99238a26bc04 tests/interop/resilience.test.ts
+61c4caf38ff436c9e3a987f0f53aede8f363f20935cf7b026131a0efe58805ee server/db/repositories/interop/delegation.ts
+
+=== First regression on ab549b7d / exit 1 ===
+✖ SIGKILL closes unclaimed work, fences uncertain effects and preserves completed receipts across restarts (672.097914ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1274.377554
+
+✖ failing tests:
+
+test at tests/interop/resilience.test.ts:1:629
+✖ SIGKILL closes unclaimed work, fences uncertain effects and preserves completed receipts across restarts (672.097914ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+    {
+      accepted: 'uncertain',
+      completed: 'completed',
+  +   queued: 'queued',
+  -   queued: 'cancelled',
+      running: 'uncertain'
+    }
+
+      at TestContext.<anonymous> (<workspace>/tests/interop/resilience.test.ts:36:14)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { running: 'uncertain', accepted: 'uncertain', completed: 'completed', queued: 'queued' },
+    expected: { queued: 'cancelled', accepted: 'uncertain', running: 'uncertain', completed: 'completed' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+=== Initial post-fix regression including binding and collaboration / exit 0 ===
+✔ v39 backup restores legacy sessions, interrupted migration rolls back, release ships SQL (48.40857ms)
+✔ only a current scoped generation may own a native thread, even across connections (47.78474ms)
+✔ runtime opening a v39 database preserves a private restorable snapshot exactly once (32.52004ms)
+✔ delegation and inbox claims are atomic, scoped and replay-safe across connections (69.140836ms)
+✔ stale actors, forged parents, project drift and ineligible sessions cannot deliver (35.000091ms)
+✔ runtime recovery never redispatches accepted or running effects, terminal states remain stable (701.122602ms)
+✔ credentials, oversized messages and corrupt envelope ownership fail closed without echo (41.91595ms)
+✔ Claude only binds the native thread already persisted by its own SDK session (28.116988ms)
+✔ an expired running delegation can be cancelled but cannot accept a late completion (31.680523ms)
+✔ atomic delegation uses one external generation, returns explicit replies and preserves the desktop draft (371.348556ms)
+✔ which sessions can be disclosed and which allocations survive independent approval (130.191389ms)
+✔ cross-worktree file references, changed bindings and unrelated artifacts are rejected (67.763032ms)
+✔ legacy Claude preserves native identity and cannot take a different session thread or a stale generation (114.297034ms)
+✔ real user queue has priority and drains only user input, without claiming the busy target (55.69185ms)
+✔ a queued directory lease delays dispatch, refuses to wait under the lease and never replays a cancelled task (694.935175ms)
+✔ the child cannot delegate, wait on its parent, spoof replies or stop unrelated runs (141.677317ms)
+✔ interrupted active tasks retain explicit evidence after recovery and never enter the ordinary queue (124.589577ms)
+✔ a public task ID cannot make an ordinary run cancellable by another session (122.374231ms)
+✔ approved content and sender identity are checked again while opening the receiver (584.514322ms)
+✔ the run budget is counted across completed and failed work and deadlines stop only their owner (786.36383ms)
+✔ Codex delegates to legacy Claude, explicit artifact reply reaches only the owner, late generations are fenced (176.076475ms)
+✔ an ordinary user turn cannot retarget approved work while a lease is held (643.249737ms)
+✔ SIGKILL closes unclaimed work, fences uncertain effects and preserves completed receipts across restarts (727.547211ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6678.834615
+
+=== Final task-card tests / exit 0 ===
+✔ SIGKILL closes unclaimed work, fences uncertain effects and preserves completed receipts across restarts (1003.946928ms)
+✔ identical terminal text cannot transfer approval across ambiguous items, Enter flags, targets or threads (3.56602ms)
+✔ a persisted approval cannot be transferred to another session, package, grant or permission mode (189.937928ms)
+✔ a changed argument cannot reuse an approval and a disconnected write cannot overwrite the next run (31.457661ms)
+✔ a v39 snapshot restores an unbound Claude session, with two SDK turns and a restart against loopback (398.470836ms)
+(node:<pid>) ExperimentalWarning: FFI is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ per-engine shutdown rejects incompatible versions and reaps silent processes that ignore SIGTERM (3739.797625ms)
+✔ encodeTerminalKey switches CSI/SS3 by applicationCursorKeysMode and encodePastePayload strips escape markers (2.115144ms)
+✔ TerminalManager.sendInput respects DECCKM, bracketedPasteMode, running state, password guard, and Ctrl+C escape (282.872766ms)
+✔ registerTerminalTools gates terminal_input on edit/command/main-agent, local !native approval, pre-approval password block, and post-approval TOCTOU (5.322977ms)
+✔ sendInput halts mid-batch on password prompt after Enter, handles mid-batch exit, and aborts wait cleanly (227.657519ms)
+✔ review hardening: full key table, pre-approval 16KB cap, head+tail preview, fail-closed approve, process.write throw, and 6KB input summary (59.109391ms)
+✔ key supports single printable chars, full Ctrl/Alt chords, and text.delayMs types char-by-char with password & budget guards (234.543737ms)
+✔ Phase 2.5: F1..F12, Ctrl/Alt arrows, Alt+Backspace, key.repeat caps/preview, wait passthrough, pre-approval regex validation, and native-harness routing guidance (401.755495ms)
+✔ text.appendEnter atomically sends text + Enter and renders + Enter in approval preview (763.189967ms)
+✔ terminal_input busy guard blocks accidental input while foreground command is executing, while allowing interrupts, allowWhileBusy, TUI, and input prompts (455.069359ms)
+✔ loop guard blocks the 3rd identical no-op input on an unchanged screen while resetting on screen change or different action (1603.922542ms)
+✔ review hardening: Ctrl+\ encoding/busy pass-through, loop guard interrupt exemption & normalized fingerprint, post-approval TOCTOU busy block, and >6KB summary metadata (1161.684686ms)
+✔ Batch 1 & Batch 3: workerTool access defaults to approval, propagates through runtime manifest, and all 8 official plugins match ADR classification (35.28216ms)
+✔ readonly mode: prunes write/approval tools at registration, narrows mixed storageTools enum & description, and enforces runtime 403 fallback (140.15815ms)
+✔ approval, auto_edits, and trusted tiers integrate with PermissionService: deny blocks side effects, allow/automatic execute with audit records (175.805491ms)
+✔ TOCTOU re-checks, 64 KiB arg cap, and toolSignal cancellation protect storageTools and workerTools (206.971005ms)
+✔ agentHooks.beforeToolCall deny blocks immediately, allow never bypasses host.approve, and subagents exclude external plugin MCP tools (72.178528ms)
+✔ Phase 2B-1: readOnlyHint propagates only to pure-read storageTools and access=read workerTools, and oversized outputs are bounded to 64 KiB (130.295831ms)
+✔ Phase 2B-1: official agent-guard tools.listAudit enforces limit cap (<=30) and redacts secrets in targetPreview (138.070587ms)
+✔ Phase 2B-1: official task-runner tools.listTasks returns counts and filters by source (165.168356ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7121.134088
+
+=== Supplemental regression / exit 0 ===
+(node:<pid>) ExperimentalWarning: FFI is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ ACP probe filters version, unsafe permissions, missing CLI, auth and timeout (314.056443ms)
+✔ ACP only restores a listed session in the bound workspace and never falls back (942.393732ms)
+✔ ACP ignores replay, rejects unknown requests and never selects always or a revoked grant (237.695745ms)
+✔ ACP waits for cancellation acknowledgement and distinguishes process failure (3228.859938ms)
+✔ cross-owner calls cannot select a handler by an ambiguous bare name (58.128243ms)
+✔ legacy duplicates stay quarantined even if readonly mode filters the write handler (6.913943ms)
+✔ run scope, proposal, compact, side discussion and retry retain the original tool bounds (33.915845ms)
+✔ catalog and Claude project all audited plugin names with identical read policy and nested schema (11.00258ms)
+✔ approval cannot dispatch a changed storage package and read calls honor live worker revocation (4.976079ms)
+✔ LSP, terminal and workbench handlers share the run context and cancellation (231.848522ms)
+✔ reserved names, secondary alias collisions and unsupported shapes never publish the wrong handler (5.428854ms)
+✔ discovery preserves wire names and excludes the private schema metadata of a mounted tool (14.325739ms)
+✔ early notifications bind only to the acknowledged turn, late frames cannot overwrite completion (39.865187ms)
+✔ thread warnings survive before the native start response without exposing secrets (27.121674ms)
+✔ unrepresentable commands and permission changes are declined even if the caller allows every prompt (44.267113ms)
+✔ native approvals are single-use, scoped and distinguish MCP requests (33.422088ms)
+✔ file approvals identify the actual affected paths (35.097051ms)
+✔ process group cleanup includes children that already detached their pipes (45.302854ms)
+✔ requires an explicit profile to avoid resolving the host account (1.403463ms)
+✔ resumption follows opaque backwards and next cursors without replaying messages (25.330208ms)
+✔ repeated page cursor fails closed (25.955803ms)
+✔ steer targets the active native turn, interrupt waits for the terminal status (25.690319ms)
+✔ disconnect cannot report success and always reaps the process (26.48899ms)
+✔ broken cannot report success and always reaps the process (29.502243ms)
+✔ overflow cannot report success and always reaps the process (37.580107ms)
+✔ no-ack cannot report success and always reaps the process (525.626879ms)
+✔ initialization rejects old (24.614712ms)
+✔ initialization rejects auth (23.431096ms)
+✔ initialization rejects unsafe (26.854319ms)
+✔ initialization rejects silent (507.330756ms)
+✔ initialization rejects missing (5.915763ms)
+﹣ Codex 0.180.0 with loopback Responses: resume, native refusal, MCP startup and interrupt (0.141219ms) # SKIP
+✔ replayed Claude hooks cannot mint a second usable ticket for the same call (1.175975ms)
+✔ strict transport prevents forged context, unknown keys and oversized plugin input (42.863575ms)
+✔ concurrent replays share one permission, one effect and one terminal record (41.670133ms)
+✔ post-approval rechecks pin actor, run, scope, revision, source, target and live grants (264.227115ms)
+✔ denial, expiry, explicit cancellation and disconnect discard late approvals (163.071865ms)
+✔ disconnect after an unconfirmed write never replays or overwrites the uncertain outcome (26.086402ms)
+✔ an unresponsive reader times out and cannot finish a second time (33.470677ms)
+✔ redact before persisting or paging and honor UTF-8 budgets (27.169ms)
+✔ unknown actors and read-only runs cannot invoke write handlers (44.851044ms)
+✔ a full replay ledger rejects new calls without eviction or opening unavailable pages (31.779735ms)
+✔ revocation while a write is in flight suppresses its content and marks it uncertain (25.846571ms)
+[tool-dispatch] terminal receipt unavailable
+✔ failure to save a completed write never reports a safe denial or permits a retry (25.002263ms)
+✔ approval and tool history omit credentials while the approved handler receives its input (25.095767ms)
+✔ a rejected request cannot be replayed after permissions broaden (22.200338ms)
+✔ worker RPC and heartbeat timeouts classify reads and unconfirmed writes separately (95.65589ms)
+✔ persisted refusal or cancellation supersedes a late success and never grants paging (54.497455ms)
+✔ new packages reject cross-kind and same-kind duplicates while stored records remain readable (4.802429ms)
+✔ new packages reject host-owned names without banning ordinary similarly named tools (0.938594ms)
+✔ legacy storage and worker collision identifies both declaration paths, without rewriting the manifest (0.227945ms)
+✔ analyzing eight tools across two plugins reports four ambiguous names regardless of installation order (0.260111ms)
+✔ reserved names keep the host identity and hide ungranted plugin details (0.192159ms)
+✔ only previously registered project reads survive live package and permission checks (12.602029ms)
+✔ desktop pairing, absolute paths and a dedicated profile are required to mount ACP (3.924803ms)
+✔ each audited declaration retains its owner, read policy, permission filters and exposure (659.922179ms)
+✔ missing, non-callable, duplicate and substituted handlers fail even at constant totals (58.047191ms)
+✔ same-package collisions are quarantined and independent owners have stable qualified names (33.251069ms)
+✔ external and unknown engines require their own trusted factory before Claude setup (38.908576ms)
+✔ legacy Claude fork and Codex run together with opposite decisions on the same project (291.357541ms)
+✔ stop cancels approvals and ignores late text, reopen resumes only the same thread with a changed model (119.253525ms)
+✔ foreign frames, duplicates and late completion cannot override an interrupted stream (28.363ms)
+✔ unsupported Claude-specific operations fail before starting the engine (22.885071ms)
+✔ steering rechecks queue ownership after validation and rejects a receipt after stop (35.091922ms)
+✔ an unrecognized native request is denied without a manual or automatic grant (77.769203ms)
+✔ a periodic trace failure interrupts the run and releases the driver (108.145981ms)
+✔ external input needs an observed ready attachment and a proven main actor (92.294296ms)
+✔ approval cannot cross reconnect, human input, revocation or session and run changes (64.301161ms)
+✔ password prompts, busy commands and mid-batch takeover protect the process (154.774056ms)
+✔ password cues during approval and delayed input stop subsequent bytes (158.625405ms)
+✔ snapshot and wait discard stale attachments and redact credentials before matching (161.384408ms)
+✔ real PTYs run only the approved arithmetic command and survive cancellation of a wait (96.404035ms)
+ℹ tests 72
+ℹ suites 0
+ℹ pass 71
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 8799.06171
+
+=== Oxfmt / exit 0 ===
+Checking formatting...
+
+All matched files use the correct format.
+Finished in 1ms on 4 files using 20 threads.
+
+=== Oxlint / exit 0 ===
+
+=== Source headers / exit 0 ===
+
+> atelier-workbench@0.2.0 check:headers
+> tsx scripts/checks/file-headers.mts --files tests/interop/faults/crash.ts tests/interop/faults/unresponsive.ts tests/interop/resilience.test.ts server/db/repositories/interop/delegation.ts
+
+File maintenance headers verified: 4 changed sources.
+
+=== Strict TypeScript with the repository tsconfig and the three new test sources / exit 0 ===
+
+=== Architecture / exit 0 ===
+
+> atelier-workbench@0.2.0 check:architecture
+> tsx scripts/checks/architecture.mts --self-test && tsx scripts/checks/import-boundaries.mts --self-test && tsx scripts/checks/architecture.mts
+
+Architecture self-test passed.
+Import boundaries self-test passed.
+[line-limit soft warnings: 16 files (threshold 550; scripts/checks 800)]
+  - frontend/src/app/session/chat.tsx: 595 lines (soft ratchet ceiling 596; consider splitting by responsibility)
+  - frontend/src/components/preview/pro-archive-preview.tsx: 559 lines (soft ratchet ceiling 560; consider splitting by responsibility)
+  - frontend/src/features/branch-orchestration/branch-wave/wave-task-list-section.tsx: 575 lines (soft ratchet ceiling 576; consider splitting by responsibility)
+  - frontend/src/features/extensions/public-import.tsx: 571 lines (soft ratchet ceiling 571; consider splitting by responsibility)
+  - frontend/src/features/inspector/channel-settings.tsx: 552 lines (soft ratchet ceiling 552; consider splitting by responsibility)
+  - frontend/src/features/inspector/settings/web-search-card.tsx: 571 lines (soft ratchet ceiling 571; consider splitting by responsibility)
+  - server/db/repositories/schedules.ts: 596 lines (soft ratchet ceiling 596; consider splitting by responsibility)
+  - server/infra/agent/harness-progress.ts: 565 lines (soft ratchet ceiling 565; consider splitting by responsibility)
+  - server/infra/archives/archive-tar.ts: 567 lines (soft ratchet ceiling 567; consider splitting by responsibility)
+  - server/infra/attachments/artifacts.ts: 565 lines (soft ratchet ceiling 565; consider splitting by responsibility)
+  - server/modules/ast-rules/search.ts: 587 lines (soft ratchet ceiling 587; consider splitting by responsibility)
+  - server/modules/editor-extensions/tarball-installer.ts: 576 lines (soft ratchet ceiling 576; consider splitting by responsibility)
+  - server/modules/git/git-reader.ts: 580 lines (soft ratchet ceiling 582; consider splitting by responsibility)
+  - server/modules/plugins/external/installer-service.ts: 566 lines (soft ratchet ceiling 572; consider splitting by responsibility)
+  - server/modules/providers/discovery.ts: 592 lines (soft ratchet ceiling 592; consider splitting by responsibility)
+  - server/modules/tickets/service.ts: 568 lines (soft ratchet ceiling 568; consider splitting by responsibility)
+Checked 12 rule files, agent tool reachability, workbench action & plugin registries, source and import boundaries, and database access sites.
+
+=== Local runtime probe / exit 0 ===
+linux x64 v26.13.1 node:ffi.dlopen available; peerReader opened and closed
+(node:<pid>) ExperimentalWarning: FFI is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)

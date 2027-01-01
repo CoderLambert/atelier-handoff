@@ -1,7 +1,7 @@
 /**
  * @file 在会话消息、子任务和执行轨迹中展示工具调用详情。
- * @implementation 展示命令、参数、回执及内联 Read 图片，为可控的原生 Bash 提供转后台和停止操作，通过回调打开完整输出。
- * @updated 2026-12-29T22:40:00-08:00
+ * @implementation 折叠时间线隐藏输入，展开按需展示原生 Shell、差异、图片和 Bash 控件。
+ * @updated 2027-01-01T20:20:25+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useId, useRef, useState } from 'react';
@@ -11,6 +11,7 @@ import { ChevronRight, PanelBottom, Square } from 'lucide-react';
 import { useControlBash } from '@/use-query/runs/use-control-bash';
 import { StatusBadge, errorMessage, formatDate, formatDuration } from '../shared';
 import { tokenizeShell } from '../shell-highlight';
+import { CodexDiff } from './codex-diff';
 import { ToolOutputImage } from './output-image';
 import {
   formatWebSearchBadge,
@@ -22,6 +23,8 @@ import {
   toolOutputView,
 } from './detail-format';
 import { AppTooltip } from '@components/ui/tooltip';
+import { transcriptToolBinding } from '@/use-query/sessions/transcript-receipt';
+import { ScopedToolDetailBody } from './transcript-tool-detail';
 
 export { toolCallSummary } from './detail-format';
 
@@ -37,11 +40,14 @@ function BashActions({ tool }: { tool: ToolCall }) {
   const control = useControlBash(tool);
   const stopRef = useRef<HTMLButtonElement>(null);
   const execution = tool.bashExecution;
-  const disabled = control.isPending || !execution?.controllable || !!tool.endedAt;
+  const summary = transcriptToolBinding(tool)?.entry;
+  const phase = summary?.bashPhase ?? execution?.phase;
+  const controllable = summary?.bashControllable ?? execution?.controllable;
+  const disabled = control.isPending || !controllable || !!tool.endedAt;
   return (
     <div className="tool-detail__section">
       <div className="flex flex-wrap items-center gap-2">
-        {execution?.phase === 'foreground' ? (
+        {phase === 'foreground' ? (
           <Button
             type="button"
             variant="ghost"
@@ -159,7 +165,27 @@ function ToolText({
 }
 
 /** Expanded content for execution events that already own a disclosure. */
-export function ToolDetailBody({
+export function ToolDetailBody(props: ToolDetailProps) {
+  const binding = transcriptToolBinding(props.tool);
+  if (!binding) return <LegacyToolDetailBody {...props} />;
+  if (!binding.entry.hasDetails) return null;
+  return (
+    <ScopedToolDetailBody
+      key={`${binding.scope.generation}:${binding.epoch}:${binding.entry.revision}`}
+      binding={binding}
+      tool={props.tool}
+      variant={props.variant}
+      onOutput={props.onOutput}
+      actions={
+        binding.entry.bashControllable || binding.entry.bashPhase === 'stopping' ? (
+          <BashActions tool={props.tool} />
+        ) : undefined
+      }
+    />
+  );
+}
+
+function LegacyToolDetailBody({
   tool,
   automaticallyApproved,
   onOutput,
@@ -253,7 +279,7 @@ export function ToolDetailBody({
             })}
           </p>
         ) : null}
-        {input.isCommand ? (
+        {input.isCommand && !input.codex ? (
           <dl aria-label={t('tool.executionResult')} className="tool-detail__result">
             <div>
               <dt>{t('tool.exitCode')}</dt>
@@ -281,16 +307,25 @@ export function ToolDetailBody({
         {output.image ? <ToolOutputImage key={tool.id} toolId={tool.id} /> : null}
         {output.sections
           .filter((section) => section.label !== t('tool.otherFields') && section.text.length > 0)
-          .map((section) => (
-            <ToolText
-              key={section.label}
-              label={section.label}
-              text={section.text}
-              preview
-              excerptLabel={excerptLabel}
-              showLabel
-            />
-          ))}
+          .map((section) => {
+            const text = (
+              <ToolText
+                key={section.label}
+                label={section.label}
+                text={section.text}
+                preview
+                excerptLabel={excerptLabel}
+                showLabel
+              />
+            );
+            return input.codex && tool.name === 'fileChange' && !output.truncated ? (
+              <CodexDiff key={section.label} text={section.text}>
+                {text}
+              </CodexDiff>
+            ) : (
+              text
+            );
+          })}
         {output.sections.some((section) => section.label === t('tool.otherFields')) ? (
           <details className="tool-detail__raw">
             <summary data-preserve-scroll>{t('tool.rawReceipt')}</summary>
@@ -338,14 +373,28 @@ export function ToolDetail({
   const input = toolInputView(tool);
   const output = toolOutputView(tool);
   const status = toolDisplayStatus(tool, output);
+  const binding = transcriptToolBinding(tool);
+  const target = binding && !input.codex ? binding.entry.label : input.target;
+  const exitCode = binding ? binding.entry.exitCode : output.exitCode;
+  const [showBody, setShowBody] = useState(false);
   const description = variant === 'compact' ? input.explanation : undefined;
   const failedExitCode =
-    status === 'failed' && typeof output.exitCode === 'number' && output.exitCode !== 0
-      ? output.exitCode
-      : undefined;
+    status === 'failed' && typeof exitCode === 'number' && exitCode !== 0 ? exitCode : undefined;
   return (
-    <details className="tool-detail" data-tool-id={tool.id} data-variant={variant}>
-      <summary className="tool-detail__summary" data-preserve-scroll>
+    <details
+      className="tool-detail"
+      data-tool-id={tool.id}
+      data-variant={variant}
+      onToggle={(event) => {
+        if (binding || event.currentTarget.open) setShowBody(event.currentTarget.open);
+      }}
+    >
+      {/* Mount in the activation event. Native toggle is deferred and also covers programmatic opens. */}
+      <summary
+        className="tool-detail__summary"
+        data-preserve-scroll
+        onClick={binding ? undefined : () => setShowBody(true)}
+      >
         <ChevronRight aria-hidden="true" className="tool-detail__chevron" />
         <span className="tool-detail__identity">
           <span className="tool-detail__heading">
@@ -365,10 +414,10 @@ export function ToolDetail({
               </AppTooltip>
             ) : null}
           </span>
-          {input.target ? (
-            <AppTooltip content={input.target}>
+          {target ? (
+            <AppTooltip content={target}>
               <span className="tool-detail__target" data-command={input.isCommand || undefined}>
-                {input.isCommand ? <HighlightedShell text={input.target} /> : input.target}
+                {input.isCommand && !binding ? <HighlightedShell text={target} /> : target}
               </span>
             </AppTooltip>
           ) : null}
@@ -385,12 +434,14 @@ export function ToolDetail({
           ) : null}
         </span>
       </summary>
-      <ToolDetailBody
-        tool={tool}
-        automaticallyApproved={false}
-        onOutput={onOutput}
-        variant={variant}
-      />
+      {showBody ? (
+        <ToolDetailBody
+          tool={tool}
+          automaticallyApproved={false}
+          onOutput={onOutput}
+          variant={variant}
+        />
+      ) : null}
     </details>
   );
 }

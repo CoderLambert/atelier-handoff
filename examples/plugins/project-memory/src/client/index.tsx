@@ -1,13 +1,12 @@
 /**
- * Project Memory — Tier 2 Trusted Host UI Bundle (Plan B: TypeScript + React 19 JSX)
- *
- * Provides:
- * - composer-toolbar slot (`memory-indicator`): compact active memory pill + auto-inject toggle
- * - sidebar-section slot (`memory-quick-list`): pinned memories quick list (up to 6) + quick Add
- * - memory-studio surface: full management studio with search, category tabs, inline Add/Edit,
- *   Pin/Unpin, Delete, Auto-Inject toggle, and Markdown export to `docs/PROJECT_MEMORY.md`.
+ * @file 注册 Project Memory 工具栏、侧栏、工作台和命令。
+ * @implementation 按项目绑定快照和偏好建议，工具栏与侧栏区分置顶快捷入口与自动召回策略。
+ * @updated 2027-01-01T00:32:00+08:00
  */
-import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
+import { useMemo, type ComponentType } from 'react';
+import { createMemoryStore } from './memory-store';
+import { useSuggestionCopy } from './suggestion-copy';
+import { useRecallCopy } from './recall-copy';
 import type {
   AtelierHostBadgeProps,
   AtelierHostButtonProps,
@@ -24,9 +23,7 @@ import { CategoryBadge, MemoryStudioSurface } from './MemoryStudioSurface';
 import {
   PLUGIN_ID,
   type HostUiComponents,
-  type MemoryItem,
-  type MemoryListResponse,
-  type MemoryState,
+  type SuggestionAction,
   type MemoryUpsertPayload,
 } from './types';
 import baseStylesText from './styles.css';
@@ -68,83 +65,24 @@ export function activate(sdk: AtelierHostSDK): () => void {
     Textarea: sdk.ui.components.Textarea as ComponentType<AtelierHostTextareaProps>,
   };
 
-  /* ── Shared Reactive Store (synchronized across slots, surface & worker events) ── */
-  type StoreListener = (key: string, next: MemoryState) => void;
-  const listeners = new Set<StoreListener>();
-  const stateByProject = new Map<string, MemoryState>();
+  const store = createMemoryStore(sdk.worker);
+  const { useProjectMemory } = store;
+  const refreshMemories = (projectId: string | null) => store.project(projectId).refresh();
+  const saveMemory = (projectId: string | null, payload: MemoryUpsertPayload) =>
+    store.project(projectId).write('memory.upsert', payload);
+  const deleteMemory = (projectId: string | null, id: string) =>
+    store.project(projectId).write('memory.delete', { id });
 
-  function getProjectKey(projectId: string | null): string {
-    return projectId || '__global__';
-  }
-
-  function getSnapshot(projectId: string | null): MemoryState {
-    const key = getProjectKey(projectId);
-    return (
-      stateByProject.get(key) || {
-        autoInject: true,
-        items: [],
-        pinnedCount: 0,
-        storageMode: 'fs',
-        loading: true,
-        error: '',
-      }
-    );
-  }
-
-  function setSnapshot(projectId: string | null, next: MemoryState): void {
-    const key = getProjectKey(projectId);
-    stateByProject.set(key, next);
-    for (const fn of listeners) fn(key, next);
-  }
-
-  function snapshotFromResponse(
-    res: MemoryListResponse | undefined,
-    fallbackItems: readonly MemoryItem[] = [],
-    autoInjectDefault = true,
-  ): MemoryState {
-    const items = Array.isArray(res?.items) ? res.items : fallbackItems;
-    return {
-      autoInject: res?.autoInject !== undefined ? Boolean(res.autoInject) : autoInjectDefault,
-      items,
-      pinnedCount:
-        typeof res?.pinnedCount === 'number'
-          ? res.pinnedCount
-          : items.filter((item) => item.pinned).length,
-      storageMode: res?.storageMode === 'memory' ? 'memory' : 'fs',
-      loading: false,
-      error: '',
-    };
-  }
-
-  async function refreshMemories(projectId: string | null): Promise<void> {
-    const prev = getSnapshot(projectId);
-    try {
-      const res = await sdk.worker.call<MemoryListResponse>(
-        'memory.list',
-        {},
-        projectId ? { projectId } : undefined,
-      );
-      setSnapshot(projectId, snapshotFromResponse(res));
-    } catch (err) {
-      setSnapshot(projectId, {
-        ...prev,
-        loading: false,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
+  async function resolveSuggestion(projectId: string, action: SuggestionAction, id: string) {
+    if (!projectId.trim()) return;
+    const project = store.project(projectId);
+    if (project.getSnapshot().suggestion?.id !== id) return;
+    await project.write(action, { id });
   }
 
   async function toggleAutoInject(projectId: string | null, nextValue: boolean): Promise<void> {
     try {
-      const res = await sdk.worker.call<MemoryListResponse>(
-        'memory.setAutoInject',
-        { enabled: nextValue },
-        projectId ? { projectId } : undefined,
-      );
-      setSnapshot(
-        projectId,
-        snapshotFromResponse(res, getSnapshot(projectId).items, Boolean(res?.autoInject)),
-      );
+      await store.project(projectId).write('memory.setAutoInject', { enabled: nextValue });
       sdk.ui.toast({
         message: nextValue
           ? 'Project Memory auto-inject enabled'
@@ -161,68 +99,6 @@ export function activate(sdk: AtelierHostSDK): () => void {
     }
   }
 
-  async function saveMemory(
-    projectId: string | null,
-    payload: MemoryUpsertPayload,
-  ): Promise<MemoryListResponse> {
-    const res = await sdk.worker.call<MemoryListResponse>(
-      'memory.upsert',
-      payload,
-      projectId ? { projectId } : undefined,
-    );
-    setSnapshot(projectId, snapshotFromResponse(res));
-    return res;
-  }
-
-  async function deleteMemory(projectId: string | null, id: string): Promise<MemoryListResponse> {
-    const res = await sdk.worker.call<MemoryListResponse>(
-      'memory.delete',
-      { id },
-      projectId ? { projectId } : undefined,
-    );
-    setSnapshot(projectId, snapshotFromResponse(res));
-    return res;
-  }
-
-  function useProjectMemory(projectId: string | null): MemoryState {
-    const key = getProjectKey(projectId);
-    const [state, setState] = useState<MemoryState>(() => getSnapshot(projectId));
-
-    useEffect(() => {
-      let alive = true;
-      setState(getSnapshot(projectId));
-      const onChange: StoreListener = (changedKey, nextState) => {
-        if (alive && changedKey === key) setState(nextState);
-      };
-      listeners.add(onChange);
-      void refreshMemories(projectId);
-
-      let unsubEvent: (() => void) | null = null;
-      void sdk.worker
-        .onEvent(
-          (evt) => {
-            if (evt?.event === 'memory.updated') {
-              void refreshMemories(projectId);
-            }
-          },
-          projectId ? { projectId } : undefined,
-        )
-        .then((fn) => {
-          if (alive) unsubEvent = fn;
-          else fn?.();
-        })
-        .catch(() => undefined);
-
-      return () => {
-        alive = false;
-        listeners.delete(onChange);
-        unsubEvent?.();
-      };
-    }, [projectId, key]);
-
-    return state;
-  }
-
   const openStudio = (params: Readonly<Record<string, unknown>> = {}) => {
     sdk.ui.openSurface({
       surfaceId: 'memory-studio',
@@ -235,45 +111,50 @@ export function activate(sdk: AtelierHostSDK): () => void {
   /* ── 1. Composer Toolbar Slot (`memory-indicator`) ── */
   function ComposerMemoryIndicator({ projectId }: PluginSlotRenderProps) {
     const state = useProjectMemory(projectId);
+    const copy = useSuggestionCopy();
     const enabled = state.autoInject;
     const pinnedCount = state.pinnedCount;
+    if (!projectId?.trim()) return null;
 
     return (
-      <HostTooltip
-        content={
-          enabled
-            ? `${pinnedCount} pinned project memor${pinnedCount === 1 ? 'y' : 'ies'} auto-injected into prompts`
-            : 'Project Memory auto-inject is paused (click toggle to enable)'
-        }
-      >
-        <div className="pm-pill-group" data-enabled={enabled ? 'true' : 'false'}>
-          <button type="button" className="pm-pill-main" onClick={() => openStudio()}>
+      <div className="pm-pill-group" data-enabled={enabled ? 'true' : 'false'}>
+        <HostTooltip
+          content={state.suggestion ? copy.hint : enabled ? copy.active(pinnedCount) : copy.paused}
+        >
+          <button
+            type="button"
+            className="pm-pill-main"
+            onClick={() => openStudio(state.suggestion ? { review: true } : {})}
+          >
             <Brain
               size={12}
               className={enabled ? 'pm-icon-active' : 'pm-icon-muted'}
               aria-hidden="true"
             />
-            <span>Memory: {pinnedCount}</span>
+            <span>
+              {copy.memory}: {pinnedCount}
+            </span>
+            {state.suggestion && <strong>{copy.review}</strong>}
           </button>
-          <HostTooltip content={enabled ? 'Disable auto-inject' : 'Enable auto-inject'}>
-            <button
-              type="button"
-              className="pm-pill-toggle"
-              aria-label={enabled ? 'Disable auto-inject' : 'Enable auto-inject'}
-              onClick={(e) => {
-                e.stopPropagation();
-                void toggleAutoInject(projectId, !enabled);
-              }}
-            >
-              <Power
-                size={11}
-                className={enabled ? 'pm-icon-active' : 'pm-icon-muted'}
-                aria-hidden="true"
-              />
-            </button>
-          </HostTooltip>
-        </div>
-      </HostTooltip>
+        </HostTooltip>
+        <HostTooltip content={enabled ? copy.disable : copy.enable}>
+          <button
+            type="button"
+            className="pm-pill-toggle"
+            aria-label={enabled ? copy.disable : copy.enable}
+            onClick={(e) => {
+              e.stopPropagation();
+              void toggleAutoInject(projectId, !enabled);
+            }}
+          >
+            <Power
+              size={11}
+              className={enabled ? 'pm-icon-active' : 'pm-icon-muted'}
+              aria-hidden="true"
+            />
+          </button>
+        </HostTooltip>
+      </div>
     );
   }
 
@@ -281,10 +162,12 @@ export function activate(sdk: AtelierHostSDK): () => void {
   function SidebarMemoryQuickList({ projectId }: PluginSlotRenderProps) {
     const state = useProjectMemory(projectId);
     const { Button, Badge } = hostUi;
+    const copy = useRecallCopy();
     const pinnedItems = useMemo(
       () => state.items.filter((item) => item.pinned).slice(0, 6),
       [state.items],
     );
+    if (!projectId?.trim()) return null;
 
     return (
       <div className="pm-sidebar-body">
@@ -312,11 +195,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
 
         {pinnedItems.length === 0 ? (
           <div className="pm-sidebar-empty">
-            <span>
-              {state.loading
-                ? 'Loading project memories...'
-                : 'No pinned memories yet. Pin rules or ADRs to auto-inject them into every session.'}
-            </span>
+            <span>{state.loading ? 'Loading project memories...' : copy.empty}</span>
             {!state.loading && (
               <div>
                 <Button
@@ -362,27 +241,20 @@ export function activate(sdk: AtelierHostSDK): () => void {
   /* ── 3. Memory Studio Surface (`memory-studio`) ── */
   function MemoryStudioSurfaceHost(props: PluginSurfaceRenderProps) {
     const state = useProjectMemory(props.projectId);
-    const stableRefresh = useCallback((pid: string | null) => refreshMemories(pid), []);
-    const stableToggle = useCallback(
-      (pid: string | null, next: boolean) => toggleAutoInject(pid, next),
-      [],
-    );
-    const stableSave = useCallback(
-      (pid: string | null, payload: MemoryUpsertPayload) => saveMemory(pid, payload),
-      [],
-    );
-    const stableDelete = useCallback((pid: string | null, id: string) => deleteMemory(pid, id), []);
-
+    const copy = useSuggestionCopy();
+    if (!props.projectId?.trim()) return <div className="pm-empty-state">{copy.noProject}</div>;
     return (
       <MemoryStudioSurface
+        key={props.projectId}
         {...props}
         sdk={sdk}
         ui={hostUi}
         state={state}
-        onRefresh={stableRefresh}
-        onToggleAutoInject={stableToggle}
-        onSaveMemory={stableSave}
-        onDeleteMemory={stableDelete}
+        onRefresh={refreshMemories}
+        onToggleAutoInject={toggleAutoInject}
+        onSaveMemory={saveMemory}
+        onDeleteMemory={deleteMemory}
+        onResolveSuggestion={resolveSuggestion}
       />
     );
   }
@@ -426,8 +298,7 @@ export function activate(sdk: AtelierHostSDK): () => void {
         /* Ignore idempotent disposal errors. */
       }
     }
-    listeners.clear();
-    stateByProject.clear();
+    store.dispose();
     cleanupStyles?.();
     cleanupStyles = null;
   };

@@ -1,7 +1,7 @@
 /**
  * @file 渲染 CodeViewerSurface 的多编辑器组分屏布局（EditorGroupGrid + SplitLeafPane + 底部诊断/光标状态栏）。
  * @implementation 从 CodeViewerSurface 拆出分屏视图分支，共享外部保存、诊断与 LSP 导航回调。
- * @updated 2026-12-29T22:45:00-08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import type { ComponentType, Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type {
@@ -157,7 +157,8 @@ export function SplitEditorLayout(props: SplitEditorLayoutProps) {
                   const buf = editorTabs.groupsState.buffers[target];
                   if (buf) {
                     const ok = await saveTabContent(target, buf.draftContent, false);
-                    if (ok) editorTabs.closeTabInGroup(targetGroupId, target);
+                    if (ok && !editorTabs.getBuffer(target)?.isDirty)
+                      editorTabs.closeTabInGroup(targetGroupId, target);
                   }
                 })();
               }}

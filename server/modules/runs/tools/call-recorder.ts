@@ -1,7 +1,7 @@
 /**
  * @file 记录智能体工具调用生命周期、输出截断与 Bash 日志捕获。
- * @implementation 统一创建与结束工具记录，更新进度/停滞信号、请求计时与 Skill 调用事件，并安全落盘大输出和 Bash 日志。
- * @updated 2026-12-10T08:22:00-08:00
+ * @implementation 统一创建与结束工具记录，保留跨引擎的拒绝、超时及未确认结果，更新进度并落盘大输出和 Bash 日志。
+ * @updated 2027-01-01T02:20:10+08:00
  */
 import { now, type Run, type ToolCall } from '#shared/types.js';
 import { MAX_STREAMING_UI_INPUT_CHARS, RENDER_UI_TOOL_NAME } from '#shared/ui-catalog/index.js';
@@ -123,7 +123,7 @@ export function createToolCallRecorder(deps: ToolCallRecorderDeps) {
 
   const finishTool = (
     id: string,
-    ok: boolean | 'stopped' | 'unknown',
+    ok: boolean | 'stopped' | 'unknown' | 'denied' | 'timed_out',
     output: string,
     bashLog?: ToolCall['bashLog'],
   ) => {
@@ -135,11 +135,15 @@ export function createToolCallRecorder(deps: ToolCallRecorderDeps) {
     }
     const status = ['denied', 'canceled'].includes(prior.status)
       ? prior.status
-      : ok === 'stopped' || ok === 'unknown'
-        ? 'canceled'
-        : ok
-          ? 'succeeded'
-          : 'failed';
+      : ok === 'denied'
+        ? 'denied'
+        : ok === 'timed_out'
+          ? 'failed'
+          : ok === 'stopped' || ok === 'unknown'
+            ? 'canceled'
+            : ok
+              ? 'succeeded'
+              : 'failed';
     if (
       finishedTools.has(id) ||
       (prior.status !== 'running' &&
@@ -210,7 +214,11 @@ export function createToolCallRecorder(deps: ToolCallRecorderDeps) {
     }
     if (!prior.subagentId && finished.endedAt && !turn.isClosing)
       requestTiming.finishedMainTool(Date.parse(finished.endedAt));
-    store.event(run.id, run.sessionId, 'tool.finished', { toolCallId: id, status });
+    store.event(run.id, run.sessionId, 'tool.finished', {
+      toolCallId: id,
+      status,
+      ...(ok === 'unknown' || ok === 'timed_out' ? { outcome: ok } : {}),
+    });
     if (skill && status === 'succeeded') {
       const { id: extensionId, name, version, source } = skill;
       store.event(run.id, run.sessionId, 'skill.invoked', {

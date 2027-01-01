@@ -1,11 +1,13 @@
 /**
  * @file 组织所选仓库的文件变动、历史、工作树和文件标签。
- * @implementation 管理工作树、视图、文件标签和滚动位置，支持同仓按序号无损切换子视图，协调同步反馈并接入忙碌保护。
- * @updated 2026-12-29T21:53:00-08:00
+ * @implementation 锁定模式下仅使用精确匹配的工作树，目标失效时提供重选并停用写操作入口。
+ * @updated 2027-01-01T16:50:00+08:00
  */
 import './git.css';
 import { useEffect, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
-import { FolderGit2, GitCompareArrows, History } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Files, GitBranch, Layers, Plus } from 'lucide-react';
+import { useGitFiles } from '@/use-query/git/use-git-files';
 import { Button } from '@components/ui/button';
 import { usePanelActionHandlers } from '@/app/quick-actions/panel-action-runtime';
 import { useUiTranslation } from '@/i18n';
@@ -26,17 +28,21 @@ import {
   GitBoardCreateDialog,
   GitBoardFileTabs,
   GitBoardOpenFilesMenu,
+  GitBoardUnavailableTree,
   type OpenFileTab,
 } from './board/board-chrome';
 import { AppTooltip } from '@components/ui/tooltip';
 
 const tabs = ['files', 'history', 'worktrees'] as const;
-const tabIcons = { files: GitCompareArrows, history: History, worktrees: FolderGit2 };
+const tabIcons = { files: Files, history: GitBranch, worktrees: Layers };
 type GitTab = (typeof tabs)[number];
 
 export function GitBoard({
+  toolbarHost,
   projectId,
   initialTree,
+  lockTree = false,
+  onTreeSelection,
   initialTab,
   tabRequestSeq,
   fileRequest,
@@ -47,8 +53,11 @@ export function GitBoard({
   onQuoteCode,
   chooseRepository,
 }: {
+  toolbarHost: HTMLDivElement | null;
   projectId: string;
   initialTree?: string;
+  lockTree?: boolean;
+  onTreeSelection?: (tree: string) => void;
   initialTab?: GitTab;
   tabRequestSeq?: number;
   fileRequest?: {
@@ -71,7 +80,18 @@ export function GitBoard({
   const { t, locale } = useUiTranslation('git');
   const { overview, refresh } = useGitOverview(projectId);
   const [tab, setTab] = useState<GitTab>(initialTab ?? 'files');
-  const [selectedTree, selectTree] = useState(initialTree ?? projectId);
+  const [selectedTree, setSelectedTree] = useState(initialTree ?? projectId);
+  const selectTree = (treeId: string) => {
+    setSelectedTree(treeId);
+    onTreeSelection?.(treeId);
+  };
+  const data = overview.data;
+  const exactTree = data?.worktrees.find(({ id }) => id === selectedTree);
+  const tree =
+    exactTree ?? (lockTree ? undefined : data?.worktrees.find(({ id }) => id === projectId));
+  const unavailableTarget =
+    lockTree &&
+    (overview.isError || !tree || tree.scope === 'external' || (!busy && tree.state !== 'ready'));
   const [creating, setCreating] = useState(false);
   const [fileTabs, setFileTabs] = useState<{ items: OpenFileTab[]; active?: string }>({
     items: [],
@@ -125,7 +145,9 @@ export function GitBoard({
   }, []);
   useEffect(() => {
     if (!fileRequest || fileRequest.seq <= lastHandledFileSeq.current) return;
+    if (lockTree && !data && !overview.isError) return;
     lastHandledFileSeq.current = fileRequest.seq;
+    if (unavailableTarget) return;
     openFile({
       worktreeId: selectedTree,
       initialLine: fileRequest.line,
@@ -145,7 +167,7 @@ export function GitBoard({
             path: fileRequest.path,
           },
     });
-  }, [fileRequest, openFile, selectedTree]);
+  }, [data, fileRequest, lockTree, openFile, overview.isError, selectedTree, unavailableTarget]);
   useEffect(() => {
     if (!commitRequest || commitRequest.seq <= lastHandledCommitSeq.current) return;
     lastHandledCommitSeq.current = commitRequest.seq;
@@ -192,12 +214,14 @@ export function GitBoard({
     return () => observer.disconnect();
   }, [fileTabs.active, selectedTabId, locale]);
 
-  const data = overview.data;
-  const tree =
-    data?.worktrees.find(({ id }) => id === selectedTree) ??
-    data?.worktrees.find(({ id }) => id === projectId);
-
-  const repoStatus = useGitRepoStatus(projectId, tree?.path);
+  const fileStatus = useGitFiles(
+    projectId,
+    !unavailableTarget && tree?.state === 'ready' && tree.scope !== 'external'
+      ? tree.id
+      : undefined,
+  );
+  const changedFiles = fileStatus.data?.files.length;
+  const repoStatus = useGitRepoStatus(projectId, unavailableTarget ? undefined : tree?.path);
   const { showToast } = useGitToast();
   const visibleFile = fileTabs.items.find(({ key }) => key === fileTabs.active);
   const observedTree =
@@ -206,7 +230,7 @@ export function GitBoard({
       : tree;
   useGitWorkspaceSync(
     projectId,
-    observedTree?.scope !== 'external' && observedTree?.state === 'ready'
+    !unavailableTarget && observedTree?.scope !== 'external' && observedTree?.state === 'ready'
       ? observedTree.id
       : undefined,
   );
@@ -248,11 +272,14 @@ export function GitBoard({
           push: notifyNotRepository,
           'ai-commit': notifyNotRepository,
           'latest-commit': notifyNotRepository,
+          'ask-commit': notifyNotRepository,
         }
-      : {
-          refresh: handleRefreshAll,
-          'latest-commit': handleShowLatestCommit,
-        },
+      : unavailableTarget
+        ? { refresh: handleRefreshAll }
+        : {
+            refresh: handleRefreshAll,
+            'latest-commit': handleShowLatestCommit,
+          },
   });
 
   if (isNotRepository) {
@@ -264,6 +291,13 @@ export function GitBoard({
         </Button>
       </div>
     );
+  }
+
+  if (unavailableTarget) {
+    if (overview.error || !data) {
+      return <GitQueryFeedback error={overview.error} retry={() => void overview.refetch()} />;
+    }
+    return <GitBoardUnavailableTree trees={data.worktrees} selectTree={selectTree} busy={busy} />;
   }
 
   return (
@@ -302,6 +336,7 @@ export function GitBoard({
             {tabs.map((view) => {
               const Icon = tabIcons[view];
               const label = t(`board.${view}`);
+              const selected = !fileTabs.active && view === tab;
               return (
                 <AppTooltip key={view} content={label} side="top">
                   <Button
@@ -311,14 +346,25 @@ export function GitBoard({
                     id={baseId + '-' + view}
                     aria-controls={baseId + '-panel'}
                     aria-label={label}
-
-                    aria-selected={!fileTabs.active && view === tab}
-                    tabIndex={!fileTabs.active && view === tab ? 0 : -1}
+                    className={
+                      selected
+                        ? 'rounded-none px-2 font-semibold text-primary'
+                        : 'rounded-none px-2 text-muted-foreground'
+                    }
+                    aria-selected={selected}
+                    tabIndex={selected ? 0 : -1}
                     disabled={busy}
                     onClick={() => selectView(view)}
                   >
-                    <Icon className="git-workbench-tab-icon" aria-hidden="true" />
+                    <Icon
+                      data-icon="inline-start"
+                      className="git-workbench-tab-icon"
+                      aria-hidden="true"
+                    />
                     <span className="git-workbench-tab-label">{label}</span>
+                    {view === 'files' && changedFiles ? (
+                      <span className="git-workbench-tab-count">{changedFiles}</span>
+                    ) : null}
                   </Button>
                 </AppTooltip>
               );
@@ -343,23 +389,39 @@ export function GitBoard({
           fileVersion={fileVersion}
           selectFile={selectFile}
         />
+        {toolbarHost &&
+          createPortal(
+            <GitBoardActionsToolbar
+              projectId={projectId}
+              data={data}
+              tree={tree}
+              tab={tab}
+              repoStatus={repoStatus}
+              busy={busy}
+              isFetching={overview.isFetching}
+              selectTree={selectTree}
+              onRefreshAll={handleRefreshAll}
+              onTriggerRefresh={() => runBoardAction('refresh')}
+              showToast={showToast}
+            />,
+            toolbarHost,
+          )}
         {!fileTabs.active && (
-          <GitBoardActionsToolbar
-            projectId={projectId}
-            data={data}
-            tree={tree}
-            tab={tab}
-            repoStatus={repoStatus}
-            busy={busy}
-            isFetching={overview.isFetching}
-            hasOverviewError={Boolean(overview.error)}
-            createTrigger={createTrigger}
-            selectTree={selectTree}
-            onRefreshAll={handleRefreshAll}
-            onTriggerRefresh={() => runBoardAction('refresh')}
-            onOpenCreate={() => setCreating(true)}
-            showToast={showToast}
-          />
+          <AppTooltip content={t('create.title')}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="git-board-create px-2"
+              aria-label={t('create.title')}
+              ref={createTrigger}
+              disabled={!data || Boolean(overview.error) || busy}
+              onClick={() => setCreating(true)}
+            >
+              <Plus data-icon="inline-start" aria-hidden="true" />
+              <span>{t('create.title')}</span>
+            </Button>
+          </AppTooltip>
         )}
       </div>
       {!fileTabs.active && (
@@ -404,6 +466,7 @@ export function GitBoard({
           />
         ) : (
           <GitHistoryView
+            onQuoteCode={onQuoteCode}
             onOpenFile={openFile}
             key={tree.id}
             projectId={projectId}
@@ -420,7 +483,7 @@ export function GitBoard({
               selectView(preferredTab);
             }}
             onWorktreeRemoved={(removedId) => {
-              if (selectedTree === removedId) selectTree(projectId);
+              if (selectedTree === removedId && !lockTree) selectTree(projectId);
               setFileTabs((current) => {
                 const removedKeys = new Set(
                   current.items

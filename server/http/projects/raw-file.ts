@@ -1,12 +1,13 @@
 /**
  * @file 提供项目工作区媒体与二进制文件的只读流式响应与 HTTP Range 支持。
  * @implementation 复用 resolveProjectReadTarget 与 openReadOnly(noFollow) 防路径穿越和符号链接逃逸，按安全白名单设置 MIME 与 sandbox CSP 防 SVG XSS，通过 FileHandle 流式输出严禁将二进制按 UTF-8 读入内存。
- * @updated 2026-12-22T18:08:00-08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { basename, extname } from 'node:path';
 import { AppError } from '#shared/errors.js';
 import { resolveProjectReadTarget } from '#server/infra/attachments/files.js';
+import { fileVersion } from '#server/infra/platform/file-version.js';
 import { openReadOnly } from '#server/infra/platform/fs-safe.js';
 import { closeQuietly } from '#shared/utils/async.js';
 
@@ -214,7 +215,9 @@ export async function streamProjectRawFile({
       'Cache-Control': 'no-store',
       'Accept-Ranges': 'bytes',
       'Last-Modified': stat.mtime.toUTCString(),
-      ...(isReadOnlyDep ? { 'X-Atelier-Read-Only': '1' } : {}),
+      'X-Atelier-Mtime-Ms': String(stat.mtimeMs),
+      'X-Atelier-File-Version': fileVersion(stat),
+      ...(isReadOnlyDep || !(stat.mode & 0o222) ? { 'X-Atelier-Read-Only': '1' } : {}),
     };
 
     const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range : undefined;

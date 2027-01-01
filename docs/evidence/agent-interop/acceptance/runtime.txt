@@ -1,0 +1,131 @@
+Linux x64 / Node 26.13.1 / IA19 / 2027-01-01
+Package SHA256 90f6351618b1f455e273ccf8fe28a8ed0b5f5357b01e33a7b6a5b9da7ec0d70a
+
+=== Isolated Electron / selected tool and completion lines / exit 0 ===
+electron { packaged: true, version: '0.2.0' }
+test decision mcp allow atelier: terminal_snapshot
+test decision mcp allow atelier: terminal_input
+test decision command allow
+test decision mcp allow atelier: terminal_snapshot
+test decision mcp allow atelier: terminal_input
+test decision command deny
+test decision mcp allow atelier: sample_read_status
+test decision mcp allow atelier: sample_read_status
+terminal and plugin verification completed null 2077ms [
+  [ 'mcp__atelier__terminal_snapshot', 'succeeded' ],
+  [ 'mcp__atelier__terminal_input', 'succeeded' ],
+  [ 'mcp__atelier__terminal_snapshot', 'succeeded' ],
+  [ 'mcp__atelier__terminal_input', 'denied' ],
+  [ 'mcp__atelier__sample_read_status', 'succeeded' ],
+terminal and plugin OK
+test decision mcp allow {"action":"delegate","scope":{"kind":"workspace","projectId":"6b1a8d8e-23e1-4a9b
+test decision mcp allow atelier: agent_send
+test decision mcp allow {"action":"send","scope":{"kind":"workspace","projectId":"6b1a8d8e-23e1-4a9b-ab5
+claude review completed null 2084ms [
+  [ 'mcp__atelier__agent_delegate', 'succeeded' ],
+  [ 'mcp__atelier__agent_wait', 'succeeded' ],
+  [ 'mcp__atelier__agent_result', 'succeeded' ]
+collaboration claude [ [ 'completed', 1 ] ]
+test decision mcp allow atelier: agent_delegate
+test decision mcp allow {"action":"delegate","scope":{"kind":"workspace","projectId":"6b1a8d8e-23e1-4a9b
+test decision mcp allow atelier: agent_wait
+test decision mcp allow {"action":"send","scope":{"kind":"workspace","projectId":"6b1a8d8e-23e1-4a9b-ab5
+test decision mcp allow atelier: agent_result
+codex review completed null 1346ms [
+  [ 'mcp__atelier__agent_delegate', 'succeeded' ],
+  [ 'mcp__atelier__agent_wait', 'succeeded' ],
+  [ 'mcp__atelier__agent_result', 'succeeded' ]
+collaboration codex [ [ 'completed', 1 ] ]
+isolated children []
+
+=== full / exit 1 ===
+ℹ tests 2922
+ℹ pass 2890
+ℹ fail 13
+ℹ cancelled 0
+ℹ skipped 19
+ℹ duration_ms 225788.034946
+tests/api-studio-data-models.test.ts | P5-02, P5-03 & P5-05: Client store schema lifecycle & SSR rendering of SchemaEditorView, Sidebar schemas mode & DocView $ref chips
+tests/api-studio-p0.test.ts | P6 Static Contracts & UI: i18n zh/en symmetry, ScopeDefaults secret rollback & SSR render
+tests/api-studio-p1.test.ts | P7 UI smoke render: MockExpectationsPanel & DatasetRunModal render cleanly with host UI kit
+tests/api-studio-ssrf-and-security.test.ts | DocView and TryItDrawer render OpenAPI docMeta (auth, grouped params, multi-status responses, schema, live response) cleanly via SSR
+tests/api-studio-ssrf-and-security.test.ts | Step 3.5: OpenAPI version/servers extraction, multi-server URL swap, redacted multi-lang code samples, request cookies, and SSR UI
+tests/check-runner.test.ts | shared SourceSnapshot caches AST parses and reports single-file syntax errors without swallowing other checks
+tests/code-explorer-ide-p0-3.test.ts | P0-3 static contract: manifest, CSS tokens, zero native dialogs, and Monaco editorActionRequest wiring
+tests/multiline-search.test.ts | WorkspaceSearchSurface uses textarea for search and replace inputs so multiline paste is preserved
+tests/project-rules.test.ts | real project E2E: atelier-handoff repository loads real unconditional rules on turn 1 and dynamically injects frontend/api/component-ui then desktop rules via real SDK
+tests/terminal-api.test.ts | paired HTTP plus WebSocket starts one real shell and reconnects without replaying input
+tests/timeline-panel.test.ts | FileTreeSidebar mounts TimelinePanel alongside OutlinePanel
+tests/ui-theme.test.ts | chat markdown code blocks and tables enforce single-frame tokens, layout, overlay clearance, and responsive rules
+tests/workbench-plugins-security.test.ts | createPluginHostTerminalAdapter spawns plugin PTY without leaking host secrets from process.env
+
+=== frontend / exit 1 ===
+ℹ tests 908
+ℹ pass 898
+ℹ fail 9
+ℹ cancelled 0
+ℹ skipped 1
+ℹ duration_ms 33034.174382
+frontend/src/components/code/__tests__/code-highlighter.test.ts | CodeViewer renders highlighted formatted JSON with Tree/Pretty controls and JsonTreeView renders collapsible nodes
+frontend/src/components/code/__tests__/code-highlighter.test.ts | CodeViewer hides JSON tree controls for scalar JSON and JsonTreeView caps huge arrays
+frontend/src/components/code/__tests__/schema-viewer.test.ts | SchemaViewer renders structured field chips, falsy defaults/examples, duplicate enums, and root truncation
+frontend/src/features/inspector/__tests__/browser-approval.test.ts | desktop browser keeps project opt-in behind settings and separate from human handoff
+frontend/src/features/inspector/__tests__/browser-approval.test.ts | desktop browser shows one contextual authorization status without blocking human takeover
+frontend/src/features/inspector/__tests__/diff-view.test.ts | BOM, CRLF and missing final newlines remain explicit and HTML is escaped
+frontend/src/features/tickets/__tests__/tickets-board.test.tsx | TicketColumn renders quick-add button in backlog header and contextual empty hint
+frontend/src/features/tickets/__tests__/tickets-board.test.tsx | TicketColumn renders collapsed vertical rail when done column is collapsed
+frontend/src/features/tickets/__tests__/tickets-board.test.tsx | TicketCard marks dragging state, tabular timestamp, and compact stage segments
+
+=== plugins / exit 0 ===
+ℹ tests 159
+ℹ pass 159
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ duration_ms 2262.72775
+
+=== pty / exit 0 ===
+ℹ tests 2
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ duration_ms 5271.001083
+✔ paired HTTP plus WebSocket starts one real shell and reconnects without replaying input (158.766242ms)
+✔ createPluginHostTerminalAdapter spawns plugin PTY without leaking host secrets from process.env (1513.009385ms)
+
+=== w5-be / exit 1 ===
+ℹ tests 115
+ℹ pass 104
+ℹ fail 11
+ℹ cancelled 0
+ℹ skipped 0
+ℹ duration_ms 12093.83616
+tests/api-studio-data-models.test.ts | P5-02, P5-03 & P5-05: Client store schema lifecycle & SSR rendering of SchemaEditorView, Sidebar schemas mode & DocView $ref chips
+tests/api-studio-p0.test.ts | P6 Static Contracts & UI: i18n zh/en symmetry, ScopeDefaults secret rollback & SSR render
+tests/api-studio-p1.test.ts | P7 UI smoke render: MockExpectationsPanel & DatasetRunModal render cleanly with host UI kit
+tests/api-studio-ssrf-and-security.test.ts | DocView and TryItDrawer render OpenAPI docMeta (auth, grouped params, multi-status responses, schema, live response) cleanly via SSR
+tests/api-studio-ssrf-and-security.test.ts | Step 3.5: OpenAPI version/servers extraction, multi-server URL swap, redacted multi-lang code samples, request cookies, and SSR UI
+tests/check-runner.test.ts | shared SourceSnapshot caches AST parses and reports single-file syntax errors without swallowing other checks
+tests/code-explorer-ide-p0-3.test.ts | P0-3 static contract: manifest, CSS tokens, zero native dialogs, and Monaco editorActionRequest wiring
+tests/multiline-search.test.ts | WorkspaceSearchSurface uses textarea for search and replace inputs so multiline paste is preserved
+tests/project-rules.test.ts | real project E2E: atelier-handoff repository loads real unconditional rules on turn 1 and dynamically injects frontend/api/component-ui then desktop rules via real SDK
+tests/timeline-panel.test.ts | FileTreeSidebar mounts TimelinePanel alongside OutlinePanel
+tests/ui-theme.test.ts | chat markdown code blocks and tables enforce single-frame tokens, layout, overlay clearance, and responsive rules
+
+=== w5-fe2 / exit 1 ===
+ℹ tests 27
+ℹ pass 18
+ℹ fail 9
+ℹ cancelled 0
+ℹ skipped 0
+ℹ duration_ms 1334.142206
+frontend/src/components/code/__tests__/code-highlighter.test.ts | CodeViewer renders highlighted formatted JSON with Tree/Pretty controls and JsonTreeView renders collapsible nodes
+frontend/src/components/code/__tests__/code-highlighter.test.ts | CodeViewer hides JSON tree controls for scalar JSON and JsonTreeView caps huge arrays
+frontend/src/components/code/__tests__/schema-viewer.test.ts | SchemaViewer renders structured field chips, falsy defaults/examples, duplicate enums, and root truncation
+frontend/src/features/inspector/__tests__/browser-approval.test.ts | desktop browser keeps project opt-in behind settings and separate from human handoff
+frontend/src/features/inspector/__tests__/browser-approval.test.ts | desktop browser shows one contextual authorization status without blocking human takeover
+frontend/src/features/inspector/__tests__/diff-view.test.ts | BOM, CRLF and missing final newlines remain explicit and HTML is escaped
+frontend/src/features/tickets/__tests__/tickets-board.test.tsx | TicketColumn renders quick-add button in backlog header and contextual empty hint
+frontend/src/features/tickets/__tests__/tickets-board.test.tsx | TicketColumn renders collapsed vertical rail when done column is collapsed
+frontend/src/features/tickets/__tests__/tickets-board.test.tsx | TicketCard marks dragging state, tabular timestamp, and compact stage segments

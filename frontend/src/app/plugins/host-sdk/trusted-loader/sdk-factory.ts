@@ -1,7 +1,7 @@
 /**
  * @file 构造冻结版 AtelierHostSDK 实例供 Tier 2 受信宿主插件使用。
- * @implementation 封装 context、storage、worker、ui（含 focusSlot）、workbench、commands 与 events 子 API，并施加 disposed 短路与资源绑定保护。
- * @updated 2026-12-26T06:50:00-08:00
+ * @implementation 隔离项目记忆复核组件，封装 context、storage、worker、ui（含 focusSlot）、workbench、commands 与 events 子 API，并施加 disposed 短路与资源绑定保护。
+ * @updated 2027-01-01T03:11:25+08:00
  */
 import {
   ATELIER_HOST_SDK_VERSION,
@@ -32,6 +32,8 @@ import type { TrustedPluginContributionRegistry } from '../slot-registry';
 import { HOST_UI_COMPONENTS } from '../ui-primitives';
 import { createGuardedWorkbenchSdk } from '../workbench-bridge';
 import type { PluginStreamingWsClient } from '../ws-client';
+import { projectMemoryPluginId } from '@shared/run/memory';
+import { HostRuleReview } from './rule-review';
 import { NOOP_DISPOSE } from './types';
 
 export interface FrozenSdkFactoryDeps {
@@ -202,7 +204,14 @@ export function createFrozenPluginSdk(
       registration: Parameters<NonNullable<AtelierHostSDK['ui']['registerFileViewer']>>[0],
     ) => {
       if (disposables.isDisposed) return NOOP_DISPOSE;
-      return bindDisposable(disposables, deps.fileViewerRegistry.register(plugin.id, registration));
+      return bindDisposable(
+        disposables,
+        deps.fileViewerRegistry.register(
+          plugin.id,
+          registration,
+          grantedPermissions.has('workspace-fs:write'),
+        ),
+      );
     },
     getFileViewers: (filePath: string) => deps.fileViewerRegistry.getForFile(filePath),
     subscribeFileViewers: (listener: () => void) => {
@@ -219,7 +228,10 @@ export function createFrozenPluginSdk(
       if (disposables.isDisposed) return NOOP_DISPOSE;
       return deps.toastStore.show({ ...options, sourcePluginId: plugin.id });
     },
-    components: HOST_UI_COMPONENTS,
+    components:
+      plugin.id === projectMemoryPluginId
+        ? Object.freeze({ ...HOST_UI_COMPONENTS, RuleReview: HostRuleReview })
+        : HOST_UI_COMPONENTS,
   });
 
   const grantedPermissions = new Set(plugin.grantedPermissions);

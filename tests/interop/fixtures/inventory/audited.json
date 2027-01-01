@@ -1,0 +1,188 @@
+{
+  "tools": [
+    {
+      "owner": "community.agent-guard",
+      "kind": "worker",
+      "name": "agent_guard_policy",
+      "readonly": true
+    },
+    {
+      "owner": "community.agent-guard",
+      "kind": "worker",
+      "name": "agent_guard_audit_log",
+      "readonly": true
+    },
+    {
+      "owner": "community.api-studio",
+      "kind": "worker",
+      "name": "api_list_endpoints",
+      "readonly": true
+    },
+    {
+      "owner": "community.api-studio",
+      "kind": "worker",
+      "name": "api_get_endpoint",
+      "readonly": true
+    },
+    {
+      "owner": "community.api-studio",
+      "kind": "worker",
+      "name": "api_send_request",
+      "readonly": false
+    },
+    {
+      "owner": "community.api-studio",
+      "kind": "worker",
+      "name": "api_run_collection",
+      "readonly": false
+    },
+    {
+      "owner": "community.api-studio",
+      "kind": "worker",
+      "name": "api_list_schemas",
+      "readonly": true
+    },
+    {
+      "owner": "community.api-studio",
+      "kind": "worker",
+      "name": "api_get_schema",
+      "readonly": true
+    },
+    {
+      "owner": "community.api-studio",
+      "kind": "worker",
+      "name": "api_schema_usages",
+      "readonly": true
+    },
+    {
+      "owner": "community.code-explorer-ide",
+      "kind": "worker",
+      "name": "code_explorer_list_files",
+      "readonly": true
+    },
+    {
+      "owner": "community.code-explorer-ide",
+      "kind": "worker",
+      "name": "code_explorer_search",
+      "readonly": true
+    },
+    {
+      "owner": "community.git-release-pilot",
+      "kind": "worker",
+      "name": "git_release_summary",
+      "readonly": true
+    },
+    {
+      "owner": "community.git-release-pilot",
+      "kind": "worker",
+      "name": "git_release_preview_changelog",
+      "readonly": true
+    },
+    {
+      "owner": "community.git-release-pilot",
+      "kind": "worker",
+      "name": "git_release_write_changelog",
+      "readonly": false
+    },
+    {
+      "owner": "community.project-memory",
+      "kind": "worker",
+      "name": "memory_remember",
+      "readonly": false
+    },
+    {
+      "owner": "community.project-memory",
+      "kind": "worker",
+      "name": "memory_recall",
+      "readonly": true
+    },
+    {
+      "owner": "community.project-memory",
+      "kind": "worker",
+      "name": "memory_list",
+      "readonly": true
+    },
+    {
+      "owner": "community.project-memory",
+      "kind": "worker",
+      "name": "memory_forget",
+      "readonly": false
+    },
+    {
+      "owner": "community.task-runner",
+      "kind": "worker",
+      "name": "list_project_tasks",
+      "readonly": true
+    },
+    {
+      "owner": "community.task-runner",
+      "kind": "worker",
+      "name": "run_project_script",
+      "readonly": false
+    },
+    {
+      "owner": "community.task-runner",
+      "kind": "worker",
+      "name": "get_last_task_output",
+      "readonly": true
+    },
+    {
+      "owner": "community.todo-kanban",
+      "kind": "storage",
+      "name": "todo_list",
+      "readonly": true
+    },
+    {
+      "owner": "community.todo-kanban",
+      "kind": "storage",
+      "name": "todo_upsert",
+      "readonly": false
+    },
+    {
+      "owner": "community.todo-kanban",
+      "kind": "storage",
+      "name": "todo_move",
+      "readonly": true
+    },
+    {
+      "owner": "community.todo-kanban",
+      "kind": "storage",
+      "name": "todo_delete",
+      "readonly": false
+    }
+  ],
+  "actions": {
+    "git.pull": null,
+    "git.aiCommit": "open_git_ai_commit",
+    "git.push": null,
+    "git.latestCommit": null,
+    "git.askCommit": null,
+    "git.refresh": null,
+    "terminal.new": null,
+    "terminal.clear": null,
+    "browser.newTab": null,
+    "browser.reload": null,
+    "schedule.new": null,
+    "schedule.refresh": null,
+    "sideChat.new": null,
+    "plugins.updateAllLocal": null,
+    "workbench.openPanel": "open_workbench_panel",
+    "workbench.openSnippetStudio": "open_snippet_studio"
+  },
+  "sdk": {
+    "workbench.terminal.isAvailable": ["active-only", "terminal"],
+    "workbench.terminal.runInTab": ["active-only", "terminal"],
+    "workbench.files.openPreview": ["active-only", "workspace-fs:read"],
+    "workbench.files.readContent": ["active-only", "workspace-fs:read"],
+    "workbench.files.saveContent": ["active-only", "workspace-fs:write"],
+    "workbench.files.getRawUrl": ["active-only", "workspace-fs:read"],
+    "workbench.editorExtensions.read": ["active-only", "workspace-fs:read"],
+    "workbench.editorExtensions.write": ["active-only", "workspace-fs:write"],
+    "workbench.setEditorKeymapMode": ["none", "workspace-fs:write"],
+    "workbench.git.isAvailable": ["active-only", "git:read"],
+    "workbench.git.openPanel": ["active-only", "git:read"],
+    "workbench.git.openDiff": ["active-only", "git:read"],
+    "workbench.browser.isAvailable": ["none", "network"],
+    "workbench.browser.openUrl": ["none", "network"]
+  }
+}

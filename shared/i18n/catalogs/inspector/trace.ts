@@ -1,7 +1,7 @@
 /**
  * @file 定义运行追踪、子代理与事件流双语词条。
- * @implementation 维护 trace、subagents 与 event 词条。
- * @updated 2026-12-29T00:58:00-08:00
+ * @implementation 维护执行轨迹、子任务最新进度与结果摘要的双语词条。
+ * @updated 2027-01-01T20:36:00+08:00
  */
 export const inspectorTrace = {
   'trace.empty': ['还没有执行轨迹', 'No execution trace yet'],
@@ -118,9 +118,10 @@ export const inspectorTrace = {
   'subagents.explore': ['探索任务', 'Exploration task'],
   'subagents.execute': ['执行任务', 'Execution task'],
   'subagents.task': ['子代理任务', 'Subagent task'],
+  'subagents.latest': ['最新进度', 'Latest progress'],
   'subagents.summary': ['结果摘要', 'Result summary'],
   'subagents.approvals': ['子任务审批', 'Subtask approvals'],
-  'subagents.noTools': ['尚无工具调用', 'No tool calls yet'],
+  'subagents.noTools': ['未记录工具调用', 'No tool calls recorded'],
   'subagents.trace': ['查看本轮执行轨迹', "View this run's execution trace"],
   'trace.searchLimitValue': [
     '{{amount}} 分（仅已知付费搜索）',
@@ -196,6 +197,7 @@ export const inspectorTrace = {
   'event.progress': ['执行进展', 'Execution progress'],
   'event.stalled': ['进展停滞', 'Progress stalled'],
   'event.subagentStarted': ['子任务开始', 'Subtask started'],
+  'event.subagentProgress': ['子任务进度', 'Subtask progress'],
   'event.subagentFinished': ['子任务结束', 'Subtask finished'],
   'event.approvalRequested': ['等待审批', 'Awaiting approval'],
   'event.approvalResolved': ['审批结束', 'Approval resolved'],

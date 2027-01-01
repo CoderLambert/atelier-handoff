@@ -1,44 +1,103 @@
 /**
  * @file Git 工作台看板头部、标签栏与分支列表基础样式。
- * @implementation 从 board-and-files.css 按单一职责拆分，保留 @layer components 与原有级联顺序。
- * @updated 2026-12-26T18:35:00-08:00
+ * @implementation 按工作区宽度控制同步入口和单行标签的密度，保留文件标签独立横向滚动和工作树布局。
+ * @updated 2027-01-01T00:54:00+08:00
  */
 @layer components {
-  .git-board {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    min-width: 0;
-    background: var(--ui-card);
-    color: var(--ui-card-foreground);
-    container-type: inline-size;
-    outline: none;
-  }
-  .git-board:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--ui-ring);
-  }
-  .git-board-heading {
-    min-height: 52px;
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding-inline: 16px 12px;
-    border-block-end: 1px solid var(--ui-border-subtle);
-    background: color-mix(in srgb, var(--ui-background) 88%, var(--ui-card));
-  }
   .git-board-heading .git-board-title {
     min-width: 0;
-  }
-  .git-board-heading h2 {
-    flex: none;
-  }
-  .git-board-project {
-    min-width: 0;
+    max-width: 28%;
   }
   .git-board-heading .git-board-actions {
+    display: flex;
+    align-items: center;
     flex: none;
+    white-space: nowrap;
+  }
+  .git-board-heading > .git-board-actions {
+    border-inline-start: 1px solid var(--ui-border-subtle);
+    padding-inline-start: 8px;
+  }
+  @container git-workspace (width < 700px) {
+    .git-board-heading {
+      gap: 4px;
+      padding-inline: 6px;
+    }
+    .git-board-heading > .git-board-actions {
+      padding-inline-start: 2px;
+    }
+    .git-board-project svg:last-child {
+      display: none;
+    }
+  }
+  @container git-workspace (width < 420px) {
+    .git-board-heading .git-board-title {
+      max-width: 22%;
+    }
+    .git-board-project svg:first-child {
+      display: none;
+    }
+  }
+  .git-board-toolbar,
+  .git-sync-actions,
+  .git-sync-direct,
+  .git-sync-fetch {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .git-board-toolbar > .git-board-actions {
+    margin-inline-start: auto;
+  }
+  .git-tree-select {
+    min-width: 0;
+    max-width: min(48%, 480px);
+  }
+  .git-tree-select [data-slot='select-value'] {
+    min-width: 0;
+  }
+  .git-sync-actions {
+    flex: none;
+  }
+  @container git-workspace (width < 960px) {
+    .git-sync-direct {
+      display: none;
+    }
+    .git-tree-select {
+      max-width: 100%;
+    }
+  }
+  @container git-workspace (width < 840px) {
+    .git-board-pr {
+      max-width: var(--ui-size-sm);
+      overflow: hidden;
+      justify-content: flex-start;
+    }
+    .git-board-pr > span {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+    .git-board-pr > svg:not(:first-child) {
+      display: none;
+    }
+  }
+  @container git-workspace (width < 620px) {
+    .git-sync-fetch {
+      display: none;
+    }
+    .git-tree-select {
+      gap: 4px;
+    }
+  }
+  @container git-workspace (width < 420px) {
+    .git-tree-select > svg:first-child {
+      display: none;
+    }
   }
   .react-dialog.git-create-dialog {
     width: min(580px, calc(100% - 32px));
@@ -58,11 +117,11 @@
   }
   .git-board-controls {
     display: flex;
+    flex: none;
+    min-height: 46px;
     align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    padding: 8px 12px;
+    gap: 8px;
+    padding-inline: 12px;
   }
   .git-workbench-tabs,
   .git-reader-tabs,
@@ -71,28 +130,67 @@
     align-items: center;
     min-width: 0;
   }
-  .git-board-controls[data-open-files] .git-workbench-tabs {
+  .git-workbench-tabs {
     flex: 1;
     gap: 8px;
   }
-  .git-board-controls[data-open-files] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px 4px;
-  }
   .git-workbench-tabs > .git-tablist {
+    display: flex;
+    align-items: center;
     flex: none;
-    flex-wrap: nowrap;
-    gap: 2px;
+    gap: 4px;
   }
-  .git-workbench-tab-icon {
-    display: none;
+  .git-workbench-tabs .git-tablist [role='tab'] {
+    height: 46px;
+    white-space: nowrap;
   }
-  @container (max-width: 660px) {
-    .git-board-controls[data-open-files] .git-workbench-tab-icon {
+  .git-workbench-tabs .git-tablist [role='tab'][aria-selected='true'] {
+    box-shadow: inset 0 -2px var(--ui-primary);
+  }
+  .git-workbench-tab-count {
+    padding: 1px 4px;
+    background: var(--ui-muted);
+    color: var(--ui-muted-foreground);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+  }
+  .git-board-create {
+    flex: none;
+  }
+  @container git-workspace (width < 760px) {
+    .git-board-controls {
+      padding-inline: 8px;
+      gap: 4px;
+    }
+    .git-board-create span {
+      display: none;
+    }
+    .git-board-create {
+      width: var(--ui-size-sm);
+      padding-inline: 0;
+    }
+  }
+  @container git-workspace (width < 720px) {
+    .git-board-controls[data-open-files] .git-workbench-tab-label,
+    .git-board-controls[data-open-files] .git-workbench-tab-count {
+      display: none;
+    }
+  }
+  @container git-workspace (width < 560px) {
+    .git-workbench-tabs .git-tablist [role='tab'] {
+      padding-inline: 6px;
+    }
+    .git-board-controls:not([data-open-files]) .git-workbench-tab-icon,
+    .git-workbench-tab-count {
+      display: none;
+    }
+  }
+  @container git-workspace (width < 440px) {
+    .git-board-controls:not([data-open-files]) .git-workbench-tab-icon {
       display: block;
     }
-    .git-board-controls[data-open-files] .git-workbench-tab-label {
+    .git-workbench-tab-label {
       display: none;
     }
   }
@@ -128,10 +226,6 @@
   .git-reader-tab[data-selected] .git-reader-tab-close {
     opacity: 1;
   }
-  .git-reader-tab-menu {
-    grid-column: 2;
-    grid-row: 1;
-  }
   .git-reader-tab-name,
   .git-reader-tab-version,
   .git-reader-path {
@@ -146,22 +240,12 @@
     font-weight: 400;
     color: var(--ui-muted-foreground);
   }
-  .git-board-controls[data-open-files] > .git-board-actions {
-    grid-column: 1 / -1;
-    margin-inline-start: auto;
-  }
-  .git-tablist,
-  .git-board-actions,
   .git-tree-actions {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
   }
-  .git-tree-select {
-    width: 172px;
-  }
-  .git-tablist button[aria-selected='true'],
   .git-list-button[aria-pressed='true'] {
     background: var(--ui-selected);
     color: var(--ui-selected-foreground);

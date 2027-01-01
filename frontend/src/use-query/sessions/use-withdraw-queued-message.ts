@@ -1,7 +1,7 @@
 /**
  * @file 提供撤回会话待处理消息的操作。
- * @implementation 按会话和条目标识发送删除请求，无论成功或冲突均刷新发起会话快照，保留服务端队列为唯一状态源。
- * @updated 2026-11-20T23:09:03+08:00
+ * @implementation 按会话和条目标识发送删除请求，无论成功或冲突均刷新发起会话快照，保留服务端队列为唯一状态源。写后同步失效完整快照及当前会话的窗口资料。
+ * @updated 2027-01-01T13:42:28+08:00
  */
 import {
   mutationOptions,
@@ -32,8 +32,7 @@ export function withdrawQueuedMessageOptions(client: QueryClient, sessionId: str
     mutationKey: sessionKeys.withdrawMessage(sessionId),
     mutationFn: (itemId: string) => withdrawQueuedMessage({ sessionId, itemId }),
     retry: false,
-    onSettled: () =>
-      client.invalidateQueries({ queryKey: sessionKeys.snapshot(sessionId), exact: true }),
+    onSettled: () => client.invalidateQueries({ queryKey: sessionKeys.snapshot(sessionId) }),
   });
 }
 

@@ -1,7 +1,7 @@
 /**
  * @file 定义并行分支编排工作台的共享领域契约与校验模式。
  * @implementation 使用 Zod 统一约束波次、分支任务卡、15 态状态机、语义审批指纹、路径冲突与 Git Preflight 结果，并复用桌面浏览器 HTTP(S) URL 安全校验。
- * @updated 2026-12-25T20:50:00-08:00
+ * @updated 2027-01-01T22:00:00+08:00
  */
 import { z } from 'zod';
 import { desktopBrowserUrlSchema } from '../desktop/browser.js';
@@ -73,6 +73,7 @@ export const cloudBindingSchema = z.strictObject({
   turnCount: z.int().nonnegative(),
   maxTurns: z.int().min(1).max(20),
   lastAssistantDigest: z.string().max(4_000).optional(),
+  submissionUnconfirmed: z.literal(true).optional(),
 });
 export type CloudBinding = z.infer<typeof cloudBindingSchema>;
 

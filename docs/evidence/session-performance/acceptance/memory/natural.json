@@ -1,0 +1,4407 @@
+{
+  "profile": "large",
+  "memoryObservation": {
+    "durationSeconds": 180,
+    "intervalSeconds": 5,
+    "samples": [
+      {
+        "phase": "empty",
+        "elapsedMs": 0.04944200000136334,
+        "dom": {
+          "documents": 1,
+          "nodes": 1116,
+          "jsEventListeners": 1303
+        },
+        "heap": {
+          "usedSize": 31395828,
+          "totalSize": 55742464,
+          "embedderHeapUsedSize": 5462648,
+          "backingStorageSize": 5041460
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 200744,
+              "peakWorkingSetSize": 206640
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 77056,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 98188,
+              "peakWorkingSetSize": 98188
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 223452,
+              "peakWorkingSetSize": 223452
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 1,
+        "elapsedMs": 172.98805100000027,
+        "dom": {
+          "documents": 1,
+          "nodes": 2489,
+          "jsEventListeners": 2311
+        },
+        "heap": {
+          "usedSize": 39582764,
+          "totalSize": 66904064,
+          "embedderHeapUsedSize": 8914184,
+          "backingStorageSize": 5407951
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 200948,
+              "peakWorkingSetSize": 206640
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 77532,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 98488,
+              "peakWorkingSetSize": 98488
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 246760,
+              "peakWorkingSetSize": 246760
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 1,
+        "elapsedMs": 1263.900869000001,
+        "dom": {
+          "documents": 3,
+          "nodes": 5947,
+          "jsEventListeners": 4195
+        },
+        "heap": {
+          "usedSize": 71646676,
+          "totalSize": 123953152,
+          "embedderHeapUsedSize": 17884064,
+          "backingStorageSize": 5710957
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 201640,
+              "peakWorkingSetSize": 206640
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84416,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99220,
+              "peakWorkingSetSize": 99220
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 329928,
+              "peakWorkingSetSize": 329928
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 2,
+        "elapsedMs": 1450.8853920000001,
+        "dom": {
+          "documents": 3,
+          "nodes": 9443,
+          "jsEventListeners": 5206
+        },
+        "heap": {
+          "usedSize": 88229340,
+          "totalSize": 136536064,
+          "embedderHeapUsedSize": 25101408,
+          "backingStorageSize": 5814127
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 201596,
+              "peakWorkingSetSize": 206640
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 83392,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99220,
+              "peakWorkingSetSize": 99220
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 355104,
+              "peakWorkingSetSize": 355104
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 2,
+        "elapsedMs": 2417.1418980000017,
+        "dom": {
+          "documents": 4,
+          "nodes": 7859,
+          "jsEventListeners": 3535
+        },
+        "heap": {
+          "usedSize": 78542140,
+          "totalSize": 139984896,
+          "embedderHeapUsedSize": 14254632,
+          "backingStorageSize": 5597905
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 201924,
+              "peakWorkingSetSize": 207280
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84528,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99228,
+              "peakWorkingSetSize": 99228
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 359892,
+              "peakWorkingSetSize": 359892
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 3,
+        "elapsedMs": 2517.122733,
+        "dom": {
+          "documents": 4,
+          "nodes": 9523,
+          "jsEventListeners": 4524
+        },
+        "heap": {
+          "usedSize": 96518352,
+          "totalSize": 141033472,
+          "embedderHeapUsedSize": 17755568,
+          "backingStorageSize": 5735684
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 201804,
+              "peakWorkingSetSize": 207280
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 87556,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99228,
+              "peakWorkingSetSize": 99228
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 366084,
+              "peakWorkingSetSize": 366084
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 3,
+        "elapsedMs": 3557.801692000001,
+        "dom": {
+          "documents": 6,
+          "nodes": 12434,
+          "jsEventListeners": 6391
+        },
+        "heap": {
+          "usedSize": 109858796,
+          "totalSize": 164200448,
+          "embedderHeapUsedSize": 26087512,
+          "backingStorageSize": 5825134
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 202048,
+              "peakWorkingSetSize": 207460
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84536,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99236,
+              "peakWorkingSetSize": 99236
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 390704,
+              "peakWorkingSetSize": 390704
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 4,
+        "elapsedMs": 3745.972477000001,
+        "dom": {
+          "documents": 6,
+          "nodes": 15930,
+          "jsEventListeners": 7402
+        },
+        "heap": {
+          "usedSize": 124817124,
+          "totalSize": 175996928,
+          "embedderHeapUsedSize": 33728456,
+          "backingStorageSize": 5928304
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 202048,
+              "peakWorkingSetSize": 207460
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 83428,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99236,
+              "peakWorkingSetSize": 99236
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 413504,
+              "peakWorkingSetSize": 413504
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 4,
+        "elapsedMs": 4708.829738,
+        "dom": {
+          "documents": 8,
+          "nodes": 17163,
+          "jsEventListeners": 9299
+        },
+        "heap": {
+          "usedSize": 127197900,
+          "totalSize": 194416640,
+          "embedderHeapUsedSize": 38267128,
+          "backingStorageSize": 6002454
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 202468,
+              "peakWorkingSetSize": 207508
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84416,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99216,
+              "peakWorkingSetSize": 99216
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 440100,
+              "peakWorkingSetSize": 440100
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 5,
+        "elapsedMs": 4893.072666,
+        "dom": {
+          "documents": 8,
+          "nodes": 20659,
+          "jsEventListeners": 10310
+        },
+        "heap": {
+          "usedSize": 136610936,
+          "totalSize": 202805248,
+          "embedderHeapUsedSize": 45480640,
+          "backingStorageSize": 6100210
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 202460,
+              "peakWorkingSetSize": 207508
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 87960,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99216,
+              "peakWorkingSetSize": 99216
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 458540,
+              "peakWorkingSetSize": 458540
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 5,
+        "elapsedMs": 5868.227874,
+        "dom": {
+          "documents": 10,
+          "nodes": 21939,
+          "jsEventListeners": 12213
+        },
+        "heap": {
+          "usedSize": 155879696,
+          "totalSize": 217030656,
+          "embedderHeapUsedSize": 49898840,
+          "backingStorageSize": 6179787
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 202648,
+              "peakWorkingSetSize": 207996
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84624,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99220,
+              "peakWorkingSetSize": 99220
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 480292,
+              "peakWorkingSetSize": 480292
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 6,
+        "elapsedMs": 5961.3020860000015,
+        "dom": {
+          "documents": 10,
+          "nodes": 23603,
+          "jsEventListeners": 13202
+        },
+        "heap": {
+          "usedSize": 173804460,
+          "totalSize": 218079232,
+          "embedderHeapUsedSize": 53238200,
+          "backingStorageSize": 6267597
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 202616,
+              "peakWorkingSetSize": 207996
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 87660,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99220,
+              "peakWorkingSetSize": 99220
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 490644,
+              "peakWorkingSetSize": 490644
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 6,
+        "elapsedMs": 6967.428402000001,
+        "dom": {
+          "documents": 12,
+          "nodes": 26766,
+          "jsEventListeners": 15084
+        },
+        "heap": {
+          "usedSize": 190933160,
+          "totalSize": 242294784,
+          "embedderHeapUsedSize": 61460952,
+          "backingStorageSize": 6357120
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 202744,
+              "peakWorkingSetSize": 207996
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84528,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99224,
+              "peakWorkingSetSize": 99224
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 522512,
+              "peakWorkingSetSize": 522512
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 7,
+        "elapsedMs": 7072.929595000001,
+        "dom": {
+          "documents": 12,
+          "nodes": 28430,
+          "jsEventListeners": 16073
+        },
+        "heap": {
+          "usedSize": 186752956,
+          "totalSize": 249634816,
+          "embedderHeapUsedSize": 64957128,
+          "backingStorageSize": 6444930
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 202804,
+              "peakWorkingSetSize": 207996
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 87684,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99228,
+              "peakWorkingSetSize": 99228
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 539596,
+              "peakWorkingSetSize": 539596
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 7,
+        "elapsedMs": 8117.734243999999,
+        "dom": {
+          "documents": 9,
+          "nodes": 24731,
+          "jsEventListeners": 4861
+        },
+        "heap": {
+          "usedSize": 174646580,
+          "totalSize": 263737344,
+          "embedderHeapUsedSize": 23260296,
+          "backingStorageSize": 6032153
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 203016,
+              "peakWorkingSetSize": 208332
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84644,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99232,
+              "peakWorkingSetSize": 99232
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 546632,
+              "peakWorkingSetSize": 551128
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 8,
+        "elapsedMs": 8284.346695,
+        "dom": {
+          "documents": 9,
+          "nodes": 28227,
+          "jsEventListeners": 5854
+        },
+        "heap": {
+          "usedSize": 168071156,
+          "totalSize": 263737344,
+          "embedderHeapUsedSize": 29716432,
+          "backingStorageSize": 6188872
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 202928,
+              "peakWorkingSetSize": 208332
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 83364,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99232,
+              "peakWorkingSetSize": 99232
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 550224,
+              "peakWorkingSetSize": 551128
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 8,
+        "elapsedMs": 9247.340684000003,
+        "dom": {
+          "documents": 11,
+          "nodes": 29558,
+          "jsEventListeners": 7747
+        },
+        "heap": {
+          "usedSize": 192288564,
+          "totalSize": 264069120,
+          "embedderHeapUsedSize": 34376248,
+          "backingStorageSize": 6265668
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 203276,
+              "peakWorkingSetSize": 208332
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84524,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99236,
+              "peakWorkingSetSize": 99236
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 555528,
+              "peakWorkingSetSize": 555528
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 9,
+        "elapsedMs": 9420.791877,
+        "dom": {
+          "documents": 11,
+          "nodes": 33054,
+          "jsEventListeners": 8758
+        },
+        "heap": {
+          "usedSize": 204737020,
+          "totalSize": 267476992,
+          "embedderHeapUsedSize": 41332712,
+          "backingStorageSize": 6368944
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 203192,
+              "peakWorkingSetSize": 208332
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 83856,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99236,
+              "peakWorkingSetSize": 99236
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 559340,
+              "peakWorkingSetSize": 562168
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 9,
+        "elapsedMs": 10392.244959,
+        "dom": {
+          "documents": 13,
+          "nodes": 34384,
+          "jsEventListeners": 10651
+        },
+        "heap": {
+          "usedSize": 224662084,
+          "totalSize": 280944640,
+          "embedderHeapUsedSize": 45932704,
+          "backingStorageSize": 6442999
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 203408,
+              "peakWorkingSetSize": 208332
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84672,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99232,
+              "peakWorkingSetSize": 99232
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 572188,
+              "peakWorkingSetSize": 572188
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 10,
+        "elapsedMs": 10495.813738,
+        "dom": {
+          "documents": 13,
+          "nodes": 36048,
+          "jsEventListeners": 11640
+        },
+        "heap": {
+          "usedSize": 220481648,
+          "totalSize": 288546816,
+          "embedderHeapUsedSize": 49738368,
+          "backingStorageSize": 6530809
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 203384,
+              "peakWorkingSetSize": 208332
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 87700,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99232,
+              "peakWorkingSetSize": 99232
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 578964,
+              "peakWorkingSetSize": 578964
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 10,
+        "elapsedMs": 11500.154845000001,
+        "dom": {
+          "documents": 15,
+          "nodes": 38959,
+          "jsEventListeners": 13522
+        },
+        "heap": {
+          "usedSize": 241187128,
+          "totalSize": 312471552,
+          "embedderHeapUsedSize": 57675504,
+          "backingStorageSize": 6620321
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 203764,
+              "peakWorkingSetSize": 208332
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84468,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99312,
+              "peakWorkingSetSize": 99312
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 606340,
+              "peakWorkingSetSize": 606656
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 11,
+        "elapsedMs": 11617.068615,
+        "dom": {
+          "documents": 15,
+          "nodes": 40914,
+          "jsEventListeners": 14528
+        },
+        "heap": {
+          "usedSize": 259050616,
+          "totalSize": 312995840,
+          "embedderHeapUsedSize": 61587688,
+          "backingStorageSize": 6708237
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 203852,
+              "peakWorkingSetSize": 208332
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 87588,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99312,
+              "peakWorkingSetSize": 99312
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 612880,
+              "peakWorkingSetSize": 612880
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 11,
+        "elapsedMs": 12641.751108,
+        "dom": {
+          "documents": 17,
+          "nodes": 44368,
+          "jsEventListeners": 16444
+        },
+        "heap": {
+          "usedSize": 270616632,
+          "totalSize": 333512704,
+          "embedderHeapUsedSize": 69952528,
+          "backingStorageSize": 6797654
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 204320,
+              "peakWorkingSetSize": 208332
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84716,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99316,
+              "peakWorkingSetSize": 99316
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 640072,
+              "peakWorkingSetSize": 640072
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 12,
+        "elapsedMs": 12747.576425,
+        "dom": {
+          "documents": 17,
+          "nodes": 45741,
+          "jsEventListeners": 17450
+        },
+        "heap": {
+          "usedSize": 288185016,
+          "totalSize": 334561280,
+          "embedderHeapUsedSize": 73504688,
+          "backingStorageSize": 6885464
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 204248,
+              "peakWorkingSetSize": 208332
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 87720,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99316,
+              "peakWorkingSetSize": 99316
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 650368,
+              "peakWorkingSetSize": 650368
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 12,
+        "elapsedMs": 13772.43148,
+        "dom": {
+          "documents": 19,
+          "nodes": 49195,
+          "jsEventListeners": 19348
+        },
+        "heap": {
+          "usedSize": 306892268,
+          "totalSize": 360349696,
+          "embedderHeapUsedSize": 82006160,
+          "backingStorageSize": 6974985
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 204932,
+              "peakWorkingSetSize": 208964
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84596,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99332,
+              "peakWorkingSetSize": 99332
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 681392,
+              "peakWorkingSetSize": 681392
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 13,
+        "elapsedMs": 13957.859464000001,
+        "dom": {
+          "documents": 19,
+          "nodes": 52691,
+          "jsEventListeners": 20359
+        },
+        "heap": {
+          "usedSize": 328120416,
+          "totalSize": 370573312,
+          "embedderHeapUsedSize": 89026200,
+          "backingStorageSize": 7078261
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 204980,
+              "peakWorkingSetSize": 208964
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 83600,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99332,
+              "peakWorkingSetSize": 99332
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 703848,
+              "peakWorkingSetSize": 705164
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 13,
+        "elapsedMs": 14919.290601,
+        "dom": {
+          "documents": 21,
+          "nodes": 54021,
+          "jsEventListeners": 22255
+        },
+        "heap": {
+          "usedSize": 323453032,
+          "totalSize": 390303744,
+          "embedderHeapUsedSize": 93550200,
+          "backingStorageSize": 7152318
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 205552,
+              "peakWorkingSetSize": 209128
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84664,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99340,
+              "peakWorkingSetSize": 99340
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 731260,
+              "peakWorkingSetSize": 731260
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 14,
+        "elapsedMs": 15014.926073999999,
+        "dom": {
+          "documents": 21,
+          "nodes": 55685,
+          "jsEventListeners": 23244
+        },
+        "heap": {
+          "usedSize": 341388700,
+          "totalSize": 391090176,
+          "embedderHeapUsedSize": 97038856,
+          "backingStorageSize": 7240234
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 205612,
+              "peakWorkingSetSize": 209128
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 87696,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99340,
+              "peakWorkingSetSize": 99340
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 741884,
+              "peakWorkingSetSize": 741884
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 14,
+        "elapsedMs": 16020.744277000002,
+        "dom": {
+          "documents": 23,
+          "nodes": 58904,
+          "jsEventListeners": 25113
+        },
+        "heap": {
+          "usedSize": 355566908,
+          "totalSize": 414257152,
+          "embedderHeapUsedSize": 105234456,
+          "backingStorageSize": 7329651
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 206128,
+              "peakWorkingSetSize": 210156
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84644,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99344,
+              "peakWorkingSetSize": 99344
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 770428,
+              "peakWorkingSetSize": 770428
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 15,
+        "elapsedMs": 16215.955695,
+        "dom": {
+          "documents": 23,
+          "nodes": 62393,
+          "jsEventListeners": 26123
+        },
+        "heap": {
+          "usedSize": 372260152,
+          "totalSize": 427102208,
+          "embedderHeapUsedSize": 111230536,
+          "backingStorageSize": 7432821
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 206080,
+              "peakWorkingSetSize": 210156
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 83340,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99344,
+              "peakWorkingSetSize": 99344
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 791604,
+              "peakWorkingSetSize": 792356
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 15,
+        "elapsedMs": 17213.672453,
+        "dom": {
+          "documents": 25,
+          "nodes": 63731,
+          "jsEventListeners": 28002
+        },
+        "heap": {
+          "usedSize": 373206636,
+          "totalSize": 446570496,
+          "embedderHeapUsedSize": 117162368,
+          "backingStorageSize": 7506975
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 206988,
+              "peakWorkingSetSize": 210220
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84644,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99352,
+              "peakWorkingSetSize": 99352
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 822252,
+              "peakWorkingSetSize": 822252
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 16,
+        "elapsedMs": 17315.5596,
+        "dom": {
+          "documents": 25,
+          "nodes": 65395,
+          "jsEventListeners": 28991
+        },
+        "heap": {
+          "usedSize": 391162716,
+          "totalSize": 447094784,
+          "embedderHeapUsedSize": 120546920,
+          "backingStorageSize": 7594891
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 206884,
+              "peakWorkingSetSize": 210220
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 87688,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99352,
+              "peakWorkingSetSize": 99352
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 832572,
+              "peakWorkingSetSize": 832572
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 16,
+        "elapsedMs": 18343.138937,
+        "dom": {
+          "documents": 27,
+          "nodes": 68403,
+          "jsEventListeners": 30887
+        },
+        "heap": {
+          "usedSize": 401336396,
+          "totalSize": 468398080,
+          "embedderHeapUsedSize": 128800832,
+          "backingStorageSize": 7684308
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 207644,
+              "peakWorkingSetSize": 211048
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84612,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99260,
+              "peakWorkingSetSize": 99260
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 863200,
+              "peakWorkingSetSize": 863200
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 17,
+        "elapsedMs": 18537.068900000002,
+        "dom": {
+          "documents": 27,
+          "nodes": 71899,
+          "jsEventListeners": 31898
+        },
+        "heap": {
+          "usedSize": 414788540,
+          "totalSize": 480194560,
+          "embedderHeapUsedSize": 135905656,
+          "backingStorageSize": 7787478
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 207544,
+              "peakWorkingSetSize": 211048
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 83676,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99260,
+              "peakWorkingSetSize": 99260
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 885240,
+              "peakWorkingSetSize": 885240
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 17,
+        "elapsedMs": 19515.752419,
+        "dom": {
+          "documents": 29,
+          "nodes": 73092,
+          "jsEventListeners": 33761
+        },
+        "heap": {
+          "usedSize": 436616116,
+          "totalSize": 493924352,
+          "embedderHeapUsedSize": 140323872,
+          "backingStorageSize": 7861641
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 207712,
+              "peakWorkingSetSize": 211664
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84732,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99264,
+              "peakWorkingSetSize": 99264
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 904380,
+              "peakWorkingSetSize": 904380
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 18,
+        "elapsedMs": 19615.63265,
+        "dom": {
+          "documents": 29,
+          "nodes": 74465,
+          "jsEventListeners": 34749
+        },
+        "heap": {
+          "usedSize": 431921488,
+          "totalSize": 500477952,
+          "embedderHeapUsedSize": 144092128,
+          "backingStorageSize": 7949451
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 207680,
+              "peakWorkingSetSize": 211664
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 87780,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99264,
+              "peakWorkingSetSize": 99264
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 921272,
+              "peakWorkingSetSize": 921272
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 18,
+        "elapsedMs": 20655.904444,
+        "dom": {
+          "documents": 31,
+          "nodes": 77918,
+          "jsEventListeners": 36632
+        },
+        "heap": {
+          "usedSize": 450367896,
+          "totalSize": 524402688,
+          "embedderHeapUsedSize": 152342512,
+          "backingStorageSize": 8038961
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 207760,
+              "peakWorkingSetSize": 211708
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84628,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99264,
+              "peakWorkingSetSize": 99264
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 954256,
+              "peakWorkingSetSize": 954256
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 19,
+        "elapsedMs": 20765.192198,
+        "dom": {
+          "documents": 31,
+          "nodes": 79582,
+          "jsEventListeners": 37621
+        },
+        "heap": {
+          "usedSize": 468321936,
+          "totalSize": 525189120,
+          "embedderHeapUsedSize": 155859960,
+          "backingStorageSize": 8126877
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 207608,
+              "peakWorkingSetSize": 211708
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 87720,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99264,
+              "peakWorkingSetSize": 99264
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 964580,
+              "peakWorkingSetSize": 964580
+            }
+          }
+        ]
+      },
+      {
+        "phase": "reload-empty",
+        "completed": 19,
+        "elapsedMs": 21789.364051,
+        "dom": {
+          "documents": 33,
+          "nodes": 82744,
+          "jsEventListeners": 39503
+        },
+        "heap": {
+          "usedSize": 479359888,
+          "totalSize": 546754560,
+          "embedderHeapUsedSize": 163945856,
+          "backingStorageSize": 8216294
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 207852,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 84724,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99268,
+              "peakWorkingSetSize": 99268
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 995124,
+              "peakWorkingSetSize": 995124
+            }
+          }
+        ]
+      },
+      {
+        "phase": "cold-open",
+        "completed": 20,
+        "elapsedMs": 21893.172305,
+        "dom": {
+          "documents": 33,
+          "nodes": 84408,
+          "jsEventListeners": 40492
+        },
+        "heap": {
+          "usedSize": 497300488,
+          "totalSize": 547540992,
+          "embedderHeapUsedSize": 167735448,
+          "backingStorageSize": 8304104
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 207664,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 87760,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99268,
+              "peakWorkingSetSize": 99268
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 1006072,
+              "peakWorkingSetSize": 1006072
+            }
+          }
+        ]
+      },
+      {
+        "phase": "switch",
+        "completed": 10,
+        "elapsedMs": 22628.333963,
+        "dom": {
+          "documents": 20,
+          "nodes": 79633,
+          "jsEventListeners": 12249
+        },
+        "heap": {
+          "usedSize": 390668788,
+          "totalSize": 554115072,
+          "embedderHeapUsedSize": 69040152,
+          "backingStorageSize": 7014291
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 208296,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 88728,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99268,
+              "peakWorkingSetSize": 99268
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 1015028,
+              "peakWorkingSetSize": 1054116
+            }
+          }
+        ]
+      },
+      {
+        "phase": "switch",
+        "completed": 20,
+        "elapsedMs": 23138.176576,
+        "dom": {
+          "documents": 20,
+          "nodes": 96518,
+          "jsEventListeners": 19284
+        },
+        "heap": {
+          "usedSize": 392196304,
+          "totalSize": 554115072,
+          "embedderHeapUsedSize": 98408968,
+          "backingStorageSize": 7019946
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 208152,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 89632,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99268,
+              "peakWorkingSetSize": 99268
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 1015468,
+              "peakWorkingSetSize": 1054116
+            }
+          }
+        ]
+      },
+      {
+        "phase": "switch",
+        "completed": 30,
+        "elapsedMs": 23628.209675000002,
+        "dom": {
+          "documents": 20,
+          "nodes": 113403,
+          "jsEventListeners": 26318
+        },
+        "heap": {
+          "usedSize": 392307716,
+          "totalSize": 554115072,
+          "embedderHeapUsedSize": 127562320,
+          "backingStorageSize": 7025601
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 208172,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 89644,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99272,
+              "peakWorkingSetSize": 99272
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 1007392,
+              "peakWorkingSetSize": 1054116
+            }
+          }
+        ]
+      },
+      {
+        "phase": "switch",
+        "completed": 40,
+        "elapsedMs": 24133.945268,
+        "dom": {
+          "documents": 20,
+          "nodes": 130288,
+          "jsEventListeners": 33353
+        },
+        "heap": {
+          "usedSize": 419876060,
+          "totalSize": 554115072,
+          "embedderHeapUsedSize": 156688504,
+          "backingStorageSize": 7031256
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 208312,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 89644,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99292,
+              "peakWorkingSetSize": 99292
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 1010992,
+              "peakWorkingSetSize": 1054116
+            }
+          }
+        ]
+      },
+      {
+        "phase": "switch",
+        "completed": 50,
+        "elapsedMs": 24618.286067999998,
+        "dom": {
+          "documents": 20,
+          "nodes": 147173,
+          "jsEventListeners": 40388
+        },
+        "heap": {
+          "usedSize": 422635684,
+          "totalSize": 554115072,
+          "embedderHeapUsedSize": 185892744,
+          "backingStorageSize": 7036911
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 195580,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 89636,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99184,
+              "peakWorkingSetSize": 99184
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 1027156,
+              "peakWorkingSetSize": 1054116
+            }
+          }
+        ]
+      },
+      {
+        "phase": "switch",
+        "completed": 60,
+        "elapsedMs": 25136.016976000003,
+        "dom": {
+          "documents": 20,
+          "nodes": 164058,
+          "jsEventListeners": 47423
+        },
+        "heap": {
+          "usedSize": 423670028,
+          "totalSize": 554115072,
+          "embedderHeapUsedSize": 215317088,
+          "backingStorageSize": 7042566
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 193388,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 89684,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99188,
+              "peakWorkingSetSize": 99188
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 1055184,
+              "peakWorkingSetSize": 1055184
+            }
+          }
+        ]
+      },
+      {
+        "phase": "switch",
+        "completed": 70,
+        "elapsedMs": 25664.426923000003,
+        "dom": {
+          "documents": 20,
+          "nodes": 180943,
+          "jsEventListeners": 54457
+        },
+        "heap": {
+          "usedSize": 423636096,
+          "totalSize": 554115072,
+          "embedderHeapUsedSize": 244520256,
+          "backingStorageSize": 7048221
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 193716,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 89652,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99192,
+              "peakWorkingSetSize": 99192
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 1086708,
+              "peakWorkingSetSize": 1086708
+            }
+          }
+        ]
+      },
+      {
+        "phase": "switch",
+        "completed": 80,
+        "elapsedMs": 26152.548173,
+        "dom": {
+          "documents": 20,
+          "nodes": 197828,
+          "jsEventListeners": 61492
+        },
+        "heap": {
+          "usedSize": 450609888,
+          "totalSize": 554115072,
+          "embedderHeapUsedSize": 273728600,
+          "backingStorageSize": 7053876
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 194200,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 89692,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99200,
+              "peakWorkingSetSize": 99200
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 1118876,
+              "peakWorkingSetSize": 1118876
+            }
+          }
+        ]
+      },
+      {
+        "phase": "switch",
+        "completed": 90,
+        "elapsedMs": 26642.030957,
+        "dom": {
+          "documents": 20,
+          "nodes": 214713,
+          "jsEventListeners": 68526
+        },
+        "heap": {
+          "usedSize": 454474832,
+          "totalSize": 554115072,
+          "embedderHeapUsedSize": 302936760,
+          "backingStorageSize": 7059531
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 194576,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 89684,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99200,
+              "peakWorkingSetSize": 99200
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 1153636,
+              "peakWorkingSetSize": 1153636
+            }
+          }
+        ]
+      },
+      {
+        "phase": "switch",
+        "completed": 100,
+        "elapsedMs": 27128.186317000003,
+        "dom": {
+          "documents": 20,
+          "nodes": 231598,
+          "jsEventListeners": 75561
+        },
+        "heap": {
+          "usedSize": 455942008,
+          "totalSize": 554115072,
+          "embedderHeapUsedSize": 332146520,
+          "backingStorageSize": 7065186
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 194612,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 89556,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99204,
+              "peakWorkingSetSize": 99204
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 1186836,
+              "peakWorkingSetSize": 1186836
+            }
+          }
+        ]
+      },
+      {
+        "phase": "scroll",
+        "elapsedMs": 29191.619606000004,
+        "dom": {
+          "documents": 20,
+          "nodes": 232452,
+          "jsEventListeners": 76440
+        },
+        "heap": {
+          "usedSize": 451465728,
+          "totalSize": 554115072,
+          "embedderHeapUsedSize": 343934624,
+          "backingStorageSize": 7278298
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 194592,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 90736,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99316,
+              "peakWorkingSetSize": 99316
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 1206812,
+              "peakWorkingSetSize": 1206812
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 0.999953846999997,
+        "elapsedMs": 30193.989904,
+        "dom": {
+          "documents": 20,
+          "nodes": 232452,
+          "jsEventListeners": 76440
+        },
+        "heap": {
+          "usedSize": 451518612,
+          "totalSize": 554115072,
+          "embedderHeapUsedSize": 344003304,
+          "backingStorageSize": 7278298
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 194660,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 90736,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99316,
+              "peakWorkingSetSize": 99316
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 1206924,
+              "peakWorkingSetSize": 1206924
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 6.000941906999993,
+        "elapsedMs": 35194.97775600001,
+        "dom": {
+          "documents": 20,
+          "nodes": 232452,
+          "jsEventListeners": 76440
+        },
+        "heap": {
+          "usedSize": 451777144,
+          "totalSize": 554115072,
+          "embedderHeapUsedSize": 344163880,
+          "backingStorageSize": 7278298
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 194660,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 80792,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99316,
+              "peakWorkingSetSize": 99316
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 1196384,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 11.000995203999999,
+        "elapsedMs": 40195.030556,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1333
+        },
+        "heap": {
+          "usedSize": 54162988,
+          "totalSize": 304029696,
+          "embedderHeapUsedSize": 8059208,
+          "backingStorageSize": 5335385
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 194584,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 80792,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99316,
+              "peakWorkingSetSize": 99316
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 358852,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 16.000974677,
+        "elapsedMs": 45195.010461,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1333
+        },
+        "heap": {
+          "usedSize": 54188900,
+          "totalSize": 304029696,
+          "embedderHeapUsedSize": 7985584,
+          "backingStorageSize": 5335385
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 194620,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 80792,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99316,
+              "peakWorkingSetSize": 99316
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 358368,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 21.000971443999994,
+        "elapsedMs": 50195.008688,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1333
+        },
+        "heap": {
+          "usedSize": 53503136,
+          "totalSize": 58925056,
+          "embedderHeapUsedSize": 5558304,
+          "backingStorageSize": 5335373
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 194620,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 80792,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 99316,
+              "peakWorkingSetSize": 99316
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 298992,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 25.999977816999998,
+        "elapsedMs": 55194.017645,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1333
+        },
+        "heap": {
+          "usedSize": 53543348,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 5818720,
+          "backingStorageSize": 5335373
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 194180,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 80232,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 98840,
+              "peakWorkingSetSize": 98840
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 298692,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 31.000992161999996,
+        "elapsedMs": 60195.03058800001,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1333
+        },
+        "heap": {
+          "usedSize": 53543348,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 5818720,
+          "backingStorageSize": 5335373
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 192344,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 80232,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 98364,
+              "peakWorkingSetSize": 98364
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 295128,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 36.000937884,
+        "elapsedMs": 65194.971598000004,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1333
+        },
+        "heap": {
+          "usedSize": 53543348,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 5818720,
+          "backingStorageSize": 5335373
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 192328,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 80232,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 98364,
+              "peakWorkingSetSize": 98364
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 295128,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 40.999557959,
+        "elapsedMs": 70193.59281300001,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1333
+        },
+        "heap": {
+          "usedSize": 53543348,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 5818720,
+          "backingStorageSize": 5335373
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 184984,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 76144,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89444,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 291656,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 46.000928048,
+        "elapsedMs": 75194.96480100001,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1333
+        },
+        "heap": {
+          "usedSize": 53543348,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 5818720,
+          "backingStorageSize": 5335373
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185596,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 76144,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89444,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 291656,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 51.00147141299999,
+        "elapsedMs": 80195.50761900001,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1333
+        },
+        "heap": {
+          "usedSize": 53543348,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 5818720,
+          "backingStorageSize": 5335373
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185484,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 76144,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89444,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 291656,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 56.002940019,
+        "elapsedMs": 85196.977796,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1335
+        },
+        "heap": {
+          "usedSize": 53711576,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 6000176,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185588,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 76272,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89444,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 293260,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 61.000942389,
+        "elapsedMs": 90194.978961,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1335
+        },
+        "heap": {
+          "usedSize": 53720004,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185688,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 76272,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89444,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 293272,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 65.999987192,
+        "elapsedMs": 95194.02203600001,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1335
+        },
+        "heap": {
+          "usedSize": 53720004,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185724,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 76272,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89444,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 293272,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 71.001566057,
+        "elapsedMs": 100195.60102700001,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1335
+        },
+        "heap": {
+          "usedSize": 53720004,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185752,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 76272,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89444,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 293336,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 76.001275485,
+        "elapsedMs": 105195.310451,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1335
+        },
+        "heap": {
+          "usedSize": 53720004,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185792,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 76272,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89444,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 293336,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 80.999056242,
+        "elapsedMs": 110193.091828,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1335
+        },
+        "heap": {
+          "usedSize": 53720004,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185824,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 76272,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89444,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283300,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 86.002936321,
+        "elapsedMs": 115196.971934,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1335
+        },
+        "heap": {
+          "usedSize": 53720004,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185936,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79452,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89444,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283300,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 91.00090844,
+        "elapsedMs": 120194.94330300001,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1335
+        },
+        "heap": {
+          "usedSize": 53720004,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185976,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79444,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89444,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283300,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 96.00193445699999,
+        "elapsedMs": 125195.969196,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1335
+        },
+        "heap": {
+          "usedSize": 53720004,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185912,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283300,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 101.00092361,
+        "elapsedMs": 130194.95963000001,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1335
+        },
+        "heap": {
+          "usedSize": 53720004,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185936,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283300,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 105.999276763,
+        "elapsedMs": 135193.31298999998,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1335
+        },
+        "heap": {
+          "usedSize": 53720004,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 186008,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283300,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 111.001944391,
+        "elapsedMs": 140195.98169,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1335
+        },
+        "heap": {
+          "usedSize": 53720004,
+          "totalSize": 59187200,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 186012,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283364,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 116.00102186800001,
+        "elapsedMs": 145195.064494,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1337
+        },
+        "heap": {
+          "usedSize": 53868368,
+          "totalSize": 59449344,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 186048,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283572,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 121.000965485,
+        "elapsedMs": 150195.004413,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1337
+        },
+        "heap": {
+          "usedSize": 53868368,
+          "totalSize": 59449344,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 186092,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283572,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 126.00094890399998,
+        "elapsedMs": 155194.98478199998,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1337
+        },
+        "heap": {
+          "usedSize": 53868368,
+          "totalSize": 59449344,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 186260,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283572,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 130.99983713100002,
+        "elapsedMs": 160193.87393099998,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1337
+        },
+        "heap": {
+          "usedSize": 53868368,
+          "totalSize": 59449344,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 186240,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283572,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 136.00092024,
+        "elapsedMs": 165194.95616099998,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1337
+        },
+        "heap": {
+          "usedSize": 53868368,
+          "totalSize": 59449344,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185476,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283572,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 141.000942065,
+        "elapsedMs": 170194.97663,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1337
+        },
+        "heap": {
+          "usedSize": 53868368,
+          "totalSize": 59449344,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185492,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283572,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 146.00293457700002,
+        "elapsedMs": 175196.97129299998,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1337
+        },
+        "heap": {
+          "usedSize": 53868368,
+          "totalSize": 59449344,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185524,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283572,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 151.000948297,
+        "elapsedMs": 180194.983644,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1337
+        },
+        "heap": {
+          "usedSize": 53868368,
+          "totalSize": 59449344,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185564,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283572,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 156.000953453,
+        "elapsedMs": 185194.990478,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1337
+        },
+        "heap": {
+          "usedSize": 53868368,
+          "totalSize": 59449344,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185596,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283572,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 160.999932857,
+        "elapsedMs": 190193.968842,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1337
+        },
+        "heap": {
+          "usedSize": 53868368,
+          "totalSize": 59449344,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185604,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283572,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 166.000989241,
+        "elapsedMs": 195195.027434,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1337
+        },
+        "heap": {
+          "usedSize": 53868368,
+          "totalSize": 59449344,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185668,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283572,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 170.99933712799998,
+        "elapsedMs": 200193.374912,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1337
+        },
+        "heap": {
+          "usedSize": 53868368,
+          "totalSize": 59449344,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185700,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 283572,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 176.002986469,
+        "elapsedMs": 205197.02450899998,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1339
+        },
+        "heap": {
+          "usedSize": 54023948,
+          "totalSize": 59449344,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185736,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 284056,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      },
+      {
+        "phase": "idle",
+        "idleSeconds": 179.999981994,
+        "elapsedMs": 209194.01910099998,
+        "dom": {
+          "documents": 1,
+          "nodes": 1245,
+          "jsEventListeners": 1339
+        },
+        "heap": {
+          "usedSize": 54023948,
+          "totalSize": 59449344,
+          "embedderHeapUsedSize": 6033488,
+          "backingStorageSize": 5335425
+        },
+        "processes": [
+          {
+            "type": "Browser",
+            "memory": {
+              "workingSetSize": 185776,
+              "peakWorkingSetSize": 211900
+            }
+          },
+          {
+            "type": "GPU",
+            "memory": {
+              "workingSetSize": 79448,
+              "peakWorkingSetSize": 92960
+            }
+          },
+          {
+            "type": "Utility",
+            "memory": {
+              "workingSetSize": 89448,
+              "peakWorkingSetSize": 97940
+            }
+          },
+          {
+            "type": "Tab",
+            "memory": {
+              "workingSetSize": 284056,
+              "peakWorkingSetSize": 1204476
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "traffic": [
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context"
+  ],
+  "switchTimes": [
+    26.200000002980232,
+    49.29999999701977,
+    23.700000002980232,
+    50.400000005960464,
+    32.20000000298023,
+    92.69999998807907,
+    27.599999994039536,
+    43.70000000298023,
+    20.700000002980232,
+    38.29999999701977,
+    20.099999994039536,
+    38.599999994039536,
+    18.900000005960464,
+    45.69999998807907,
+    21.700000002980232,
+    41.70000000298023,
+    20.099999994039536,
+    38.900000005960464,
+    19.700000002980232,
+    41.29999999701977,
+    19.5,
+    43.8999999910593,
+    19.899999991059303,
+    38.79999999701977,
+    20.400000005960464,
+    36.30000001192093,
+    19.099999994039536,
+    43.70000000298023,
+    19.400000005960464,
+    43,
+    21.80000001192093,
+    39.5,
+    19.5,
+    41.400000005960464,
+    23.799999997019768,
+    39.79999999701977,
+    19,
+    42.900000005960464,
+    19.200000002980232,
+    36.599999994039536,
+    19.299999997019768,
+    37.599999994039536,
+    19.100000008940697,
+    37.6000000089407,
+    19.299999997019768,
+    41.099999994039536,
+    18.700000002980232,
+    38.1000000089407,
+    19.700000002980232,
+    44,
+    20.5,
+    38.8999999910593,
+    19.799999997019768,
+    46.20000000298023,
+    19.299999997019768,
+    38.70000000298023,
+    23.700000002980232,
+    45.79999999701977,
+    21.200000002980232,
+    40.5,
+    20.899999991059303,
+    42.6000000089407,
+    19.5,
+    50.79999999701977,
+    22.700000002980232,
+    44.099999994039536,
+    20.80000001192093,
+    40.5,
+    20.5,
+    42,
+    20.299999997019768,
+    39.599999994039536,
+    19.900000005960464,
+    40.70000000298023,
+    17.900000005960464,
+    38,
+    21.400000005960464,
+    42.5,
+    20,
+    39.80000001192093,
+    21.200000002980232,
+    37.70000000298023,
+    19.900000005960464,
+    39.20000000298023,
+    20.099999994039536,
+    42.3999999910593,
+    20,
+    36.79999999701977,
+    21.799999997019768,
+    39.599999994039536,
+    19,
+    39.19999998807907,
+    19.299999997019768,
+    39.8999999910593,
+    19,
+    36.70000000298023,
+    20.099999994039536,
+    39.70000000298023,
+    21.30000001192093,
+    41.70000000298023
+  ],
+  "coldTimes": [
+    169.4125810000005,
+    185.62183399999958,
+    98.11645099999987,
+    186.41618999999992,
+    182.7970069999992,
+    91.10322300000007,
+    104.16854299999977,
+    165.2045900000012,
+    171.87995899999805,
+    102.31532900000093,
+    114.7641360000016,
+    103.8186719999976,
+    183.298906,
+    93.96762600000147,
+    193.6068230000019,
+    100.54314599999998,
+    192.63270799999736,
+    98.72935400000279,
+    107.88187900000048,
+    102.01762700000108
+  ],
+  "coldLatency": {
+    "count": 20,
+    "p50": 107.88187900000048,
+    "p95": 192.63270799999736,
+    "p99": 193.6068230000019,
+    "max": 193.6068230000019
+  },
+  "coldP95": 192.63270799999736,
+  "motion": {
+    "height": 608,
+    "start": 1976,
+    "end": 1546,
+    "maxElements": 2073,
+    "p95": 16.700000000000728,
+    "max": 16.800000000000182
+  },
+  "switchLatency": {
+    "count": 100,
+    "p50": 32.20000000298023,
+    "p95": 45.79999999701977,
+    "p99": 50.79999999701977,
+    "max": 92.69999998807907
+  },
+  "switchP95": 45.79999999701977,
+  "seed": 1096043602,
+  "schemaVersion": 41,
+  "versions": {
+    "electron": "45.4.1",
+    "chromium": "156.0.8078.100"
+  },
+  "syntheticRecordCounts": {
+    "runs": 5000,
+    "messages": 10000,
+    "tools": 50000,
+    "permissions": 295,
+    "attachments": 162,
+    "subagents": 218,
+    "events": 500
+  },
+  "emptySessionVerified": true,
+  "targetFetchedBeforeClick": false,
+  "snapshotStatus": 200,
+  "mockGatewayReads": 239,
+  "mockGatewayWrites": 0,
+  "visibleMarker": "SP01 transcript ready",
+  "clickToTailMs": 169.4125810000005,
+  "ui": {
+    "elementCount": 1069,
+    "width": 1366,
+    "height": 768
+  },
+  "appMetrics": {
+    "before": [
+      {
+        "type": "Browser",
+        "memory": {
+          "workingSetSize": 200740,
+          "peakWorkingSetSize": 206640
+        }
+      },
+      {
+        "type": "GPU",
+        "memory": {
+          "workingSetSize": 77056,
+          "peakWorkingSetSize": 92960
+        }
+      },
+      {
+        "type": "Utility",
+        "memory": {
+          "workingSetSize": 98188,
+          "peakWorkingSetSize": 98188
+        }
+      },
+      {
+        "type": "Tab",
+        "memory": {
+          "workingSetSize": 223440,
+          "peakWorkingSetSize": 223440
+        }
+      }
+    ],
+    "after": [
+      {
+        "type": "Browser",
+        "memory": {
+          "workingSetSize": 194712,
+          "peakWorkingSetSize": 211900
+        }
+      },
+      {
+        "type": "GPU",
+        "memory": {
+          "workingSetSize": 90736,
+          "peakWorkingSetSize": 92960
+        }
+      },
+      {
+        "type": "Utility",
+        "memory": {
+          "workingSetSize": 99316,
+          "peakWorkingSetSize": 99316
+        }
+      },
+      {
+        "type": "Tab",
+        "memory": {
+          "workingSetSize": 1206812,
+          "peakWorkingSetSize": 1206812
+        }
+      }
+    ]
+  }
+}

@@ -1,8 +1,9 @@
 /**
  * @file 展示当前会话输入区上方的待处理消息队列。
- * @implementation 按快照显示投递和暂停状态，使用共享运行策略决定可插入的目标，队首授权范围变化时要求复核。
- * @updated 2026-11-27T18:34:46+08:00
+ * @implementation 显示每条队列快照的原生权限、强度和模式，禁止跨模式实时插话。
+ * @updated 2027-01-01T20:10:22+08:00
  */
+import { accessLabel, effortLabel } from '../interop/codex-labels';
 import { useUiTranslation } from '@/i18n';
 import { useId, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
@@ -36,6 +37,7 @@ export function MessageQueue({
   allowInsertion?: boolean;
 }) {
   const { t } = useUiTranslation('chat');
+  const { t: ti } = useUiTranslation('interop');
   const actions = useSessionMessageQueue(sessionId);
   const resumeButton = useRef<HTMLButtonElement>(null);
   const [reviewId, setReviewId] = useState<string>();
@@ -108,6 +110,12 @@ export function MessageQueue({
                       </summary>
                     </AppTooltip>
                     <p className="chat-message-queue-text">{item.text}</p>
+                    {(item.codexAccess || item.codexEffort || item.codexMode) && (
+                      <p className="text-xs text-muted-foreground">
+                        {ti(item.codexMode === 'plan' ? 'planEnabled' : 'defaultEnabled')} ·{' '}
+                        {ti(accessLabel(item.codexAccess))} · {ti(effortLabel(item.codexEffort))}
+                      </p>
+                    )}
                   </details>
                   {item.error ? (
                     <p className="chat-message-queue-error">
@@ -129,7 +137,10 @@ export function MessageQueue({
                       {deliveryLabel}
                     </span>
                   ) : null}
-                  {allowInsertion && item.insertion && !item.extensionStale ? (
+                  {allowInsertion &&
+                  item.insertion &&
+                  !item.extensionStale &&
+                  (item.insertion !== 'live' || item.codexMode === activeRun?.config.codexMode) ? (
                     <Button
                       size="xs"
                       variant="outline"

@@ -1,7 +1,7 @@
 /**
  * @file 对话快照的按运行归并与历史轮次比较。
- * @implementation 用线性索引保留消息顺序、占位和页脚归属，以实体引用比较渲染切片。
- * @updated 2026-12-05T01:54:00+08:00
+ * @implementation 用线性索引保留消息顺序、占位和页脚归属，按实体引用比较轮次与工具行切片。
+ * @updated 2027-01-01T18:28:00+08:00
  */
 import { activeStatuses } from '@shared/types';
 import type { Snapshot } from '@/api/types';
@@ -15,6 +15,7 @@ import type {
   RunEvent,
   ToolCall,
 } from '@shared/types';
+import type { ChatFileLinkLocation } from './markdown-link-target';
 import type { MessageDraftAction } from '../messages/actions';
 import type { MouseEvent } from 'react';
 
@@ -80,6 +81,8 @@ type ConversationSnapshot = Pick<
 
 export function buildConversationTurns(
   snapshot: ConversationSnapshot,
+  hasNewer = false,
+  windowed = false,
 ): (OrderedTurn | LegacyTurn)[] {
   const messages = new Map<string, Message[]>();
   const runFooterOwners = new Map<string, string>();
@@ -126,11 +129,19 @@ export function buildConversationTurns(
   }
   for (const message of missing.values()) display.push({ message, isRealMessage: false });
 
+  // A page can start halfway through a tool-only turn. Preserve that run's place
+  // even if its user message and assistant text are both outside this window.
+  if (windowed && missing.size) {
+    const index = new Map(snapshot.runs.map((run, i) => [run.id, i]));
+    display.sort(
+      (a, b) => (index.get(a.message.runId) ?? Infinity) - (index.get(b.message.runId) ?? Infinity),
+    );
+  }
   const slices = new Map<string, RunSlice>();
   const seenOrdered = new Set<string>();
   const turns: (OrderedTurn | LegacyTurn)[] = [];
-  const lastDisplay = display.at(-1);
-  const lastReal = snapshot.messages.at(-1);
+  const lastDisplay = hasNewer ? undefined : display.at(-1);
+  const lastReal = hasNewer ? undefined : snapshot.messages.at(-1);
   for (const entry of display) {
     const { message, isRealMessage } = entry;
     const { runId } = message;
@@ -189,7 +200,7 @@ export interface TurnActions {
   onStartSideChat?: (messageId: string) => void;
   onRewindMessage?: MessageDraftAction;
   onSendUiReply?: (text: string) => boolean | void;
-  onOpenUiFile?: (path: string) => boolean | void;
+  onOpenUiFile?: (path: string, location?: ChatFileLinkLocation) => boolean | void;
   onOpenUiPanel?: (target: string, actionId?: string) => boolean | void;
   onCreateTicketDraft?: (draft: {
     title: string;
@@ -217,7 +228,7 @@ export interface TurnState {
 export type OrderedTurnProps = TurnState & { turn: OrderedTurn };
 export type LegacyTurnProps = TurnState & { turn: LegacyTurn };
 
-function areArrayElementsEqual<T>(a: readonly T[], b: readonly T[]) {
+export function areArrayElementsEqual<T>(a: readonly T[], b: readonly T[]) {
   return a === b || (a.length === b.length && a.every((item, index) => item === b[index]));
 }
 

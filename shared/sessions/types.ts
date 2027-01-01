@@ -1,8 +1,10 @@
 /**
  * @file 定义会话、草稿、消息队列与附件的领域类型。
- * @implementation 描述会话与草稿状态、分叉来源、消息与队列项以及图片附件大小/MIME 校验辅助函数。
- * @updated 2026-12-26T02:15:00-06:00
+ * @implementation 描述可选引擎标识、草稿记忆策略、分叉来源、消息队列和图片附件校验。
+ * @updated 2027-01-01T20:10:00+08:00
  */
+import { type CodexOrigin, type CodexPreferences } from '#shared/sessions/interop/codex.js';
+import type { InteropTarget } from './interop/http.js';
 import type { Mode } from '../agents.js';
 import type { ExtensionSelection, UsedExtension } from '../extensions/extensions.js';
 import type { ReasoningEffort } from '../providers/models.js';
@@ -12,7 +14,9 @@ import type { MessageQuote } from './message-quotes.js';
 import type { TranscriptPart } from './ordered-transcript.js';
 import type { SessionPlanMode } from './session-commands.js';
 
-export interface Draft {
+export interface Draft extends CodexPreferences {
+  codexOrigin?: CodexOrigin;
+  memoryPause?: 'turn' | 'session';
   text: string;
   composerReferences?: ComposerReference[];
   messageQuotes?: MessageQuote[];
@@ -35,6 +39,8 @@ export interface SessionForkOrigin {
 }
 
 export interface Session {
+  engine?: InteropTarget['engine'];
+  memoryDisabled?: true;
   id: string;
   projectId: string | null;
   agentRevisionId?: string;
@@ -55,7 +61,7 @@ export interface Session {
   draft: Draft;
 }
 
-export interface QueuedSessionMessage {
+export interface QueuedSessionMessage extends CodexPreferences {
   id: string;
   text: string;
   createdAt: string;

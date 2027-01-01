@@ -1,7 +1,7 @@
 /**
  * @file 实现能力化宿主服务容器（HostServiceContainer）与按 (pluginId, projectId) 锁定的最小特权门面派生。
  * @implementation 每次调用动态校验 allowTrustedHostPlugins 总开关、Tier 2 信任状态与 64-hex 摘要匹配、项目启用态与细粒度权限，并在总开关关闭或插件停用时按精确范围确定性回收 watcher 与事件监听器。
- * @updated 2026-12-22T20:45:00-08:00
+ * @updated 2027-01-01T03:05:03+08:00
  */
 import { AppError } from '#shared/errors.js';
 import type { ExternalPluginPermission } from '#shared/plugins/index.js';
@@ -167,9 +167,21 @@ export function createHostServiceContainer(
           assertAuthorized(pluginId, projectId, 'workspace-fs:read');
           return bindings.fs.watch(pluginId, projectId, relativePath, onEvent);
         },
-        writeFile: (relativePath: string, content: string, encoding?: 'utf8' | 'base64') => {
+        writeFile: (
+          relativePath: string,
+          content: string,
+          encoding?: 'utf8' | 'base64',
+          createOnly?: boolean,
+        ) => {
           assertAuthorized(pluginId, projectId, 'workspace-fs:write');
-          return bindings.fs.writeFile(pluginId, projectId, relativePath, content, encoding);
+          return bindings.fs.writeFile(
+            pluginId,
+            projectId,
+            relativePath,
+            content,
+            encoding,
+            createOnly,
+          );
         },
         mkdir: (relativePath: string) => {
           assertAuthorized(pluginId, projectId, 'workspace-fs:write');

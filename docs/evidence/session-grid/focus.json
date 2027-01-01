@@ -1,0 +1,56 @@
+{
+  "before": {
+    "profile": "tiny",
+    "visible": 6,
+    "restored": true,
+    "switchMs": {
+      "count": 100,
+      "p50": 376.5,
+      "p95": 423.30000001192093,
+      "p99": 437.70000000298023,
+      "max": 494.1000000089407
+    },
+    "errors": []
+  },
+  "compact": {
+    "profile": "tiny",
+    "visible": 6,
+    "restored": true,
+    "switchMs": {
+      "count": 100,
+      "p50": 131.29999999701977,
+      "p95": 159.70000000298023,
+      "p99": 189.8999999910593,
+      "max": 272
+    },
+    "errors": []
+  },
+  "sixLarge": {
+    "profile": "large",
+    "visible": 6,
+    "restored": true,
+    "errors": []
+  },
+  "beforeProfile": {
+    "LayoutCount": 170,
+    "RecalcStyleCount": 317,
+    "LayoutDuration": 0.105505,
+    "RecalcStyleDuration": 2.584028,
+    "DevToolsCommandDuration": 0.285543,
+    "ScriptDuration": 0.970047,
+    "V8CompileDuration": 0,
+    "TaskDuration": 4.105247,
+    "TaskOtherDuration": 0.160124
+  },
+  "compactProfile": {
+    "LayoutCount": 150,
+    "RecalcStyleCount": 308,
+    "LayoutDuration": 0.099443,
+    "RecalcStyleDuration": 0.7521,
+    "DevToolsCommandDuration": 0.384582,
+    "ScriptDuration": 1.370079,
+    "V8CompileDuration": 0,
+    "TaskDuration": 2.874839,
+    "TaskOtherDuration": 0.268635
+  }
+}

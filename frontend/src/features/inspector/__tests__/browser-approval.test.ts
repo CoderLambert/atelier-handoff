@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { TooltipProvider } from '@components/ui/tooltip';
 import type { DesktopBrowserState, DesktopBrowserAccessState } from '@shared/desktop/browser';
 import type { Permission } from '@shared/types';
 import { DesktopBrowser } from '@/app/browser/desktop-browser';
@@ -63,11 +64,15 @@ function renderBrowser(settings: DesktopBrowserAccessState | undefined, humanCon
       createElement(
         QueryClientProvider,
         { client },
-        createElement(DesktopBrowser, {
-          projectId,
-          state,
-          panelActions: null,
-        }),
+        createElement(
+          TooltipProvider,
+          null,
+          createElement(DesktopBrowser, {
+            projectId,
+            state,
+            panelActions: null,
+          }),
+        ),
       ),
     );
   } finally {

@@ -1,7 +1,7 @@
 /**
  * @file 连接会话输入、运行偏好、消息发送与会话级运行动作。
- * @implementation 按会话提供草稿与稳定的操作回调，支持注入草稿首发动作，内聚停止、重试和消息分支或回退。
- * @updated 2026-12-28T12:40:00-08:00
+ * @implementation 同步远端 Codex 模式、权限与强度，保留当前本地编辑与会话隔离。
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -41,6 +41,7 @@ import {
 } from '@/use-query/sessions/use-send-session-message';
 import { readDraft, submitDraft, syncServerDraftControls, updateDraft } from '../drafts';
 import { actions, store, useWorkspace } from '../store';
+import { useChatOpenWorkspaceFile } from './open-workspace-file';
 
 const ignoreTrace = () => {};
 const quoteLengths = new WeakMap<readonly MessageQuote[], number>();
@@ -81,6 +82,7 @@ export default function SessionChat({
   onTrace = ignoreTrace,
   onOpenSchedule,
   onOpenSession,
+  codexSide,
   getLocationPath,
   onStop,
   onRetry,
@@ -108,6 +110,7 @@ export default function SessionChat({
   onTrace?: (id: string) => void;
   onOpenSchedule?: (taskId: string) => void;
   onOpenSession?: (sessionId: string) => void;
+  codexSide?: Pick<ChatProps, 'onOpenCodexSide' | 'codexSideQuestion'>;
   getLocationPath?: () => string;
   onStop?: (runId: string) => void;
   onRetry?: (runId: string) => void;
@@ -136,18 +139,6 @@ export default function SessionChat({
   });
   const hasWorkspace = Boolean(snapshot.workspace);
 
-  useEffect(() => {
-    if (!focusMessageId) return;
-    const row = document.querySelector<HTMLElement>(
-      `[data-session-id="${CSS.escape(id)}"] [data-message-id="${CSS.escape(focusMessageId)}"]`,
-    );
-    if (row) {
-      row.tabIndex = -1;
-      row.focus({ preventScroll: true });
-      row.scrollIntoView({ block: 'center' });
-    }
-  }, [focusMessageId, id]);
-
   const savedDraft = useWorkspace((state) => state.workspace.drafts[id], sameDraftShell);
   const submitting = useWorkspace((state) => state.workspace.submitting[id] === true);
   const { mutateAsync: sendSessionMessage } = useSendSessionMessage();
@@ -169,6 +160,9 @@ export default function SessionChat({
     const sig = JSON.stringify([
       serverDraft.model ?? null,
       serverDraft.effort ?? null,
+      serverDraft.codexMode,
+      serverDraft.codexAccess,
+      serverDraft.codexEffort,
       serverDraft.mode,
       serverDraft.executionPreference ?? null,
       serverDraft.approvalMode ?? null,
@@ -178,15 +172,7 @@ export default function SessionChat({
     if (prev && prev.id === id && prev.sig !== sig) {
       syncServerDraftControls(id, serverDraft);
     }
-  }, [
-    id,
-    serverDraft,
-    serverDraft.model,
-    serverDraft.effort,
-    serverDraft.mode,
-    serverDraft.executionPreference,
-    serverDraft.approvalMode,
-  ]);
+  }, [id, serverDraft]);
 
   const getDraft = useCallback(() => readDraft(id, serverDraft), [id, serverDraft]);
   const fallback = useMemo(() => getDraft(), [getDraft]);
@@ -202,7 +188,9 @@ export default function SessionChat({
     },
     [id],
   );
-  const nativeAvailable = !sideChatMode && isNativeAvailable(snapshot, nativeExecution);
+  const external = Boolean(snapshot.session.engine && snapshot.session.engine !== 'claude');
+  const nativeAvailable =
+    !external && !sideChatMode && isNativeAvailable(snapshot, nativeExecution);
   const sideChatWritable =
     snapshot.workspace?.mode === 'linked' && snapshot.workspace.state === 'ready';
   const forceReadonly =
@@ -378,6 +366,7 @@ export default function SessionChat({
 
   const desktopCommands = Boolean(
     planCapability &&
+    !external &&
     !sideChatMode &&
     !sendDraft &&
     snapshot.canFork !== false &&
@@ -408,6 +397,7 @@ export default function SessionChat({
             ? undefined
             : { expectedVersion: expectedPlanModeVersion, planning },
           workspaceFree,
+          snapshot.session.engine === 'codex',
         );
       } catch (error) {
         if (hasWorkspace || sideChatMode || expectedPlanModeVersion !== undefined)
@@ -418,7 +408,13 @@ export default function SessionChat({
       if (!result) return;
       if (insertIntoRunId && result.queuedMessage?.insertion === 'priority') {
         onError(t('session.insertRequiresStop'));
-      } else if (insertIntoRunId && result.queuedMessage?.insertion === 'live') {
+      } else if (
+        insertIntoRunId &&
+        result.queuedMessage?.insertion === 'live' &&
+        (snapshot.session.engine !== 'codex' ||
+          (activeRun?.id === insertIntoRunId &&
+            result.queuedMessage.codexMode === activeRun.config.codexMode))
+      ) {
         try {
           await insertQueuedMessage({
             itemId: result.queuedMessage.id,
@@ -437,6 +433,7 @@ export default function SessionChat({
     },
     [
       configuringSideChat,
+      activeRun,
       defaultModel,
       expectedPlanModeVersion,
       planning,
@@ -451,6 +448,7 @@ export default function SessionChat({
       sendSessionMessage,
       serverDraft,
       sideChatMode,
+      snapshot.session.engine,
       t,
       workspaceFree,
     ],
@@ -458,10 +456,7 @@ export default function SessionChat({
 
   const handleStop = useCallback(
     (runId: string) => {
-      if (onStop) {
-        onStop(runId);
-        return;
-      }
+      if (onStop) return onStop(runId);
       void stopRunAsync({ id: runId, sessionId: id }).catch((error: unknown) => {
         onError(translateError(error, tWorkbench('session.actionFailed')));
       });
@@ -471,10 +466,7 @@ export default function SessionChat({
 
   const handleRetry = useCallback(
     (runId: string) => {
-      if (onRetry) {
-        onRetry(runId);
-        return;
-      }
+      if (onRetry) return onRetry(runId);
       const idempotencyKey = retryKeys.current.get(runId) ?? crypto.randomUUID();
       retryKeys.current.set(runId, idempotencyKey);
       void retryRunAsync({ id: runId, sessionId: id, idempotencyKey }).then(
@@ -532,10 +524,7 @@ export default function SessionChat({
 
   const handleForkMessage = useCallback(
     (messageId: string) => {
-      if (onForkMessage) {
-        onForkMessage(messageId);
-        return;
-      }
+      if (onForkMessage) return onForkMessage(messageId);
       void continueFromMessage(messageId).catch((error: unknown) => {
         onError(translateError(error, tWorkbench('session.createBranchFailed')));
       });
@@ -559,9 +548,12 @@ export default function SessionChat({
       ? forkSession.variables.messageId
       : undefined);
 
+  const handleOpenFile = useChatOpenWorkspaceFile(Boolean(snapshot.project), onError, t);
+
   return (
     <Chat
       snapshot={snapshot}
+      focusMessageId={focusMessageId}
       newSession={Boolean(sendDraft && !sideChatMode)}
       desktopCommands={desktopCommands}
       onOpenPlan={desktopCommands ? onOpenPlan : undefined}
@@ -571,6 +563,9 @@ export default function SessionChat({
       defaultModel={defaultModel}
       nativeExecution={nativeAvailable}
       onOpenLink={onOpenLink}
+      onOpenFile={handleOpenFile}
+      onOpenSession={onOpenSession}
+      {...codexSide}
       onModelChange={handleModelChange}
       onEffortChange={handleEffortChange}
       onModeChange={changeMode}
@@ -581,8 +576,12 @@ export default function SessionChat({
       onRetry={handleRetry}
       onTrace={onTrace}
       onOpenSchedule={onOpenSchedule}
-      onForkMessage={sideChatMode || snapshot.canFork === false ? undefined : handleForkMessage}
-      onRewindMessage={sideChatMode || snapshot.canFork === false ? undefined : handleRewindMessage}
+      onForkMessage={
+        sideChatMode || external || snapshot.canFork === false ? undefined : handleForkMessage
+      }
+      onRewindMessage={
+        sideChatMode || external || snapshot.canFork === false ? undefined : handleRewindMessage
+      }
       sideChatMode={sideChatMode}
       sideChatToggle={sideChatToggle}
       onStartSideChat={onStartSideChat}

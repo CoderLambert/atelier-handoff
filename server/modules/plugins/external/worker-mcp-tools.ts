@@ -1,11 +1,12 @@
 /**
  * @file 将已安装并启用的外部插件声明式 workerTools 自动映射为当前会话的受控 MCP 工具。
- * @implementation 注册期按 run.mode 与 access（默认 approval）裁剪并为 read 工具透传 readOnlyHint；执行期统一 64 KiB 入参校验与返回值封顶、host.approve 审批、TOCTOU 二次复检（启用态/权限/packageDigest）、toolSignal 取消绑定与 mcp.call_started/finished 审计事件。
- * @updated 2026-12-30T21:44:00-08:00
+ * @implementation 注册期保留来源与包摘要，按 run.mode 与 access（默认 approval）裁剪并为 read 工具透传 readOnlyHint；执行期统一 64 KiB 入参校验与返回值封顶、host.approve 审批、TOCTOU 二次复检（启用态/权限/packageDigest）、toolSignal 取消绑定与 mcp.call_started/finished 审计事件。
+ * @updated 2027-01-01T03:05:03+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
+import type { ToolDescriptor } from '#shared/tools/interop/types.js';
 import {
   RESERVED_WORKER_TOOL_PARAM_NAMES,
   type InstalledExternalPlugin,
@@ -22,6 +23,7 @@ import {
   type ExternalPluginMcpHost,
   type ExternalPluginMcpToolExtras,
 } from './mcp-governance.js';
+import { MCP_WORKER_TOOL_ORIGIN } from './worker-host/types.js';
 import type { ExternalPluginWorkerHost } from './worker-host.js';
 
 export interface ExternalWorkerToolRegistrationHost extends ExternalPluginMcpHost {
@@ -36,6 +38,7 @@ export interface ExternalWorkerToolRegistrar {
     schema: Shape,
     handler: (args: z.infer<z.ZodObject<Shape>>, id: string) => Promise<unknown>,
     extras?: ExternalPluginMcpToolExtras,
+    metadata?: Pick<ToolDescriptor, 'source' | 'revision' | 'access'>,
   ): unknown;
   mcpTools: unknown[];
 }
@@ -128,6 +131,7 @@ function assertWorkerPluginAuthorized(
 export function registerExternalPluginWorkerTools(
   host: ExternalWorkerToolRegistrationHost,
   registration: ExternalWorkerToolRegistrar,
+  installed?: readonly InstalledExternalPlugin[],
 ): void {
   const { pluginLifecycle, pluginWorkerHost, projectId } = host;
   if (!pluginLifecycle || !pluginWorkerHost) return;
@@ -145,19 +149,29 @@ export function registerExternalPluginWorkerTools(
     }
   }
 
-  for (const plugin of pluginLifecycle.listInstalled()) {
+  for (const plugin of installed ?? pluginLifecycle.listInstalled()) {
     if (!canExposeWorkerTools(plugin, pluginLifecycle, projectId)) continue;
     const tools = plugin.manifest.contributes.workerTools ?? [];
     const expectedDigest = plugin.packageDigest;
 
     for (const tool of tools) {
-      if (seenNames.has(tool.name)) continue;
+      // Legacy direct registrars can arrive with a pre-populated array. Catalog batches
+      // start empty and resolve the complete set of eligible declarations together.
+      if (!installed && seenNames.has(tool.name)) {
+        host.event('mcp.registration_conflict', { pluginId: plugin.id, name: tool.name });
+        continue;
+      }
 
       const access: PluginToolAccess = tool.access ?? 'approval';
       if (!isEditMode && access === 'approval') continue;
 
-      seenNames.add(tool.name);
+      if (!installed) seenNames.add(tool.name);
 
+      const metadata = {
+        source: { sourceKind: 'plugin-worker', ownerId: plugin.id, localName: tool.name },
+        revision: plugin.packageDigest,
+        access,
+      } as const;
       const extras = {
         ...(access === 'read' ? READ_ONLY_PLUGIN_MCP_TOOL_EXTRAS : {}),
         searchHint: `plugin ${plugin.id} ${tool.name} worker 插件能力`,
@@ -205,12 +219,14 @@ export function registerExternalPluginWorkerTools(
                   projectId,
                   signal: host.toolSignal(),
                   expectedDigest,
+                  ...(tool.mcpOnly ? { origin: MCP_WORKER_TOOL_ORIGIN } : {}),
                 });
                 return result === undefined ? null : result;
               },
             });
           },
           extras,
+          metadata,
         ),
       );
     }

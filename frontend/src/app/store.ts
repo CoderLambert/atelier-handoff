@@ -1,7 +1,7 @@
 /**
  * @file 管理工作区界面与会话交互状态。
- * @implementation 使用 Redux 保存导航、连接状态、草稿、提交状态、临时搜索费用上限、未查看运行结果、输入框聚焦信号以及跨面板动作单一意图通道。
- * @updated 2026-12-03T21:18:00+08:00
+ * @implementation 使用 Redux 保存导航、连接状态、草稿、提交状态、临时搜索费用上限、未查看运行结果、输入框聚焦信号以及跨面板动作单一意图通道，草稿引用可请求恢复编辑选区。
+ * @updated 2027-01-01T01:07:00+08:00
  */
 import { useContext, useSyncExternalStore } from 'react';
 import { configureStore, createSlice, type PayloadAction } from '@reduxjs/toolkit';
@@ -24,6 +24,7 @@ export interface ComposerFocusRequest {
   sessionId: string;
   requestId: number;
   caretToEnd?: boolean;
+  restoreSelection?: boolean;
   submit?: boolean;
 }
 
@@ -107,16 +108,14 @@ const workspace = createSlice({
       if (action.payload.pending) state.submitting[action.payload.id] = true;
       else delete state.submitting[action.payload.id];
     },
-    requestComposerFocus(
-      state,
-      action: PayloadAction<{ sessionId: string; caretToEnd?: boolean; submit?: boolean }>,
-    ) {
+    requestComposerFocus(state, action: PayloadAction<Omit<ComposerFocusRequest, 'requestId'>>) {
       const requestId = state.composerFocusSeq + 1;
       state.composerFocusSeq = requestId;
       state.composerFocus = {
         sessionId: action.payload.sessionId,
         requestId,
         ...(action.payload.caretToEnd ? { caretToEnd: true } : {}),
+        ...(action.payload.restoreSelection ? { restoreSelection: true } : {}),
         ...(action.payload.submit ? { submit: true } : {}),
       };
     },

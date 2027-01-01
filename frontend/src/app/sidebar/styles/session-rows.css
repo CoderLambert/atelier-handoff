@@ -1,7 +1,7 @@
 /**
  * @file 定义侧栏会话行、标题元信息、定时徽标、运行态脉动指示点与行操作触发器样式。
- * @implementation 维护 .sidebar-session-row*、.history-item*、.sidebar-session-status* 与触控设备可见性适配。
- * @updated 2026-12-26T07:15:00-06:00
+ * @implementation 会话标题弹性收缩，行操作保持固定位置，窄栏优先收纳时间并区分运行、未读和异常图标。
+ * @updated 2027-01-01T02:14:35+08:00
  */
 .atelier-sidebar .sidebar-session-row {
   position: relative;
@@ -10,7 +10,7 @@
   min-width: 0;
   min-height: var(--ui-size-sm);
   padding: 0 4px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   transition:
     background-color var(--motion-feedback) ease,
     color var(--motion-feedback) ease;
@@ -187,6 +187,20 @@
   background: var(--session-status-color, var(--ui-muted-foreground));
 }
 
+.sidebar-session-status[data-icon-status] {
+  inset-block-start: calc(50% - 6px);
+  inset-inline-start: 4px;
+  inline-size: 12px;
+  block-size: 12px;
+  background: transparent;
+  color: var(--session-status-color);
+}
+
+.sidebar-session-status[data-icon-status] > svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
 .sidebar-session-row[data-multiline='true'] .sidebar-session-status {
   inset-block-start: 12px;
 }
@@ -198,11 +212,27 @@
   height: 6px;
 }
 
+.history-disclosure .sidebar-session-status[data-icon-status] {
+  inset-block-start: -2px;
+  inset-inline-end: -2px;
+  inline-size: 10px;
+  block-size: 10px;
+}
+
+.history-disclosure .sidebar-session-status[data-icon-status] > svg {
+  inline-size: inherit;
+  block-size: inherit;
+}
+
 .sidebar-session-row[data-status='completed'] {
   --session-status-color: var(--ui-success);
 }
 
 .sidebar-session-row[data-status='running'] {
+  --session-status-color: var(--ui-primary);
+}
+
+.sidebar-session-row[data-unread][data-status='completed'] {
   --session-status-color: var(--ui-info);
 }
 
@@ -264,5 +294,11 @@
   }
   .atelier-sidebar .sidebar-session-row:has(.sidebar-session-menu-trigger) .history-item {
     padding-inline-end: 32px;
+  }
+}
+
+@container session-sidebar (max-width: 195px) {
+  .history-meta > time {
+    display: none;
   }
 }

@@ -1,12 +1,13 @@
 /**
- * @file 协调工作区与全屏 WorkbenchShell 的双向导航、内置插件槽位同步与全局快捷键绑定。
+ * @file 协调工作区与全屏 WorkbenchShell 的双向导航、安装态文档查看器与内置插件槽位同步与全局快捷键绑定。
  * @implementation 将内置 atelier.terminal 槽位桥接、终端会话上下文同步、后台 AI 运行态与会话标题同步以及 Alt+\ 快捷键收敛为单一轻量 Hook，保持 workspace.tsx 行数精简。
- * @updated 2026-12-22T16:05:00-08:00
+ * @updated 2027-01-01T13:00:00+08:00
  */
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import type { PluginEnvironmentSnapshot } from '@shared/plugins';
 import { useUiTranslation } from '@/i18n';
 import { builtinTerminalSlotContext } from '../builtin-terminal-adapter';
+import { syncOrcaEditorViewers } from '../external/orca-editor/registrations';
 import { syncBuiltinPluginSlots } from '../registry';
 import type { ResolvedWorkbenchPlugin } from '../types';
 import { useWorkbenchKeymap } from './use-workbench-keymap';
@@ -43,6 +44,11 @@ export function useWorkbenchShellController(
     workbenchNavigationStore.subscribe,
     workbenchNavigationStore.getSnapshot,
     workbenchNavigationStore.getSnapshot,
+  );
+
+  useLayoutEffect(
+    () => syncOrcaEditorViewers(input.plugins, input.projectId),
+    [input.plugins, input.projectId],
   );
 
   const effectiveTerminalSessionId = input.sessionId ?? input.fallbackSessionId ?? null;

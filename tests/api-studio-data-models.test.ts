@@ -686,6 +686,12 @@ test('P5-02, P5-03 & P5-05: Client store schema lifecycle & SSR rendering of Sch
         React.createElement('div', null, content ?? ''),
       Badge: ({ children }: { children?: React.ReactNode }) =>
         React.createElement('span', null, children),
+      Input: (props: Record<string, unknown>) => React.createElement('input', props),
+      Switch: ({ checked }: { checked?: boolean }) =>
+        React.createElement('input', { type: 'checkbox', checked, readOnly: true }),
+      Checkbox: ({ checked }: { checked?: boolean }) =>
+        React.createElement('input', { type: 'checkbox', checked, readOnly: true }),
+      Textarea: (props: Record<string, unknown>) => React.createElement('textarea', props),
       Select: ({ value }: { value?: string }) =>
         React.createElement('select', { defaultValue: value }),
     } as never;

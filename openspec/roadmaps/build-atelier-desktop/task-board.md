@@ -2,21 +2,52 @@
 
 实施取舍见 [整体设计](design.md)，命令、工件、结果和回退记录见 [执行日志](task-log.md)。完整路线见 [路线图](roadmap.md)。
 
+## 已合入主线 · 多智能体接入与本机引擎（M08 · ATELIER-88～108、146～148）
+
+- [技术方案](../../../docs/agent-interop.md) · [声明与注册审计](../../../docs/agent-interop-audit.md) · [并行任务卡](../../../docs/agent-interop-tasks.md) · [导入草稿](../../../docs/agent-interop-waves.json)。Claude 保持兼容，原生 Codex 优先，随后验证 ACP 样本和同项目协作。
+- [ATELIER-89～108](http://127.0.0.1:8091/atelier/browse/ATELIER-88/)（PR #290～#294、#298～#300、#302～#305、#307、#309～#312、#314～#317）已全部合入 main，Linux x64 安装件通过隔离验收（回环模型）。参见[启用步骤](../../../docs/guides/agent-interop.md)、[验收范围](../../../docs/evidence/agent-interop/acceptance/runtime.md)。
+- **ATELIER-146 / 147 / 148（PR #319、#321）已合入 main**：自动发现本机 Codex / Copilot / OpenCode ACP / Pi RPC 引擎、Codex 原生登录/选路/斜杠命令与原生技能目录，锁定 SQLite `v41`（`0041-local-engines.sql`）。
+- **ATELIER-156 / 157 Slice 1 已合入 main**：Codex 三档原生权限（只读 / 自动 / 完全访问）、原生 Shell 与沙箱审批、动态模型与推理强度实时切换（下一次提交生效，保留运行与排队权限快照；沿用 SQLite `v42`）。参见[权限与回退策略](../../../docs/decisions/2027-01-01-codex-native-policy.md)。
+
+## 已合入主线 · 多会话工作台与超大会话性能（ATELIER-76～83、129、131～143）
+
+- [分屏规格](../../../docs/workbench-session-grid.md) · [长会话性能决策](../../../docs/decisions/2027-01-01-session-performance.md) · [转录日志决策](../../../docs/decisions/2027-01-01-transcript-journal.md)：默认主会话 + 右侧 Git，支持六预设/自由分屏、解除主会话并发限制（ATELIER-78，PR #281）、首轮交互延迟优化（ATELIER-129，PR #308）以及有界分页读取、虚拟时间线、可见性调度与六栏分屏联调（ATELIER-77、79～83、131～143，PR #323，SQLite `v42` `0042-transcript-journal.sql`）。
+- 持续高强度交互下 SP12 切换峰值内存（1.18 GiB / detached Document 保留源）与真机长期运行留待后续专项跟踪。
+
+## 已合入主线 · Atelier Memory 2.3–3.0（ATELIER-84～130）
+
+- [边界与回退决策](../../../docs/decisions/2027-01-01-atelier-memory.md) · [验收记录](../../../docs/evidence/2027-01-01-atelier-memory.md)：置顶/自动召回分离、本轮停用、个人偏好、规则顾问与证据版本、项目语义学习、复验经验、Skill 提炼、Curator 整理、历史回忆与组合例外修复（PR #280、#283、#285～#289、#295～#296、#301、#306）已全部合入 main；真实跨供应商付费模型长链路与长期用户指标待后续授权验证。
+
+## 已合入主线 · Orca 扩展生态与文件编辑器（ATELIER-126、149、150）
+
+- [接入与使用指南](../../../docs/orca-extensions.md) · [适配决策](../../../docs/decisions/2027-01-01-orca-extensions.md)：扩展市场、白板编辑器、工具与生成（PR #313）、Linux/Windows 发行包源码分析依赖与探针修复（ATELIER-149，PR #320）、SQLite Browser / Image Markup / Spreadsheet 市场直装二进制文件编辑器（ATELIER-150，PR #322）均已合入 main。
+
+## 已合入主线 · 近期工作台与工程基建
+
+- **Git 工作区与图片预览**（PR #279、#284）、**会话页小屏改造**（ATELIER-112，PR #297）、**MCP 命名空间发现与三态选择**（ATELIER-2，PR #275、#277、#278、#318）、**验证复用规范**（PR #282）。
+- **ATELIER-145 工程收口（本轮）**：清零主线 28 项常红单测（后端 19 + 前端 9），修复 Linux 沙盒 HTML Chromium `prlimit` 数据上限与 POSIX zsh 隔离 HOME，瘦身 `AGENTS.md` 消除 24 KB 截断，并清理 39 个历史工作树与旧安装快照。
+- **ATELIER-57 架构健康首批（A01–A04、A06–A07）**：将旧工作树 `atelier-wt-architecture-first`（`eng/architecture-health/fix/first-wave`）中已验有效的 6 项修复与集成测试移植合入 main——含编辑器动作单次消费与异步保存模型锁隔离（ATELIER-58）、工作台布局保存失败定向释放乐观覆盖（ATELIER-59）、启动路由服务端失效后回退本地有效会话（ATELIER-60）、Quick Open 真实渲染无障碍验证（ATELIER-61）、外部 MCP 注册到发现目录单源化与读取基线（ATELIER-63，已适配共享工具目录）以及 Agent 停止与迟到回执恢复集成测试（ATELIER-64）；A05（ATELIER-62）与 A08（ATELIER-65）保留 Backlog。
+
+## 挂起与下一阶段优先项
+
+- **保留未动的旧分支**（滞后主线 105+ 提交，待后续另开窗口基于最新 `main` 评估重建）：`agent/subagent-registry/feat/w2a-draft-preview`（ATELIER-1 动态子代理，需重编迁移号至 `v43+`）。原 `atelier-wt-atelier1-main-verify`（废弃合并验证树）与 `atelier-wt-architecture-first`（原分支 `eng/architecture-health/fix/first-wave` 完整快照保留、有效改动已移植合入）均已清理收口。
+- **下一批优先推进**：外部智能体原生体验对齐（Codex/OpenCode/Pi 三档原生权限、斜杠命令、原生 Skills/MCP/Hooks）、真实模型与真实备份数据联合冒烟、SP12 连续切换 detached Document 内存根因排查。
+
 ## 本轮交付 · 已完成
 
 本轮范围为 Linux 功能与本地安装态验收、Windows x64 和 macOS arm64 各一轮候选构建。后续功能开发优先 Linux。
 
-| 阶段 | 交付目标 | 状态 | 验收记录 |
-|---|---|---|---|
-| P1 | Linux x64 安装样包 | 已验证 | [Arch 与便携包验收](../../../docs/evidence/desktop-p1-linux-x64/acceptance.json) |
-| P2 | 宿主、运行时监督与恢复 | 已验证 | [安装态进程清理](../../../docs/evidence/desktop-p2-linux-x64/installed.json) 和 [故障恢复](../../../docs/evidence/desktop-p2-linux-x64/recovery.json) |
-| P3 | 旧数据迁入与备份恢复 | 已验证 | P1 数据、迁入向导回调和回退副本。[最终验证记录](../../../docs/evidence/desktop-p7-linux-x64/workflows.json) |
-| P4 | 原生浏览器与人工接管 | 已验证 | [标签与接管](../../../docs/evidence/desktop-p4-linux-x64/tabs.json) · [内置工具与安装态审批点击](../../../docs/evidence/desktop-p7-linux-x64/native-browser.json) |
-| P5 | 运行时工具与 Agent 桌面流程 | 已验证 | [聊天审批、流式回复与上下文续接](../../../docs/evidence/desktop-p5-linux-x64/agent.json)，取消和截图见 P2/P4 |
-| P6 | 桌面文件操作 | 已验证 | 拖入附件、另存、取消及定位。[文件记录](../../../docs/evidence/desktop-p7-linux-x64/workflows.json) |
-| P7 | Linux x64 本地候选与安装态验收 | 已验证 | [最新归档校验值与内置浏览器验收](../../../docs/evidence/desktop-p7-linux-x64/native-browser.json) · [退出与恢复](../../../docs/evidence/desktop-p7-linux-x64/ipc-shutdown.json) · [安装态功能](../../../docs/evidence/desktop-p7-linux-x64/workflows.json) · [Wayland](../../../docs/evidence/desktop-p7-linux-x64/wayland.json) · [第三方许可](../../../docs/evidence/desktop-p7-linux-x64/license-update.json) |
-| P8 | Windows x64 候选构建 | 已验证归档及架构 | [ZIP 校验和目标架构](../../../docs/evidence/desktop-platform-previews.json) |
-| P9 | macOS arm64 候选构建 | 已验证归档及架构 | [ZIP 校验和目标架构](../../../docs/evidence/desktop-platform-previews.json) |
+| 阶段 | 交付目标                       | 状态             | 验收记录                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ---- | ------------------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1   | Linux x64 安装样包             | 已验证           | [Arch 与便携包验收](../../../docs/evidence/desktop-p1-linux-x64/acceptance.json)                                                                                                                                                                                                                                                                                                                                 |
+| P2   | 宿主、运行时监督与恢复         | 已验证           | [安装态进程清理](../../../docs/evidence/desktop-p2-linux-x64/installed.json) 和 [故障恢复](../../../docs/evidence/desktop-p2-linux-x64/recovery.json)                                                                                                                                                                                                                                                            |
+| P3   | 旧数据迁入与备份恢复           | 已验证           | P1 数据、迁入向导回调和回退副本。[最终验证记录](../../../docs/evidence/desktop-p7-linux-x64/workflows.json)                                                                                                                                                                                                                                                                                                      |
+| P4   | 原生浏览器与人工接管           | 已验证           | [标签与接管](../../../docs/evidence/desktop-p4-linux-x64/tabs.json) · [内置工具与安装态审批点击](../../../docs/evidence/desktop-p7-linux-x64/native-browser.json)                                                                                                                                                                                                                                                |
+| P5   | 运行时工具与 Agent 桌面流程    | 已验证           | [聊天审批、流式回复与上下文续接](../../../docs/evidence/desktop-p5-linux-x64/agent.json)，取消和截图见 P2/P4                                                                                                                                                                                                                                                                                                     |
+| P6   | 桌面文件操作                   | 已验证           | 拖入附件、另存、取消及定位。[文件记录](../../../docs/evidence/desktop-p7-linux-x64/workflows.json)                                                                                                                                                                                                                                                                                                               |
+| P7   | Linux x64 本地候选与安装态验收 | 已验证           | [最新归档校验值与内置浏览器验收](../../../docs/evidence/desktop-p7-linux-x64/native-browser.json) · [退出与恢复](../../../docs/evidence/desktop-p7-linux-x64/ipc-shutdown.json) · [安装态功能](../../../docs/evidence/desktop-p7-linux-x64/workflows.json) · [Wayland](../../../docs/evidence/desktop-p7-linux-x64/wayland.json) · [第三方许可](../../../docs/evidence/desktop-p7-linux-x64/license-update.json) |
+| P8   | Windows x64 候选构建           | 已验证归档及架构 | [ZIP 校验和目标架构](../../../docs/evidence/desktop-platform-previews.json)                                                                                                                                                                                                                                                                                                                                      |
+| P9   | macOS arm64 候选构建           | 已验证归档及架构 | [ZIP 校验和目标架构](../../../docs/evidence/desktop-platform-previews.json)                                                                                                                                                                                                                                                                                                                                      |
 
 桌面更新沿用原数据根和浏览器 profile。[同目录切换实测](../../../docs/evidence/desktop-p7-linux-x64/same-data-upgrade.json)
 

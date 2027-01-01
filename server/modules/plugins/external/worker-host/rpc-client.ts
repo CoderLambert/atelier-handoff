@@ -1,12 +1,19 @@
 /**
  * @file 外部插件 Worker 一次性 RPC 调用客户端。
  * @implementation 执行启用态/权限/摘要 TOCTOU 复核、AbortSignal 取消、Tier 1 超时强杀与 Tier 2 超时隔离，并上报 RPC 诊断指标。
- * @updated 2026-12-26T00:46:00-08:00
+ * @updated 2027-01-01T03:08:55+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
 import type { WorkerDiagnosticsTracker } from './diagnostics.js';
-import { sendSafe, type ActiveWorker, type WorkerHostRuntimeConfig } from './types.js';
+import {
+  assertWorkerRevision,
+  assertWorkerMethodOrigin,
+  MCP_WORKER_TOOL_ORIGIN,
+  sendSafe,
+  type ActiveWorker,
+  type WorkerHostRuntimeConfig,
+} from './types.js';
 
 export function createWorkerRpcClient(options: {
   config: WorkerHostRuntimeConfig;
@@ -26,6 +33,7 @@ export function createWorkerRpcClient(options: {
       timeoutMs?: number;
       signal?: AbortSignal;
       expectedDigest?: string;
+      origin?: typeof MCP_WORKER_TOOL_ORIGIN;
     },
   ): Promise<unknown> {
     const signal = callOptions?.signal;
@@ -36,21 +44,19 @@ export function createWorkerRpcClient(options: {
     if (!lifecycle.isEnabled(pluginId, normalizedProjectId)) {
       throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
     }
+    assertWorkerMethodOrigin(lifecycle, pluginId, method, callOptions?.origin);
     const worker = await ensureWorker(pluginId, normalizedProjectId);
     if (signal?.aborted) {
       throw new AppError('RUN_STOPPED', '运行已停止。', 409);
     }
-    if (!lifecycle.isEnabled(pluginId, normalizedProjectId)) {
-      throw new AppError('PLUGIN_DISABLED', `插件「${pluginId}」当前未启用。`, 403);
-    }
-    const latestRecord = lifecycle.getInstalledRecord(pluginId);
-    if (!latestRecord || !latestRecord.grantedPermissions.includes('backend-worker')) {
-      throw new AppError(
-        'PLUGIN_PERMISSION_DENIED',
-        `插件「${pluginId}」缺少执行后端 Worker 所需的 backend-worker 权限。`,
-        403,
-      );
-    }
+    const latestRecord = assertWorkerRevision(
+      lifecycle,
+      pluginId,
+      normalizedProjectId,
+      worker,
+      callOptions?.origin,
+    );
+    assertWorkerMethodOrigin(lifecycle, pluginId, method, callOptions?.origin);
     if (callOptions?.expectedDigest && latestRecord.packageDigest !== callOptions.expectedDigest) {
       throw new AppError(
         'PLUGIN_PACKAGE_CHANGED',
@@ -63,9 +69,14 @@ export function createWorkerRpcClient(options: {
     const startedAt = now();
     try {
       const result = await new Promise((resolve, reject) => {
+        let sent = false;
+        const cancelWorker = () => {
+          if (sent && worker.isTier2) sendSafe(worker.child, { kind: 'rpc.cancel', id });
+        };
         const onAbort = () => {
           const entry = worker.pending.get(id);
           if (!entry) return;
+          cancelWorker();
           clearTimeout(entry.timer);
           worker.pending.delete(id);
           entry.reject(new AppError('RUN_STOPPED', '运行已停止。', 409));
@@ -78,6 +89,7 @@ export function createWorkerRpcClient(options: {
           if (worker.isTier2) {
             const entry = worker.pending.get(id);
             if (!entry) return;
+            cancelWorker();
             worker.pending.delete(id);
             entry.reject(
               new AppError(
@@ -116,7 +128,8 @@ export function createWorkerRpcClient(options: {
           }
         }
         worker.lastActiveAt = now();
-        if (!sendSafe(worker.child, { id, method, params: params ?? null })) {
+        sent = sendSafe(worker.child, { id, method, params: params ?? null });
+        if (!sent) {
           cleanupAbort();
           clearTimeout(timer);
           worker.pending.delete(id);

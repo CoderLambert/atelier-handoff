@@ -1,7 +1,7 @@
 /**
  * @file 提供工具输出分页、下载和 Read 图片预览。
  * @implementation 按工具 ID 读取归档，限制文本窗口并使用可信下载文件名，对成功的 Read 图片回执返回经校验的字节。
- * @updated 2026-11-29T04:23:26+08:00
+ * @updated 2027-01-01T13:00:00+08:00
  */
 import { toolOutputFilename } from '#shared/tools/tool-output-download.js';
 import { isReadImageOutput } from '#shared/tools/tool-output-image.js';
@@ -10,7 +10,7 @@ import type { FileRecords } from '#server/infra/attachments/artifacts.js';
 import type { Store } from '#server/store.js';
 import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
-import { decodeToolOutputImage } from './tool-output-image.js';
+import { decodeToolOutputImage } from '#server/infra/attachments/tool-output-image.js';
 
 export function createToolOutputRoutes(
   store: Pick<Store, 'get'>,

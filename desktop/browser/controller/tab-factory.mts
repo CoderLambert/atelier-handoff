@@ -1,7 +1,7 @@
 /**
  * @file 负责创建并初始化原生浏览器标签页（WebContentsView）及其安全事件守卫。
- * @implementation 配置隔离分区、禁用后台节流、离屏默认视口、权限拒绝、窗口打开守卫、键鼠输入门控、导航白名单校验与渲染进程崩溃恢复。
- * @updated 2026-12-28T09:45:00Z
+ * @implementation 配置隔离分区、输入门控及导航白名单，报告被拦下的主框架 Gemini 验证跳转。
+ * @updated 2027-01-01T21:54:24+08:00
  */
 import type { Event } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
@@ -115,22 +115,36 @@ export function createBrowserTab(
     }
     event.preventDefault();
   });
-  const guard = (event: Event, url: string) => {
+  const guard = (event: Event, url: string, isRedirectingMainFrame = false) => {
     try {
       if (!ops.ownsTab(tab)) throw new Error('浏览器视图已失效。');
-      const destination = ops.siteUrl(url);
+      const destination = new URL(ops.siteUrl(url));
       if (
         !store.human.has(tab.id) &&
         tab.allowedOrigins &&
-        !tab.allowedOrigins.includes(new URL(destination).origin)
-      )
+        !tab.allowedOrigins.includes(destination.origin)
+      ) {
         event.preventDefault();
+        if (
+          isRedirectingMainFrame &&
+          destination.protocol === 'https:' &&
+          (destination.origin === 'https://www.google.com' ||
+            destination.origin === 'https://google.com') &&
+          !destination.username &&
+          !destination.password &&
+          destination.pathname.startsWith('/sorry/')
+        ) {
+          tab.onGeminiVerificationRequired?.();
+        }
+      }
     } catch {
       event.preventDefault();
     }
   };
-  wc.on('will-navigate', guard);
-  wc.on('will-redirect', guard);
+  wc.on('will-navigate', (event, url) => guard(event, url));
+  wc.on('will-redirect', (event, url, _isInPlace, isMainFrame) =>
+    guard(event, url, event.isMainFrame ?? isMainFrame),
+  );
   wc.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
     if (isMainFrame && !isInPlace) tab.refs.clear();
   });

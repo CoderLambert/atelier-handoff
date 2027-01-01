@@ -1,7 +1,7 @@
 /**
  * @file 渲染单个外部插件安装/升级的安全预览卡片及权限标签映射。
- * @implementation 展示插件元数据、版本升级提示、GitHub Commit SHA 或本地路径、SHA-256 摘要、权限清单与 Tier 2 受信宿主高危风险确认开关。
- * @updated 2026-12-18T17:58:00+08:00
+ * @implementation 展示插件元数据、版本升级或 Orca 同版本适配包更新提示、GitHub Commit SHA 或本地路径、SHA-256 摘要、权限清单与 Tier 2 受信宿主高危风险确认开关。
+ * @updated 2027-01-01T02:34:33+08:00
  */
 import { ShieldAlert } from 'lucide-react';
 import type { ExternalPluginPermission, ExternalPluginPreviewResponse } from '@shared/plugins';
@@ -26,6 +26,7 @@ export const PERMISSION_LABEL_KEY = {
 
 export interface ExternalPluginPreviewCardProps {
   preview: ExternalPluginPreviewResponse;
+  orcaContentUpdate?: boolean;
   allowTrustedHostPlugins: boolean;
   trustedConfirmed: boolean;
   disabled: boolean;
@@ -34,6 +35,7 @@ export interface ExternalPluginPreviewCardProps {
 
 export function ExternalPluginPreviewCard({
   preview,
+  orcaContentUpdate = false,
   allowTrustedHostPlugins,
   trustedConfirmed,
   disabled,
@@ -66,10 +68,12 @@ export function ExternalPluginPreviewCard({
 
       {preview.existingVersion ? (
         <div className="border-border/70 bg-card/80 text-foreground rounded-lg border px-3 py-2 font-medium">
-          {t('external.upgradeNotice', {
-            current: preview.existingVersion,
-            next: preview.manifest.version,
-          })}
+          {orcaContentUpdate
+            ? t('external.orca.contentUpdate', { version: preview.manifest.version })
+            : t('external.upgradeNotice', {
+                current: preview.existingVersion,
+                next: preview.manifest.version,
+              })}
         </div>
       ) : null}
 

@@ -1,8 +1,15 @@
 /**
  * @file runs 领域模块根出口。
- * @implementation 统一向其他服务端领域模块暴露公共契约与用例入口。
- * @updated 2026-12-26T12:20:00-06:00
+ * @implementation 公开 Codex、Copilot、OpenCode 和 Pi 工厂、探测入口及运行用例。
+ * @updated 2027-01-01T19:34:27+08:00
  */
+export { codexCommand } from './engines/codex/commands.js';
+export { createCodexFactory, probeCodexModels, type CodexProfile } from './engines/codex/index.js';
+export { createOpenCodeFactory, inspectOpenCode } from './engines/opencode/index.js';
+export { createPiFactory, inspectPi } from './engines/pi/index.js';
+export { createAcpFactory, acpProfileId, inspectAcp } from './engines/acp/index.js';
+export { createDispatchHost, lspTools, terminalTools } from './capabilities/stdio/host.js';
+export type { EngineFactories } from './engines/router/types.js';
 export {
   commandSandboxCapabilities,
   commandsAvailable,
@@ -80,3 +87,4 @@ export {
   type Runner,
 } from './runner/agent-runner.js';
 export { createRunQueries, type RunQueries, type RunQueriesStore } from './queries/run-queries.js';
+export { createCollaborationRuntime } from './collaboration/runtime/service.js';

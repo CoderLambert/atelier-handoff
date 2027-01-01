@@ -1,7 +1,7 @@
 /**
  * @file 渲染会话对话主体、新会话草稿与空状态回退视图。
- * @implementation 集中懒加载 SessionChat 与 NewSessionChat，供工作区主区域与工作台侧栏复用。
- * @updated 2026-12-27T02:40:00-06:00
+ * @implementation 按项目与会话隔离正式对话的交互状态；新会话编辑区按项目草稿键挂载。
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import { lazy, Suspense, type ReactNode, type RefObject } from 'react';
 import type { Project } from '@shared/types';
@@ -11,6 +11,7 @@ import { standaloneDraftKey } from '../drafts';
 import { WorkspaceEmptyFallback } from './workspace-empty-fallback';
 
 const NewSessionChat = lazy(() => import('../session/new-chat'));
+const CodexSideConversation = lazy(() => import('./codex-side-conversation'));
 const SessionChat = lazy(() => import('../session/chat'));
 
 export interface WorkspaceConversationPaneProps {
@@ -73,11 +74,15 @@ export function WorkspaceConversationPane({
   sessionIsLoading,
   onRetrySession,
 }: WorkspaceConversationPaneProps) {
+  const Conversation =
+    snapshot?.session.engine === 'codex' && !snapshot.session.draft.codexOrigin?.pane
+      ? CodexSideConversation
+      : SessionChat;
   return (
     <Suspense fallback={loading}>
       {snapshot ? (
-        <SessionChat
-          key={snapshot.session.id}
+        <Conversation
+          key={JSON.stringify([snapshot.session.projectId, snapshot.session.id])}
           snapshot={snapshot}
           defaultModel={defaultModel}
           nativeExecution={nativeExecution}
@@ -96,7 +101,7 @@ export function WorkspaceConversationPane({
           getLocationPath={getLocationPath}
         />
       ) : null}
-      {draftProject || standaloneDraft ? (
+      {!snapshot && (draftProject || standaloneDraft) ? (
         <NewSessionChat
           key={standaloneDraft ? standaloneDraftKey : draftProject?.id}
           project={standaloneDraft ? null : (draftProject ?? null)}

@@ -1,7 +1,7 @@
 /**
  * @file Code Explorer IDE 编辑器工具栏子组件（面包屑、视图切换、Open With、保存/格式化/查找/引用与快捷操作）。
  * @implementation 从 CodeViewerSurface 抽离的受控工具栏组件，保留宿主快捷键提示与无障碍 aria 状态。
- * @updated 2026-12-30T08:25:00-08:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import type { RefObject } from 'react';
 import { Fragment } from 'react';
@@ -326,23 +326,29 @@ export function EditorToolbar({
           </>
         )}
 
+        {(isCodeEditorActive ||
+          availableViewers.some(
+            (v) =>
+              v.id === activeViewerId &&
+              (v.customViewer?.editableText || v.customViewer?.binary === 'editable'),
+          )) &&
+          canSave && (
+            <HostTooltip
+              content={isDirty ? t('editor.saveDirtyTitle') : t('editor.saveCleanTitle')}
+            >
+              <button
+                type="button"
+                className={isDirty ? 'ce-btn ce-btn-save-dirty' : 'ce-btn ce-btn-save-clean'}
+                disabled={!isDirty || saving || streaming || statPending}
+                onClick={onSave}
+              >
+                <Save size={12} aria-hidden="true" />
+                <span>{saving ? t('editor.saving') : t('editor.save')}</span>
+              </button>
+            </HostTooltip>
+          )}
         {isCodeEditorActive && (
           <>
-            {canSave && (
-              <HostTooltip
-                content={isDirty ? t('editor.saveDirtyTitle') : t('editor.saveCleanTitle')}
-              >
-                <button
-                  type="button"
-                  className={isDirty ? 'ce-btn ce-btn-save-dirty' : 'ce-btn ce-btn-save-clean'}
-                  disabled={!isDirty || saving || streaming || statPending}
-                  onClick={onSave}
-                >
-                  <Save size={12} aria-hidden="true" />
-                  <span>{saving ? t('editor.saving') : t('editor.save')}</span>
-                </button>
-              </HostTooltip>
-            )}
             {hasCodeEditor && Boolean(filePath) && (
               <>
                 <HostTooltip content={t('editor.formatTitle')}>

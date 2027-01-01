@@ -1,7 +1,7 @@
 /**
  * @file 触发当前会话的原生上下文压缩（/compact）。
- * @implementation 向会话命令路由提交可选压缩焦点与幂等键，并在结束后刷新该会话快照。
- * @updated 2026-12-14T06:52:00-08:00
+ * @implementation 向会话命令路由提交可选压缩焦点与幂等键，并在结束后刷新该会话快照。写后同步失效完整快照及当前会话的窗口资料。
+ * @updated 2027-01-01T13:42:28+08:00
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/api/client';
@@ -25,7 +25,7 @@ export function useCompactSession(sessionId: string) {
       }),
     retry: false,
     onSettled: () => {
-      void client.invalidateQueries({ queryKey: sessionKeys.snapshot(sessionId), exact: true });
+      void client.invalidateQueries({ queryKey: sessionKeys.snapshot(sessionId) });
     },
   });
 }

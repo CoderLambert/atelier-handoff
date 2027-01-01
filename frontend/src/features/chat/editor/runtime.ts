@@ -1,7 +1,7 @@
 /**
  * @file 管理会话编辑器的 Lexical 实例、编辑命令和纯文本读写。
- * @implementation 在本地维护文档、选区和原子引用；从纯文本投影更新可选高亮，避免干预输入法组合。
- * @updated 2026-12-01T11:12:00-06:00
+ * @implementation 在本地维护文档、选区和原子引用；从纯文本投影更新可选高亮，避免干预输入法组合，按请求恢复失焦前的纯文本选区。
+ * @updated 2027-01-01T01:07:00+08:00
  */
 import { createEmptyHistoryState, registerHistory } from '@lexical/history';
 import { registerPlainText } from '@lexical/plain-text';
@@ -426,11 +426,19 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
     get element() {
       return element;
     },
-    focus(caretToEnd = false) {
+    focus(caret) {
+      const previous = snapshot;
       element?.focus();
-      if (caretToEnd && !composing && !editor.isComposing()) {
-        editor.update(() => $getRoot().selectEnd(), { discrete: true });
-      }
+      if (!caret || composing || editor.isComposing()) return;
+      editor.update(
+        () => {
+          if (caret === 'restore') {
+            const projection = $projectComposerText();
+            if (projection.text === previous.text) $selectComposerSpan(projection, previous);
+          } else $getRoot().selectEnd();
+        },
+        { discrete: true, tag: HISTORY_MERGE_TAG },
+      );
     },
     flush,
     getSnapshot() {

@@ -1,7 +1,7 @@
 /**
  * @file 提供项目 Git 概览、工作树读取、历史、快速提交汇总和变更订阅接口。
- * @implementation 保留检出和路径授权顺序；为查询传递断开信号，将 SSE 响应纳入运行时关闭管理；概览与行级 blame 在非 Git 项目上静默返回 200；5 段对比/历史/blame/PR/标签/提交图路由在携带 worktreeId 时直接检出目标工作树。
- * @updated 2026-12-29T21:50:00-06:00
+ * @implementation 先校验工作树归属，再按来源返回文本或受限图片字节。查询传递断开信号，SSE 响应纳入运行时关闭管理，提交文件差异支持可选的忽略空白参数。
+ * @updated 2027-01-01T01:00:00+08:00
  */
 import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
@@ -24,6 +24,7 @@ import {
   gitError,
   LocalGit,
   readGitFileContent,
+  readGitFileImage,
   readCommitDetailSummary,
   readCommitDiff,
   readCommitFileDiff,
@@ -106,6 +107,21 @@ export function readProjectGit(
       if (action === 'changes') {
         await streamGitChanges(git, res, streams, signal);
         if (isShuttingDown()) res.end();
+        return true;
+      }
+      if (action === 'file-image') {
+        const path = gitPath.parse(url.searchParams.get('path'));
+        const source = gitWorkingFileSource.parse(url.searchParams.get('source'));
+        const { bytes, mime } = await readGitFileImage(git, path, source, signal);
+        signal.throwIfAborted();
+        res.writeHead(200, {
+          'Content-Type': mime,
+          'Content-Length': bytes.length,
+          'Cache-Control': 'no-store',
+          'Content-Security-Policy': "sandbox; default-src 'none'",
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(bytes);
         return true;
       }
       if (action === 'file-content') {
@@ -203,7 +219,13 @@ export function readProjectGit(
       const filePath = gitPath.parse(url.searchParams.get('path'));
       const rawPrev = url.searchParams.get('previousPath');
       const previousPath = rawPrev ? gitPath.parse(rawPrev) : undefined;
-      return json(res, await readCommitFileDiff(git, oid, filePath, previousPath, signal));
+      const ignoreWhitespace =
+        z.enum(['true', 'false']).nullable().parse(url.searchParams.get('ignoreWhitespace')) ===
+        'true';
+      return json(
+        res,
+        await readCommitFileDiff(git, oid, filePath, previousPath, signal, ignoreWhitespace),
+      );
     }
     if (parts.length === 7 && section === 'commits' && action === 'file-content') {
       const oid = gitOid.parse(id);

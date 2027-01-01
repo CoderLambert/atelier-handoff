@@ -1,7 +1,7 @@
 /**
  * @file 提供通用右键上下文菜单组件与屏幕边缘防截断计算。
- * @implementation 挂载到 body 顶层，支持二级子菜单展开、视口边缘翻转、hover 防抖与键盘关闭。
- * @updated 2026-12-16T06:46:00-08:00
+ * @implementation 挂载到 body 顶层，支持二级子菜单展开、视口边缘翻转、hover 防抖与键盘关闭，首层菜单打开时聚焦可用项并在 Escape 后还原焦点。
+ * @updated 2027-01-01T01:00:00+08:00
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -132,6 +132,15 @@ function SubmenuPanel({
 
 export function GitContextMenu({ x, y, items, onClose }: GitContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !menuRef.current?.contains(active))
+      triggerRef.current = active;
+    menuRef.current
+      ?.querySelector<HTMLElement>('button[role="menuitem"]:not(:disabled)')
+      ?.focus({ preventScroll: true });
+  }, [x, y]);
   const submenuRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<number | null>(null);
   const [submenu, setSubmenu] = useState<SubmenuState | null>(null);
@@ -182,7 +191,9 @@ export function GitContextMenu({ x, y, items, onClose }: GitContextMenuProps) {
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         onClose();
+        triggerRef.current?.focus({ preventScroll: true });
       } else if (e.key === 'ArrowLeft' && submenu) {
         e.preventDefault();
         const trigger = submenu.triggerEl;

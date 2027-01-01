@@ -1,9 +1,18 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+/**
+ * @file 项目记忆工作台。
+ * @implementation 按项目消费打开请求，保留当前草稿，编辑时冻结版本与初始召回方式。
+ * @updated 2027-01-01T01:11:00+08:00
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PreferenceSuggestion } from './studio/PreferenceSuggestion';
 import type { AtelierHostSDK, PluginSurfaceRenderProps } from '@atelier/plugin-sdk';
 import { AlertCircle, Brain, Download, Plus, RefreshCw, Search, X } from 'lucide-react';
 import { MemoryCardList } from './studio/MemoryCardList';
 import { MemoryForm } from './studio/MemoryForm';
+import { useRecallCopy } from './recall-copy';
 import {
+  effectiveRecall,
+  type Recall,
   CATEGORIES,
   type HostUiComponents,
   type MemoryCategory,
@@ -12,6 +21,7 @@ import {
   type MemoryItem,
   type MemoryState,
   type MemoryUpsertPayload,
+  type SuggestionAction,
 } from './types';
 import { HostTooltip } from './host-tooltip';
 
@@ -19,6 +29,11 @@ export interface MemoryStudioSurfaceProps extends PluginSurfaceRenderProps {
   readonly sdk: AtelierHostSDK;
   readonly ui: HostUiComponents;
   readonly state: MemoryState;
+  readonly onResolveSuggestion: (
+    projectId: string,
+    action: SuggestionAction,
+    id: string,
+  ) => Promise<void>;
   readonly onRefresh: (projectId: string | null) => Promise<void>;
   readonly onToggleAutoInject: (projectId: string | null, nextValue: boolean) => Promise<void>;
   readonly onSaveMemory: (
@@ -41,8 +56,13 @@ export function MemoryStudioSurface({
   onToggleAutoInject,
   onSaveMemory,
   onDeleteMemory,
+  onResolveSuggestion,
 }: MemoryStudioSurfaceProps) {
   const { Button, Input, Switch } = ui;
+  const main = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (params?.review) main.current?.scrollTo({ top: 0 });
+  }, [params, refreshSeq]);
 
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<MemoryFilterCategory>('all');
@@ -52,10 +72,13 @@ export function MemoryStudioSurface({
   // Inline Add / Edit form state
   const [formOpen, setFormOpen] = useState(() => Boolean(params?.compose));
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingVersion, setEditingVersion] = useState<string>();
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [category, setCategory] = useState<MemoryCategory>('rule');
-  const [pinned, setPinned] = useState(true);
+  const [pinned, setPinned] = useState(false);
+  const [initialRecall, setInitialRecall] = useState<Recall>({ mode: 'relevant' });
+  const recallCopy = useRecallCopy();
   const [tagsInput, setTagsInput] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -64,7 +87,8 @@ export function MemoryStudioSurface({
     setTitle('');
     setContent('');
     setCategory('rule');
-    setPinned(true);
+    setPinned(false);
+    setInitialRecall({ mode: 'relevant' });
     setTagsInput('');
   }, []);
 
@@ -75,22 +99,34 @@ export function MemoryStudioSurface({
 
   const openEditForm = useCallback((item: MemoryItem) => {
     setEditingId(item.id);
+    setEditingVersion(item.updatedAt);
     setTitle(item.title || '');
     setContent(item.content || '');
     setCategory(item.category || 'note');
     setPinned(Boolean(item.pinned));
+    setInitialRecall(effectiveRecall(item));
     setTagsInput(Array.isArray(item.tags) ? item.tags.join(', ') : '');
     setFormOpen(true);
   }, []);
 
+  // A list refresh is not a request to reopen or replace a draft.
+  const opened = useRef<PluginSurfaceRenderProps['params']>(undefined);
   useEffect(() => {
-    if (params?.compose) {
-      openNewForm();
-    } else if (typeof params?.editId === 'string' && state.items.length > 0) {
-      const target = state.items.find((item) => item.id === params.editId);
-      if (target) openEditForm(target);
+    if (!params || params === opened.current) return;
+    if (params.projectId && params.projectId !== projectId) return;
+    if (formOpen) {
+      opened.current = params;
+      return;
     }
-  }, [params?.compose, params?.editId, state.items, openNewForm, openEditForm]);
+    if (params.compose) {
+      openNewForm();
+    } else if (typeof params.editId === 'string') {
+      const target = state.items.find((item) => item.id === params.editId);
+      if (!target) return;
+      openEditForm(target);
+    }
+    opened.current = params;
+  }, [params, projectId, formOpen, state.items, openNewForm, openEditForm]);
 
   useEffect(() => {
     if (refreshSeq > 0) {
@@ -137,8 +173,7 @@ export function MemoryStudioSurface({
     }
   };
 
-  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const handleSubmit = async (recall: Recall) => {
     if (!title.trim() || !content.trim()) {
       sdk.ui.toast({
         message: 'Title and content are required',
@@ -150,10 +185,11 @@ export function MemoryStudioSurface({
     setSaving(true);
     try {
       await onSaveMemory(projectId, {
-        ...(editingId ? { id: editingId } : {}),
+        ...(editingId ? { id: editingId, expectedUpdatedAt: editingVersion } : {}),
         title: title.trim(),
         content: content.trim(),
         category,
+        recall,
         pinned,
         tags: tagsInput,
       });
@@ -179,6 +215,7 @@ export function MemoryStudioSurface({
     try {
       await onSaveMemory(projectId, {
         id: item.id,
+        expectedUpdatedAt: item.updatedAt,
         title: item.title,
         content: item.content,
         category: item.category,
@@ -267,7 +304,7 @@ export function MemoryStudioSurface({
         </div>
 
         <div className="pm-studio-actions">
-          <HostTooltip content="Automatically inject pinned and relevant memories into prompts">
+          <HostTooltip content={recallCopy.automatic}>
             <label className="pm-switch-label">
               <Switch
                 checked={state.autoInject}
@@ -369,7 +406,16 @@ export function MemoryStudioSurface({
       </div>
 
       {/* Scrollable Main Area */}
-      <div className="pm-studio-main">
+      <div className="pm-studio-main" ref={main}>
+        {projectId && state.suggestion && (
+          <PreferenceSuggestion
+            key={state.suggestion.id}
+            projectId={projectId}
+            suggestion={state.suggestion}
+            ui={ui}
+            onResolve={onResolveSuggestion}
+          />
+        )}
         {state.error && (
           <div className="pm-error-banner" role="alert">
             <AlertCircle size={14} aria-hidden="true" />
@@ -378,8 +424,13 @@ export function MemoryStudioSurface({
         )}
 
         {/* Inline Add / Edit Form */}
-        {formOpen && (
+        {formOpen && projectId && (
           <MemoryForm
+            key={editingId ?? 'new'}
+            initialRecall={initialRecall}
+            sdk={sdk}
+            projectId={projectId}
+            state={state}
             editingId={editingId}
             title={title}
             category={category}
@@ -397,7 +448,7 @@ export function MemoryStudioSurface({
               setFormOpen(false);
               resetForm();
             }}
-            onSubmit={(e) => void handleSubmit(e)}
+            onSubmit={(policy) => void handleSubmit(policy)}
           />
         )}
 

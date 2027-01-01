@@ -1,0 +1,1907 @@
+{
+  "project": "ATELIER",
+  "base": "cededc763974bae151a1bcadb0c48f82416d77e0",
+  "external_source": "atelier-handoff",
+  "target_state": "Done",
+  "label": "historical",
+  "status": "synced-and-verified",
+  "plane_update_note": "All 50 existing history issues were updated in place by external_id. Plane descriptions include delivery summary, GitHub PR/commit links, and original anchor; wording is concise and may not be byte-identical to plane_description_html in this manifest.",
+  "sync_date": "2026-12-31",
+  "plane_sequence_in_item_order": {
+    "first": 7,
+    "last": 56
+  },
+  "date_basis": "PR mergedAt or commit committer date; not acceptance date",
+  "items": [
+    {
+      "module": "agent",
+      "name": "会话与运行管线审计修复",
+      "external_id": "agent-history-pipeline",
+      "anchor": "[atelier:agent-history-pipeline]",
+      "evidence": [
+        {
+          "sha": "7a1e2f709d68628c64fe7dd48917d2db08641ded",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/5",
+          "branch": "fix/session-run-pipeline-audit",
+          "date": "2026-12-07T10:39:51Z",
+          "subject": "Fix/session run pipeline audit",
+          "sample_paths": [
+            "docs/assets/workbench-git-flow.gif",
+            "docs/assets/workbench-git.jpg",
+            "docs/assets/workbench-quick-actions.gif"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>会话与运行管线审计修复。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>docs/assets/workbench-git-flow.gif</code>；<code>docs/assets/workbench-git.jpg</code>；<code>docs/assets/workbench-quick-actions.gif</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-07 · Fix/session run pipeline audit · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/5\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/7a1e2f709d68628c64fe7dd48917d2db08641ded\">7a1e2f709d68</a> · <code>fix/session-run-pipeline-audit</code> · 入口：<code>docs/assets/workbench-git-flow.gif</code>, <code>docs/assets/workbench-git.jpg</code>, <code>docs/assets/workbench-quick-actions.gif</code></li></ul><p><strong>历史时间：</strong>2026-12-07 至 2026-12-07（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:agent-history-pipeline]</p>",
+      "plane_title": "会话与运行管线审计修复"
+    },
+    {
+      "module": "agent",
+      "name": "会话快照改用索引查询",
+      "external_id": "agent-history-snapshot",
+      "anchor": "[atelier:agent-history-snapshot]",
+      "evidence": [
+        {
+          "sha": "6ed8ea2e63c293323cef0aa8618c6a075f1a22eb",
+          "pr": null,
+          "branch": null,
+          "date": "2026-11-21T01:12:55+08:00",
+          "subject": "Migrate session snapshot reads to indexed Drizzle queries",
+          "sample_paths": [
+            "docs/decisions/2026-11-21-orm-architecture.md",
+            "docs/evidence/desktop-p7-linux-x64/session-snapshot-orm.json",
+            "docs/licenses/drizzle-orm-0.45.4.txt"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>会话快照改用索引查询。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>docs/decisions/2026-11-21-orm-architecture.md</code>；<code>docs/evidence/desktop-p7-linux-x64/session-snapshot-orm.json</code>；<code>docs/licenses/drizzle-orm-0.45.4.txt</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-11-21 · Migrate session snapshot reads to indexed Drizzle queries · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/6ed8ea2e63c293323cef0aa8618c6a075f1a22eb\">6ed8ea2e63c2</a> · 入口：<code>docs/decisions/2026-11-21-orm-architecture.md</code>, <code>docs/evidence/desktop-p7-linux-x64/session-snapshot-orm.json</code>, <code>docs/licenses/drizzle-orm-0.45.4.txt</code></li></ul><p><strong>历史时间：</strong>2026-11-21 至 2026-11-21（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:agent-history-snapshot]</p>",
+      "plane_title": "会话快照改用索引查询"
+    },
+    {
+      "module": "agent",
+      "name": "自动化脚本实时输出与失败摘要",
+      "external_id": "agent-history-schedules",
+      "anchor": "[atelier:agent-history-schedules]",
+      "evidence": [
+        {
+          "sha": "5a374f9f431ca513087d3fe16618fa3250e7c5b7",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/155",
+          "branch": "feat/schedule-live-output",
+          "date": "2026-12-29T12:32:23Z",
+          "subject": "feat(schedules): stream live script output, improve failure summaries, and fix query-boundaries check",
+          "sample_paths": [
+            "frontend/src/app/events.ts",
+            "frontend/src/app/quick-actions/quick-action-launcher.tsx",
+            "frontend/src/app/quick-actions/use-quick-actions.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>自动化脚本实时输出与失败摘要。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>frontend/src/app/events.ts</code>；<code>frontend/src/app/quick-actions/quick-action-launcher.tsx</code>；<code>frontend/src/app/quick-actions/use-quick-actions.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-29 · feat(schedules): stream live script output, improve failure summaries, and fix query-boundaries check · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/155\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/5a374f9f431ca513087d3fe16618fa3250e7c5b7\">5a374f9f431c</a> · <code>feat/schedule-live-output</code> · 入口：<code>frontend/src/app/events.ts</code>, <code>frontend/src/app/quick-actions/quick-action-launcher.tsx</code>, <code>frontend/src/app/quick-actions/use-quick-actions.ts</code></li></ul><p><strong>历史时间：</strong>2026-12-29 至 2026-12-29（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:agent-history-schedules]</p>",
+      "plane_title": "自动化脚本实时输出与失败摘要"
+    },
+    {
+      "module": "agent",
+      "name": "顾问提示词一键复制",
+      "external_id": "agent-history-advisors",
+      "anchor": "[atelier:agent-history-advisors]",
+      "evidence": [
+        {
+          "sha": "4a29f488eb4fcc163630ba75b35bf6dc3a5f5e5b",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/86",
+          "branch": "feat/advisor-copy-prompt-ui-skills-acceptance",
+          "date": "2026-12-28T05:37:06Z",
+          "subject": "feat(advisors): add one-click prompt copy, top UI design skills, and defensive acceptance advisor",
+          "sample_paths": [
+            "frontend/src/features/advisors/components/active-advisor-chip.tsx",
+            "frontend/src/features/advisors/components/advisor-copy-prompt-button.tsx",
+            "frontend/src/features/advisors/components/advisor-picker-popover.tsx"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>顾问提示词一键复制。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>frontend/src/features/advisors/components/active-advisor-chip.tsx</code>；<code>frontend/src/features/advisors/components/advisor-copy-prompt-button.tsx</code>；<code>frontend/src/features/advisors/components/advisor-picker-popover.tsx</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-28 · feat(advisors): add one-click prompt copy, top UI design skills, and defensive acceptance advisor · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/86\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/4a29f488eb4fcc163630ba75b35bf6dc3a5f5e5b\">4a29f488eb4f</a> · <code>feat/advisor-copy-prompt-ui-skills-acceptance</code> · 入口：<code>frontend/src/features/advisors/components/active-advisor-chip.tsx</code>, <code>frontend/src/features/advisors/components/advisor-copy-prompt-button.tsx</code>, <code>frontend/src/features/advisors/components/advisor-picker-popover.tsx</code></li></ul><p><strong>历史时间：</strong>2026-12-28 至 2026-12-28（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:agent-history-advisors]</p>",
+      "plane_title": "顾问提示词一键复制"
+    },
+    {
+      "module": "agent",
+      "name": "工单写租约与跨项目上下文修复",
+      "external_id": "agent-history-tickets",
+      "anchor": "[atelier:agent-history-tickets]",
+      "evidence": [
+        {
+          "sha": "b6bad35a1098065be05b99c356af0bb6fcf9468c",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-17T07:00:24Z",
+          "subject": "fix(plugins): 修复跨项目活跃上下文遮蔽、快捷入口执行期复检与离轨工单写租约",
+          "sample_paths": [
+            "frontend/src/app/panels/use-workspace-panel.ts",
+            "frontend/src/app/plugins/plugins.test.ts",
+            "frontend/src/app/quick-actions/use-quick-actions.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>工单写租约与跨项目上下文修复。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>frontend/src/app/panels/use-workspace-panel.ts</code>；<code>frontend/src/app/plugins/plugins.test.ts</code>；<code>frontend/src/app/quick-actions/use-quick-actions.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-17 · fix(plugins): 修复跨项目活跃上下文遮蔽、快捷入口执行期复检与离轨工单写租约 · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/b6bad35a1098065be05b99c356af0bb6fcf9468c\">b6bad35a1098</a> · 入口：<code>frontend/src/app/panels/use-workspace-panel.ts</code>, <code>frontend/src/app/plugins/plugins.test.ts</code>, <code>frontend/src/app/quick-actions/use-quick-actions.ts</code></li></ul><p><strong>历史时间：</strong>2026-12-17 至 2026-12-17（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:agent-history-tickets]</p>",
+      "plane_title": "工单写租约与跨项目上下文修复"
+    },
+    {
+      "module": "agent",
+      "name": "动态子代理设计与红队修订（仅设计）",
+      "external_id": "agent-history-registry-design",
+      "anchor": "[atelier:agent-history-registry-design]",
+      "evidence": [
+        {
+          "sha": "b51ad4294a06da64157296a8bba3fbdcdc642428",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-30T20:09:18+08:00",
+          "subject": "docs(subagents): add dynamic subagent registry ADR, design spec, and wave plan",
+          "sample_paths": [
+            "docs/decisions/2026-12-30-dynamic-subagent-registry.md",
+            "docs/dynamic-subagent-registry-design.md",
+            "docs/superpowers/plans/2026-12-30-dynamic-subagent-registry.md"
+          ]
+        },
+        {
+          "sha": "f58b9e2a5ea6672aa96dfe73fa61f5133aaea5a3",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/233",
+          "branch": "docs/subagent-red-team-remediation",
+          "date": "2026-12-30T11:25:43Z",
+          "subject": "docs(decisions): document multi-source subagent red-team 5-blocker remediation",
+          "sample_paths": [
+            "docs/decisions/2026-12-30-multi-source-subagent-red-team-remediation.md"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>动态子代理设计与红队修订（仅设计）。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>docs/decisions/2026-12-30-dynamic-subagent-registry.md</code>；<code>docs/dynamic-subagent-registry-design.md</code>；<code>docs/superpowers/plans/2026-12-30-dynamic-subagent-registry.md</code>；<code>docs/decisions/2026-12-30-multi-source-subagent-red-team-remediation.md</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-30 · docs(subagents): add dynamic subagent registry ADR, design spec, and wave plan · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/b51ad4294a06da64157296a8bba3fbdcdc642428\">b51ad4294a06</a> · 入口：<code>docs/decisions/2026-12-30-dynamic-subagent-registry.md</code>, <code>docs/dynamic-subagent-registry-design.md</code>, <code>docs/superpowers/plans/2026-12-30-dynamic-subagent-registry.md</code></li><li>2026-12-30 · docs(decisions): document multi-source subagent red-team 5-blocker remediation · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/233\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/f58b9e2a5ea6672aa96dfe73fa61f5133aaea5a3\">f58b9e2a5ea6</a> · <code>docs/subagent-red-team-remediation</code> · 入口：<code>docs/decisions/2026-12-30-multi-source-subagent-red-team-remediation.md</code></li></ul><p><strong>历史时间：</strong>2026-12-30 至 2026-12-30（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:agent-history-registry-design]</p>",
+      "plane_title": "动态子代理设计与红队修订（仅设计）"
+    },
+    {
+      "module": "mcp",
+      "name": "跨项目共享与手动审批",
+      "external_id": "mcp-history-shared",
+      "anchor": "[atelier:mcp-history-shared]",
+      "evidence": [
+        {
+          "sha": "e1152ced0cab23f7f9ecac345e881cab88cea63f",
+          "pr": null,
+          "branch": null,
+          "date": "2026-11-27T16:28:53+08:00",
+          "subject": "支持跨项目共享 MCP 与手动审批",
+          "sample_paths": [
+            "server/modules/extensions/service.ts",
+            "server/permissions.ts",
+            "shared/i18n/catalogs/extensions.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>跨项目共享与手动审批。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>server/modules/extensions/service.ts</code>；<code>server/permissions.ts</code>；<code>shared/i18n/catalogs/extensions.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-11-27 · 支持跨项目共享 MCP 与手动审批 · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/e1152ced0cab23f7f9ecac345e881cab88cea63f\">e1152ced0cab</a> · 入口：<code>server/modules/extensions/service.ts</code>, <code>server/permissions.ts</code>, <code>shared/i18n/catalogs/extensions.ts</code></li></ul><p><strong>历史时间：</strong>2026-11-27 至 2026-11-27（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:mcp-history-shared]</p>",
+      "plane_title": "跨项目共享与手动审批"
+    },
+    {
+      "module": "mcp",
+      "name": "单工具延迟加载和双语搜索提示",
+      "external_id": "mcp-history-disclosure",
+      "anchor": "[atelier:mcp-history-disclosure]",
+      "evidence": [
+        {
+          "sha": "e406d4b4fa8e43015c2e5bdf55e4463f4e035563",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/275",
+          "branch": "feat/mcp-deferred-tool-loading",
+          "date": "2026-12-31T05:30:26Z",
+          "subject": "feat(mcp): enable per-tool deferred loading, bilingual search hints, and ToolSearch wiring",
+          "sample_paths": [
+            "scripts/checks/knip-ratchet.json",
+            "server/modules/runs/mcp-tools/disclosure-policy.ts",
+            "server/modules/runs/mcp-tools/index.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>单工具延迟加载和双语搜索提示。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>scripts/checks/knip-ratchet.json</code>；<code>server/modules/runs/mcp-tools/disclosure-policy.ts</code>；<code>server/modules/runs/mcp-tools/index.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-31 · feat(mcp): enable per-tool deferred loading, bilingual search hints, and ToolSearch wiring · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/275\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/e406d4b4fa8e43015c2e5bdf55e4463f4e035563\">e406d4b4fa8e</a> · <code>feat/mcp-deferred-tool-loading</code> · 入口：<code>scripts/checks/knip-ratchet.json</code>, <code>server/modules/runs/mcp-tools/disclosure-policy.ts</code>, <code>server/modules/runs/mcp-tools/index.ts</code></li></ul><p><strong>历史时间：</strong>2026-12-31 至 2026-12-31（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:mcp-history-disclosure]</p>",
+      "plane_title": "单工具延迟加载和双语搜索提示"
+    },
+    {
+      "module": "mcp",
+      "name": "ToolSearch能力门控与钩子加固",
+      "external_id": "mcp-history-toolsearch",
+      "anchor": "[atelier:mcp-history-toolsearch]",
+      "evidence": [
+        {
+          "sha": "284d87a8e6b6bb85a6b0f6d79c91ff9fb4e208ee",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/277",
+          "branch": "fix/mcp-deferred-toolsearch-gating",
+          "date": "2026-12-31T06:31:22Z",
+          "subject": "fix(mcp): gate deferred loading by gateway capability and harden ToolSearch hooks",
+          "sample_paths": [
+            "server/modules/plugins/external/mcp-governance.ts",
+            "server/modules/plugins/external/storage-mcp-tools.ts",
+            "server/modules/plugins/external/worker-mcp-tools.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>ToolSearch能力门控与钩子加固。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>server/modules/plugins/external/mcp-governance.ts</code>；<code>server/modules/plugins/external/storage-mcp-tools.ts</code>；<code>server/modules/plugins/external/worker-mcp-tools.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-31 · fix(mcp): gate deferred loading by gateway capability and harden ToolSearch hooks · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/277\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/284d87a8e6b6bb85a6b0f6d79c91ff9fb4e208ee\">284d87a8e6b6</a> · <code>fix/mcp-deferred-toolsearch-gating</code> · 入口：<code>server/modules/plugins/external/mcp-governance.ts</code>, <code>server/modules/plugins/external/storage-mcp-tools.ts</code>, <code>server/modules/plugins/external/worker-mcp-tools.ts</code></li></ul><p><strong>历史时间：</strong>2026-12-31 至 2026-12-31（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:mcp-history-toolsearch]</p>",
+      "plane_title": "ToolSearch能力门控与钩子加固"
+    },
+    {
+      "module": "gateway",
+      "name": "模型配置与目标解析",
+      "external_id": "gateway-history-profiles",
+      "anchor": "[atelier:gateway-history-profiles]",
+      "evidence": [
+        {
+          "sha": "a1b7ccb2219389dfc6f4e5af54cab39d86c3066c",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-01T03:29:25Z",
+          "subject": "refactor(providers): add Atelier-owned model profiles, target resolver, and unified LlmClient",
+          "sample_paths": [
+            "server/gateway-search.ts",
+            "server/modules/git/commit-plan-revision.ts",
+            "server/modules/git/commit-planner.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>模型配置与目标解析。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>server/gateway-search.ts</code>；<code>server/modules/git/commit-plan-revision.ts</code>；<code>server/modules/git/commit-planner.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-01 · refactor(providers): add Atelier-owned model profiles, target resolver, and unified LlmClient · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/a1b7ccb2219389dfc6f4e5af54cab39d86c3066c\">a1b7ccb22193</a> · 入口：<code>server/gateway-search.ts</code>, <code>server/modules/git/commit-plan-revision.ts</code>, <code>server/modules/git/commit-planner.ts</code></li></ul><p><strong>历史时间：</strong>2026-12-01 至 2026-12-01（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:gateway-history-profiles]</p>",
+      "plane_title": "模型配置与目标解析"
+    },
+    {
+      "module": "gateway",
+      "name": "延迟工具请求归一化与协议兼容（代码）",
+      "external_id": "gateway-history-normalize",
+      "anchor": "[atelier:gateway-history-normalize]",
+      "evidence": [
+        {
+          "sha": "4bd05fac243c8f7351cc1cac47e257d55dc7807a",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-31T16:09:08+08:00",
+          "subject": "feat(providers): 新增延迟工具请求归一化模块",
+          "sample_paths": [
+            "docs/decisions/2026-12-31-mcp-deferred-loading-cross-provider.md",
+            "server/modules/providers/bridge/deferred-tools.ts"
+          ]
+        },
+        {
+          "sha": "cededc763974bae151a1bcadb0c48f82416d77e0",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-31T16:09:29+08:00",
+          "subject": "fix: 改进模型协议兼容性与提交说明生成",
+          "sample_paths": [
+            "server/modules/gateway/managed/shunt-request-ids.ts",
+            "server/modules/git/commit-suggestion.ts",
+            "server/modules/providers/adapters/google-gemini.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>延迟工具请求归一化与协议兼容（代码）。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>docs/decisions/2026-12-31-mcp-deferred-loading-cross-provider.md</code>；<code>server/modules/providers/bridge/deferred-tools.ts</code>；<code>server/modules/gateway/managed/shunt-request-ids.ts</code>；<code>server/modules/git/commit-suggestion.ts</code>；<code>server/modules/providers/adapters/google-gemini.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-31 · feat(providers): 新增延迟工具请求归一化模块 · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/4bd05fac243c8f7351cc1cac47e257d55dc7807a\">4bd05fac243c</a> · 入口：<code>docs/decisions/2026-12-31-mcp-deferred-loading-cross-provider.md</code>, <code>server/modules/providers/bridge/deferred-tools.ts</code></li><li>2026-12-31 · fix: 改进模型协议兼容性与提交说明生成 · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/cededc763974bae151a1bcadb0c48f82416d77e0\">cededc763974</a> · 入口：<code>server/modules/gateway/managed/shunt-request-ids.ts</code>, <code>server/modules/git/commit-suggestion.ts</code>, <code>server/modules/providers/adapters/google-gemini.ts</code></li></ul><p><strong>历史时间：</strong>2026-12-31 至 2026-12-31（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:gateway-history-normalize]</p>",
+      "plane_title": "延迟工具请求归一化与协议兼容（代码）"
+    },
+    {
+      "module": "gateway",
+      "name": "插件资源路由安全加固",
+      "external_id": "gateway-history-assets",
+      "anchor": "[atelier:gateway-history-assets]",
+      "evidence": [
+        {
+          "sha": "7b871010983d6c43c36ec13bbd72942f4878d83d",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/40",
+          "branch": "fix/w4-security-and-runtime",
+          "date": "2026-12-27T09:45:49Z",
+          "subject": "fix(security,runtime): harden plugin asset routes, fix store race and shortcut recording capture",
+          "sample_paths": [
+            "frontend/src/app/editor-extensions/store.test.ts",
+            "frontend/src/app/editor-extensions/store.ts",
+            "frontend/src/app/plugins/host-sdk/workbench-sdk-guard.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>插件资源路由安全加固。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>frontend/src/app/editor-extensions/store.test.ts</code>；<code>frontend/src/app/editor-extensions/store.ts</code>；<code>frontend/src/app/plugins/host-sdk/workbench-sdk-guard.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-27 · fix(security,runtime): harden plugin asset routes, fix store race and shortcut recording capture · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/40\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/7b871010983d6c43c36ec13bbd72942f4878d83d\">7b871010983d</a> · <code>fix/w4-security-and-runtime</code> · 入口：<code>frontend/src/app/editor-extensions/store.test.ts</code>, <code>frontend/src/app/editor-extensions/store.ts</code>, <code>frontend/src/app/plugins/host-sdk/workbench-sdk-guard.ts</code></li></ul><p><strong>历史时间：</strong>2026-12-27 至 2026-12-27（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:gateway-history-assets]</p>",
+      "plane_title": "插件资源路由安全加固"
+    },
+    {
+      "module": "gateway",
+      "name": "系统选择目录的授权处理",
+      "external_id": "gateway-history-directories",
+      "anchor": "[atelier:gateway-history-directories]",
+      "evidence": [
+        {
+          "sha": "f0e919f9d8adf1960e52d69c87999a28992be379",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/53",
+          "branch": "fix/desktop-picker-local-plugin-auth",
+          "date": "2026-12-27T13:35:47Z",
+          "subject": "fix(desktop,plugins): authorize OS-picked directory for local plugin scanning",
+          "sample_paths": [
+            "desktop/host/files/ipc.mts",
+            "desktop/host/files/service.mts",
+            "desktop/host/lifecycle/runtime.mts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>系统选择目录的授权处理。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>desktop/host/files/ipc.mts</code>；<code>desktop/host/files/service.mts</code>；<code>desktop/host/lifecycle/runtime.mts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-27 · fix(desktop,plugins): authorize OS-picked directory for local plugin scanning · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/53\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/f0e919f9d8adf1960e52d69c87999a28992be379\">f0e919f9d8ad</a> · <code>fix/desktop-picker-local-plugin-auth</code> · 入口：<code>desktop/host/files/ipc.mts</code>, <code>desktop/host/files/service.mts</code>, <code>desktop/host/lifecycle/runtime.mts</code></li></ul><p><strong>历史时间：</strong>2026-12-27 至 2026-12-27（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:gateway-history-directories]</p>",
+      "plane_title": "系统选择目录的授权处理"
+    },
+    {
+      "module": "plugin",
+      "name": "API Studio请求调试与响应查看",
+      "external_id": "plugin-history-api-studio",
+      "anchor": "[atelier:plugin-history-api-studio]",
+      "evidence": [
+        {
+          "sha": "476741237fa3922045b5f4bb5ac57c81062a2269",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-18T20:46:35Z",
+          "subject": "feat(plugins): add Tier 2 API Studio plugin (Phases 1-3) and worker bundler",
+          "sample_paths": [
+            "examples/plugins/api-studio/atelier-plugin.json",
+            "examples/plugins/api-studio/dist/client/index.mjs",
+            "examples/plugins/api-studio/src/client/components/Modals.tsx"
+          ]
+        },
+        {
+          "sha": "0fb3b06b894a884f705a4d76d6da3613455b6d34",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/25",
+          "branch": "refactor/api-studio-shared-i18n",
+          "date": "2026-12-27T03:38:14Z",
+          "subject": "refactor(api-studio): split shared exporters, importers, graphql, and client i18n",
+          "sample_paths": [
+            "examples/plugins/api-studio/dist/client/index.mjs",
+            "examples/plugins/api-studio/src/client/i18n.ts",
+            "examples/plugins/api-studio/src/client/i18n/en.ts"
+          ]
+        },
+        {
+          "sha": "ed8942dc93dd093d2079ee44edde9c7ea4c02305",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/26",
+          "branch": "refactor/api-studio-worker-hotspots",
+          "date": "2026-12-27T03:46:07Z",
+          "subject": "refactor(api-studio): split worker sqlite-store, http-executor, and sse-client into SRP modules",
+          "sample_paths": [
+            "examples/plugins/api-studio/src/worker/http-executor.ts",
+            "examples/plugins/api-studio/src/worker/http/remote-spec-fetcher.ts",
+            "examples/plugins/api-studio/src/worker/http/response-codec.ts"
+          ]
+        },
+        {
+          "sha": "3ce142c50dcbc4468d2ce9f1c272855f95f05ff1",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/27",
+          "branch": "refactor/api-studio-client-core-views",
+          "date": "2026-12-27T03:55:00Z",
+          "subject": "refactor(api-studio): decompose DesignView, Modals, RequestEditor, and Sidebar into SRP subcomponents",
+          "sample_paths": [
+            "examples/plugins/api-studio/dist/client/index.mjs",
+            "examples/plugins/api-studio/src/client/components/DesignView.tsx",
+            "examples/plugins/api-studio/src/client/components/Modals.tsx"
+          ]
+        },
+        {
+          "sha": "1003c9d578577d9ad30a8be5bdbd461e8fa89d47",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/28",
+          "branch": "refactor/api-studio-client-viewers",
+          "date": "2026-12-27T04:01:58Z",
+          "subject": "refactor(api-studio): decompose ResponseViewer, DocView, WebSocketModal, and TryItDrawer into SRP subcomponents",
+          "sample_paths": [
+            "examples/plugins/api-studio/dist/client/index.mjs",
+            "examples/plugins/api-studio/src/client/components/DocView.tsx",
+            "examples/plugins/api-studio/src/client/components/ResponseViewer.tsx"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>API Studio请求调试与响应查看。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/api-studio/atelier-plugin.json</code>；<code>examples/plugins/api-studio/dist/client/index.mjs</code>；<code>examples/plugins/api-studio/src/client/components/Modals.tsx</code>；<code>examples/plugins/api-studio/dist/client/index.mjs</code>；<code>examples/plugins/api-studio/src/client/i18n.ts</code>；<code>examples/plugins/api-studio/src/client/i18n/en.ts</code>；<code>examples/plugins/api-studio/src/worker/http-executor.ts</code>；<code>examples/plugins/api-studio/src/worker/http/remote-spec-fetcher.ts</code>；<code>examples/plugins/api-studio/src/worker/http/response-codec.ts</code>；<code>examples/plugins/api-studio/dist/client/index.mjs</code>；<code>examples/plugins/api-studio/src/client/components/DesignView.tsx</code>；<code>examples/plugins/api-studio/src/client/components/Modals.tsx</code>；<code>examples/plugins/api-studio/dist/client/index.mjs</code>；<code>examples/plugins/api-studio/src/client/components/DocView.tsx</code>；<code>examples/plugins/api-studio/src/client/components/ResponseViewer.tsx</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-18 · feat(plugins): add Tier 2 API Studio plugin (Phases 1-3) and worker bundler · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/476741237fa3922045b5f4bb5ac57c81062a2269\">476741237fa3</a> · 入口：<code>examples/plugins/api-studio/atelier-plugin.json</code>, <code>examples/plugins/api-studio/dist/client/index.mjs</code>, <code>examples/plugins/api-studio/src/client/components/Modals.tsx</code></li><li>2026-12-27 · refactor(api-studio): split shared exporters, importers, graphql, and client i18n · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/25\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/0fb3b06b894a884f705a4d76d6da3613455b6d34\">0fb3b06b894a</a> · <code>refactor/api-studio-shared-i18n</code> · 入口：<code>examples/plugins/api-studio/dist/client/index.mjs</code>, <code>examples/plugins/api-studio/src/client/i18n.ts</code>, <code>examples/plugins/api-studio/src/client/i18n/en.ts</code></li><li>2026-12-27 · refactor(api-studio): split worker sqlite-store, http-executor, and sse-client into SRP modules · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/26\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/ed8942dc93dd093d2079ee44edde9c7ea4c02305\">ed8942dc93dd</a> · <code>refactor/api-studio-worker-hotspots</code> · 入口：<code>examples/plugins/api-studio/src/worker/http-executor.ts</code>, <code>examples/plugins/api-studio/src/worker/http/remote-spec-fetcher.ts</code>, <code>examples/plugins/api-studio/src/worker/http/response-codec.ts</code></li><li>2026-12-27 · refactor(api-studio): decompose DesignView, Modals, RequestEditor, and Sidebar into SRP subcomponents · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/27\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/3ce142c50dcbc4468d2ce9f1c272855f95f05ff1\">3ce142c50dcb</a> · <code>refactor/api-studio-client-core-views</code> · 入口：<code>examples/plugins/api-studio/dist/client/index.mjs</code>, <code>examples/plugins/api-studio/src/client/components/DesignView.tsx</code>, <code>examples/plugins/api-studio/src/client/components/Modals.tsx</code></li><li>2026-12-27 · refactor(api-studio): decompose ResponseViewer, DocView, WebSocketModal, and TryItDrawer into SRP subcomponents · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/28\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/1003c9d578577d9ad30a8be5bdbd461e8fa89d47\">1003c9d57857</a> · <code>refactor/api-studio-client-viewers</code> · 入口：<code>examples/plugins/api-studio/dist/client/index.mjs</code>, <code>examples/plugins/api-studio/src/client/components/DocView.tsx</code>, <code>examples/plugins/api-studio/src/client/components/ResponseViewer.tsx</code></li></ul><p><strong>历史时间：</strong>2026-12-18 至 2026-12-27（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:plugin-history-api-studio]</p>",
+      "plane_title": "API Studio请求调试与响应查看"
+    },
+    {
+      "module": "plugin",
+      "name": "Agent Guard插件与模块化",
+      "external_id": "plugin-history-agent-guard",
+      "anchor": "[atelier:plugin-history-agent-guard]",
+      "evidence": [
+        {
+          "sha": "b04aee102859c8ff18489a176caed4a7e373a3b0",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-18T03:40:40Z",
+          "subject": "feat(plugins): add official Tier 2 plugin showcase suite",
+          "sample_paths": [
+            "examples/plugins/agent-guard/atelier-plugin.json",
+            "examples/plugins/agent-guard/client/index.mjs",
+            "examples/plugins/agent-guard/ui/index.html"
+          ]
+        },
+        {
+          "sha": "5139d57b4902b13af5d6d8b67b94bdf12380dba9",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/16",
+          "branch": "refactor/w2-3a-official-plugins-srp",
+          "date": "2026-12-27T01:49:34Z",
+          "subject": "refactor(plugins): decompose agent-guard, project-memory, and notify-hub into SRP modules",
+          "sample_paths": [
+            "examples/plugins/agent-guard/dist/client/index.mjs",
+            "examples/plugins/agent-guard/src/client/index.tsx",
+            "examples/plugins/agent-guard/src/client/styles.css"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>Agent Guard插件与模块化。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/agent-guard/atelier-plugin.json</code>；<code>examples/plugins/agent-guard/client/index.mjs</code>；<code>examples/plugins/agent-guard/ui/index.html</code>；<code>examples/plugins/agent-guard/dist/client/index.mjs</code>；<code>examples/plugins/agent-guard/src/client/index.tsx</code>；<code>examples/plugins/agent-guard/src/client/styles.css</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-18 · feat(plugins): add official Tier 2 plugin showcase suite · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/b04aee102859c8ff18489a176caed4a7e373a3b0\">b04aee102859</a> · 入口：<code>examples/plugins/agent-guard/atelier-plugin.json</code>, <code>examples/plugins/agent-guard/client/index.mjs</code>, <code>examples/plugins/agent-guard/ui/index.html</code></li><li>2026-12-27 · refactor(plugins): decompose agent-guard, project-memory, and notify-hub into SRP modules · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/16\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/5139d57b4902b13af5d6d8b67b94bdf12380dba9\">5139d57b4902</a> · <code>refactor/w2-3a-official-plugins-srp</code> · 入口：<code>examples/plugins/agent-guard/dist/client/index.mjs</code>, <code>examples/plugins/agent-guard/src/client/index.tsx</code>, <code>examples/plugins/agent-guard/src/client/styles.css</code></li></ul><p><strong>历史时间：</strong>2026-12-18 至 2026-12-27（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:plugin-history-agent-guard]</p>",
+      "plane_title": "Agent Guard插件与模块化"
+    },
+    {
+      "module": "plugin",
+      "name": "Project Memory插件与模块化",
+      "external_id": "plugin-history-project-memory",
+      "anchor": "[atelier:plugin-history-project-memory]",
+      "evidence": [
+        {
+          "sha": "b04aee102859c8ff18489a176caed4a7e373a3b0",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-18T03:40:40Z",
+          "subject": "feat(plugins): add official Tier 2 plugin showcase suite",
+          "sample_paths": [
+            "examples/plugins/project-memory/atelier-plugin.json",
+            "examples/plugins/project-memory/client/index.mjs",
+            "examples/plugins/project-memory/ui/index.html"
+          ]
+        },
+        {
+          "sha": "5139d57b4902b13af5d6d8b67b94bdf12380dba9",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/16",
+          "branch": "refactor/w2-3a-official-plugins-srp",
+          "date": "2026-12-27T01:49:34Z",
+          "subject": "refactor(plugins): decompose agent-guard, project-memory, and notify-hub into SRP modules",
+          "sample_paths": [
+            "examples/plugins/project-memory/dist/client/index.mjs",
+            "examples/plugins/project-memory/src/client/MemoryStudioSurface.tsx",
+            "examples/plugins/project-memory/src/client/index.tsx"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>Project Memory插件与模块化。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/project-memory/atelier-plugin.json</code>；<code>examples/plugins/project-memory/client/index.mjs</code>；<code>examples/plugins/project-memory/ui/index.html</code>；<code>examples/plugins/project-memory/dist/client/index.mjs</code>；<code>examples/plugins/project-memory/src/client/MemoryStudioSurface.tsx</code>；<code>examples/plugins/project-memory/src/client/index.tsx</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-18 · feat(plugins): add official Tier 2 plugin showcase suite · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/b04aee102859c8ff18489a176caed4a7e373a3b0\">b04aee102859</a> · 入口：<code>examples/plugins/project-memory/atelier-plugin.json</code>, <code>examples/plugins/project-memory/client/index.mjs</code>, <code>examples/plugins/project-memory/ui/index.html</code></li><li>2026-12-27 · refactor(plugins): decompose agent-guard, project-memory, and notify-hub into SRP modules · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/16\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/5139d57b4902b13af5d6d8b67b94bdf12380dba9\">5139d57b4902</a> · <code>refactor/w2-3a-official-plugins-srp</code> · 入口：<code>examples/plugins/project-memory/dist/client/index.mjs</code>, <code>examples/plugins/project-memory/src/client/MemoryStudioSurface.tsx</code>, <code>examples/plugins/project-memory/src/client/index.tsx</code></li></ul><p><strong>历史时间：</strong>2026-12-18 至 2026-12-27（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:plugin-history-project-memory]</p>",
+      "plane_title": "Project Memory插件与模块化"
+    },
+    {
+      "module": "plugin",
+      "name": "Notify Hub插件与投递历史",
+      "external_id": "plugin-history-notify-hub",
+      "anchor": "[atelier:plugin-history-notify-hub]",
+      "evidence": [
+        {
+          "sha": "b04aee102859c8ff18489a176caed4a7e373a3b0",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-18T03:40:40Z",
+          "subject": "feat(plugins): add official Tier 2 plugin showcase suite",
+          "sample_paths": [
+            "examples/plugins/notify-hub/atelier-plugin.json",
+            "examples/plugins/notify-hub/client/index.mjs",
+            "examples/plugins/notify-hub/ui/index.html"
+          ]
+        },
+        {
+          "sha": "5139d57b4902b13af5d6d8b67b94bdf12380dba9",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/16",
+          "branch": "refactor/w2-3a-official-plugins-srp",
+          "date": "2026-12-27T01:49:34Z",
+          "subject": "refactor(plugins): decompose agent-guard, project-memory, and notify-hub into SRP modules",
+          "sample_paths": [
+            "examples/plugins/notify-hub/dist/client/index.mjs",
+            "examples/plugins/notify-hub/src/client/NotifyStatusItem.tsx",
+            "examples/plugins/notify-hub/src/client/config-client.ts"
+          ]
+        },
+        {
+          "sha": "793ac2d9f261ab255d094095b85ee45040a6b1fd",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-27T01:49:28Z",
+          "subject": "fix(notify-hub): pass remaining props to DeliveryHistorySection",
+          "sample_paths": [
+            "examples/plugins/notify-hub/dist/client/index.mjs",
+            "examples/plugins/notify-hub/src/client/console/NotifyConsoleSurface.tsx"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>Notify Hub插件与投递历史。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/notify-hub/atelier-plugin.json</code>；<code>examples/plugins/notify-hub/client/index.mjs</code>；<code>examples/plugins/notify-hub/ui/index.html</code>；<code>examples/plugins/notify-hub/dist/client/index.mjs</code>；<code>examples/plugins/notify-hub/src/client/NotifyStatusItem.tsx</code>；<code>examples/plugins/notify-hub/src/client/config-client.ts</code>；<code>examples/plugins/notify-hub/dist/client/index.mjs</code>；<code>examples/plugins/notify-hub/src/client/console/NotifyConsoleSurface.tsx</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-18 · feat(plugins): add official Tier 2 plugin showcase suite · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/b04aee102859c8ff18489a176caed4a7e373a3b0\">b04aee102859</a> · 入口：<code>examples/plugins/notify-hub/atelier-plugin.json</code>, <code>examples/plugins/notify-hub/client/index.mjs</code>, <code>examples/plugins/notify-hub/ui/index.html</code></li><li>2026-12-27 · refactor(plugins): decompose agent-guard, project-memory, and notify-hub into SRP modules · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/16\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/5139d57b4902b13af5d6d8b67b94bdf12380dba9\">5139d57b4902</a> · <code>refactor/w2-3a-official-plugins-srp</code> · 入口：<code>examples/plugins/notify-hub/dist/client/index.mjs</code>, <code>examples/plugins/notify-hub/src/client/NotifyStatusItem.tsx</code>, <code>examples/plugins/notify-hub/src/client/config-client.ts</code></li><li>2026-12-27 · fix(notify-hub): pass remaining props to DeliveryHistorySection · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/793ac2d9f261ab255d094095b85ee45040a6b1fd\">793ac2d9f261</a> · 入口：<code>examples/plugins/notify-hub/dist/client/index.mjs</code>, <code>examples/plugins/notify-hub/src/client/console/NotifyConsoleSurface.tsx</code></li></ul><p><strong>历史时间：</strong>2026-12-18 至 2026-12-27（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:plugin-history-notify-hub]</p>",
+      "plane_title": "Notify Hub插件与投递历史"
+    },
+    {
+      "module": "plugin",
+      "name": "Task Runner插件与模块化",
+      "external_id": "plugin-history-task-runner",
+      "anchor": "[atelier:plugin-history-task-runner]",
+      "evidence": [
+        {
+          "sha": "b04aee102859c8ff18489a176caed4a7e373a3b0",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-18T03:40:40Z",
+          "subject": "feat(plugins): add official Tier 2 plugin showcase suite",
+          "sample_paths": [
+            "examples/plugins/task-runner/atelier-plugin.json",
+            "examples/plugins/task-runner/client/index.mjs",
+            "examples/plugins/task-runner/ui/index.html"
+          ]
+        },
+        {
+          "sha": "58af2cfacd0b6eaacbb862d3460e46082e27fdff",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/17",
+          "branch": "refactor/w2-3b-task-runner-release-pilot-srp",
+          "date": "2026-12-27T01:57:35Z",
+          "subject": "refactor(plugins): decompose task-runner and git-release-pilot into SRP modules",
+          "sample_paths": [
+            "examples/plugins/task-runner/dist/client/index.mjs",
+            "examples/plugins/task-runner/src/client/components.tsx",
+            "examples/plugins/task-runner/src/client/components/HistoryListPane.tsx"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>Task Runner插件与模块化。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/task-runner/atelier-plugin.json</code>；<code>examples/plugins/task-runner/client/index.mjs</code>；<code>examples/plugins/task-runner/ui/index.html</code>；<code>examples/plugins/task-runner/dist/client/index.mjs</code>；<code>examples/plugins/task-runner/src/client/components.tsx</code>；<code>examples/plugins/task-runner/src/client/components/HistoryListPane.tsx</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-18 · feat(plugins): add official Tier 2 plugin showcase suite · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/b04aee102859c8ff18489a176caed4a7e373a3b0\">b04aee102859</a> · 入口：<code>examples/plugins/task-runner/atelier-plugin.json</code>, <code>examples/plugins/task-runner/client/index.mjs</code>, <code>examples/plugins/task-runner/ui/index.html</code></li><li>2026-12-27 · refactor(plugins): decompose task-runner and git-release-pilot into SRP modules · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/17\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/58af2cfacd0b6eaacbb862d3460e46082e27fdff\">58af2cfacd0b</a> · <code>refactor/w2-3b-task-runner-release-pilot-srp</code> · 入口：<code>examples/plugins/task-runner/dist/client/index.mjs</code>, <code>examples/plugins/task-runner/src/client/components.tsx</code>, <code>examples/plugins/task-runner/src/client/components/HistoryListPane.tsx</code></li></ul><p><strong>历史时间：</strong>2026-12-18 至 2026-12-27（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:plugin-history-task-runner]</p>",
+      "plane_title": "Task Runner插件与模块化"
+    },
+    {
+      "module": "plugin",
+      "name": "Git Release Pilot插件与模块化",
+      "external_id": "plugin-history-git-release-pilot",
+      "anchor": "[atelier:plugin-history-git-release-pilot]",
+      "evidence": [
+        {
+          "sha": "b04aee102859c8ff18489a176caed4a7e373a3b0",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-18T03:40:40Z",
+          "subject": "feat(plugins): add official Tier 2 plugin showcase suite",
+          "sample_paths": [
+            "examples/plugins/git-release-pilot/atelier-plugin.json",
+            "examples/plugins/git-release-pilot/client/index.mjs",
+            "examples/plugins/git-release-pilot/ui/index.html"
+          ]
+        },
+        {
+          "sha": "58af2cfacd0b6eaacbb862d3460e46082e27fdff",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/17",
+          "branch": "refactor/w2-3b-task-runner-release-pilot-srp",
+          "date": "2026-12-27T01:57:35Z",
+          "subject": "refactor(plugins): decompose task-runner and git-release-pilot into SRP modules",
+          "sample_paths": [
+            "examples/plugins/git-release-pilot/dist/client/index.mjs",
+            "examples/plugins/git-release-pilot/src/client/ReleaseStatusSlot.tsx",
+            "examples/plugins/git-release-pilot/src/client/format.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>Git Release Pilot插件与模块化。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/git-release-pilot/atelier-plugin.json</code>；<code>examples/plugins/git-release-pilot/client/index.mjs</code>；<code>examples/plugins/git-release-pilot/ui/index.html</code>；<code>examples/plugins/git-release-pilot/dist/client/index.mjs</code>；<code>examples/plugins/git-release-pilot/src/client/ReleaseStatusSlot.tsx</code>；<code>examples/plugins/git-release-pilot/src/client/format.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-18 · feat(plugins): add official Tier 2 plugin showcase suite · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/b04aee102859c8ff18489a176caed4a7e373a3b0\">b04aee102859</a> · 入口：<code>examples/plugins/git-release-pilot/atelier-plugin.json</code>, <code>examples/plugins/git-release-pilot/client/index.mjs</code>, <code>examples/plugins/git-release-pilot/ui/index.html</code></li><li>2026-12-27 · refactor(plugins): decompose task-runner and git-release-pilot into SRP modules · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/17\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/58af2cfacd0b6eaacbb862d3460e46082e27fdff\">58af2cfacd0b</a> · <code>refactor/w2-3b-task-runner-release-pilot-srp</code> · 入口：<code>examples/plugins/git-release-pilot/dist/client/index.mjs</code>, <code>examples/plugins/git-release-pilot/src/client/ReleaseStatusSlot.tsx</code>, <code>examples/plugins/git-release-pilot/src/client/format.ts</code></li></ul><p><strong>历史时间：</strong>2026-12-18 至 2026-12-27（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:plugin-history-git-release-pilot]</p>",
+      "plane_title": "Git Release Pilot插件与模块化"
+    },
+    {
+      "module": "plugin",
+      "name": "Todo Kanban及项目切换",
+      "external_id": "plugin-history-todo-kanban",
+      "anchor": "[atelier:plugin-history-todo-kanban]",
+      "evidence": [
+        {
+          "sha": "86ff7d47acb8132fbf61c87c91789b6a1f5546cf",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-17T07:38:05Z",
+          "subject": "feat(plugins): implement T11 todo-kanban sample plugin, E2E test, and plugin development docs",
+          "sample_paths": [
+            "examples/plugins/todo-kanban/README.md",
+            "examples/plugins/todo-kanban/atelier-plugin.json",
+            "examples/plugins/todo-kanban/ui/app.mjs"
+          ]
+        },
+        {
+          "sha": "7386f40846cffca9aa550519115182c1bcbbccef",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/178",
+          "branch": "feat/todo-kanban-redesign",
+          "date": "2026-12-29T17:30:16Z",
+          "subject": "feat(todo-kanban): add host project switcher and Impeccable v2 board UI",
+          "sample_paths": [
+            "examples/plugins/todo-kanban/ui/app.mjs",
+            "examples/plugins/todo-kanban/ui/drawer.css",
+            "examples/plugins/todo-kanban/ui/index.html"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>Todo Kanban及项目切换。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/todo-kanban/README.md</code>；<code>examples/plugins/todo-kanban/atelier-plugin.json</code>；<code>examples/plugins/todo-kanban/ui/app.mjs</code>；<code>examples/plugins/todo-kanban/ui/app.mjs</code>；<code>examples/plugins/todo-kanban/ui/drawer.css</code>；<code>examples/plugins/todo-kanban/ui/index.html</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-17 · feat(plugins): implement T11 todo-kanban sample plugin, E2E test, and plugin development docs · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/86ff7d47acb8132fbf61c87c91789b6a1f5546cf\">86ff7d47acb8</a> · 入口：<code>examples/plugins/todo-kanban/README.md</code>, <code>examples/plugins/todo-kanban/atelier-plugin.json</code>, <code>examples/plugins/todo-kanban/ui/app.mjs</code></li><li>2026-12-29 · feat(todo-kanban): add host project switcher and Impeccable v2 board UI · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/178\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/7386f40846cffca9aa550519115182c1bcbbccef\">7386f40846cf</a> · <code>feat/todo-kanban-redesign</code> · 入口：<code>examples/plugins/todo-kanban/ui/app.mjs</code>, <code>examples/plugins/todo-kanban/ui/drawer.css</code>, <code>examples/plugins/todo-kanban/ui/index.html</code></li></ul><p><strong>历史时间：</strong>2026-12-17 至 2026-12-29（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:plugin-history-todo-kanban]</p>",
+      "plane_title": "Todo Kanban及项目切换"
+    },
+    {
+      "module": "plugin",
+      "name": "沙箱快捷键透传与提示",
+      "external_id": "plugin-history-shortcuts",
+      "anchor": "[atelier:plugin-history-shortcuts]",
+      "evidence": [
+        {
+          "sha": "642182304c285998dfa2eca740d1a4b0c97877ba",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/174",
+          "branch": "feat/plugin-bridge-shortcuts",
+          "date": "2026-12-29T16:57:28Z",
+          "subject": "feat(plugins): universal Plugin Shell Runtime for shortcut passthrough and in-sandbox hints",
+          "sample_paths": [
+            "frontend/src/app/plugins/external/sandbox-frame.tsx",
+            "frontend/src/app/plugins/external/shell-runtime-host.ts",
+            "frontend/src/features/shortcuts/index.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>沙箱快捷键透传与提示。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>frontend/src/app/plugins/external/sandbox-frame.tsx</code>；<code>frontend/src/app/plugins/external/shell-runtime-host.ts</code>；<code>frontend/src/features/shortcuts/index.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-29 · feat(plugins): universal Plugin Shell Runtime for shortcut passthrough and in-sandbox hints · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/174\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/642182304c285998dfa2eca740d1a4b0c97877ba\">642182304c28</a> · <code>feat/plugin-bridge-shortcuts</code> · 入口：<code>frontend/src/app/plugins/external/sandbox-frame.tsx</code>, <code>frontend/src/app/plugins/external/shell-runtime-host.ts</code>, <code>frontend/src/features/shortcuts/index.ts</code></li></ul><p><strong>历史时间：</strong>2026-12-29 至 2026-12-29（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:plugin-history-shortcuts]</p>",
+      "plane_title": "沙箱快捷键透传与提示"
+    },
+    {
+      "module": "plugin",
+      "name": "Agent Hooks与动态斜杠命令",
+      "external_id": "plugin-history-hooks",
+      "anchor": "[atelier:plugin-history-hooks]",
+      "evidence": [
+        {
+          "sha": "2b4d51241ec8f5f93a892c16db373d384b8de4d7",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-17T16:20:24Z",
+          "subject": "feat(plugins): implement Phase M4 Agent Hooks, dynamic slashCommands, and code-explorer-ide reference plugin",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/README.md",
+            "examples/plugins/code-explorer-ide/atelier-plugin.json",
+            "examples/plugins/code-explorer-ide/client/index.mjs"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>Agent Hooks与动态斜杠命令。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/code-explorer-ide/README.md</code>；<code>examples/plugins/code-explorer-ide/atelier-plugin.json</code>；<code>examples/plugins/code-explorer-ide/client/index.mjs</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-17 · feat(plugins): implement Phase M4 Agent Hooks, dynamic slashCommands, and code-explorer-ide reference plugin · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/2b4d51241ec8f5f93a892c16db373d384b8de4d7\">2b4d51241ec8</a> · 入口：<code>examples/plugins/code-explorer-ide/README.md</code>, <code>examples/plugins/code-explorer-ide/atelier-plugin.json</code>, <code>examples/plugins/code-explorer-ide/client/index.mjs</code></li></ul><p><strong>历史时间：</strong>2026-12-17 至 2026-12-17（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:plugin-history-hooks]</p>",
+      "plane_title": "Agent Hooks与动态斜杠命令"
+    },
+    {
+      "module": "workbench",
+      "name": "工作台面板契约与会话终端",
+      "external_id": "workbench-history-terminal",
+      "anchor": "[atelier:workbench-history-terminal]",
+      "evidence": [
+        {
+          "sha": "3b7f45d7bc3956db4893853abb26b64feea80183",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/2",
+          "branch": "feat/terminal",
+          "date": "2026-11-26T08:39:11Z",
+          "subject": "Feat/terminal",
+          "sample_paths": ["docs/decisions/2026-11-25-git-file-staging.md"]
+        },
+        {
+          "sha": "e04b07d5de98cf41f2a9f56ba614cdbf410923c2",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/3",
+          "branch": "feat/terminal-workbench",
+          "date": "2026-11-26T06:30:58Z",
+          "subject": "feat: 工作台面板合同与会话人工终端",
+          "sample_paths": [
+            ".github/workflows/dependency-checks.yml",
+            "docs/decisions/2026-11-26-terminal-workbench.md",
+            "docs/evidence/terminal-workbench/2026-11-26-implementation.md"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>工作台面板契约与会话终端。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>docs/decisions/2026-11-25-git-file-staging.md</code>；<code>.github/workflows/dependency-checks.yml</code>；<code>docs/decisions/2026-11-26-terminal-workbench.md</code>；<code>docs/evidence/terminal-workbench/2026-11-26-implementation.md</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-11-26 · Feat/terminal · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/2\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/3b7f45d7bc3956db4893853abb26b64feea80183\">3b7f45d7bc39</a> · <code>feat/terminal</code> · 入口：<code>docs/decisions/2026-11-25-git-file-staging.md</code></li><li>2026-11-26 · feat: 工作台面板合同与会话人工终端 · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/3\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/e04b07d5de98cf41f2a9f56ba614cdbf410923c2\">e04b07d5de98</a> · <code>feat/terminal-workbench</code> · 入口：<code>.github/workflows/dependency-checks.yml</code>, <code>docs/decisions/2026-11-26-terminal-workbench.md</code>, <code>docs/evidence/terminal-workbench/2026-11-26-implementation.md</code></li></ul><p><strong>历史时间：</strong>2026-11-26 至 2026-11-26（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:workbench-history-terminal]</p>",
+      "plane_title": "工作台面板契约与会话终端"
+    },
+    {
+      "module": "workbench",
+      "name": "后台任务切换与草稿串扰修复（不含实机复验）",
+      "external_id": "workbench-history-cloud-fixes",
+      "anchor": "[atelier:workbench-history-cloud-fixes]",
+      "evidence": [
+        {
+          "sha": "faf4f858001b0d939055c7810d2e43c2b823d859",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/89",
+          "branch": "fix/cloud-launch-isolation-and-deps",
+          "date": "2026-12-28T09:04:09Z",
+          "subject": "fix(cloud-launch): 修复后台标签离屏交互、串行依赖门禁与跨标签草稿串扰",
+          "sample_paths": [
+            "desktop/browser/tool-executor.mts",
+            "server/modules/branch-orchestration/cloud/launch.ts",
+            "server/modules/cloud-sessions/providers.ts"
+          ]
+        },
+        {
+          "sha": "1f21e642b8fe135e30dd570674c7a4848561d052",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-28T17:46:17+08:00",
+          "subject": "fix(cloud-launch): 修复后台标签任务模式切换、富文本草稿清理与多槽位旧标签回收",
+          "sample_paths": [
+            "desktop/browser/cdp-driver/actions.mts",
+            "desktop/browser/cdp-driver/core.mts",
+            "desktop/browser/cdp-snapshot.mts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>后台任务切换与草稿串扰修复（不含实机复验）。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>desktop/browser/tool-executor.mts</code>；<code>server/modules/branch-orchestration/cloud/launch.ts</code>；<code>server/modules/cloud-sessions/providers.ts</code>；<code>desktop/browser/cdp-driver/actions.mts</code>；<code>desktop/browser/cdp-driver/core.mts</code>；<code>desktop/browser/cdp-snapshot.mts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-28 · fix(cloud-launch): 修复后台标签离屏交互、串行依赖门禁与跨标签草稿串扰 · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/89\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/faf4f858001b0d939055c7810d2e43c2b823d859\">faf4f858001b</a> · <code>fix/cloud-launch-isolation-and-deps</code> · 入口：<code>desktop/browser/tool-executor.mts</code>, <code>server/modules/branch-orchestration/cloud/launch.ts</code>, <code>server/modules/cloud-sessions/providers.ts</code></li><li>2026-12-28 · fix(cloud-launch): 修复后台标签任务模式切换、富文本草稿清理与多槽位旧标签回收 · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/1f21e642b8fe135e30dd570674c7a4848561d052\">1f21e642b8fe</a> · 入口：<code>desktop/browser/cdp-driver/actions.mts</code>, <code>desktop/browser/cdp-driver/core.mts</code>, <code>desktop/browser/cdp-snapshot.mts</code></li></ul><p><strong>历史时间：</strong>2026-12-28 至 2026-12-28（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:workbench-history-cloud-fixes]</p>",
+      "plane_title": "后台任务切换与草稿串扰修复（不含实机复验）"
+    },
+    {
+      "module": "workbench",
+      "name": "固定快捷操作与双语命令标题",
+      "external_id": "workbench-history-quick-actions",
+      "anchor": "[atelier:workbench-history-quick-actions]",
+      "evidence": [
+        {
+          "sha": "a7354d0a535861b856a561f003c95022449c426a",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/83",
+          "branch": "feat/persist-quick-actions",
+          "date": "2026-12-28T05:27:21Z",
+          "subject": "feat(quick-actions): persist pinned quick actions and confirm overrides in SQLite",
+          "sample_paths": [
+            "frontend/src/app/quick-actions/quick-action-launcher.test.ts",
+            "frontend/src/app/quick-actions/use-quick-actions.ts",
+            "frontend/src/use-query/settings/keys.ts"
+          ]
+        },
+        {
+          "sha": "e12a5243ac2026734e45e913794e43a6f885dd4c",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/87",
+          "branch": "feat/unify-quick-action-plugin-i18n",
+          "date": "2026-12-28T06:08:57Z",
+          "subject": "feat(quick-actions): unify bilingual titles and descriptions for plugin commands",
+          "sample_paths": [
+            "examples/plugins/agent-guard/atelier-plugin.json",
+            "examples/plugins/agent-guard/dist/client/index.mjs",
+            "examples/plugins/agent-guard/src/client/index.tsx"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>固定快捷操作与双语命令标题。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>frontend/src/app/quick-actions/quick-action-launcher.test.ts</code>；<code>frontend/src/app/quick-actions/use-quick-actions.ts</code>；<code>frontend/src/use-query/settings/keys.ts</code>；<code>examples/plugins/agent-guard/atelier-plugin.json</code>；<code>examples/plugins/agent-guard/dist/client/index.mjs</code>；<code>examples/plugins/agent-guard/src/client/index.tsx</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-28 · feat(quick-actions): persist pinned quick actions and confirm overrides in SQLite · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/83\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/a7354d0a535861b856a561f003c95022449c426a\">a7354d0a5358</a> · <code>feat/persist-quick-actions</code> · 入口：<code>frontend/src/app/quick-actions/quick-action-launcher.test.ts</code>, <code>frontend/src/app/quick-actions/use-quick-actions.ts</code>, <code>frontend/src/use-query/settings/keys.ts</code></li><li>2026-12-28 · feat(quick-actions): unify bilingual titles and descriptions for plugin commands · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/87\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/e12a5243ac2026734e45e913794e43a6f885dd4c\">e12a5243ac20</a> · <code>feat/unify-quick-action-plugin-i18n</code> · 入口：<code>examples/plugins/agent-guard/atelier-plugin.json</code>, <code>examples/plugins/agent-guard/dist/client/index.mjs</code>, <code>examples/plugins/agent-guard/src/client/index.tsx</code></li></ul><p><strong>历史时间：</strong>2026-12-28 至 2026-12-28（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:workbench-history-quick-actions]</p>",
+      "plane_title": "固定快捷操作与双语命令标题"
+    },
+    {
+      "module": "workbench",
+      "name": "聊天区宽度与代码块展示",
+      "external_id": "workbench-history-chat",
+      "anchor": "[atelier:workbench-history-chat]",
+      "evidence": [
+        {
+          "sha": "2c4c88b5a571ab84d40029369ebb41f5c0f5e6c4",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/79",
+          "branch": "feat/chat-responsive-width",
+          "date": "2026-12-28T04:56:13Z",
+          "subject": "feat(ui): scale chat message and composer widths fluidly on large screens",
+          "sample_paths": [
+            "frontend/src/features/chat/styles/composer-toolbar.css",
+            "frontend/src/features/chat/styles/composer.css",
+            "frontend/src/features/chat/styles/conversation.css"
+          ]
+        },
+        {
+          "sha": "2506057e8c8c91a3e2d3072a7ef06a8af4734236",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/81",
+          "branch": "feat/chat-markdown-single-frame",
+          "date": "2026-12-28T05:15:28Z",
+          "subject": "feat(chat): single-frame markdown code blocks, tables, and overlay clearance",
+          "sample_paths": [
+            "frontend/src/features/chat/styles/conversation.css",
+            "frontend/src/features/chat/styles/turn-nav.css",
+            "tests/ui-theme.test.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>聊天区宽度与代码块展示。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>frontend/src/features/chat/styles/composer-toolbar.css</code>；<code>frontend/src/features/chat/styles/composer.css</code>；<code>frontend/src/features/chat/styles/conversation.css</code>；<code>frontend/src/features/chat/styles/conversation.css</code>；<code>frontend/src/features/chat/styles/turn-nav.css</code>；<code>tests/ui-theme.test.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-28 · feat(ui): scale chat message and composer widths fluidly on large screens · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/79\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/2c4c88b5a571ab84d40029369ebb41f5c0f5e6c4\">2c4c88b5a571</a> · <code>feat/chat-responsive-width</code> · 入口：<code>frontend/src/features/chat/styles/composer-toolbar.css</code>, <code>frontend/src/features/chat/styles/composer.css</code>, <code>frontend/src/features/chat/styles/conversation.css</code></li><li>2026-12-28 · feat(chat): single-frame markdown code blocks, tables, and overlay clearance · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/81\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/2506057e8c8c91a3e2d3072a7ef06a8af4734236\">2506057e8c8c</a> · <code>feat/chat-markdown-single-frame</code> · 入口：<code>frontend/src/features/chat/styles/conversation.css</code>, <code>frontend/src/features/chat/styles/turn-nav.css</code>, <code>tests/ui-theme.test.ts</code></li></ul><p><strong>历史时间：</strong>2026-12-28 至 2026-12-28（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:workbench-history-chat]</p>",
+      "plane_title": "聊天区宽度与代码块展示"
+    },
+    {
+      "module": "workbench",
+      "name": "片段工作台与预览高亮",
+      "external_id": "workbench-history-snippets",
+      "anchor": "[atelier:workbench-history-snippets]",
+      "evidence": [
+        {
+          "sha": "cbced14c693039240f5b1fc6e49d7dbcf9ded398",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/213",
+          "branch": "feat/snippet-studio-and-ai-tools",
+          "date": "2026-12-30T08:25:38Z",
+          "subject": "feat(snippets): Multi-language Snippet Studio v2 & on-demand AI MCP tools",
+          "sample_paths": [
+            "docs/decisions/2026-12-30-snippet-studio-and-ai-tools.md",
+            "docs/snippet-studio-and-ai-tools-design.md",
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs"
+          ]
+        },
+        {
+          "sha": "7d8fc67386519590c7b55a85c24986ce337aaf86",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/230",
+          "branch": "fix/snippet-tab-and-studio-ux",
+          "date": "2026-12-30T10:31:49Z",
+          "subject": "fix(snippets): fix Monaco Tab expansion, redesign Extensions header, and improve Snippet Studio docs/read-only UX",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/ExtensionsSidebar.tsx",
+            "examples/plugins/code-explorer-ide/src/client/extensions-sidebar/ExtensionsControls.tsx"
+          ]
+        },
+        {
+          "sha": "044eda31835fa64a10fadbd936bff788eac8f227",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/231",
+          "branch": "fix/snippet-resolved-schema-contract",
+          "date": "2026-12-30T11:04:14Z",
+          "subject": "fix(snippets): fix resolved snippet response Zod schema rejecting qualified pack/snippet IDs",
+          "sample_paths": [
+            "frontend/src/api/snippets.ts",
+            "frontend/src/app/editor-extensions/snippet-coordinator.ts",
+            "shared/editor-extensions/index.ts"
+          ]
+        },
+        {
+          "sha": "4eb27c6508a74db5c627f16f1217ede5c8a55437",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/237",
+          "branch": "feat/snippet-preview-syntax-highlighting",
+          "date": "2026-12-30T12:16:39Z",
+          "subject": "feat(snippets): enable syntax highlighting in Monaco suggest preview and Snippet Studio preview pane",
+          "sample_paths": [
+            "frontend/src/components/code/code-highlighter.ts",
+            "frontend/src/components/code/extensions/snippet-pack/documentation.ts",
+            "frontend/src/features/snippet-studio/snippet-preview-pane.tsx"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>片段工作台与预览高亮。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>docs/decisions/2026-12-30-snippet-studio-and-ai-tools.md</code>；<code>docs/snippet-studio-and-ai-tools-design.md</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/ExtensionsSidebar.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/extensions-sidebar/ExtensionsControls.tsx</code>；<code>frontend/src/api/snippets.ts</code>；<code>frontend/src/app/editor-extensions/snippet-coordinator.ts</code>；<code>shared/editor-extensions/index.ts</code>；<code>frontend/src/components/code/code-highlighter.ts</code>；<code>frontend/src/components/code/extensions/snippet-pack/documentation.ts</code>；<code>frontend/src/features/snippet-studio/snippet-preview-pane.tsx</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-30 · feat(snippets): Multi-language Snippet Studio v2 &amp; on-demand AI MCP tools · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/213\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/cbced14c693039240f5b1fc6e49d7dbcf9ded398\">cbced14c6930</a> · <code>feat/snippet-studio-and-ai-tools</code> · 入口：<code>docs/decisions/2026-12-30-snippet-studio-and-ai-tools.md</code>, <code>docs/snippet-studio-and-ai-tools-design.md</code>, <code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code></li><li>2026-12-30 · fix(snippets): fix Monaco Tab expansion, redesign Extensions header, and improve Snippet Studio docs/read-only UX · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/230\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/7d8fc67386519590c7b55a85c24986ce337aaf86\">7d8fc6738651</a> · <code>fix/snippet-tab-and-studio-ux</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/ExtensionsSidebar.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/extensions-sidebar/ExtensionsControls.tsx</code></li><li>2026-12-30 · fix(snippets): fix resolved snippet response Zod schema rejecting qualified pack/snippet IDs · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/231\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/044eda31835fa64a10fadbd936bff788eac8f227\">044eda31835f</a> · <code>fix/snippet-resolved-schema-contract</code> · 入口：<code>frontend/src/api/snippets.ts</code>, <code>frontend/src/app/editor-extensions/snippet-coordinator.ts</code>, <code>shared/editor-extensions/index.ts</code></li><li>2026-12-30 · feat(snippets): enable syntax highlighting in Monaco suggest preview and Snippet Studio preview pane · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/237\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/4eb27c6508a74db5c627f16f1217ede5c8a55437\">4eb27c6508a7</a> · <code>feat/snippet-preview-syntax-highlighting</code> · 入口：<code>frontend/src/components/code/code-highlighter.ts</code>, <code>frontend/src/components/code/extensions/snippet-pack/documentation.ts</code>, <code>frontend/src/features/snippet-studio/snippet-preview-pane.tsx</code></li></ul><p><strong>历史时间：</strong>2026-12-30 至 2026-12-30（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:workbench-history-snippets]</p>",
+      "plane_title": "片段工作台与预览高亮"
+    },
+    {
+      "module": "workbench",
+      "name": "Monaco补全详情布局与滚动回归",
+      "external_id": "workbench-history-suggest",
+      "anchor": "[atelier:workbench-history-suggest]",
+      "evidence": [
+        {
+          "sha": "cdb2bb08d92a7271314d5d2e391c70655500aa89",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/234",
+          "branch": "fix/snippet-monaco-scroll-and-suggest-ui",
+          "date": "2026-12-30T11:34:05Z",
+          "subject": "fix(monaco): wrap suggest preview code, unify Monaco scrollbars, and reset scroll on snippet switch",
+          "sample_paths": [
+            "frontend/src/components/code/monaco-suggest-widget.css",
+            "frontend/src/components/code/monaco/view-state-cache.ts",
+            "frontend/src/features/snippet-studio/snippet-body-editor.tsx"
+          ]
+        },
+        {
+          "sha": "a9906be2758dc2d9d36373b9c4c69b994d51ad1a",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/235",
+          "branch": "fix/monaco-suggest-code-wrap",
+          "date": "2026-12-30T11:52:24Z",
+          "subject": "fix(monaco): override .monaco-tokenized-source white-space:pre so suggest Example wraps fully",
+          "sample_paths": ["frontend/src/components/code/monaco-suggest-widget.css"]
+        },
+        {
+          "sha": "a89cb7d43fcd6d686e249bb464b85d91e72486fb",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/236",
+          "branch": "test/monaco-suggest-and-snippet-scroll-guards",
+          "date": "2026-12-30T12:06:56Z",
+          "subject": "test(monaco): add real-DOM Chromium suggest UI check and snippet model URI isolation tests",
+          "sample_paths": [
+            "frontend/src/features/snippet-studio/snippet-body-editor.test.ts",
+            "frontend/src/features/snippet-studio/snippet-body-editor.tsx",
+            "scripts/verify-monaco-suggest-ui.mts"
+          ]
+        },
+        {
+          "sha": "8cac5ac9c508a90702f32432b0e087fcefdde899",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/238",
+          "branch": "fix/monaco-suggest-code-formatting",
+          "date": "2026-12-30T12:23:40Z",
+          "subject": "fix(monaco): widen suggest details card and preserve clean indentation/wrapping in code previews",
+          "sample_paths": ["frontend/src/components/code/monaco-suggest-widget.css"]
+        },
+        {
+          "sha": "8dd775a78b5014da9d9e8344f025290a96dac3d1",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/240",
+          "branch": "fix/monaco-suggest-min-width",
+          "date": "2026-12-30T12:30:26Z",
+          "subject": "fix(monaco): enforce 440px min-width on suggest details container and drop double markdown padding",
+          "sample_paths": ["frontend/src/components/code/monaco-suggest-widget.css"]
+        },
+        {
+          "sha": "9edefcee13c18c2275cfcaab8732ed6570ff24b1",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/241",
+          "branch": "fix/monaco-suggest-real-visual-check",
+          "date": "2026-12-30T12:36:51Z",
+          "subject": "fix(monaco): fix content-box border overflow and .docs.markdown-docs zeroed padding in suggest details",
+          "sample_paths": ["frontend/src/components/code/monaco-suggest-widget.css"]
+        },
+        {
+          "sha": "b6a741ce795bf77f8dee521483e13acb33633dee",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/243",
+          "branch": "fix/monaco-suggest-no-docs-height",
+          "date": "2026-12-30T12:49:20Z",
+          "subject": "fix(code-editor): fix vertical clipping and mid-word wrap in detail-only Monaco suggest popovers",
+          "sample_paths": ["frontend/src/components/code/monaco-suggest-widget.css"]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>Monaco补全详情布局与滚动回归。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>frontend/src/components/code/monaco-suggest-widget.css</code>；<code>frontend/src/components/code/monaco/view-state-cache.ts</code>；<code>frontend/src/features/snippet-studio/snippet-body-editor.tsx</code>；<code>frontend/src/components/code/monaco-suggest-widget.css</code>；<code>frontend/src/features/snippet-studio/snippet-body-editor.test.ts</code>；<code>frontend/src/features/snippet-studio/snippet-body-editor.tsx</code>；<code>scripts/verify-monaco-suggest-ui.mts</code>；<code>frontend/src/components/code/monaco-suggest-widget.css</code>；<code>frontend/src/components/code/monaco-suggest-widget.css</code>；<code>frontend/src/components/code/monaco-suggest-widget.css</code>；<code>frontend/src/components/code/monaco-suggest-widget.css</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-30 · fix(monaco): wrap suggest preview code, unify Monaco scrollbars, and reset scroll on snippet switch · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/234\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/cdb2bb08d92a7271314d5d2e391c70655500aa89\">cdb2bb08d92a</a> · <code>fix/snippet-monaco-scroll-and-suggest-ui</code> · 入口：<code>frontend/src/components/code/monaco-suggest-widget.css</code>, <code>frontend/src/components/code/monaco/view-state-cache.ts</code>, <code>frontend/src/features/snippet-studio/snippet-body-editor.tsx</code></li><li>2026-12-30 · fix(monaco): override .monaco-tokenized-source white-space:pre so suggest Example wraps fully · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/235\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/a9906be2758dc2d9d36373b9c4c69b994d51ad1a\">a9906be2758d</a> · <code>fix/monaco-suggest-code-wrap</code> · 入口：<code>frontend/src/components/code/monaco-suggest-widget.css</code></li><li>2026-12-30 · test(monaco): add real-DOM Chromium suggest UI check and snippet model URI isolation tests · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/236\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/a89cb7d43fcd6d686e249bb464b85d91e72486fb\">a89cb7d43fcd</a> · <code>test/monaco-suggest-and-snippet-scroll-guards</code> · 入口：<code>frontend/src/features/snippet-studio/snippet-body-editor.test.ts</code>, <code>frontend/src/features/snippet-studio/snippet-body-editor.tsx</code>, <code>scripts/verify-monaco-suggest-ui.mts</code></li><li>2026-12-30 · fix(monaco): widen suggest details card and preserve clean indentation/wrapping in code previews · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/238\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/8cac5ac9c508a90702f32432b0e087fcefdde899\">8cac5ac9c508</a> · <code>fix/monaco-suggest-code-formatting</code> · 入口：<code>frontend/src/components/code/monaco-suggest-widget.css</code></li><li>2026-12-30 · fix(monaco): enforce 440px min-width on suggest details container and drop double markdown padding · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/240\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/8dd775a78b5014da9d9e8344f025290a96dac3d1\">8dd775a78b50</a> · <code>fix/monaco-suggest-min-width</code> · 入口：<code>frontend/src/components/code/monaco-suggest-widget.css</code></li><li>2026-12-30 · fix(monaco): fix content-box border overflow and .docs.markdown-docs zeroed padding in suggest details · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/241\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/9edefcee13c18c2275cfcaab8732ed6570ff24b1\">9edefcee13c1</a> · <code>fix/monaco-suggest-real-visual-check</code> · 入口：<code>frontend/src/components/code/monaco-suggest-widget.css</code></li><li>2026-12-30 · fix(code-editor): fix vertical clipping and mid-word wrap in detail-only Monaco suggest popovers · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/243\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/b6a741ce795bf77f8dee521483e13acb33633dee\">b6a741ce795b</a> · <code>fix/monaco-suggest-no-docs-height</code> · 入口：<code>frontend/src/components/code/monaco-suggest-widget.css</code></li></ul><p><strong>历史时间：</strong>2026-12-30 至 2026-12-30（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:workbench-history-suggest]</p>",
+      "plane_title": "Monaco补全详情布局与滚动回归"
+    },
+    {
+      "module": "workbench",
+      "name": "片段自动导入与安全保存修复",
+      "external_id": "workbench-history-auto-import",
+      "anchor": "[atelier:workbench-history-auto-import]",
+      "evidence": [
+        {
+          "sha": "3d3636fe07951131801ccdfc38dbf681f4bd45e2",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/244",
+          "branch": "feat/snippet-auto-import-and-fix-on-save",
+          "date": "2026-12-30T13:50:40Z",
+          "subject": "feat(editor): declarative snippet auto-imports and Auto-Fix on Save",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts",
+            "examples/plugins/code-explorer-ide/src/client/i18n/zh-panels.ts"
+          ]
+        },
+        {
+          "sha": "88bc73705b9553418968e85ae19c2c0b174e6a94",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/245",
+          "branch": "fix/autofix-on-save-destructive-quickfix-and-snippet-mode",
+          "date": "2026-12-30T14:04:24Z",
+          "subject": "fix(editor): prevent Auto-Fix on Save from deleting unused snippets and cancel stuck snippet sessions",
+          "sample_paths": [
+            "frontend/src/components/code/extensions/snippet-pack/tab-completion.test.ts",
+            "frontend/src/components/code/monaco-extensions.test.ts",
+            "frontend/src/components/code/monaco-mode-coordinator.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>片段自动导入与安全保存修复。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts</code>；<code>examples/plugins/code-explorer-ide/src/client/i18n/zh-panels.ts</code>；<code>frontend/src/components/code/extensions/snippet-pack/tab-completion.test.ts</code>；<code>frontend/src/components/code/monaco-extensions.test.ts</code>；<code>frontend/src/components/code/monaco-mode-coordinator.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-30 · feat(editor): declarative snippet auto-imports and Auto-Fix on Save · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/244\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/3d3636fe07951131801ccdfc38dbf681f4bd45e2\">3d3636fe0795</a> · <code>feat/snippet-auto-import-and-fix-on-save</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts</code>, <code>examples/plugins/code-explorer-ide/src/client/i18n/zh-panels.ts</code></li><li>2026-12-30 · fix(editor): prevent Auto-Fix on Save from deleting unused snippets and cancel stuck snippet sessions · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/245\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/88bc73705b9553418968e85ae19c2c0b174e6a94\">88bc73705b95</a> · <code>fix/autofix-on-save-destructive-quickfix-and-snippet-mode</code> · 入口：<code>frontend/src/components/code/extensions/snippet-pack/tab-completion.test.ts</code>, <code>frontend/src/components/code/monaco-extensions.test.ts</code>, <code>frontend/src/components/code/monaco-mode-coordinator.ts</code></li></ul><p><strong>历史时间：</strong>2026-12-30 至 2026-12-30（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:workbench-history-auto-import]</p>",
+      "plane_title": "片段自动导入与安全保存修复"
+    },
+    {
+      "module": "workbench",
+      "name": "Oxfmt格式化进程池",
+      "external_id": "workbench-history-formatter",
+      "anchor": "[atelier:workbench-history-formatter]",
+      "evidence": [
+        {
+          "sha": "4fa5fb97a5074f00e0c128de4b94d7c2e316a021",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/95",
+          "branch": "feat/editor-oxfmt-lsp-formatter",
+          "date": "2026-12-28T19:20:10Z",
+          "subject": "feat(lsp-formatter): adopt pooled oxfmt --lsp as default editor formatter with config-first routing",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts",
+            "examples/plugins/code-explorer-ide/src/client/i18n/zh-panels.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>Oxfmt格式化进程池。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts</code>；<code>examples/plugins/code-explorer-ide/src/client/i18n/zh-panels.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-28 · feat(lsp-formatter): adopt pooled oxfmt --lsp as default editor formatter with config-first routing · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/95\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/4fa5fb97a5074f00e0c128de4b94d7c2e316a021\">4fa5fb97a507</a> · <code>feat/editor-oxfmt-lsp-formatter</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts</code>, <code>examples/plugins/code-explorer-ide/src/client/i18n/zh-panels.ts</code></li></ul><p><strong>历史时间：</strong>2026-12-28 至 2026-12-28（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:workbench-history-formatter]</p>",
+      "plane_title": "Oxfmt格式化进程池"
+    },
+    {
+      "module": "workbench",
+      "name": "AST与Oxlint诊断、工作区扫描和快速修复",
+      "external_id": "workbench-history-diagnostics",
+      "anchor": "[atelier:workbench-history-diagnostics]",
+      "evidence": [
+        {
+          "sha": "f2104d2764dd8a09647f74d524f329fe59ee2b0e",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/61",
+          "branch": "feat/ast-w2/t03-lsp-bucketing-quickfix",
+          "date": "2026-12-27T18:07:35Z",
+          "subject": "feat(lsp): register managed ast-grep LSP, source-bucket diagnostics & ast-rules catalog API (PR 2A)",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/diagnostics-tree-counts.ts",
+            "examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts"
+          ]
+        },
+        {
+          "sha": "a07b02d388a40bf79ac5d5f052064f8e33130e07",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/100",
+          "branch": "feat/oxlint-lsp-editor-extension",
+          "date": "2026-12-28T21:59:03Z",
+          "subject": "feat(lsp): add built-in lsp.oxlint editor extension and AGENTS fast-track",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/LspProgressIndicator.tsx",
+            "examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts"
+          ]
+        },
+        {
+          "sha": "15b18e89ab932f9a3da3f7fa6e109b69febd5ef9",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/105",
+          "branch": "feat/oxlint-workspace-scan-and-ai-fix",
+          "date": "2026-12-28T22:58:32Z",
+          "subject": "feat(lsp): add Oxlint workspace scan and Quick Fix/Problems direct AI fix",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/ProblemsDrawer.tsx",
+            "examples/plugins/code-explorer-ide/src/client/ProblemsPanelSlot.tsx"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>AST与Oxlint诊断、工作区扫描和快速修复。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/diagnostics-tree-counts.ts</code>；<code>examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/LspProgressIndicator.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/ProblemsDrawer.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/ProblemsPanelSlot.tsx</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-27 · feat(lsp): register managed ast-grep LSP, source-bucket diagnostics &amp; ast-rules catalog API (PR 2A) · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/61\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/f2104d2764dd8a09647f74d524f329fe59ee2b0e\">f2104d2764dd</a> · <code>feat/ast-w2/t03-lsp-bucketing-quickfix</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/diagnostics-tree-counts.ts</code>, <code>examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts</code></li><li>2026-12-28 · feat(lsp): add built-in lsp.oxlint editor extension and AGENTS fast-track · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/100\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/a07b02d388a40bf79ac5d5f052064f8e33130e07\">a07b02d388a4</a> · <code>feat/oxlint-lsp-editor-extension</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/LspProgressIndicator.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/i18n/en-panels.ts</code></li><li>2026-12-28 · feat(lsp): add Oxlint workspace scan and Quick Fix/Problems direct AI fix · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/105\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/15b18e89ab932f9a3da3f7fa6e109b69febd5ef9\">15b18e89ab93</a> · <code>feat/oxlint-workspace-scan-and-ai-fix</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/ProblemsDrawer.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/ProblemsPanelSlot.tsx</code></li></ul><p><strong>历史时间：</strong>2026-12-27 至 2026-12-28（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:workbench-history-diagnostics]</p>",
+      "plane_title": "AST与Oxlint诊断、工作区扫描和快速修复"
+    },
+    {
+      "module": "workbench",
+      "name": "Markdown分栏编辑与滚动同步",
+      "external_id": "workbench-history-markdown",
+      "anchor": "[atelier:workbench-history-markdown]",
+      "evidence": [
+        {
+          "sha": "ba7602764b4577413a2733408ac1a04308fbc427",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/247",
+          "branch": "feat/markdown-editing-experience",
+          "date": "2026-12-30T16:21:17Z",
+          "subject": "feat(markdown): optimize Code Workbench Markdown editing, snippets, split preview, and outline",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx",
+            "examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMainContent.tsx"
+          ]
+        },
+        {
+          "sha": "0717390faf7d4becb2e32774bad78a0e02b0c6a5",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/248",
+          "branch": "feat/markdown-p1-scroll-sync",
+          "date": "2026-12-30T16:31:49Z",
+          "subject": "feat(markdown): add rehype source-line mapping and bidirectional split scroll sync",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMainContent.tsx",
+            "examples/plugins/code-explorer-ide/src/client/code-viewer/MarkdownSplitView.tsx"
+          ]
+        },
+        {
+          "sha": "6896d3b16155cded8bfddd94741667147c1d2e6e",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/249",
+          "branch": "feat/markdown-p2-enhancements",
+          "date": "2026-12-30T16:35:39Z",
+          "subject": "feat(markdown): add split-view scroll-sync toggle and anchor re-alignment",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/code-viewer/MarkdownSplitView.tsx",
+            "examples/plugins/code-explorer-ide/src/client/i18n/en-core.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>Markdown分栏编辑与滚动同步。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMainContent.tsx</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMainContent.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/code-viewer/MarkdownSplitView.tsx</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/code-viewer/MarkdownSplitView.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/i18n/en-core.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-30 · feat(markdown): optimize Code Workbench Markdown editing, snippets, split preview, and outline · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/247\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/ba7602764b4577413a2733408ac1a04308fbc427\">ba7602764b45</a> · <code>feat/markdown-editing-experience</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMainContent.tsx</code></li><li>2026-12-30 · feat(markdown): add rehype source-line mapping and bidirectional split scroll sync · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/248\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/0717390faf7d4becb2e32774bad78a0e02b0c6a5\">0717390faf7d</a> · <code>feat/markdown-p1-scroll-sync</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMainContent.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/code-viewer/MarkdownSplitView.tsx</code></li><li>2026-12-30 · feat(markdown): add split-view scroll-sync toggle and anchor re-alignment · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/249\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/6896d3b16155cded8bfddd94741667147c1d2e6e\">6896d3b16155</a> · <code>feat/markdown-p2-enhancements</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/code-viewer/MarkdownSplitView.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/i18n/en-core.ts</code></li></ul><p><strong>历史时间：</strong>2026-12-30 至 2026-12-30（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:workbench-history-markdown]</p>",
+      "plane_title": "Markdown分栏编辑与滚动同步"
+    },
+    {
+      "module": "workbench",
+      "name": "Markdown目录、相对链接和图片粘贴",
+      "external_id": "workbench-history-navigation",
+      "anchor": "[atelier:workbench-history-navigation]",
+      "evidence": [
+        {
+          "sha": "45ba76d8269b8413865b1f45c37eb94178b268db",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/250",
+          "branch": "fix/markdown-e2e-and-runtime-fixes",
+          "date": "2026-12-30T17:18:47Z",
+          "subject": "fix(markdown): fix 5 runtime bugs exposed by Playwright E2E and add full E2E spec",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/index.tsx",
+            "examples/plugins/code-explorer-ide/src/client/styles/media-preview.css"
+          ]
+        },
+        {
+          "sha": "70abbf8d9c33802793c17af8cc33008e3f86aac0",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/252",
+          "branch": "fix/markdown-e2e-complete-coverage",
+          "date": "2026-12-30T17:41:23Z",
+          "subject": "fix(markdown): add programmatic paste fallback and complete 100% Playwright E2E coverage",
+          "sample_paths": [
+            "frontend/src/components/code/extensions/markdown-editing/index.ts",
+            "tests/e2e/specs/plugins/code-explorer-ide-markdown.e2e.ts"
+          ]
+        },
+        {
+          "sha": "75a8d3ae54025462e1519b10095468522b2e724f",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/254",
+          "branch": "fix/markdown-preview-ui-and-toc",
+          "date": "2026-12-30T18:01:20Z",
+          "subject": "fix(markdown): polish preview UI, safe relative links, [TOC] & Outline preview scroll",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMainContent.tsx",
+            "examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMediaPreview.tsx"
+          ]
+        },
+        {
+          "sha": "a0fd53169fb3ad184c82e1b0306b17143c912737",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/256",
+          "branch": "feat/markdown-relative-links-and-image-paste",
+          "date": "2026-12-30T18:18:52Z",
+          "subject": "feat(markdown): open relative links in explorer & paste clipboard images",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMainContent.tsx",
+            "examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMediaPreview.tsx"
+          ]
+        },
+        {
+          "sha": "a7a80f63d471739ab7b02344cce69f08fea3d1ba",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/260",
+          "branch": "fix/markdown-preview-polish-and-image-paste",
+          "date": "2026-12-30T18:48:05Z",
+          "subject": "fix(markdown): polish preview HTML/tables/width and harden clipboard image paste",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/SplitLeafPane.tsx",
+            "examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMainContent.tsx"
+          ]
+        },
+        {
+          "sha": "3cb79eedc5061df363f0df619178b42da712c772",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/262",
+          "branch": "fix/markdown-toc-in-centered-html",
+          "date": "2026-12-30T19:05:51Z",
+          "subject": "fix(markdown): reset text-align left for lists and TOC inside align=center blocks",
+          "sample_paths": [
+            "frontend/src/components/preview/styles/markdown.css",
+            "tests/e2e/specs/plugins/code-explorer-ide-markdown.e2e.ts"
+          ]
+        },
+        {
+          "sha": "06b6ed6a5450a7bb457bfa788bb8b67566d1c03c",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/263",
+          "branch": "fix/markdown-toc-jump-and-redesign",
+          "date": "2026-12-30T19:17:54Z",
+          "subject": "fix(markdown): fix sanitized TOC anchor jumps and redesign TOC card UI",
+          "sample_paths": [
+            "frontend/src/components/preview/styles/markdown.css",
+            "tests/e2e/specs/plugins/code-explorer-ide-markdown.e2e.ts"
+          ]
+        },
+        {
+          "sha": "beee09beb6428b45d9b026798aa389871973b3e6",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/265",
+          "branch": "feat/markdown-floating-toc-redesign",
+          "date": "2026-12-30T20:04:35Z",
+          "subject": "feat(markdown): add sticky floating global TOC and collapsible inline TOC",
+          "sample_paths": [
+            "frontend/src/components/preview/file.tsx",
+            "frontend/src/components/preview/markdown-floating-toc.tsx",
+            "frontend/src/components/preview/styles/markdown.css"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>Markdown目录、相对链接和图片粘贴。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/index.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/styles/media-preview.css</code>；<code>frontend/src/components/code/extensions/markdown-editing/index.ts</code>；<code>tests/e2e/specs/plugins/code-explorer-ide-markdown.e2e.ts</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMainContent.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMediaPreview.tsx</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMainContent.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMediaPreview.tsx</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/SplitLeafPane.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMainContent.tsx</code>；<code>frontend/src/components/preview/styles/markdown.css</code>；<code>tests/e2e/specs/plugins/code-explorer-ide-markdown.e2e.ts</code>；<code>frontend/src/components/preview/styles/markdown.css</code>；<code>tests/e2e/specs/plugins/code-explorer-ide-markdown.e2e.ts</code>；<code>frontend/src/components/preview/file.tsx</code>；<code>frontend/src/components/preview/markdown-floating-toc.tsx</code>；<code>frontend/src/components/preview/styles/markdown.css</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-30 · fix(markdown): fix 5 runtime bugs exposed by Playwright E2E and add full E2E spec · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/250\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/45ba76d8269b8413865b1f45c37eb94178b268db\">45ba76d8269b</a> · <code>fix/markdown-e2e-and-runtime-fixes</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/index.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/styles/media-preview.css</code></li><li>2026-12-30 · fix(markdown): add programmatic paste fallback and complete 100% Playwright E2E coverage · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/252\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/70abbf8d9c33802793c17af8cc33008e3f86aac0\">70abbf8d9c33</a> · <code>fix/markdown-e2e-complete-coverage</code> · 入口：<code>frontend/src/components/code/extensions/markdown-editing/index.ts</code>, <code>tests/e2e/specs/plugins/code-explorer-ide-markdown.e2e.ts</code></li><li>2026-12-30 · fix(markdown): polish preview UI, safe relative links, [TOC] &amp; Outline preview scroll · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/254\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/75a8d3ae54025462e1519b10095468522b2e724f\">75a8d3ae5402</a> · <code>fix/markdown-preview-ui-and-toc</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMainContent.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMediaPreview.tsx</code></li><li>2026-12-30 · feat(markdown): open relative links in explorer &amp; paste clipboard images · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/256\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/a0fd53169fb3ad184c82e1b0306b17143c912737\">a0fd53169fb3</a> · <code>feat/markdown-relative-links-and-image-paste</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMainContent.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMediaPreview.tsx</code></li><li>2026-12-30 · fix(markdown): polish preview HTML/tables/width and harden clipboard image paste · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/260\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/a7a80f63d471739ab7b02344cce69f08fea3d1ba\">a7a80f63d471</a> · <code>fix/markdown-preview-polish-and-image-paste</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/SplitLeafPane.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/code-viewer/EditorMainContent.tsx</code></li><li>2026-12-30 · fix(markdown): reset text-align left for lists and TOC inside align=center blocks · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/262\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/3cb79eedc5061df363f0df619178b42da712c772\">3cb79eedc506</a> · <code>fix/markdown-toc-in-centered-html</code> · 入口：<code>frontend/src/components/preview/styles/markdown.css</code>, <code>tests/e2e/specs/plugins/code-explorer-ide-markdown.e2e.ts</code></li><li>2026-12-30 · fix(markdown): fix sanitized TOC anchor jumps and redesign TOC card UI · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/263\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/06b6ed6a5450a7bb457bfa788bb8b67566d1c03c\">06b6ed6a5450</a> · <code>fix/markdown-toc-jump-and-redesign</code> · 入口：<code>frontend/src/components/preview/styles/markdown.css</code>, <code>tests/e2e/specs/plugins/code-explorer-ide-markdown.e2e.ts</code></li><li>2026-12-30 · feat(markdown): add sticky floating global TOC and collapsible inline TOC · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/265\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/beee09beb6428b45d9b026798aa389871973b3e6\">beee09beb642</a> · <code>feat/markdown-floating-toc-redesign</code> · 入口：<code>frontend/src/components/preview/file.tsx</code>, <code>frontend/src/components/preview/markdown-floating-toc.tsx</code>, <code>frontend/src/components/preview/styles/markdown.css</code></li></ul><p><strong>历史时间：</strong>2026-12-30 至 2026-12-30（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:workbench-history-navigation]</p>",
+      "plane_title": "Markdown目录、相对链接和图片粘贴"
+    },
+    {
+      "module": "git",
+      "name": "文件树、编辑器组与子目录展开",
+      "external_id": "git-history-explorer",
+      "anchor": "[atelier:git-history-explorer]",
+      "evidence": [
+        {
+          "sha": "ffd6311a64918ad8dd2e0add11ee680f54d259aa",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/13",
+          "branch": "fix/code-explorer-ide-static-contract-tests",
+          "date": "2026-12-26T18:06:03Z",
+          "subject": "fix(code-explorer-ide): wire fs.reveal/fs.writeFile RPCs, banner CSS, and P0-3 test path",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx",
+            "examples/plugins/code-explorer-ide/src/client/styles.css"
+          ]
+        },
+        {
+          "sha": "55ee25e62b048030b5e68ca649028adf649b788d",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/23",
+          "branch": "refactor/code-explorer-ide-store-extensions-runtime",
+          "date": "2026-12-27T03:16:44Z",
+          "subject": "refactor(code-explorer-ide): split editor-groups-store, ExtensionsSidebar, and client runtime",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/ExtensionsSidebar.tsx",
+            "examples/plugins/code-explorer-ide/src/client/editor-groups-store.ts"
+          ]
+        },
+        {
+          "sha": "3faa398d8bb152270b0ef252f49381b3bc25e92f",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/24",
+          "branch": "refactor/code-explorer-ide-tree-viewer",
+          "date": "2026-12-27T03:33:34Z",
+          "subject": "refactor(code-explorer-ide): split FileTreeSidebar and CodeViewerSurface into SRP hooks and views",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx",
+            "examples/plugins/code-explorer-ide/src/client/FileTreeSidebar.tsx"
+          ]
+        },
+        {
+          "sha": "c2d606cfc166d65bb5d9fe5bf0b2ecd6c13f28c4",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/56",
+          "branch": "feat/explorer-expand-all-folders",
+          "date": "2026-12-27T16:57:06Z",
+          "subject": "feat(code-explorer-ide): support one-click expand all folders in file tree",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/FileTreeSidebar.tsx",
+            "examples/plugins/code-explorer-ide/src/client/file-tree/FileTreeHeader.tsx"
+          ]
+        },
+        {
+          "sha": "584901bb16b10500028f496582602f7284dbf4db",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/58",
+          "branch": "feat/explorer-subfolder-expand-collapse",
+          "date": "2026-12-27T17:25:33Z",
+          "subject": "feat(code-explorer-ide): support subfolder expand and collapse all actions",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/FileTreeSidebar.tsx",
+            "examples/plugins/code-explorer-ide/src/client/file-tree/FileTreeContextMenu.tsx"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>文件树、编辑器组与子目录展开。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/styles.css</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/ExtensionsSidebar.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/editor-groups-store.ts</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/FileTreeSidebar.tsx</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/FileTreeSidebar.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/file-tree/FileTreeHeader.tsx</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/FileTreeSidebar.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/file-tree/FileTreeContextMenu.tsx</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-26 · fix(code-explorer-ide): wire fs.reveal/fs.writeFile RPCs, banner CSS, and P0-3 test path · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/13\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/ffd6311a64918ad8dd2e0add11ee680f54d259aa\">ffd6311a6491</a> · <code>fix/code-explorer-ide-static-contract-tests</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/styles.css</code></li><li>2026-12-27 · refactor(code-explorer-ide): split editor-groups-store, ExtensionsSidebar, and client runtime · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/23\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/55ee25e62b048030b5e68ca649028adf649b788d\">55ee25e62b04</a> · <code>refactor/code-explorer-ide-store-extensions-runtime</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/ExtensionsSidebar.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/editor-groups-store.ts</code></li><li>2026-12-27 · refactor(code-explorer-ide): split FileTreeSidebar and CodeViewerSurface into SRP hooks and views · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/24\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/3faa398d8bb152270b0ef252f49381b3bc25e92f\">3faa398d8bb1</a> · <code>refactor/code-explorer-ide-tree-viewer</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/FileTreeSidebar.tsx</code></li><li>2026-12-27 · feat(code-explorer-ide): support one-click expand all folders in file tree · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/56\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/c2d606cfc166d65bb5d9fe5bf0b2ecd6c13f28c4\">c2d606cfc166</a> · <code>feat/explorer-expand-all-folders</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/FileTreeSidebar.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/file-tree/FileTreeHeader.tsx</code></li><li>2026-12-27 · feat(code-explorer-ide): support subfolder expand and collapse all actions · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/58\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/584901bb16b10500028f496582602f7284dbf4db\">584901bb16b1</a> · <code>feat/explorer-subfolder-expand-collapse</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/FileTreeSidebar.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/file-tree/FileTreeContextMenu.tsx</code></li></ul><p><strong>历史时间：</strong>2026-12-26 至 2026-12-27（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:git-history-explorer]</p>",
+      "plane_title": "文件树、编辑器组与子目录展开"
+    },
+    {
+      "module": "git",
+      "name": "Timeline、搜索与快捷打开模块化",
+      "external_id": "git-history-timeline",
+      "anchor": "[atelier:git-history-timeline]",
+      "evidence": [
+        {
+          "sha": "bbdae081280ac922512f0316ce380ba45271998c",
+          "pr": null,
+          "branch": null,
+          "date": "2026-12-30T07:46:18Z",
+          "subject": "refactor(code-explorer-ide): split search, tab bar, timeline, and quick open UI components (wave3-a)",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/src/client/EditorTabBar.tsx",
+            "examples/plugins/code-explorer-ide/src/client/QuickOpenPalette.tsx",
+            "examples/plugins/code-explorer-ide/src/client/TimelinePanel.tsx"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>Timeline、搜索与快捷打开模块化。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/code-explorer-ide/src/client/EditorTabBar.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/QuickOpenPalette.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/TimelinePanel.tsx</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-30 · refactor(code-explorer-ide): split search, tab bar, timeline, and quick open UI components (wave3-a) · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/bbdae081280ac922512f0316ce380ba45271998c\">bbdae081280a</a> · 入口：<code>examples/plugins/code-explorer-ide/src/client/EditorTabBar.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/QuickOpenPalette.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/TimelinePanel.tsx</code></li></ul><p><strong>历史时间：</strong>2026-12-30 至 2026-12-30（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:git-history-timeline]</p>",
+      "plane_title": "Timeline、搜索与快捷打开模块化"
+    },
+    {
+      "module": "git",
+      "name": "提交图轨道与引用展示",
+      "external_id": "git-history-graph",
+      "anchor": "[atelier:git-history-graph]",
+      "evidence": [
+        {
+          "sha": "8e661111262226f9496fe85583a8b426694c984c",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/239",
+          "branch": "fix/git-commit-graph-lane-explosion",
+          "date": "2026-12-30T12:26:39Z",
+          "subject": "fix(git): prevent commit graph lane explosion in --first-parent mode",
+          "sample_paths": [
+            "frontend/src/features/git/history/commit-graph-layout.test.ts",
+            "frontend/src/features/git/history/commit-graph-layout.ts",
+            "frontend/src/features/git/history/commit-graph-svg.tsx"
+          ]
+        },
+        {
+          "sha": "46b8c6f148ec35ee2df1b4d770f035c967bdfa86",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/242",
+          "branch": "feat/git-unified-commit-graph",
+          "date": "2026-12-30T12:43:17Z",
+          "subject": "feat(git): unify VS Code-style commit graph with seamless rails and inline ref badges",
+          "sample_paths": [
+            "frontend/src/features/git/history/commit-graph-svg.tsx",
+            "frontend/src/features/git/history/commit-ref-badges.test.ts",
+            "frontend/src/features/git/history/commit-ref-badges.tsx"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>提交图轨道与引用展示。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>frontend/src/features/git/history/commit-graph-layout.test.ts</code>；<code>frontend/src/features/git/history/commit-graph-layout.ts</code>；<code>frontend/src/features/git/history/commit-graph-svg.tsx</code>；<code>frontend/src/features/git/history/commit-graph-svg.tsx</code>；<code>frontend/src/features/git/history/commit-ref-badges.test.ts</code>；<code>frontend/src/features/git/history/commit-ref-badges.tsx</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-30 · fix(git): prevent commit graph lane explosion in --first-parent mode · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/239\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/8e661111262226f9496fe85583a8b426694c984c\">8e6611112622</a> · <code>fix/git-commit-graph-lane-explosion</code> · 入口：<code>frontend/src/features/git/history/commit-graph-layout.test.ts</code>, <code>frontend/src/features/git/history/commit-graph-layout.ts</code>, <code>frontend/src/features/git/history/commit-graph-svg.tsx</code></li><li>2026-12-30 · feat(git): unify VS Code-style commit graph with seamless rails and inline ref badges · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/242\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/46b8c6f148ec35ee2df1b4d770f035c967bdfa86\">46b8c6f148ec</a> · <code>feat/git-unified-commit-graph</code> · 入口：<code>frontend/src/features/git/history/commit-graph-svg.tsx</code>, <code>frontend/src/features/git/history/commit-ref-badges.test.ts</code>, <code>frontend/src/features/git/history/commit-ref-badges.tsx</code></li></ul><p><strong>历史时间：</strong>2026-12-30 至 2026-12-30（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:git-history-graph]</p>",
+      "plane_title": "提交图轨道与引用展示"
+    },
+    {
+      "module": "git",
+      "name": "M6本地工作树执行器与编排加固",
+      "external_id": "git-history-worktree",
+      "anchor": "[atelier:git-history-worktree]",
+      "evidence": [
+        {
+          "sha": "fb8ac38c824e09df92aa1511d5bf10b7b767f462",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/20",
+          "branch": "feat/m6-branch-orchestration",
+          "date": "2026-12-27T02:30:49Z",
+          "subject": "feat(branch-orchestration): M6 local worktree executor, claude-web provider & design-doc watcher",
+          "sample_paths": [
+            "server/http/branch-orchestration/routes.ts",
+            "server/http/branch-orchestration/task-routes.ts",
+            "server/modules/branch-orchestration/design-doc/watcher.ts"
+          ]
+        },
+        {
+          "sha": "cc5996c537e11ec7e088f981ea96d245295ac204",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/30",
+          "branch": "fix/independent-review-hardening",
+          "date": "2026-12-27T05:06:34Z",
+          "subject": "fix: independent review hardening across PRs #14–#29",
+          "sample_paths": [
+            "examples/plugins/api-studio/dist/client/index.mjs",
+            "examples/plugins/api-studio/src/client/components/RequestEditor.tsx",
+            "examples/plugins/api-studio/src/client/components/TryItDrawer.tsx"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>M6本地工作树执行器与编排加固。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>server/http/branch-orchestration/routes.ts</code>；<code>server/http/branch-orchestration/task-routes.ts</code>；<code>server/modules/branch-orchestration/design-doc/watcher.ts</code>；<code>examples/plugins/api-studio/dist/client/index.mjs</code>；<code>examples/plugins/api-studio/src/client/components/RequestEditor.tsx</code>；<code>examples/plugins/api-studio/src/client/components/TryItDrawer.tsx</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-27 · feat(branch-orchestration): M6 local worktree executor, claude-web provider &amp; design-doc watcher · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/20\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/fb8ac38c824e09df92aa1511d5bf10b7b767f462\">fb8ac38c824e</a> · <code>feat/m6-branch-orchestration</code> · 入口：<code>server/http/branch-orchestration/routes.ts</code>, <code>server/http/branch-orchestration/task-routes.ts</code>, <code>server/modules/branch-orchestration/design-doc/watcher.ts</code></li><li>2026-12-27 · fix: independent review hardening across PRs #14–#29 · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/30\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/cc5996c537e11ec7e088f981ea96d245295ac204\">cc5996c537e1</a> · <code>fix/independent-review-hardening</code> · 入口：<code>examples/plugins/api-studio/dist/client/index.mjs</code>, <code>examples/plugins/api-studio/src/client/components/RequestEditor.tsx</code>, <code>examples/plugins/api-studio/src/client/components/TryItDrawer.tsx</code></li></ul><p><strong>历史时间：</strong>2026-12-27 至 2026-12-27（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:git-history-worktree]</p>",
+      "plane_title": "M6本地工作树执行器与编排加固"
+    },
+    {
+      "module": "git",
+      "name": "AST结构化搜索与交互",
+      "external_id": "git-history-ast-search",
+      "anchor": "[atelier:git-history-ast-search]",
+      "evidence": [
+        {
+          "sha": "326137ed73aea9397d23e2b27c8ebb5829bdbc42",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/76",
+          "branch": "feat/code-workbench-ast-search",
+          "date": "2026-12-28T04:33:53Z",
+          "subject": "feat(code-workbench): add ast-grep structural search and safe replace",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/WorkspaceSearchSurface.tsx",
+            "examples/plugins/code-explorer-ide/src/client/ast-rules/AstRulesModal.tsx"
+          ]
+        },
+        {
+          "sha": "922bfa6b7a32a1bb21efecd50f2d81a926396913",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/80",
+          "branch": "feat/ast-search-ux-polish",
+          "date": "2026-12-28T05:13:57Z",
+          "subject": "feat(code-workbench): polish AST search UX architecture, Portal pickers, and semantic icons",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/WorkspaceSearchSurface.tsx",
+            "examples/plugins/code-explorer-ide/src/client/i18n/en-core.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>AST结构化搜索与交互。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/WorkspaceSearchSurface.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/ast-rules/AstRulesModal.tsx</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/WorkspaceSearchSurface.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/i18n/en-core.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-28 · feat(code-workbench): add ast-grep structural search and safe replace · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/76\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/326137ed73aea9397d23e2b27c8ebb5829bdbc42\">326137ed73ae</a> · <code>feat/code-workbench-ast-search</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/WorkspaceSearchSurface.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/ast-rules/AstRulesModal.tsx</code></li><li>2026-12-28 · feat(code-workbench): polish AST search UX architecture, Portal pickers, and semantic icons · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/80\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/922bfa6b7a32a1bb21efecd50f2d81a926396913\">922bfa6b7a32</a> · <code>feat/ast-search-ux-polish</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/WorkspaceSearchSurface.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/i18n/en-core.ts</code></li></ul><p><strong>历史时间：</strong>2026-12-28 至 2026-12-28（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:git-history-ast-search]</p>",
+      "plane_title": "AST结构化搜索与交互"
+    },
+    {
+      "module": "git",
+      "name": "AST规则构建、增量检查与改写示例",
+      "external_id": "git-history-ast-rules",
+      "anchor": "[atelier:git-history-ast-rules]",
+      "evidence": [
+        {
+          "sha": "b2a9aff946f8ffeefd20d1e62dcd7eb91a10a09b",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/57",
+          "branch": "feat/ast-grep-rules-base",
+          "date": "2026-12-27T17:12:40Z",
+          "subject": "feat(ast-rules): Wave 1 / PR 1A ast-grep rules foundation, single-binary packaging whitelist, and CI gate",
+          "sample_paths": [
+            "docs/licenses/ast-grep-cli-MIT.txt",
+            "scripts/checks/ast-rules.mts",
+            "scripts/checks/ast-rules/rule-tests/no-console-debug-in-runtime-test.yml"
+          ]
+        },
+        {
+          "sha": "5502f4258c57dd4185eebb458cdbb2fd263abf17",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/60",
+          "branch": "feat/ast-w2/t02-post-tool-heal",
+          "date": "2026-12-27T17:40:55Z",
+          "subject": "feat(ast-rules): add 80ms post-edit incremental self-heal hook (PR 1B)",
+          "sample_paths": [
+            "server/modules/ast-rules/delta-filter.ts",
+            "server/modules/ast-rules/index.ts",
+            "server/modules/ast-rules/post-edit-inspector.ts"
+          ]
+        },
+        {
+          "sha": "a5c273a864d83c5a4536271f1aca8b3c01238f4a",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/64",
+          "branch": "feat/ast-w4/t05-rule-builder-sqlite-prefs",
+          "date": "2026-12-27T19:45:50Z",
+          "subject": "feat(ast-rules): add SQLite 0034 local preferences, Before/After rule builder & AI inline fix plugin wiring (PR 3A)",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx",
+            "examples/plugins/code-explorer-ide/src/client/ProblemsDrawer.tsx"
+          ]
+        },
+        {
+          "sha": "ff36e994b44cb4657e235f3a972499c19f5eff66",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/66",
+          "branch": "feat/ast-rules-example-preview",
+          "date": "2026-12-27T20:19:38Z",
+          "subject": "feat(ast-rules): add collapsible valid/invalid example & YAML preview on Project Rules cards",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/ast-rules/AstRuleCard.tsx",
+            "examples/plugins/code-explorer-ide/src/client/ast-rules/AstRulesModal.tsx"
+          ]
+        },
+        {
+          "sha": "597311f8898ff18a3a8c63e16411487a7078de9a",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/70",
+          "branch": "feat/ast-rules-ui-polish-and-syntax-highlight",
+          "date": "2026-12-27T20:45:10Z",
+          "subject": "feat(ast-rules): redesign AstRulesModal with split builder workspace, syntax highlighting & rulePattern prefill",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/ast-rules/AstCodeBlock.tsx",
+            "examples/plugins/code-explorer-ide/src/client/ast-rules/AstRuleBuilderTab.tsx"
+          ]
+        },
+        {
+          "sha": "aabeb5777aa041f677003eae098e352af4a160aa",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/72",
+          "branch": "feat/ast-rules-example-fix-preview",
+          "date": "2026-12-27T21:10:25Z",
+          "subject": "feat(ast-rules): show Before->After example rewrite preview and support fix: '' deletion rules",
+          "sample_paths": [
+            "examples/plugins/code-explorer-ide/dist/client/index.mjs",
+            "examples/plugins/code-explorer-ide/src/client/ast-rules/AstRuleBuilderTab.tsx",
+            "examples/plugins/code-explorer-ide/src/client/ast-rules/AstRulesModal.tsx"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>AST规则构建、增量检查与改写示例。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>docs/licenses/ast-grep-cli-MIT.txt</code>；<code>scripts/checks/ast-rules.mts</code>；<code>scripts/checks/ast-rules/rule-tests/no-console-debug-in-runtime-test.yml</code>；<code>server/modules/ast-rules/delta-filter.ts</code>；<code>server/modules/ast-rules/index.ts</code>；<code>server/modules/ast-rules/post-edit-inspector.ts</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/ProblemsDrawer.tsx</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/ast-rules/AstRuleCard.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/ast-rules/AstRulesModal.tsx</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/ast-rules/AstCodeBlock.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/ast-rules/AstRuleBuilderTab.tsx</code>；<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>；<code>examples/plugins/code-explorer-ide/src/client/ast-rules/AstRuleBuilderTab.tsx</code>；<code>examples/plugins/code-explorer-ide/src/client/ast-rules/AstRulesModal.tsx</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-27 · feat(ast-rules): Wave 1 / PR 1A ast-grep rules foundation, single-binary packaging whitelist, and CI gate · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/57\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/b2a9aff946f8ffeefd20d1e62dcd7eb91a10a09b\">b2a9aff946f8</a> · <code>feat/ast-grep-rules-base</code> · 入口：<code>docs/licenses/ast-grep-cli-MIT.txt</code>, <code>scripts/checks/ast-rules.mts</code>, <code>scripts/checks/ast-rules/rule-tests/no-console-debug-in-runtime-test.yml</code></li><li>2026-12-27 · feat(ast-rules): add 80ms post-edit incremental self-heal hook (PR 1B) · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/60\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/5502f4258c57dd4185eebb458cdbb2fd263abf17\">5502f4258c57</a> · <code>feat/ast-w2/t02-post-tool-heal</code> · 入口：<code>server/modules/ast-rules/delta-filter.ts</code>, <code>server/modules/ast-rules/index.ts</code>, <code>server/modules/ast-rules/post-edit-inspector.ts</code></li><li>2026-12-27 · feat(ast-rules): add SQLite 0034 local preferences, Before/After rule builder &amp; AI inline fix plugin wiring (PR 3A) · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/64\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/a5c273a864d83c5a4536271f1aca8b3c01238f4a\">a5c273a864d8</a> · <code>feat/ast-w4/t05-rule-builder-sqlite-prefs</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/CodeViewerSurface.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/ProblemsDrawer.tsx</code></li><li>2026-12-27 · feat(ast-rules): add collapsible valid/invalid example &amp; YAML preview on Project Rules cards · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/66\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/ff36e994b44cb4657e235f3a972499c19f5eff66\">ff36e994b44c</a> · <code>feat/ast-rules-example-preview</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/ast-rules/AstRuleCard.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/ast-rules/AstRulesModal.tsx</code></li><li>2026-12-27 · feat(ast-rules): redesign AstRulesModal with split builder workspace, syntax highlighting &amp; rulePattern prefill · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/70\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/597311f8898ff18a3a8c63e16411487a7078de9a\">597311f8898f</a> · <code>feat/ast-rules-ui-polish-and-syntax-highlight</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/ast-rules/AstCodeBlock.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/ast-rules/AstRuleBuilderTab.tsx</code></li><li>2026-12-27 · feat(ast-rules): show Before-&gt;After example rewrite preview and support fix: &#x27;&#x27; deletion rules · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/72\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/aabeb5777aa041f677003eae098e352af4a160aa\">aabeb5777aa0</a> · <code>feat/ast-rules-example-fix-preview</code> · 入口：<code>examples/plugins/code-explorer-ide/dist/client/index.mjs</code>, <code>examples/plugins/code-explorer-ide/src/client/ast-rules/AstRuleBuilderTab.tsx</code>, <code>examples/plugins/code-explorer-ide/src/client/ast-rules/AstRulesModal.tsx</code></li></ul><p><strong>历史时间：</strong>2026-12-27 至 2026-12-27（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:git-history-ast-rules]</p>",
+      "plane_title": "AST规则构建、增量检查与改写示例"
+    },
+    {
+      "module": "eng",
+      "name": "Linux候选包及原生文件操作验证",
+      "external_id": "eng-history-linux",
+      "anchor": "[atelier:eng-history-linux]",
+      "evidence": [
+        {
+          "sha": "9c0f2109aeb5839ea9fe9b8e1f8478d9204055f7",
+          "pr": null,
+          "branch": null,
+          "date": "2026-11-20T03:34:05+08:00",
+          "subject": "Deliver native file actions and validate the Linux release candidate",
+          "sample_paths": ["desktop/host/files.mts", "desktop/host/runtime.mts", "desktop/main.mts"]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>Linux候选包及原生文件操作验证。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>desktop/host/files.mts</code>；<code>desktop/host/runtime.mts</code>；<code>desktop/main.mts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-11-20 · Deliver native file actions and validate the Linux release candidate · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/9c0f2109aeb5839ea9fe9b8e1f8478d9204055f7\">9c0f2109aeb5</a> · 入口：<code>desktop/host/files.mts</code>, <code>desktop/host/runtime.mts</code>, <code>desktop/main.mts</code></li></ul><p><strong>历史时间：</strong>2026-11-20 至 2026-11-20（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:eng-history-linux]</p>",
+      "plane_title": "Linux候选包及原生文件操作验证"
+    },
+    {
+      "module": "eng",
+      "name": "双平台候选归档构建（不含实机安装）",
+      "external_id": "eng-history-previews",
+      "anchor": "[atelier:eng-history-previews]",
+      "evidence": [
+        {
+          "sha": "c613f9b6836d26638a269821400099473b8cf340",
+          "pr": null,
+          "branch": null,
+          "date": "2026-11-20T13:22:51+08:00",
+          "subject": "Build desktop platform previews and verify data-preserving upgrades",
+          "sample_paths": [
+            "docs/decisions/2026-11-20-desktop-platform-packaging.md",
+            "docs/evidence/desktop-p7-linux-x64/same-data-upgrade.json",
+            "docs/evidence/desktop-platform-previews.json"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>双平台候选归档构建（不含实机安装）。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>docs/decisions/2026-11-20-desktop-platform-packaging.md</code>；<code>docs/evidence/desktop-p7-linux-x64/same-data-upgrade.json</code>；<code>docs/evidence/desktop-platform-previews.json</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-11-20 · Build desktop platform previews and verify data-preserving upgrades · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/c613f9b6836d26638a269821400099473b8cf340\">c613f9b6836d</a> · 入口：<code>docs/decisions/2026-11-20-desktop-platform-packaging.md</code>, <code>docs/evidence/desktop-p7-linux-x64/same-data-upgrade.json</code>, <code>docs/evidence/desktop-platform-previews.json</code></li></ul><p><strong>历史时间：</strong>2026-11-20 至 2026-11-20（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:eng-history-previews]</p>",
+      "plane_title": "双平台候选归档构建（不含实机安装）"
+    },
+    {
+      "module": "eng",
+      "name": "单职责命名约束及源码拆分",
+      "external_id": "eng-history-srp",
+      "anchor": "[atelier:eng-history-srp]",
+      "evidence": [
+        {
+          "sha": "f47589de170ce23465d35bc5220354d72db81bde",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/10",
+          "branch": "chore/srp-guardrails-and-rules-sync",
+          "date": "2026-12-26T16:41:17Z",
+          "subject": "chore(rules): enforce SRP -and- filename guard and sync refactor standards",
+          "sample_paths": [
+            "docs/agent-engineering-standards.md",
+            "scripts/checks/import-boundaries.mts",
+            "tests/architecture-boundaries.test.ts"
+          ]
+        },
+        {
+          "sha": "0cb2d48aaa81f829e6ebefccb8433521a69c5f42",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/14",
+          "branch": "refactor/export-star-w1/explicit-barrels-and-lock",
+          "date": "2026-12-26T18:39:59Z",
+          "subject": "refactor(architecture): eliminate all 103 core export * barrels and enforce no-export-star guardrail",
+          "sample_paths": [
+            "frontend/src/components/code/editor-navigation-history.ts",
+            "frontend/src/features/agents/api.tsx",
+            "frontend/src/features/chat/index.tsx"
+          ]
+        },
+        {
+          "sha": "c8fb0859e8b524de36538dbf0608ecce962e4291",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/21",
+          "branch": "refactor/frontend-css-srp-lock",
+          "date": "2026-12-27T02:53:23Z",
+          "subject": "refactor(frontend): split all 16 *-and-*.css files into 32 SRP stylesheets & lock global CSS guardrail",
+          "sample_paths": [
+            "frontend/src/app/sidebar/sidebar.css",
+            "frontend/src/app/sidebar/styles/dnd.css",
+            "frontend/src/app/sidebar/styles/menus.css"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>单职责命名约束及源码拆分。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>docs/agent-engineering-standards.md</code>；<code>scripts/checks/import-boundaries.mts</code>；<code>tests/architecture-boundaries.test.ts</code>；<code>frontend/src/components/code/editor-navigation-history.ts</code>；<code>frontend/src/features/agents/api.tsx</code>；<code>frontend/src/features/chat/index.tsx</code>；<code>frontend/src/app/sidebar/sidebar.css</code>；<code>frontend/src/app/sidebar/styles/dnd.css</code>；<code>frontend/src/app/sidebar/styles/menus.css</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-26 · chore(rules): enforce SRP -and- filename guard and sync refactor standards · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/10\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/f47589de170ce23465d35bc5220354d72db81bde\">f47589de170c</a> · <code>chore/srp-guardrails-and-rules-sync</code> · 入口：<code>docs/agent-engineering-standards.md</code>, <code>scripts/checks/import-boundaries.mts</code>, <code>tests/architecture-boundaries.test.ts</code></li><li>2026-12-26 · refactor(architecture): eliminate all 103 core export * barrels and enforce no-export-star guardrail · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/14\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/0cb2d48aaa81f829e6ebefccb8433521a69c5f42\">0cb2d48aaa81</a> · <code>refactor/export-star-w1/explicit-barrels-and-lock</code> · 入口：<code>frontend/src/components/code/editor-navigation-history.ts</code>, <code>frontend/src/features/agents/api.tsx</code>, <code>frontend/src/features/chat/index.tsx</code></li><li>2026-12-27 · refactor(frontend): split all 16 *-and-*.css files into 32 SRP stylesheets &amp; lock global CSS guardrail · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/21\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/c8fb0859e8b524de36538dbf0608ecce962e4291\">c8fb0859e8b5</a> · <code>refactor/frontend-css-srp-lock</code> · 入口：<code>frontend/src/app/sidebar/sidebar.css</code>, <code>frontend/src/app/sidebar/styles/dnd.css</code>, <code>frontend/src/app/sidebar/styles/menus.css</code></li></ul><p><strong>历史时间：</strong>2026-12-26 至 2026-12-27（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:eng-history-srp]</p>",
+      "plane_title": "单职责命名约束及源码拆分"
+    },
+    {
+      "module": "eng",
+      "name": "格式化与静态检查工具迁移",
+      "external_id": "eng-history-lint",
+      "anchor": "[atelier:eng-history-lint]",
+      "evidence": [
+        {
+          "sha": "deb5630ab746c2373393cea69ae1e33b8a734c46",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/94",
+          "branch": "feat/migrate-prettier-to-oxfmt",
+          "date": "2026-12-28T18:48:38Z",
+          "subject": "chore(format): migrate repo formatting and check gate from Prettier to Oxfmt",
+          "sample_paths": [
+            "desktop/browser/tool-executor.mts",
+            "desktop/channels/types.mts",
+            "examples/plugins/api-studio/src/client/components/RequestEditor.tsx"
+          ]
+        },
+        {
+          "sha": "acece8a299ee643537b03b44887bf38d75053878",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/97",
+          "branch": "feat/oxlint-adoption-and-depcruise-retirement",
+          "date": "2026-12-28T21:15:25Z",
+          "subject": "feat(lint): adopt Oxlint & type-aware Promise checks and retire dependency-cruiser",
+          "sample_paths": [
+            ".github/workflows/dependency-checks.yml",
+            "desktop/bootstrap/environment.mts",
+            "desktop/channels/server-client.mts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>格式化与静态检查工具迁移。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>desktop/browser/tool-executor.mts</code>；<code>desktop/channels/types.mts</code>；<code>examples/plugins/api-studio/src/client/components/RequestEditor.tsx</code>；<code>.github/workflows/dependency-checks.yml</code>；<code>desktop/bootstrap/environment.mts</code>；<code>desktop/channels/server-client.mts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-28 · chore(format): migrate repo formatting and check gate from Prettier to Oxfmt · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/94\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/deb5630ab746c2373393cea69ae1e33b8a734c46\">deb5630ab746</a> · <code>feat/migrate-prettier-to-oxfmt</code> · 入口：<code>desktop/browser/tool-executor.mts</code>, <code>desktop/channels/types.mts</code>, <code>examples/plugins/api-studio/src/client/components/RequestEditor.tsx</code></li><li>2026-12-28 · feat(lint): adopt Oxlint &amp; type-aware Promise checks and retire dependency-cruiser · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/97\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/acece8a299ee643537b03b44887bf38d75053878\">acece8a299ee</a> · <code>feat/oxlint-adoption-and-depcruise-retirement</code> · 入口：<code>.github/workflows/dependency-checks.yml</code>, <code>desktop/bootstrap/environment.mts</code>, <code>desktop/channels/server-client.mts</code></li></ul><p><strong>历史时间：</strong>2026-12-28 至 2026-12-28（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:eng-history-lint]</p>",
+      "plane_title": "格式化与静态检查工具迁移"
+    },
+    {
+      "module": "eng",
+      "name": "Tooltip与插件质量棘轮清零",
+      "external_id": "eng-history-ratchets",
+      "anchor": "[atelier:eng-history-ratchets]",
+      "evidence": [
+        {
+          "sha": "59c1ef854a854a5364458fa84f962f3de066ea72",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/209",
+          "branch": "refactor/host-all-remaining-app-tooltip",
+          "date": "2026-12-30T06:42:36Z",
+          "subject": "refactor(ui): migrate all remaining 84 host files (182 native titles) to AppTooltip",
+          "sample_paths": [
+            "frontend/src/app/browser/cloud-session-launcher-dialog.tsx",
+            "frontend/src/app/browser/desktop-browser-live-grid.tsx",
+            "frontend/src/app/browser/desktop-browser-settings-dialog.tsx"
+          ]
+        },
+        {
+          "sha": "747c68d1a19ba4b39d709d5c2becb23a4cc2b9bf",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/211",
+          "branch": "refactor/plugins-all-app-tooltip",
+          "date": "2026-12-30T06:47:17Z",
+          "subject": "refactor(plugins): expose host Tooltip primitive and eliminate all 258 plugin native titles",
+          "sample_paths": [
+            "examples/plugins/agent-guard/dist/client/index.mjs",
+            "examples/plugins/agent-guard/src/client/AuditConsoleSurface.tsx",
+            "examples/plugins/agent-guard/src/client/host-tooltip.tsx"
+          ]
+        },
+        {
+          "sha": "90e2f288c10e744a9d05076f94a0432154cb85bb",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/218",
+          "branch": "refactor/zero-plugin-ratchet",
+          "date": "2026-12-30T08:05:46Z",
+          "subject": "refactor(plugins): zero out all 140 nonNullAssertions and 7 doubleAssertions",
+          "sample_paths": [
+            "examples/plugins/agent-guard/src/worker/index.ts",
+            "examples/plugins/agent-guard/worker/index.mjs",
+            "examples/plugins/api-studio/dist/client/index.mjs"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>Tooltip与插件质量棘轮清零。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>frontend/src/app/browser/cloud-session-launcher-dialog.tsx</code>；<code>frontend/src/app/browser/desktop-browser-live-grid.tsx</code>；<code>frontend/src/app/browser/desktop-browser-settings-dialog.tsx</code>；<code>examples/plugins/agent-guard/dist/client/index.mjs</code>；<code>examples/plugins/agent-guard/src/client/AuditConsoleSurface.tsx</code>；<code>examples/plugins/agent-guard/src/client/host-tooltip.tsx</code>；<code>examples/plugins/agent-guard/src/worker/index.ts</code>；<code>examples/plugins/agent-guard/worker/index.mjs</code>；<code>examples/plugins/api-studio/dist/client/index.mjs</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-30 · refactor(ui): migrate all remaining 84 host files (182 native titles) to AppTooltip · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/209\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/59c1ef854a854a5364458fa84f962f3de066ea72\">59c1ef854a85</a> · <code>refactor/host-all-remaining-app-tooltip</code> · 入口：<code>frontend/src/app/browser/cloud-session-launcher-dialog.tsx</code>, <code>frontend/src/app/browser/desktop-browser-live-grid.tsx</code>, <code>frontend/src/app/browser/desktop-browser-settings-dialog.tsx</code></li><li>2026-12-30 · refactor(plugins): expose host Tooltip primitive and eliminate all 258 plugin native titles · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/211\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/747c68d1a19ba4b39d709d5c2becb23a4cc2b9bf\">747c68d1a19b</a> · <code>refactor/plugins-all-app-tooltip</code> · 入口：<code>examples/plugins/agent-guard/dist/client/index.mjs</code>, <code>examples/plugins/agent-guard/src/client/AuditConsoleSurface.tsx</code>, <code>examples/plugins/agent-guard/src/client/host-tooltip.tsx</code></li><li>2026-12-30 · refactor(plugins): zero out all 140 nonNullAssertions and 7 doubleAssertions · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/218\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/90e2f288c10e744a9d05076f94a0432154cb85bb\">90e2f288c10e</a> · <code>refactor/zero-plugin-ratchet</code> · 入口：<code>examples/plugins/agent-guard/src/worker/index.ts</code>, <code>examples/plugins/agent-guard/worker/index.mjs</code>, <code>examples/plugins/api-studio/dist/client/index.mjs</code></li></ul><p><strong>历史时间：</strong>2026-12-30 至 2026-12-30（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:eng-history-ratchets]</p>",
+      "plane_title": "Tooltip与插件质量棘轮清零"
+    },
+    {
+      "module": "eng",
+      "name": "Knip与类型感知门禁",
+      "external_id": "eng-history-type-aware",
+      "anchor": "[atelier:eng-history-type-aware]",
+      "evidence": [
+        {
+          "sha": "042ce72438e53cf5c1d243c2d2d6e559d3fda654",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/221",
+          "branch": "feat/type-aware-and-knip-guardrails",
+          "date": "2026-12-30T08:25:39Z",
+          "subject": "chore(guardrails): wire oxlint type-aware and knip dead-code ratchet into default check",
+          "sample_paths": [
+            "scripts/checks/knip-ratchet.json",
+            "scripts/checks/knip.mts",
+            "scripts/checks/run-all.mts"
+          ]
+        },
+        {
+          "sha": "88945d9f4d956810d8a0ead0bfc9f880a40d3779",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/222",
+          "branch": "chore/cleanup-knip-unused-files",
+          "date": "2026-12-30T08:37:24Z",
+          "subject": "chore(cleanup): remove 7 unreferenced legacy frontend files and tighten knip ratchet",
+          "sample_paths": [
+            "frontend/src/features/extensions/tool-bindings/tool-bindings.tsx",
+            "frontend/src/features/git/commit-dialog.tsx",
+            "frontend/src/features/git/hooks/use-git-commit-review.ts"
+          ]
+        },
+        {
+          "sha": "f63e64f70d5a9dc656ec424ac8a0d9d8a5cb546c",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/223",
+          "branch": "feat/hard-gates-tier1-cleanup",
+          "date": "2026-12-30T08:38:56Z",
+          "subject": "chore(guardrails): zero type-safety legacy, enable 5 plugin React rules, unify worker host-result, wire Windows ast-rules",
+          "sample_paths": [
+            "desktop/channels/telegram/callback-codec.mts",
+            "examples/plugins/agent-guard/src/worker/index.ts",
+            "examples/plugins/agent-guard/worker/index.mjs"
+          ]
+        },
+        {
+          "sha": "9b18458dc9649c113b0ffdfd7d298a3cb970f22a",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/224",
+          "branch": "feat/type-aware-frontend-and-plugins",
+          "date": "2026-12-30T08:45:30Z",
+          "subject": "feat(guardrails): expand oxlint type-aware check to frontend/src and examples/plugins",
+          "sample_paths": [
+            "examples/plugins/agent-guard/src/worker/index.ts",
+            "examples/plugins/agent-guard/worker/index.mjs",
+            "examples/plugins/api-studio/dist/client/index.mjs"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>Knip与类型感知门禁。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>scripts/checks/knip-ratchet.json</code>；<code>scripts/checks/knip.mts</code>；<code>scripts/checks/run-all.mts</code>；<code>frontend/src/features/extensions/tool-bindings/tool-bindings.tsx</code>；<code>frontend/src/features/git/commit-dialog.tsx</code>；<code>frontend/src/features/git/hooks/use-git-commit-review.ts</code>；<code>desktop/channels/telegram/callback-codec.mts</code>；<code>examples/plugins/agent-guard/src/worker/index.ts</code>；<code>examples/plugins/agent-guard/worker/index.mjs</code>；<code>examples/plugins/agent-guard/src/worker/index.ts</code>；<code>examples/plugins/agent-guard/worker/index.mjs</code>；<code>examples/plugins/api-studio/dist/client/index.mjs</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-30 · chore(guardrails): wire oxlint type-aware and knip dead-code ratchet into default check · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/221\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/042ce72438e53cf5c1d243c2d2d6e559d3fda654\">042ce72438e5</a> · <code>feat/type-aware-and-knip-guardrails</code> · 入口：<code>scripts/checks/knip-ratchet.json</code>, <code>scripts/checks/knip.mts</code>, <code>scripts/checks/run-all.mts</code></li><li>2026-12-30 · chore(cleanup): remove 7 unreferenced legacy frontend files and tighten knip ratchet · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/222\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/88945d9f4d956810d8a0ead0bfc9f880a40d3779\">88945d9f4d95</a> · <code>chore/cleanup-knip-unused-files</code> · 入口：<code>frontend/src/features/extensions/tool-bindings/tool-bindings.tsx</code>, <code>frontend/src/features/git/commit-dialog.tsx</code>, <code>frontend/src/features/git/hooks/use-git-commit-review.ts</code></li><li>2026-12-30 · chore(guardrails): zero type-safety legacy, enable 5 plugin React rules, unify worker host-result, wire Windows ast-rules · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/223\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/f63e64f70d5a9dc656ec424ac8a0d9d8a5cb546c\">f63e64f70d5a</a> · <code>feat/hard-gates-tier1-cleanup</code> · 入口：<code>desktop/channels/telegram/callback-codec.mts</code>, <code>examples/plugins/agent-guard/src/worker/index.ts</code>, <code>examples/plugins/agent-guard/worker/index.mjs</code></li><li>2026-12-30 · feat(guardrails): expand oxlint type-aware check to frontend/src and examples/plugins · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/224\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/9b18458dc9649c113b0ffdfd7d298a3cb970f22a\">9b18458dc964</a> · <code>feat/type-aware-frontend-and-plugins</code> · 入口：<code>examples/plugins/agent-guard/src/worker/index.ts</code>, <code>examples/plugins/agent-guard/worker/index.mjs</code>, <code>examples/plugins/api-studio/dist/client/index.mjs</code></li></ul><p><strong>历史时间：</strong>2026-12-30 至 2026-12-30（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:eng-history-type-aware]</p>",
+      "plane_title": "Knip与类型感知门禁"
+    },
+    {
+      "module": "eng",
+      "name": "双模式E2E与组件测试迁移",
+      "external_id": "eng-history-playwright",
+      "anchor": "[atelier:eng-history-playwright]",
+      "evidence": [
+        {
+          "sha": "ec8b378eda467cd9a0b6c00fffc1550bec38e5f9",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/246",
+          "branch": "feat/dual-mode-e2e-architecture",
+          "date": "2026-12-30T16:07:09Z",
+          "subject": "feat(e2e): dual-mode E2E architecture (Stage 1–2) & Playwright component batch 1",
+          "sample_paths": [
+            "frontend/src/features/git/files/quick-commit.browser.test.ts",
+            "frontend/src/features/git/history/branch-sidebar-merge.browser.test.ts",
+            "frontend/src/features/git/history/branch-sidebar-merge.test.ts"
+          ]
+        },
+        {
+          "sha": "fb2fbc7875434223ec9feb2831965a82e6a043c9",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/251",
+          "branch": "feat/e2e-stage3-migration",
+          "date": "2026-12-30T17:24:16Z",
+          "subject": "test(e2e): complete Stage 3 Playwright component migration & remove legacy browser tests",
+          "sample_paths": [
+            "frontend/src/app/quick-actions/quick-action-launcher.browser.test.ts",
+            "frontend/src/app/quick-actions/quick-action-launcher.test.ts",
+            "frontend/src/app/workspace/panels.tsx"
+          ]
+        },
+        {
+          "sha": "612682e82505fe5f82a9eb3f590413f873933f43",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/253",
+          "branch": "feat/e2e-component-kit-and-vendor-cache",
+          "date": "2026-12-30T17:55:49Z",
+          "subject": "test(e2e): add L2 shared vendor cache, component kit, and ADR guidelines",
+          "sample_paths": [
+            "docs/decisions/2026-12-30-dual-mode-e2e-architecture.md",
+            "frontend/src/features/chat/messages/markdown-copy.browser.test.ts",
+            "frontend/src/features/git/files/quick-commit.browser.test.ts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>双模式E2E与组件测试迁移。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>frontend/src/features/git/files/quick-commit.browser.test.ts</code>；<code>frontend/src/features/git/history/branch-sidebar-merge.browser.test.ts</code>；<code>frontend/src/features/git/history/branch-sidebar-merge.test.ts</code>；<code>frontend/src/app/quick-actions/quick-action-launcher.browser.test.ts</code>；<code>frontend/src/app/quick-actions/quick-action-launcher.test.ts</code>；<code>frontend/src/app/workspace/panels.tsx</code>；<code>docs/decisions/2026-12-30-dual-mode-e2e-architecture.md</code>；<code>frontend/src/features/chat/messages/markdown-copy.browser.test.ts</code>；<code>frontend/src/features/git/files/quick-commit.browser.test.ts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-30 · feat(e2e): dual-mode E2E architecture (Stage 1–2) &amp; Playwright component batch 1 · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/246\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/ec8b378eda467cd9a0b6c00fffc1550bec38e5f9\">ec8b378eda46</a> · <code>feat/dual-mode-e2e-architecture</code> · 入口：<code>frontend/src/features/git/files/quick-commit.browser.test.ts</code>, <code>frontend/src/features/git/history/branch-sidebar-merge.browser.test.ts</code>, <code>frontend/src/features/git/history/branch-sidebar-merge.test.ts</code></li><li>2026-12-30 · test(e2e): complete Stage 3 Playwright component migration &amp; remove legacy browser tests · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/251\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/fb2fbc7875434223ec9feb2831965a82e6a043c9\">fb2fbc787543</a> · <code>feat/e2e-stage3-migration</code> · 入口：<code>frontend/src/app/quick-actions/quick-action-launcher.browser.test.ts</code>, <code>frontend/src/app/quick-actions/quick-action-launcher.test.ts</code>, <code>frontend/src/app/workspace/panels.tsx</code></li><li>2026-12-30 · test(e2e): add L2 shared vendor cache, component kit, and ADR guidelines · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/253\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/612682e82505fe5f82a9eb3f590413f873933f43\">612682e82505</a> · <code>feat/e2e-component-kit-and-vendor-cache</code> · 入口：<code>docs/decisions/2026-12-30-dual-mode-e2e-architecture.md</code>, <code>frontend/src/features/chat/messages/markdown-copy.browser.test.ts</code>, <code>frontend/src/features/git/files/quick-commit.browser.test.ts</code></li></ul><p><strong>历史时间：</strong>2026-12-30 至 2026-12-30（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:eng-history-playwright]</p>",
+      "plane_title": "双模式E2E与组件测试迁移"
+    },
+    {
+      "module": "eng",
+      "name": "本地Runner、按需选测及报告归档",
+      "external_id": "eng-history-runner",
+      "anchor": "[atelier:eng-history-runner]",
+      "evidence": [
+        {
+          "sha": "43267b287cabbb2fa64c8ccc02b846e95b22044b",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/255",
+          "branch": "feat/local-e2e-self-hosted-runner",
+          "date": "2026-12-30T18:15:03Z",
+          "subject": "ci(e2e): add hardened self-hosted local E2E workflow and runner guide",
+          "sample_paths": [
+            ".github/workflows/local-e2e.yml",
+            "docs/decisions/2026-12-30-dual-mode-e2e-architecture.md",
+            "docs/guides/local-e2e-runner.md"
+          ]
+        },
+        {
+          "sha": "05a1c8b3237908a9a60488472719a57eecf9c288",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/257",
+          "branch": "chore/local-e2e-workers-8",
+          "date": "2026-12-30T18:31:19Z",
+          "subject": "ci(e2e): raise default local runner component workers to 8 (max 12)",
+          "sample_paths": [".github/workflows/local-e2e.yml", "docs/guides/local-e2e-runner.md"]
+        },
+        {
+          "sha": "3380156f5e2087504a6038110f9ef3b1cf7ff3f8",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/258",
+          "branch": "fix/local-e2e-npm-fallback",
+          "date": "2026-12-30T18:35:13Z",
+          "subject": "ci(e2e): fallback to npm install --no-save on local runner lockfile drift",
+          "sample_paths": [".github/workflows/local-e2e.yml"]
+        },
+        {
+          "sha": "d8aa2efa5fd79ac16db76039bbac7f4b9a5b898d",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/259",
+          "branch": "fix/local-e2e-build-markdown",
+          "date": "2026-12-30T18:39:17Z",
+          "subject": "ci(e2e): build @atelier/markdown before L2 component suite on local runner",
+          "sample_paths": [".github/workflows/local-e2e.yml"]
+        },
+        {
+          "sha": "748710bae9a9926db698078667983ccf2ba6d339",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/261",
+          "branch": "feat/e2e-affected-test-selector",
+          "date": "2026-12-30T19:36:23Z",
+          "subject": "feat(e2e): add affected-only E2E selector and dual-label local runner workflow",
+          "sample_paths": [
+            ".github/workflows/local-e2e.yml",
+            "docs/decisions/2026-12-30-dual-mode-e2e-architecture.md",
+            "docs/guides/local-e2e-runner.md"
+          ]
+        },
+        {
+          "sha": "4800f641c5e7475c7246b373d70947f54cf21e8f",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/264",
+          "branch": "ci/install-electron-for-local-l4",
+          "date": "2026-12-30T19:43:30Z",
+          "subject": "ci(e2e): install pinned Electron binary before L4 desktop suite",
+          "sample_paths": [".github/workflows/local-e2e.yml"]
+        },
+        {
+          "sha": "1f7680b826ec294820ca8a67572f693a2bae2efc",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/266",
+          "branch": "feat/local-e2e-report-archive",
+          "date": "2026-12-30T20:08:36Z",
+          "subject": "feat(e2e): archive merged HTML and Markdown reports on local runner",
+          "sample_paths": [
+            ".github/workflows/local-e2e.yml",
+            "docs/guides/local-e2e-runner.md",
+            "scripts/e2e/archive-local-report.mts"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>本地Runner、按需选测及报告归档。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>.github/workflows/local-e2e.yml</code>；<code>docs/decisions/2026-12-30-dual-mode-e2e-architecture.md</code>；<code>docs/guides/local-e2e-runner.md</code>；<code>.github/workflows/local-e2e.yml</code>；<code>docs/guides/local-e2e-runner.md</code>；<code>.github/workflows/local-e2e.yml</code>；<code>.github/workflows/local-e2e.yml</code>；<code>.github/workflows/local-e2e.yml</code>；<code>docs/decisions/2026-12-30-dual-mode-e2e-architecture.md</code>；<code>docs/guides/local-e2e-runner.md</code>；<code>.github/workflows/local-e2e.yml</code>；<code>.github/workflows/local-e2e.yml</code>；<code>docs/guides/local-e2e-runner.md</code>；<code>scripts/e2e/archive-local-report.mts</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-30 · ci(e2e): add hardened self-hosted local E2E workflow and runner guide · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/255\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/43267b287cabbb2fa64c8ccc02b846e95b22044b\">43267b287cab</a> · <code>feat/local-e2e-self-hosted-runner</code> · 入口：<code>.github/workflows/local-e2e.yml</code>, <code>docs/decisions/2026-12-30-dual-mode-e2e-architecture.md</code>, <code>docs/guides/local-e2e-runner.md</code></li><li>2026-12-30 · ci(e2e): raise default local runner component workers to 8 (max 12) · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/257\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/05a1c8b3237908a9a60488472719a57eecf9c288\">05a1c8b32379</a> · <code>chore/local-e2e-workers-8</code> · 入口：<code>.github/workflows/local-e2e.yml</code>, <code>docs/guides/local-e2e-runner.md</code></li><li>2026-12-30 · ci(e2e): fallback to npm install --no-save on local runner lockfile drift · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/258\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/3380156f5e2087504a6038110f9ef3b1cf7ff3f8\">3380156f5e20</a> · <code>fix/local-e2e-npm-fallback</code> · 入口：<code>.github/workflows/local-e2e.yml</code></li><li>2026-12-30 · ci(e2e): build @atelier/markdown before L2 component suite on local runner · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/259\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/d8aa2efa5fd79ac16db76039bbac7f4b9a5b898d\">d8aa2efa5fd7</a> · <code>fix/local-e2e-build-markdown</code> · 入口：<code>.github/workflows/local-e2e.yml</code></li><li>2026-12-30 · feat(e2e): add affected-only E2E selector and dual-label local runner workflow · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/261\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/748710bae9a9926db698078667983ccf2ba6d339\">748710bae9a9</a> · <code>feat/e2e-affected-test-selector</code> · 入口：<code>.github/workflows/local-e2e.yml</code>, <code>docs/decisions/2026-12-30-dual-mode-e2e-architecture.md</code>, <code>docs/guides/local-e2e-runner.md</code></li><li>2026-12-30 · ci(e2e): install pinned Electron binary before L4 desktop suite · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/264\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/4800f641c5e7475c7246b373d70947f54cf21e8f\">4800f641c5e7</a> · <code>ci/install-electron-for-local-l4</code> · 入口：<code>.github/workflows/local-e2e.yml</code></li><li>2026-12-30 · feat(e2e): archive merged HTML and Markdown reports on local runner · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/266\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/1f7680b826ec294820ca8a67572f693a2bae2efc\">1f7680b826ec</a> · <code>feat/local-e2e-report-archive</code> · 入口：<code>.github/workflows/local-e2e.yml</code>, <code>docs/guides/local-e2e-runner.md</code>, <code>scripts/e2e/archive-local-report.mts</code></li></ul><p><strong>历史时间：</strong>2026-12-30 至 2026-12-30（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:eng-history-runner]</p>",
+      "plane_title": "本地Runner、按需选测及报告归档"
+    },
+    {
+      "module": "eng",
+      "name": "前端185个测试归入所属测试目录",
+      "external_id": "eng-history-placement",
+      "anchor": "[atelier:eng-history-placement]",
+      "evidence": [
+        {
+          "sha": "ab15ac6f981ad25c7aeca79e78ead8c7b9e1d2b8",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/267",
+          "branch": "refactor/frontend-tests-dir",
+          "date": "2026-12-30T20:13:23Z",
+          "subject": "refactor(frontend): consolidate all 185 frontend tests into colocated __tests__/ directories with architecture gate",
+          "sample_paths": [
+            "docs/decisions/2026-12-30-dual-mode-e2e-architecture.md",
+            "docs/emmet-enhancement-plan.md",
+            "docs/monaco-runtime-maintenance.md"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>前端185个测试归入所属测试目录。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>docs/decisions/2026-12-30-dual-mode-e2e-architecture.md</code>；<code>docs/emmet-enhancement-plan.md</code>；<code>docs/monaco-runtime-maintenance.md</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-30 · refactor(frontend): consolidate all 185 frontend tests into colocated __tests__/ directories with architecture gate · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/267\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/ab15ac6f981ad25c7aeca79e78ead8c7b9e1d2b8\">ab15ac6f981a</a> · <code>refactor/frontend-tests-dir</code> · 入口：<code>docs/decisions/2026-12-30-dual-mode-e2e-architecture.md</code>, <code>docs/emmet-enhancement-plan.md</code>, <code>docs/monaco-runtime-maintenance.md</code></li></ul><p><strong>历史时间：</strong>2026-12-30 至 2026-12-30（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:eng-history-placement]</p>",
+      "plane_title": "前端185个测试归入所属测试目录"
+    },
+    {
+      "module": "eng",
+      "name": "提交钩子与快速失败",
+      "external_id": "eng-history-hooks",
+      "anchor": "[atelier:eng-history-hooks]",
+      "evidence": [
+        {
+          "sha": "3713e3ee771d5dd1ac31dd732e07d599496fad2d",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/268",
+          "branch": "chore/faster-git-hooks-fail-fast",
+          "date": "2026-12-30T20:13:27Z",
+          "subject": "chore(hooks): add check:i18n to pre-commit and enable --fail-fast in pre-push",
+          "sample_paths": [".githooks/pre-commit", ".githooks/pre-push"]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>提交钩子与快速失败。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>.githooks/pre-commit</code>；<code>.githooks/pre-push</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-30 · chore(hooks): add check:i18n to pre-commit and enable --fail-fast in pre-push · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/268\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/3713e3ee771d5dd1ac31dd732e07d599496fad2d\">3713e3ee771d</a> · <code>chore/faster-git-hooks-fail-fast</code> · 入口：<code>.githooks/pre-commit</code>, <code>.githooks/pre-push</code></li></ul><p><strong>历史时间：</strong>2026-12-30 至 2026-12-30（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:eng-history-hooks]</p>",
+      "plane_title": "提交钩子与快速失败"
+    },
+    {
+      "module": "eng",
+      "name": "文档导航、截图隔离与链接检查",
+      "external_id": "eng-history-docs",
+      "anchor": "[atelier:eng-history-docs]",
+      "evidence": [
+        {
+          "sha": "881cca3c66d5f77cba0932145a2e599ec099e14f",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/270",
+          "branch": "docs/readme-and-feature-showcase",
+          "date": "2026-12-30T21:16:48Z",
+          "subject": "docs: restructure README with Atelier Classic showcase and modular feature guides",
+          "sample_paths": [
+            "docs/assets/showcase/agent-chat-permissions.jpg",
+            "docs/assets/showcase/automation-schedules.jpg",
+            "docs/assets/showcase/code-workbench-markdown.jpg"
+          ]
+        },
+        {
+          "sha": "11b70f5150fad403955bacdc0b86722ed0635e63",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/271",
+          "branch": "chore/docs-workflow-and-screenshot-cli",
+          "date": "2026-12-31T03:43:38Z",
+          "subject": "chore(docs): add incremental screenshot CLI, check:docs validator, and docs-only pre-push fast path",
+          "sample_paths": [
+            "scripts/docs/capture-readme-screenshots.mts",
+            "scripts/docs/check-docs-links.mts",
+            "scripts/docs/screenshot-cli.mts"
+          ]
+        },
+        {
+          "sha": "957d03e94a2b541bfb1d1242620cf6f93a505b56",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/272",
+          "branch": "fix/docs-review-hardening",
+          "date": "2026-12-31T04:04:31Z",
+          "subject": "fix(docs): harden pre-push fast path, screenshot lifecycle, docs link checker, and sync README commands",
+          "sample_paths": [
+            "docs/assets/workbench-git-flow.gif",
+            "docs/assets/workbench-git.jpg",
+            "docs/assets/workbench-quick-actions.gif"
+          ]
+        },
+        {
+          "sha": "fdd3afb73288f90edc983e2e15f6f4550a0840b0",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/273",
+          "branch": "docs/readme-polish-fastloop",
+          "date": "2026-12-31T04:15:42Z",
+          "subject": "docs: add quick navigation links, module at-a-glance tables, and refreshed hero screenshot",
+          "sample_paths": ["docs/assets/showcase/hero-workbench.jpg"]
+        },
+        {
+          "sha": "d21a9b82923e6e94eaf5f037c9969b73a53b9c85",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/274",
+          "branch": "docs/sync-showcase-screenshots",
+          "date": "2026-12-31T05:28:34Z",
+          "subject": "docs: refresh code-workbench-markdown showcase screenshot for updated README",
+          "sample_paths": ["docs/assets/showcase/code-workbench-markdown.jpg"]
+        },
+        {
+          "sha": "6a696f00670c9c1a2429c6d6ae069aa7c8e6d3e9",
+          "pr": "https://github.com/CoderLambert/atelier-handoff/pull/276",
+          "branch": "fix/showcase-panel-isolation",
+          "date": "2026-12-31T06:16:43Z",
+          "subject": "docs(screenshots): isolate focused panels and enable real PTY terminal capture",
+          "sample_paths": [
+            "docs/assets/showcase/automation-schedules.jpg",
+            "docs/assets/showcase/code-workbench-markdown.jpg",
+            "docs/assets/showcase/code-workbench-problems.jpg"
+          ]
+        }
+      ],
+      "plane_description_html": "<p><strong>交付摘要：</strong>文档导航、截图隔离与链接检查。该记录用于概览已合入能力及历史范围；具体实现以关联提交和 PR 为准，不代表本轮重新执行验收。</p><p><strong>代码范围：</strong><code>docs/assets/showcase/agent-chat-permissions.jpg</code>；<code>docs/assets/showcase/automation-schedules.jpg</code>；<code>docs/assets/showcase/code-workbench-markdown.jpg</code>；<code>scripts/docs/capture-readme-screenshots.mts</code>；<code>scripts/docs/check-docs-links.mts</code>；<code>scripts/docs/screenshot-cli.mts</code>；<code>docs/assets/workbench-git-flow.gif</code>；<code>docs/assets/workbench-git.jpg</code>；<code>docs/assets/workbench-quick-actions.gif</code>；<code>docs/assets/showcase/hero-workbench.jpg</code>；<code>docs/assets/showcase/code-workbench-markdown.jpg</code>；<code>docs/assets/showcase/automation-schedules.jpg</code>；<code>docs/assets/showcase/code-workbench-markdown.jpg</code>；<code>docs/assets/showcase/code-workbench-problems.jpg</code></p><p><strong>Git / GitHub 证据：</strong></p><ul><li>2026-12-30 · docs: restructure README with Atelier Classic showcase and modular feature guides · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/270\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/881cca3c66d5f77cba0932145a2e599ec099e14f\">881cca3c66d5</a> · <code>docs/readme-and-feature-showcase</code> · 入口：<code>docs/assets/showcase/agent-chat-permissions.jpg</code>, <code>docs/assets/showcase/automation-schedules.jpg</code>, <code>docs/assets/showcase/code-workbench-markdown.jpg</code></li><li>2026-12-31 · chore(docs): add incremental screenshot CLI, check:docs validator, and docs-only pre-push fast path · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/271\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/11b70f5150fad403955bacdc0b86722ed0635e63\">11b70f5150fa</a> · <code>chore/docs-workflow-and-screenshot-cli</code> · 入口：<code>scripts/docs/capture-readme-screenshots.mts</code>, <code>scripts/docs/check-docs-links.mts</code>, <code>scripts/docs/screenshot-cli.mts</code></li><li>2026-12-31 · fix(docs): harden pre-push fast path, screenshot lifecycle, docs link checker, and sync README commands · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/272\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/957d03e94a2b541bfb1d1242620cf6f93a505b56\">957d03e94a2b</a> · <code>fix/docs-review-hardening</code> · 入口：<code>docs/assets/workbench-git-flow.gif</code>, <code>docs/assets/workbench-git.jpg</code>, <code>docs/assets/workbench-quick-actions.gif</code></li><li>2026-12-31 · docs: add quick navigation links, module at-a-glance tables, and refreshed hero screenshot · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/273\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/fdd3afb73288f90edc983e2e15f6f4550a0840b0\">fdd3afb73288</a> · <code>docs/readme-polish-fastloop</code> · 入口：<code>docs/assets/showcase/hero-workbench.jpg</code></li><li>2026-12-31 · docs: refresh code-workbench-markdown showcase screenshot for updated README · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/274\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/d21a9b82923e6e94eaf5f037c9969b73a53b9c85\">d21a9b82923e</a> · <code>docs/sync-showcase-screenshots</code> · 入口：<code>docs/assets/showcase/code-workbench-markdown.jpg</code></li><li>2026-12-31 · docs(screenshots): isolate focused panels and enable real PTY terminal capture · <a href=\"https://github.com/CoderLambert/atelier-handoff/pull/276\">PR</a> · <a href=\"https://github.com/CoderLambert/atelier-handoff/commit/6a696f00670c9c1a2429c6d6ae069aa7c8e6d3e9\">6a696f00670c</a> · <code>fix/showcase-panel-isolation</code> · 入口：<code>docs/assets/showcase/automation-schedules.jpg</code>, <code>docs/assets/showcase/code-workbench-markdown.jpg</code>, <code>docs/assets/showcase/code-workbench-problems.jpg</code></li></ul><p><strong>历史时间：</strong>2026-12-30 至 2026-12-31（取 PR 合并时间或提交时间，不是 Plane 回填时间）。</p><p><strong>后续：</strong>如需扩展或复验，创建新任务并关联本历史记录，勿重开历史 Done。</p><p>[atelier:eng-history-docs]</p>",
+      "plane_title": "文档导航、截图隔离与链接检查"
+    }
+  ],
+  "sync_note": "Previously created Plane history issues have brief descriptions; enrich them with plane_description_html and clickable GitHub evidence when Plane MCP is available. Do not duplicate by external_id."
+}

@@ -1,8 +1,9 @@
 /**
  * @file 展示工具操作内容与审批记录。
- * @implementation 消费审批复核状态，呈现操作或文件差异、子代理发起方及手动审批与自动批准来源。
- * @updated 2026-11-21T02:17:11+08:00
+ * @implementation 呈现操作或文件差异、发起方和审批来源，翻译已知引擎及协作请求并保留其他原文。
+ * @updated 2027-01-01T14:00:00+08:00
  */
+import { interopPermissionReason } from '@/i18n/interop-permission';
 import { useUiTranslation, translateError } from '@/i18n';
 import { Check, LoaderCircle, Shield, X } from 'lucide-react';
 import { Badge } from '@components/ui/badge';
@@ -19,6 +20,16 @@ import type { Permission } from '@shared/types';
 import { DiffView } from './diff-view';
 import type { SubagentSource } from './subagent-progress';
 import { usePermissionReview } from './hooks/use-permission-review';
+import { useScopedPermissionReview } from './hooks/use-scoped-permission-review';
+import {
+  transcriptPermissionBinding,
+  type TranscriptPermissionBinding,
+} from '@/use-query/sessions/transcript-receipt';
+import {
+  TranscriptReceiptContent,
+  TranscriptReceiptError,
+} from './tools/transcript-receipt-content';
+import { useEffect } from 'react';
 import {
   ErrorNotice,
   DetailField,
@@ -30,16 +41,61 @@ import {
   preClass,
 } from './shared';
 
-export default function PermissionDialog({
-  permission: live,
-  subagent,
-  onOpenChange,
-}: {
+type PermissionDialogProps = {
   permission: Permission;
   subagent?: SubagentSource;
   onOpenChange: (open: boolean) => void;
+};
+
+export default function PermissionDialog(props: PermissionDialogProps) {
+  const binding = transcriptPermissionBinding(props.permission);
+  if (!binding) return <LegacyPermissionDialog {...props} />;
+  return (
+    <ScopedPermissionDialog
+      key={`${binding.scope.generation}:${binding.epoch}:${binding.entry.revision}`}
+      {...props}
+      binding={binding}
+    />
+  );
+}
+
+function LegacyPermissionDialog(props: PermissionDialogProps) {
+  return <PermissionDialogView {...props} controller={usePermissionReview(props.permission)} />;
+}
+
+function ScopedPermissionDialog(
+  props: PermissionDialogProps & { binding: TranscriptPermissionBinding },
+) {
+  const controller = useScopedPermissionReview(props.permission, props.binding);
+  const { close, evidence } = controller;
+  const { onOpenChange } = props;
+  useEffect(() => {
+    if (close) onOpenChange(false);
+  }, [close, onOpenChange]);
+  if (close) return null;
+  return (
+    <PermissionDialogView
+      {...props}
+      controller={controller}
+      evidence={evidence}
+      binding={props.binding}
+    />
+  );
+}
+
+function PermissionDialogView({
+  subagent,
+  onOpenChange,
+  controller,
+  evidence,
+  binding,
+}: PermissionDialogProps & {
+  controller: ReturnType<typeof usePermissionReview> | ReturnType<typeof useScopedPermissionReview>;
+  evidence?: ReturnType<typeof useScopedPermissionReview>['evidence'];
+  binding?: TranscriptPermissionBinding;
 }) {
   const { t } = useUiTranslation('chat');
+  const { t: inspector } = useUiTranslation('inspector');
   const {
     review,
     permission,
@@ -52,7 +108,7 @@ export default function PermissionDialog({
     canDecide,
     reload,
     decide,
-  } = usePermissionReview(live);
+  } = controller;
   const operation = isOperationPermission(permission);
   return (
     <Dialog open onOpenChange={onOpenChange}>
@@ -106,7 +162,7 @@ export default function PermissionDialog({
               label={t('permission.reason')}
               className="sm:grid-cols-[5rem_1fr] sm:gap-x-3"
             >
-              {permission.reason || t('permission.notProvided')}
+              {interopPermissionReason(permission.reason) || t('permission.notProvided')}
             </DetailField>
             {permission.status === 'pending' ? (
               <DetailField
@@ -126,13 +182,17 @@ export default function PermissionDialog({
             ) : null}
           </dl>
           {loading ? <Loading>{t('permission.loading')}</Loading> : null}
-          {loadError ? (
+          {loadError && binding ? (
+            <TranscriptReceiptError error={loadError} onRetry={reload} />
+          ) : loadError ? (
             <ErrorNotice
               message={translateError(loadError, t('permission.loadFailed'))}
               onRetry={reload}
             />
           ) : null}
-          {decisionError ? (
+          {decisionError && binding ? (
+            <TranscriptReceiptError error={decisionError} onRetry={reload} />
+          ) : decisionError ? (
             <ErrorNotice message={translateError(decisionError, t('permission.decisionFailed'))} />
           ) : null}
           {!loading && review ? (
@@ -151,6 +211,26 @@ export default function PermissionDialog({
               <DiffView preview={review.preview} />
             )
           ) : null}
+          {!loading && binding
+            ? evidence?.map(({ kind, content }) => (
+                <TranscriptReceiptContent
+                  key={kind}
+                  binding={binding}
+                  text={content}
+                  label={
+                    kind === 'permission-before'
+                      ? inspector('diff.before')
+                      : kind === 'permission-after'
+                        ? inspector('diff.after')
+                        : kind === 'permission-diff'
+                          ? inspector('diff.rawPatch')
+                          : kind === 'permission-reason'
+                            ? t('permission.reason')
+                            : t('permission.action')
+                  }
+                />
+              ))
+            : null}
           {permission.status === 'pending' && expired ? (
             <p role="status" className="text-sm text-muted-foreground">
               {t('permission.expired')}

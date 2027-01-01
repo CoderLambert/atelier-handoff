@@ -1,7 +1,7 @@
 /**
  * @file 验证权威对话顺序模型的原生到达排序与相邻只读折叠。
- * @implementation 覆盖 orderedTranscriptRows 纯逻辑单测，浏览器交互用例已迁移至 ordered.browser.test.ts。
- * @updated 2026-12-30T23:59:00+08:00
+ * @implementation 覆盖正文顺序、相邻工具分组、虚拟行尺寸上限和跨页稳定身份。
+ * @updated 2027-01-01T13:39:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -175,4 +175,21 @@ test('only adjacent read calls are eligible to fold', () => {
     ).filter((row) => row.kind === 'tool').length,
     2,
   );
+});
+
+test('breaks a single long read batch into bounded rows without changing tool identity', () => {
+  const reads = Array.from({ length: 4000 }, (_, index) => ({
+    ...tool(`read-${index}`, index + 10),
+    name: 'Read',
+    status: 'succeeded' as const,
+  }));
+  const ordered = orderedTranscriptRows(run, messages, reads, [], 12);
+  const batches = ordered.flatMap((row) => (row.kind === 'tool' ? [row.tools] : []));
+  assert.equal(batches.flat().length, reads.length);
+  assert.ok(batches.every((batch) => batch.length >= 1 && batch.length <= 12));
+  assert.deepEqual(batches.flat(), reads);
+  const laterPage = orderedTranscriptRows(run, [], reads.slice(117), [], 12);
+  const firstLoaded = laterPage[0];
+  assert.ok(firstLoaded);
+  assert.ok(ordered.some((row) => row.key === firstLoaded.key));
 });

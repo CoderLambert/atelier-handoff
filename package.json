@@ -80,6 +80,7 @@
     "docs:screenshots": "tsx scripts/docs/capture-readme-screenshots.mts"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "2.16.1",
     "@ai-sdk/deepseek": "^3.0.93",
     "@ai-sdk/google": "^4.0.129",
     "@ai-sdk/openai": "^4.0.126",
@@ -87,6 +88,8 @@
     "@anthropic-ai/claude-agent-sdk": "0.3.358",
     "@ast-grep/cli": "0.51.4",
     "@atelier/markdown": "0.1.0",
+    "@babel/parser": "7.29.14",
+    "@babel/types": "7.29.14",
     "@emmetio/html-matcher": "^1.3.0",
     "@json-render/core": "^0.24.0",
     "@json-render/react": "^0.24.0",
@@ -104,6 +107,7 @@
     "@reduxjs/toolkit": "2.14.0",
     "@tanstack/react-query": "5.108.4",
     "@tanstack/react-router": "1.170.46",
+    "@tanstack/react-virtual": "3.15.7",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/addon-serialize": "0.14.0",
     "@xterm/addon-unicode11": "0.9.0",
@@ -123,6 +127,7 @@
     "emmet": "^2.4.11",
     "grammy": "^1.48.0",
     "i18next": "27.2.8",
+    "image-size": "2.4.0",
     "jszip": "^3.10.2",
     "lexical": "0.53.0",
     "lucide-react": "1.75.0",
@@ -133,6 +138,7 @@
     "motion": "14.14.0",
     "node-pty": "1.1.0",
     "p-catch-if": "^3.0.0",
+    "parse5": "8.1.1",
     "pdfjs-dist": "4.10.38",
     "playwright-core": "1.66.0-alpha-2026-11-18",
     "react": "19.3.1",
@@ -142,6 +148,7 @@
     "react-resizable-panels": "4.24.2",
     "rtf.js": "^3.0.9",
     "shiki": "^4.6.0",
+    "smol-toml": "1.9.1",
     "tailwind-merge": "3.7.1",
     "tar-stream": "3.3.0",
     "vscode-jsonrpc": "^10.0.2",
@@ -153,8 +160,6 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@babel/parser": "7.29.14",
-    "@babel/types": "7.29.14",
     "@playwright/test": "1.66.0-alpha-2026-11-18",
     "@storybook/react-vite": "^11.0.4",
     "@swc/core": "^1.16.22",

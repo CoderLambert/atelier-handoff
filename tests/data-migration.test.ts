@@ -1,8 +1,9 @@
 /**
  * @file 验证停机迁入、保留旧数据与运行时写者保护。
  * @implementation 用隔离 SQLite 和真实文件记录重建工作区并核对回退副本。
- * @updated 2026-11-27T20:15:00+08:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
+import { removeTranscriptSchema } from './fixtures/legacy-workbench-database.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import {
@@ -614,6 +615,7 @@ await test('migration rejects links anywhere in journal evidence and preserves e
 });
 
 async function downgradeFixture(db: DatabaseSync, version: number) {
+  removeTranscriptSchema(db);
   if (version < 20) db.exec('DROP TABLE telegram_updates');
   if (version < 22) db.exec('DROP TABLE live_plan_reviews');
   if (version < 19) db.exec('DROP TABLE side_chats');

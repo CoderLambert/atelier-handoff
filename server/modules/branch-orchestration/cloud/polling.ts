@@ -1,7 +1,7 @@
 /**
  * @file 分支编排云端会话巡检采样协调器。
  * @implementation 负责 pollCloudTasks 的单任务超时与错误隔离、三信号稳态检测、缩略图刷新、远端 Git 提交推进检测与时间线记录。
- * @updated 2026-12-26T00:44:00-08:00
+ * @updated 2027-01-01T22:00:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import type {
@@ -15,6 +15,7 @@ import {
   cloudSessionProviders,
   type CloudSessionBrowserDriver,
 } from '#server/modules/cloud-sessions/index.js';
+import { clearBranchGeminiSubmission, recheckBranchGeminiSubmission } from './gemini-pending.js';
 import { classifyBrowserPollError } from './watcher-snapshot.js';
 import type { createCloudSessionWatcher } from './watcher.js';
 import { inspectRemoteBranchGitState } from '../verification/preview-runner.js';
@@ -52,6 +53,7 @@ export function createCloudPollingOps(deps: CloudPollingOpsDeps) {
     const targets = allTasks.filter((task) => {
       if (task.executor !== 'cloud-web' || !task.cloudBinding?.tabId) return false;
       if (requestedIds !== null) return requestedIds.has(task.id);
+      if (task.cloudBinding.submissionUnconfirmed) return !internal;
       const isActivePollable =
         task.status === 'running' ||
         task.status === 'needs_approval' ||
@@ -98,6 +100,40 @@ export function createCloudPollingOps(deps: CloudPollingOpsDeps) {
           writeOrigins: [...provider.writeOrigins],
           navigationOrigins: [...provider.navigationOrigins],
         });
+
+        if (binding.submissionUnconfirmed) {
+          if (!internal) {
+            const confirmed = await recheckBranchGeminiSubmission({
+              taskId: task.id,
+              tabId: binding.tabId,
+              sessionUrl: binding.sessionUrl,
+              driver,
+              signal: pollSignal ?? AbortSignal.timeout(30_000),
+            });
+            const current = deps.repo.getTask(wave.id, task.id);
+            if (
+              confirmed &&
+              current?.cloudBinding?.submissionUnconfirmed &&
+              current.cloudBinding.tabId === binding.tabId &&
+              current.cloudBinding.turnCount === binding.turnCount
+            ) {
+              deps.watcher.clearTask(task.id);
+              deps.repo.upsertTask({
+                ...current,
+                status: 'running',
+                cloudBinding: {
+                  ...current.cloudBinding,
+                  ...confirmed,
+                  submissionUnconfirmed: undefined,
+                  turnCount: binding.turnCount + 1,
+                },
+                updatedAt: deps.now(),
+              });
+              clearBranchGeminiSubmission(task.id);
+            }
+          }
+          continue;
+        }
 
         const outcome = await deps.watcher.pollTask({
           task,
@@ -151,6 +187,15 @@ export function createCloudPollingOps(deps: CloudPollingOpsDeps) {
             lastFetchedAt: timestamp,
           };
         }
+
+        const current = deps.repo.getTask(wave.id, task.id);
+        if (
+          !current ||
+          current.cloudBinding?.submissionUnconfirmed ||
+          current.cloudBinding?.tabId !== binding.tabId ||
+          current.cloudBinding?.turnCount !== binding.turnCount
+        )
+          continue;
 
         const prevCommit = task.gitState?.latestCommit;
         const nextCommit = nextGitState?.latestCommit;

@@ -1,7 +1,7 @@
 /**
  * @file 提供宿主 LSP 诊断/语义导航/补全/签名提示/相对路径目录列举与受控工作区文件保存的 HTTP REST 路由。
  * @implementation 统一校验项目归属与请求 Schema，暴露 type-definition、implementation 与 document-highlight 等导航高亮端点，支持断连 AbortSignal 取消在途 LSP 请求，并在受控保存成功后自动向 LSP 广播 didSave 通知。
- * @updated 2026-12-26T08:02:00-06:00
+ * @updated 2027-01-01T16:56:40+08:00
  */
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -66,9 +66,19 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
       return false;
     }
 
-    if (parts.length === 5 && parts[3] === 'files' && parts[4] === 'content' && method === 'PUT') {
+    if (
+      parts.length === 5 &&
+      parts[3] === 'files' &&
+      (parts[4] === 'content' || parts[4] === 'binary-content') &&
+      method === 'PUT'
+    ) {
       const projectRoot = requireProjectRoot(projectId, '服务正在关闭，暂不允许保存文件。');
-      const input = saveProjectFileRequestSchema.parse(await body(req, MAX_CONTENT_BODY_BYTES));
+      const binary = parts[4] === 'binary-content';
+      const input = saveProjectFileRequestSchema.parse(
+        await body(req, binary ? 23 * 1024 * 1024 : MAX_CONTENT_BODY_BYTES),
+      );
+      if (binary !== (input.encoding === 'base64'))
+        throw new AppError('INVALID_INPUT', 'Invalid file encoding.', 400);
       if (input.path.startsWith('@external/')) {
         throw new AppError('PATH_DENIED', '外部只读依赖文件禁止保存。', 403);
       }
@@ -76,10 +86,13 @@ export function createLspRoutes(deps: LspRoutesDependencies): RouteHandler {
         projectRoot,
         relativePath: input.path,
         content: input.content,
+        encoding: input.encoding,
+        expectedVersion: input.encoding ? input.expectedVersion : undefined,
         expectedMtimeMs: input.expectedMtimeMs,
       });
       // Non-blocking: disk save must never stall on cold LSP startup (e.g. rust-analyzer / jdtls).
-      void lsp.notifySaved(projectId, saved.path, input.content).catch(() => undefined);
+      if (!binary)
+        void lsp.notifySaved(projectId, saved.path, input.content).catch(() => undefined);
       return json(res, saved);
     }
 

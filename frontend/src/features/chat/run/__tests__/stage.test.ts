@@ -1,7 +1,7 @@
 /**
  * @file 验证有序和旧版对话共用的运行阶段。
- * @implementation 用合成运行、事件、工具和子任务核对优先级、等待时效及中英文工具名称。
- * @updated 2026-11-27T16:57:00+08:00
+ * @implementation 核对进度优先级、Codex 协作标记校验、等待时效及中英文工具名称。
+ * @updated 2027-01-01T20:36:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -81,4 +81,37 @@ test('subtasks, retries, background Bash and recent replies share a single prior
   assert.equal(stage({ tools: [bash], events: [delta] }).key, 'progress.backgroundBash');
   assert.equal(stage({ events: [delta] }).key, 'progress.receiving');
   assert.equal(stage({ events: [delta], now: now + 2000 }).key, 'progress.waitingModel');
+});
+
+test('Codex collaboration leaves active subtasks visible and progress supersedes stale retry events', () => {
+  const worker = {
+    id: 'child',
+    runId: run.id,
+    sessionId: run.sessionId,
+    status: 'running' as const,
+  };
+  const coordination = tool('collabAgentToolCall', {
+    inputSummary: JSON.stringify({ native: 'codex', summary: 'wait' }),
+  });
+  assert.equal(
+    stage({ tools: [coordination], subagents: [worker] }).key,
+    'progress.runningSubtasks',
+  );
+  assert.equal(
+    stage({ tools: [{ ...coordination, inputSummary: '{}' }], subagents: [worker] }).key,
+    'progress.callingTool',
+  );
+  assert.equal(
+    stage({
+      tools: [
+        tool('subAgentActivity', {
+          inputSummary: JSON.stringify({ native: 'codex', summary: 'started' }),
+        }),
+      ],
+      subagents: [worker],
+    }).key,
+    'progress.runningSubtasks',
+  );
+  const progress = event('subagent.progress');
+  assert.equal(stage({ events: [event('sdk.api_retry'), progress] }).activity, progress);
 });

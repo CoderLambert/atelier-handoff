@@ -1,7 +1,7 @@
 /**
  * @file 编排外部插件的两阶段预览安装、Tier 2 受信宿主高危确认与提权门禁、版本升级与数据可选清理卸载。
  * @implementation 落盘至 $ATELIER_DATA_DIR/plugins/<id>/<versionKey>/（目录 0o700、文件 0o600），持久化 64-hex packageDigest 与信任审批元数据，更新 installed_plugins 表并广播 plugins.catalog.updated SSE。
- * @updated 2026-12-25T10:02:00-08:00
+ * @updated 2027-01-01T16:51:18+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
@@ -12,7 +12,6 @@ import type {
   ExternalPluginCheckUpdateResponse,
   ExternalPluginInstallRequest,
   ExternalPluginInstallResponse,
-  ExternalPluginPermission,
   ExternalPluginPreviewResponse,
   ExternalPluginScanLocalResponse,
   ExternalPluginSource,
@@ -25,14 +24,25 @@ import type {
   PluginLifecycleService,
   PluginsRepositoryPort,
 } from '../types.js';
-import { downloadGithubPluginFiles, previewGithubPlugin } from './github-installer.js';
+import { diffAddedPermissions } from './permission-diff.js';
+import { githubPluginVersionKey } from '#shared/plugins/external-manifest.js';
+import {
+  githubUrlFromSource,
+  checkOrcaIdentity,
+  previewRemotePackage,
+  confirmedRemotePackage,
+} from './remote-package.js';
+import type { GithubRead } from '../orca/github-read.js';
 import {
   isLocalPluginSource,
   loadLocalPluginPackage,
   scanLocalPluginDirectory,
   type LocalPluginAuthorization,
 } from './local-loader.js';
-import { writePluginPackageAtomically } from './package-validator.js';
+import {
+  writePluginPackageAtomically,
+  type ExternalPackageFileContent,
+} from './package-validator.js';
 import { resolvePluginDataRoot } from './plugin-data-paths.js';
 
 export interface ExternalPluginInstallerService {
@@ -58,25 +68,10 @@ export interface CreateExternalPluginInstallerOptions {
   transaction<T>(work: () => T): T;
   emitEvent(runId: string, sessionId: string, type: string, payload: Record<string, unknown>): void;
   fetchImpl?: typeof fetch;
+  orcaRead?: GithubRead;
   localAuth?: LocalPluginAuthorization;
   terminatePluginWorkers?(pluginId: string): Promise<void> | void;
   onPluginUninstalled?(pluginId: string): Promise<void> | void;
-}
-
-function diffAddedPermissions(
-  requested: readonly ExternalPluginPermission[],
-  existing?: InstalledExternalPluginRecord,
-): ExternalPluginPermission[] {
-  if (!existing) return [...requested];
-  const granted = new Set(existing.grantedPermissions);
-  return requested.filter((perm) => !granted.has(perm));
-}
-
-function githubUrlFromSource(source: Extract<ExternalPluginSource, { kind: 'github' }>): string {
-  const base = `https://github.com/${source.owner}/${source.repo}`;
-  if (source.ref === 'HEAD' && !source.subdir) return base;
-  const suffix = source.subdir ? `${source.ref}/${source.subdir}` : source.ref;
-  return `${base}/tree/${suffix}`;
 }
 
 export function createExternalPluginInstallerService(
@@ -124,6 +119,7 @@ export function createExternalPluginInstallerService(
     packageDigest: string;
   }): ExternalPluginPreviewResponse {
     const existing = repo.getInstalledRecord(input.manifest.id);
+    checkOrcaIdentity(input.manifest.id, input.source, existing?.source, input.manifest);
     const addedPermissions = diffAddedPermissions(input.manifest.permissions, existing);
     const trustLevel = input.manifest.trustLevel;
     const trustEscalation = existing?.trustLevel === 'sandboxed' && trustLevel === 'trusted-host';
@@ -166,7 +162,13 @@ export function createExternalPluginInstallerService(
       const loaded = await loadLocalPluginPackage(source, localAuth);
       return buildPreviewResponse(loaded);
     }
-    const loaded = await previewGithubPlugin(source, fetchImpl, { signal });
+    const loaded = await previewRemotePackage(
+      source,
+      fetchImpl,
+      signal,
+      undefined,
+      options.orcaRead,
+    );
     return buildPreviewResponse(loaded);
   }
 
@@ -178,7 +180,7 @@ export function createExternalPluginInstallerService(
     let manifest: ExternalPluginPreviewResponse['manifest'];
     let source: ExternalPluginSource;
     let packageDigest: string;
-    let fileContents: Awaited<ReturnType<typeof downloadGithubPluginFiles>>;
+    let fileContents: ExternalPackageFileContent[];
     let versionDirName: string;
 
     if (isLocal) {
@@ -192,32 +194,12 @@ export function createExternalPluginInstallerService(
       fileContents = loaded.contents;
       versionDirName = `local-${packageDigest.slice(0, 16)}`;
     } else {
-      if (!request.expectedCommitSha) {
-        throw new AppError(
-          'PLUGIN_COMMIT_SHA_REQUIRED',
-          '安装 GitHub 插件必须提供预览阶段锁定的 40 位 Commit SHA。',
-          400,
-        );
-      }
-      const loaded = await previewGithubPlugin(request.source, fetchImpl, {
-        pinnedCommitSha: request.expectedCommitSha,
-        signal,
-      });
-      if (
-        loaded.source.commitSha !== request.expectedCommitSha ||
-        loaded.packageDigest !== request.expectedDigest
-      ) {
-        throw new AppError(
-          'PLUGIN_SOURCE_CHANGED',
-          '远端插件提交或文件摘要已变化，请重新预览。',
-          409,
-        );
-      }
+      const loaded = await confirmedRemotePackage(request, fetchImpl, signal, options.orcaRead);
       manifest = loaded.manifest;
       source = loaded.source;
       packageDigest = loaded.packageDigest;
-      fileContents = await downloadGithubPluginFiles(loaded, fetchImpl, signal);
-      versionDirName = loaded.source.commitSha;
+      fileContents = await loaded.download();
+      versionDirName = githubPluginVersionKey(loaded.source, packageDigest);
     }
 
     // Verify user granted every permission requested by the manifest (forces re-confirm on upgrades).
@@ -234,6 +216,7 @@ export function createExternalPluginInstallerService(
     }
 
     const existing = repo.getInstalledRecord(manifest.id);
+    checkOrcaIdentity(manifest.id, source, existing?.source, manifest);
     const trustLevel = manifest.trustLevel;
     const addedPermissions = diffAddedPermissions(manifest.permissions, existing);
     const trustEscalation = existing?.trustLevel === 'sandboxed' && trustLevel === 'trusted-host';
@@ -350,6 +333,16 @@ export function createExternalPluginInstallerService(
         : `local:${existing.source.path}`;
 
     const latestPreview = await preview(sourceUrl, signal);
+    if (
+      existing.source.kind === 'github' &&
+      existing.source.orca &&
+      latestPreview.manifest.id !== pluginId
+    )
+      throw new AppError(
+        'PLUGIN_SOURCE_CHANGED',
+        'Orca plugin identity changed; preview the new package separately',
+        409,
+      );
     const needsTrustApprovalRepair =
       existing.trustLevel === 'trusted-host' &&
       (!existing.trustedApprovedDigest ||
@@ -357,7 +350,8 @@ export function createExternalPluginInstallerService(
     const hasUpdate =
       needsTrustApprovalRepair ||
       (existing.source.kind === 'github' && latestPreview.source.kind === 'github'
-        ? existing.source.commitSha !== latestPreview.source.commitSha
+        ? existing.source.commitSha !== latestPreview.source.commitSha ||
+          (existing.source.orca === true && existing.packageDigest !== latestPreview.packageDigest)
         : existing.manifest.version !== latestPreview.manifest.version ||
           existing.packageDigest !== latestPreview.packageDigest ||
           existing.installDir !==

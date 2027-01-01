@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 差异详情面板、工作台工具栏（Blame / 文件历史 / Monaco Diff）及通用查询反馈组件。
- * @implementation 渲染当前选中文件的单层/双层差异对比、分栏切换、内联文件历史与按需挂载的 Monaco Diff 扩展（Hunk 操作、冲突 CodeLens、Blame 边栏、Ask AI）。
- * @updated 2026-12-29T21:50:00-06:00
+ * @implementation 根据文件类型选择图片预览或文本差异，保留变动层选择和文件历史，按需挂载 Monaco 与 Blame。
+ * @updated 2026-12-31T22:35:00+08:00
  */
 import { useState } from 'react';
 import { Badge } from '@components/ui/badge';
@@ -14,6 +14,8 @@ import { GitDiffLayoutButton, GitPatch } from '../diff';
 import type { GitOpenFile } from '../open-file';
 import { GitFileActions } from './actions';
 import { FileWorkbenchBar, MonacoFileDiff } from './file-workbench-bar';
+import { gitImageType } from '@shared/git/git-image';
+import { GitImageDiff } from './image-diff';
 import { GitFileLabel } from './label';
 
 export function GitQueryFeedback({ error, retry }: { error?: unknown; retry: () => void }) {
@@ -115,10 +117,12 @@ export function GitFileDetailPane({
   );
 
   const isFileSelected = Boolean(current && activeFile && !current.path.endsWith('/'));
+  const image = Boolean(isFileSelected && current && gitImageType(current.path));
   const isConflicted = current?.layer === 'conflict' || activeFile?.kind === 'conflict';
   const fileKey = current ? `${current.layer}:${current.path}` : '';
   const showMonacoDiff =
     isFileSelected &&
+    !image &&
     (monacoOverride?.key === fileKey ? monacoOverride.enabled : Boolean(isConflicted));
 
   const blameQuery = useGitFileBlame(
@@ -126,7 +130,7 @@ export function GitFileDetailPane({
     treeId,
     current?.path ?? '',
     undefined,
-    Boolean(isFileSelected && showBlame),
+    Boolean(isFileSelected && !image && showBlame),
   );
 
   const handleToggleBlame = () => {
@@ -178,9 +182,10 @@ export function GitFileDetailPane({
               </Badge>
             )}
             <div className="git-file-actions ms-auto">
-              <GitDiffLayoutButton split={split} onToggle={onToggleSplit} />
+              {!image && <GitDiffLayoutButton split={split} onToggle={onToggleSplit} />}
               {activeFile && !current.path.endsWith('/') && (
                 <GitFileActions
+                  image={image}
                   key={current.path + ':' + fullSource}
                   projectId={projectId}
                   worktreeId={treeId}
@@ -191,7 +196,7 @@ export function GitFileDetailPane({
                     path: current.path,
                   }}
                   revealPath={
-                    activeFile.worktree === 'D' || activeFile.index === 'D'
+                    activeFile.worktree === 'D' || (activeFile.index === 'D' && !image)
                       ? undefined
                       : current.path
                   }
@@ -204,6 +209,7 @@ export function GitFileDetailPane({
 
           {isFileSelected && (
             <FileWorkbenchBar
+              image={image}
               projectId={projectId}
               worktreeId={treeId}
               filePath={current.path}
@@ -220,7 +226,16 @@ export function GitFileDetailPane({
             />
           )}
 
-          {showMonacoDiff ? (
+          {image && activeFile ? (
+            <GitImageDiff
+              key={projectId + ':' + treeId + ':' + current.path}
+              projectId={projectId}
+              treeId={treeId}
+              file={activeFile}
+              layer={current.layer}
+              comparing={comparing}
+            />
+          ) : showMonacoDiff ? (
             <MonacoFileDiff
               key={`monaco:${fileKey}`}
               projectId={projectId}

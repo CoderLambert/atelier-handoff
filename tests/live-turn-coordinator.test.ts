@@ -1,7 +1,7 @@
 /**
  * @file 验证实时插话、SDK 确认与输入排空的状态转换。
- * @implementation 用内存输入流、前台任务替身和手动时钟复现派发冲突、迟到回执、后台交接与空闲结算。
- * @updated 2026-11-27T17:49:36+08:00
+ * @implementation 用内存输入流、前台任务替身和手动时钟验证输入消费时点并复现派发冲突、迟到回执、后台交接与空闲结算。
+ * @updated 2027-01-01T01:03:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -577,4 +577,20 @@ test('closing disables live input, rejects late receipts after abort, and releas
   const reader = turn.input[Symbol.asyncIterator]();
   assert.equal((await reader.next()).value?.uuid, nextId);
   assert.equal((await reader.next()).done, true);
+});
+
+test('initial SDK input is acknowledged once on consumption, never on enqueue', async () => {
+  const queue = new InputQueue();
+  let consumed = 0;
+  queue.push('hello', [], initialId, undefined, undefined, () => {
+    consumed += 1;
+  });
+  queue.push('second', [], nextId);
+  queue.end();
+  assert.equal(consumed, 0);
+  const reader = queue[Symbol.asyncIterator]();
+  await reader.next();
+  assert.equal(consumed, 1);
+  await reader.next();
+  assert.equal(consumed, 1);
 });

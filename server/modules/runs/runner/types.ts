@@ -1,8 +1,10 @@
 /**
  * @file 定义智能体运行器契约与内部活跃运行句柄。
- * @implementation 从原 server/infra/agent/agent.ts 拆分至 runs/runner 领域子目录，供运行调度与适配器消费。
- * @updated 2026-12-29T00:52:00-08:00
+ * @implementation 单轮上下文注入独立的会话工厂，偏好与经验端口由 Claude 路径消费。
+ * @updated 2027-01-01T02:45:00+08:00
  */
+import type { EngineFactories } from '../engines/router/types.js';
+import type { ExperienceService, MemoryLearning } from '#server/modules/memory/index.js';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '#shared/run/bash-execution.js';
 import type { ResolvedModelPricing, Run } from '#shared/types.js';
@@ -35,6 +37,8 @@ export interface LiveRun {
 }
 
 export interface Runner extends RunnerMcpServices {
+  experience?: Pick<ExperienceService, 'recall'>;
+  learning?: Pick<MemoryLearning, 'observe'>;
   start(
     run: Run,
     input: string,
@@ -59,6 +63,9 @@ export interface Runner extends RunnerMcpServices {
 }
 
 export interface AgentRunContext extends RunnerMcpServices {
+  engineFactories?: EngineFactories;
+  experience?: Runner['experience'];
+  learning?: Runner['learning'];
   store: Store;
   permissions: PermissionService;
   files: FileRecords;

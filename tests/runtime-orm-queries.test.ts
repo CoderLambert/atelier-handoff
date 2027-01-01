@@ -1,7 +1,7 @@
 /**
- * @file 验证 v11 热路径索引、队列仓储和统一中断恢复。
+ * @file 验证 v11 与 v38 热路径索引、队列仓储和统一中断恢复。
  * @implementation 使用隔离 SQLite 核对 v10 升级与回滚、查询计划不全表扫描、恢复在故障时整体回滚且幂等，并对照原有队列语义。
- * @updated 2026-11-27T20:20:00+08:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -22,7 +22,7 @@ import {
   type Session,
   type ToolCall,
 } from '../shared/types.js';
-import { dropChannelSchema, dropV11Schema } from './fixtures/downgrade-v11.js';
+import { openLegacyWorkbenchDatabase } from './fixtures/legacy-workbench-database.js';
 
 const at = '2026-11-27T12:00:00.000Z';
 const config = {
@@ -151,7 +151,7 @@ function rows(db: Store['db'] | DatabaseSync, query: string) {
   return (db.prepare(query).all() as Record<string, unknown>[]).map((row) => ({ ...row }));
 }
 
-function seedRuntime(store: Store, directory: string) {
+function seedRuntime(store: Pick<Store, 'put' | 'startSubagent'>, directory: string) {
   const owner = project(directory);
   store.put('projects', owner);
   const first = session(owner.id, 'first');
@@ -195,18 +195,19 @@ test('v11 upgrades a v10 database in place, keeps rowids and rolls a failed migr
     const data = join(directory, 'data');
     let expected: ReturnType<typeof rows>[] = [];
     const tables = ['runs', 'tools', 'permissions', 'artifacts'];
-    const store = new Store(data);
+    const oldRuntime = openLegacyWorkbenchDatabase(data, 10);
     try {
-      seedRuntime(store, directory);
-      assert.equal(
-        store.db.prepare('PRAGMA user_version').get()?.user_version,
-        LATEST_SCHEMA_VERSION,
+      seedRuntime(
+        {
+          put: oldRuntime.repos.documents.put,
+          startSubagent: oldRuntime.repos.subagents.start,
+        },
+        directory,
       );
-      expected = tables.map((table) => rows(store.db, `SELECT rowid,id,data FROM ${table}`));
-      store.db.exec(dropV11Schema + dropChannelSchema);
-      store.db.exec('DROP TABLE telegram_updates; DROP TABLE side_chats; PRAGMA user_version=10;');
+      assert.equal(oldRuntime.readUserVersion(), 10);
+      expected = tables.map((table) => rows(oldRuntime.db, `SELECT rowid,id,data FROM ${table}`));
     } finally {
-      store.close();
+      oldRuntime.db.close();
     }
     const old = new DatabaseSync(join(data, 'atelier.sqlite'));
     try {
@@ -244,7 +245,7 @@ test('v11 upgrades a v10 database in place, keeps rowids and rolls a failed migr
     }
   }));
 
-test('hot-path queries search v11 indexes and never scan a record table', async () =>
+test('hot-path queries search v11 and v38 indexes and never scan a record table', async () =>
   temporary((directory) => {
     const store = new Store(join(directory, 'data'));
     try {
@@ -262,14 +263,19 @@ test('hot-path queries search v11 indexes and never scan a record table', async 
           /runs USING INDEX runs_snapshot_session/u,
         ],
         [
+          'SELECT id,data FROM tools WHERE run_id=? AND status=? ORDER BY rowid',
+          ['r', 'running'],
+          /tools USING INDEX tools_run_status \(run_id=\? AND status=\?\)/u,
+        ],
+        [
           'SELECT id,data FROM tools WHERE run_id=? AND status IN (?,?) ORDER BY rowid',
           ['r', 'running', 'awaiting_permission'],
-          /tools USING INDEX tools_run_status/u,
+          /tools USING INDEX tools_run_order \(run_id=\?\)/u,
         ],
         [
           'SELECT id,data FROM tools WHERE run_id=? ORDER BY rowid',
           ['r'],
-          /tools USING INDEX tools_run_status/u,
+          /tools USING INDEX tools_run_order \(run_id=\?\)/u,
         ],
         [
           'SELECT id,data FROM tools WHERE status IN (?,?) ORDER BY rowid',

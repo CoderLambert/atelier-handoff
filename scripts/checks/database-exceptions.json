@@ -16,5 +16,23 @@
     "key": "sql:387fd27c84bea8f2",
     "decision": "docs/decisions/2026-11-20-desktop-data-migration.md",
     "test": "tests/data-migration.test.ts"
+  },
+  {
+    "file": "server/db/repositories/memory-history.ts",
+    "key": "sql-template:d76005829f877e8d",
+    "decision": "docs/decisions/2027-01-01-atelier-memory.md",
+    "test": "tests/memory-history-storage.test.ts"
+  },
+  {
+    "file": "server/db/repositories/memory-history.ts",
+    "key": "sql-template:ae2ce7e9da8e7a55",
+    "decision": "docs/decisions/2027-01-01-atelier-memory.md",
+    "test": "tests/memory-history-storage.test.ts"
+  },
+  {
+    "file": "server/db/repositories/memory-history.ts",
+    "key": "sql-template:96d5ddf3f6bf16f3",
+    "decision": "docs/decisions/2027-01-01-atelier-memory.md",
+    "test": "tests/memory-history-storage.test.ts"
   }
 ]

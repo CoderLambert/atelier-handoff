@@ -1,11 +1,12 @@
 /**
- * @file 实现受控本地开发目录外部插件加载器（local:<absPath>）。
- * @implementation 仅在 ATELIER_ENABLE_LOCAL_PLUGINS=1 或运行时显式授权路径集合命中时放行加载与扫描；遍历目录拒绝符号链接、越界路径与超限文件并计算包摘要。
- * @updated 2026-12-27T12:03:00-08:00
+ * @file 实现受控本地开发目录和预设 Orca 包加载器。
+ * @implementation 仅在 ATELIER_ENABLE_LOCAL_PLUGINS=1 、运行时授权路径或固定 Orca 包命中时放行加载与扫描；遍历目录拒绝符号链接、越界路径与超限文件并计算包摘要。
+ * @updated 2027-01-01T02:12:18+08:00
  */
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { AppError } from '#shared/errors.js';
+import { orcaLocalSource, orcaPackages } from '#shared/plugins/orca-catalog.js';
+import { AppError, isErrnoException } from '#shared/errors.js';
 import { isPathInside } from '#server/infra/platform/path.js';
 import {
   externalPluginManifestSchema,
@@ -52,7 +53,11 @@ export async function loadLocalPluginPackage(
   if (!isLocalPluginSource(rawSource)) {
     throw new AppError('PLUGIN_SOURCE_INVALID', '本地插件来源必须以 local: 开头。', 400);
   }
-  const rawPath = rawSource.slice('local:'.length).trim();
+  const orca = orcaPackages.find((item) => rawSource === orcaLocalSource(item.directory));
+  const configuredRoot = process.env.ATELIER_ORCA_PLUGINS_DIR?.trim();
+  const orcaRoot =
+    configuredRoot || resolve(import.meta.dirname, '../../../../.local/orca-plugins');
+  const rawPath = orca ? join(orcaRoot, orca.directory) : rawSource.slice('local:'.length).trim();
   if (!rawPath || !isAbsolute(rawPath)) {
     throw new AppError('PLUGIN_SOURCE_INVALID', '本地插件路径必须为绝对路径。', 400);
   }
@@ -63,24 +68,39 @@ export async function loadLocalPluginPackage(
 
   let realRoot: string;
   try {
+    if (orca && (await realpath(orcaRoot)) !== resolve(orcaRoot)) {
+      throw new AppError('PLUGIN_PACKAGE_UNSAFE_PATH', 'Orca 包目录不能经过符号链接。', 403);
+    }
     const stat = await lstat(rawPath);
     if (!stat.isDirectory()) {
-      if (!envEnabled) {
+      if (!envEnabled && !orca) {
         throw new AppError('LOCAL_PLUGINS_DISABLED', LOCAL_PLUGINS_DISABLED_MESSAGE, 403);
       }
       throw new AppError('LOCAL_PLUGIN_NOT_FOUND', '指定的本地插件路径不是有效目录。', 404);
     }
     realRoot = await realpath(resolve(rawPath));
+    if (orca && realRoot !== resolve(rawPath)) {
+      throw new AppError('PLUGIN_PACKAGE_UNSAFE_PATH', 'Orca 包目录不能经过符号链接。', 403);
+    }
   } catch (error) {
     if (error instanceof AppError) throw error;
-    if (!envEnabled) {
+    if (!envEnabled && !orca) {
       throw new AppError('LOCAL_PLUGINS_DISABLED', LOCAL_PLUGINS_DISABLED_MESSAGE, 403);
+    }
+    if (orca) {
+      if (!isErrnoException(error) || (error.code !== 'ENOENT' && error.code !== 'ENOTDIR'))
+        throw error;
+      throw new AppError(
+        'ORCA_PACKAGE_NOT_FOUND',
+        '未找到本机 Orca 包，请在 Atelier 仓库执行 node --import tsx scripts/orca/build.mts。',
+        404,
+      );
     }
     throw new AppError('LOCAL_PLUGIN_NOT_FOUND', '找不到指定的本地插件目录。', 404);
   }
 
   const explicitlyAuthorized = auth.isPathAuthorized?.(realRoot) ?? false;
-  if (!envEnabled && !explicitlyAuthorized) {
+  if (!envEnabled && !explicitlyAuthorized && !orca) {
     throw new AppError('LOCAL_PLUGINS_DISABLED', LOCAL_PLUGINS_DISABLED_MESSAGE, 403);
   }
 
@@ -184,6 +204,9 @@ export async function loadLocalPluginPackage(
     manifestText,
     new Set(files.map((item) => item.path)),
   );
+  if (orca && (manifest.id !== orca.id || manifest.trustLevel !== 'trusted-host')) {
+    throw new AppError('PLUGIN_MANIFEST_INVALID', 'Orca 包的 ID 或信任类型与目录不匹配。', 422);
+  }
   validatePluginSnippetPackFiles(manifest, contents);
   const packageDigest = computePackageDigest(files);
 

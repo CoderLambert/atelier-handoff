@@ -1,11 +1,13 @@
 /**
- * @file 管理任意受控文本编辑器的增强和单次撤销。
- * @implementation 绑定编辑目标、原文和请求标识，使用同步比较写入防止迟到结果覆盖草稿。
- * @updated 2026-11-28T18:00:00+08:00
+ * @file 管理任意受控或外部订阅文本编辑器的增强和单次撤销。
+ * @implementation 绑定编辑目标、原文和请求标识，通过 useSyncExternalStore 订阅外部草稿的窄化状态以兼容 React Compiler 并避免逐字重渲染，使用同步比较写入防止迟到结果覆盖草稿。
+ * @updated 2027-01-01T17:28:00+08:00
  */
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { textEnhancementRequest, type TextEnhancementRequest } from '@shared/text-enhancement';
 import { useEnhanceText } from '@/use-query/text-enhancement/use-enhance-text';
+
+const noopSubscribe = () => () => {};
 
 type TextEnhancementOptions = {
   target: string;
@@ -13,7 +15,10 @@ type TextEnhancementOptions = {
   disabled?: boolean;
   // Compare against the editor's latest value and write synchronously if it still matches.
   onReplace: (expected: string, replacement: string) => boolean;
-} & ({ text: string; getText?: never } | { text?: never; getText: () => string });
+} & (
+  | { text: string; getText?: never; subscribeText?: never }
+  | { text?: never; getText: () => string; subscribeText?: (notify: () => void) => () => void }
+);
 
 interface AppliedEnhancement {
   target: string;
@@ -27,6 +32,7 @@ export function useTextEnhancement({
   kind,
   text,
   getText,
+  subscribeText,
   disabled = false,
   onReplace,
 }: TextEnhancementOptions) {
@@ -54,13 +60,21 @@ export function useTextEnhancement({
     setError(undefined);
   }, [target, kind, text, disabled, cancel]);
 
+  const subscribe = subscribeText ?? noopSubscribe;
+  const canEnhance = useSyncExternalStore(subscribe, () => {
+    if (disabled) return false;
+    const currentText = getText ? getText() : text;
+    return textEnhancementRequest.safeParse({ kind, text: currentText }).success;
+  });
+  const matchesApplied = useSyncExternalStore(subscribe, () => {
+    if (!applied || applied.target !== target || applied.kind !== kind) return false;
+    const currentText = getText ? getText() : text;
+    return applied.result === currentText;
+  });
+
   useLayoutEffect(() => {
-    setApplied((previous) =>
-      previous?.target === target && previous.kind === kind && previous.result === text
-        ? previous
-        : undefined,
-    );
-  }, [target, kind, text]);
+    if (!matchesApplied) setApplied(undefined);
+  }, [matchesApplied]);
 
   useLayoutEffect(
     () => () => {
@@ -70,19 +84,11 @@ export function useTextEnhancement({
     [],
   );
 
-  const currentText = getText?.() ?? text ?? '';
-  const input = { kind, text: currentText };
-  const canEnhance = !disabled && textEnhancementRequest.safeParse(input).success;
-  const canUndo =
-    !disabled &&
-    !pending &&
-    applied?.target === target &&
-    applied.kind === kind &&
-    applied.result === currentText;
+  const canUndo = !disabled && !pending && matchesApplied;
 
   async function enhance() {
-    const text = getText?.() ?? currentText;
-    const input = { kind, text };
+    const value = getText ? getText() : text;
+    const input = { kind, text: value };
     if (disabled || request.current || !textEnhancementRequest.safeParse(input).success) return;
     const controller = new AbortController();
     request.current = controller;
@@ -91,8 +97,8 @@ export function useTextEnhancement({
     try {
       const { text: result } = await mutateAsync({ input, signal: controller.signal });
       if (request.current !== controller) return;
-      if (result !== text && replace.current(text, result)) {
-        setApplied({ target, kind, original: text, result });
+      if (result !== value && replace.current(value, result)) {
+        setApplied({ target, kind, original: value, result });
       }
       request.current = undefined;
       setPending(false);
@@ -105,7 +111,7 @@ export function useTextEnhancement({
   }
 
   function undo() {
-    if (!canUndo || request.current) return;
+    if (!canUndo || !applied || request.current) return;
     replace.current(applied.result, applied.original);
     setApplied(undefined);
     setError(undefined);
