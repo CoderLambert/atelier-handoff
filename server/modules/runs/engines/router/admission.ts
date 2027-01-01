@@ -1,8 +1,9 @@
 /**
  * @file 约束受控外部会话提交前的执行范围与模型选择。
- * @implementation 只接受工作区普通文字，不继承 Claude 提示、自动加载扩展、凭据或网关路由，排队时保留配置和范围指纹。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 在绑定原生线程前校验只读引擎文本和范围，不继承 Claude 提示、自动加载扩展、凭据或网关路由，排队时保留配置和范围指纹。
+ * @updated 2027-01-01T16:36:00+08:00
  */
+import { acceptsText } from './text-policy.js';
 import { runScopeKey, type RunScope } from '#shared/run/scope.js';
 import type { Session, AppConfig } from '#shared/types.js';
 import { fingerprint } from '#server/infra/attachments/files.js';
@@ -44,6 +45,11 @@ function externalScope(
 ): ReturnType<typeof prepareRunScope> {
   if (
     restricted ||
+    ((binding.engine === 'pi' || binding.engine === 'opencode') &&
+      (request.mode !== 'readonly' ||
+        runScope.kind !== 'workspace' ||
+        runScope.worktreeId ||
+        !acceptsText(binding.engine, request.text))) ||
     request.approvalMode ||
     request.executionPreference === 'native-v1' ||
     request.purpose ||

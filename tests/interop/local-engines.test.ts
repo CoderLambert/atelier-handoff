@@ -1,7 +1,7 @@
 /**
  * @file 验证本机探测、配置隔离和启停持久化。
- * @implementation 隔离用户目录和数据根，核对参数及原配置，拒绝从工作区选取 CLI。
- * @updated 2027-01-01T13:39:00+08:00
+ * @implementation 验证本机配置隔离、旧偏好升级、按引擎启停及未配对限制。
+ * @updated 2027-01-01T16:47:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync } from 'node:fs';
@@ -25,6 +25,7 @@ test('local discovery isolates personal MCP, preserves configuration and rejects
       '[mcp_servers.project_tool]\ncommand="private-value"\n[mcp_servers.remote]\nurl="https://private-value.invalid/"',
     );
     const args = personalOverrides(home, project);
+    assert.ok(args.includes('openai_base_url=""'));
     assert.ok(args.includes('mcp_servers.project_tool.enabled=false'));
     assert.ok(args.includes('mcp_servers.project_tool.command="/usr/bin/false"'));
     assert.ok(args.includes('mcp_servers.remote.enabled=false'));
@@ -32,6 +33,10 @@ test('local discovery isolates personal MCP, preserves configuration and rejects
     assert.ok(args.includes('mcp_servers.private-tool.enabled=false'));
     assert.ok(!args.join(' ').includes('private-value'));
     assert.equal(readFileSync(file, 'utf8'), original);
+    for (const prefix of ['', '[profiles.dev]\n']) {
+      writeFileSync(file, prefix + 'openai_base_url="https://invalid.test"');
+      assert.ok(personalOverrides(home).includes('openai_base_url=""'));
+    }
     writeFileSync(file, '[mcp_servers.atelier]\ncommand="false"');
     assert.throws(() => personalOverrides(home), /mcp_conflict/);
     assert.equal(
@@ -105,5 +110,55 @@ test(
       (await runtime.local(signal, { engine: 'acp', action: 'disable' })).engines[1]?.enabled,
       false,
     );
+  },
+);
+
+test(
+  'legacy preferences keep newly discovered CLIs off, independent and paired only',
+  { skip: process.platform !== 'linux' || process.arch !== 'x64' },
+  async (t) => {
+    const root = mkdtempSync(join(tmpdir(), 'atelier-registry-'));
+    const old = { ...process.env };
+    t.after(() => {
+      process.env = old;
+      rmSync(root, { force: true, recursive: true });
+    });
+    process.env.HOME = root;
+    process.env.ATELIER_PI_BIN = join(root, 'missing-pi');
+    process.env.ATELIER_OPENCODE_BIN = process.execPath;
+    writeFileSync(join(root, 'local-engines.json'), JSON.stringify({ codex: false, acp: false }));
+    const signal = new AbortController().signal;
+    const app = createInteropRuntime(true, root);
+    try {
+      const state = await app.local(signal);
+      assert.deepEqual(
+        state.engines.map((e) => [e.engine, e.enabled]),
+        [
+          ['codex', false],
+          ['acp', false],
+          ['opencode', false],
+          ['pi', false],
+        ],
+      );
+      assert.equal(state.engines.find((e) => e.engine === 'opencode')?.installed, true);
+      assert.notEqual(app.profileFor('opencode'), app.profileFor('pi'));
+      await assert.rejects(app.local(signal, { engine: 'opencode', action: 'login' }));
+      await app.local(signal, { engine: 'pi', action: 'enable' });
+      assert.equal((await app.inspectText('pi', signal, false)).reason, 'unsupported_scope');
+    } finally {
+      await app.close();
+    }
+    const next = createInteropRuntime(true, root);
+    const web = createInteropRuntime(false, root);
+    try {
+      assert.equal((await next.inspectText('pi', signal, true)).reason, 'missing_cli');
+      assert.equal((await next.inspectText('opencode', signal, true)).reason, 'disabled');
+      assert.equal(web.factories.pi, undefined);
+      assert.equal(web.factories.opencode, undefined);
+      await assert.rejects(web.local(signal, { engine: 'pi', action: 'enable' }));
+    } finally {
+      await next.close();
+      await web.close();
+    }
   },
 );

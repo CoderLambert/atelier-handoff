@@ -1,7 +1,7 @@
 /**
  * @file 为单个 Atelier 会话和代次打开原生 Codex 线程。
- * @implementation 在握手和配置核验后注入单轮受控服务。按线程恢复历史，等 turn/start 确认目标后再投递先到的通知。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 在握手和配置核验后注入单轮受控服务。按线程恢复历史并以原生字段发送技能与协作模式，等 turn/start 确认目标后再投递先到的通知。
+ * @updated 2027-01-01T16:29:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -12,6 +12,8 @@ import {
 import { startCodexTransport, type CodexMessage } from '#server/infra/agent/codex/transport.js';
 import { handshake, inspectProfile } from './profile.js';
 import { rejectRequest } from './approvals.js';
+import { history } from './history.js';
+import { commandInput } from './skills.js';
 import { createTurn } from './turn.js';
 import {
   cursor,
@@ -24,36 +26,14 @@ import {
   type Transport,
 } from './types.js';
 
-const page = z.object({ data: z.array(turn).max(100), nextCursor: cursor });
-async function history(transport: Transport, threadId: string, first?: string | null) {
-  const turns: z.infer<typeof turn>[] = [];
-  const cursors = new Set<string>();
-  let next = first;
-  do {
-    if (next) {
-      if (cursors.has(next) || cursors.size >= 100) throw new Error('pagination_limit');
-      cursors.add(next);
-    }
-    const result = await transport.request(
-      'thread/turns/list',
-      { threadId, cursor: next, sortDirection: 'desc', limit: 100, itemsView: 'notLoaded' },
-      page,
-    );
-    if (result.data.some((entry) => entry.status === 'inProgress')) throw new Error('active_turn');
-    turns.push(...result.data);
-    next = result.nextCursor;
-  } while (next);
-  return turns;
-}
-
 async function initialize(
   transport: Transport,
   options: z.infer<typeof startup>,
   host?: CodexOptions['host'],
 ) {
   const { cwd, binding } = options;
-  await handshake(transport);
-  if (host && !(await inspectProfile(transport, cwd)).includes(host.model))
+  await handshake(transport, true);
+  if (host && !(await inspectProfile(transport, cwd, options.personal)).includes(host.model))
     throw new Error('model_unavailable');
   const mcp = host ? startup.shape.mcp.unwrap().parse(await host.connect(transport)) : options.mcp;
   const threadId = binding.nativeSessionId;
@@ -157,13 +137,15 @@ export async function openCodexSession(options: CodexOptions) {
       const cancel = () => active?.interrupt();
       signal?.addEventListener('abort', cancel, { once: true });
       try {
+        const content = await commandInput(transport, config.cwd, { ...config, signal }, input);
+        signal?.throwIfAborted();
         const result = await transport.request(
           'turn/start',
           {
             threadId,
             model: input.model,
             clientUserMessageId: input.messageId,
-            input: [{ type: 'text', text: input.text }],
+            ...content,
           },
           z.object({ turn }),
         );

@@ -1,7 +1,7 @@
 /**
  * @file 管理单个 Codex app-server 的 stdio 生命周期。
- * @implementation 在握手前安装有界 JSONL 解码器，将受监督进程交给本轮通道核验，统一清理超时和进程组，支持本机引擎配置与隔离。
- * @updated 2027-01-01T13:40:15+08:00
+ * @implementation 在握手前安装有界 JSONL 解码器，将受监督进程交给本轮通道核验，统一清理超时和进程组，元数据连接仅允许握手与列举已安装插件。
+ * @updated 2027-01-01T16:32:00+08:00
  */
 import { personalOverrides } from './personal.js';
 import { spawn } from 'node:child_process';
@@ -53,14 +53,17 @@ export function startCodexTransport(options: {
   timeoutMs: number;
   personal?: boolean;
   controlled?: boolean;
+  metadataOnly?: boolean;
   signal?: AbortSignal;
   receive: (message: CodexMessage, bytes: number) => void;
   disconnected: (reason: string) => void;
 }) {
+  if (options.metadataOnly && (!options.controlled || !options.personal || !options.env.CODEX_HOME))
+    throw new Error('unsafe_profile');
   const optionsForHost = options.controlled
     ? ['shell_tool', 'hooks', 'plugins', 'apps'].flatMap((name) => [
         '-c',
-        'features.' + name + '=false',
+        'features.' + name + '=' + (options.metadataOnly && name === 'plugins' ? 'true' : 'false'),
       ])
     : [];
   if (options.personal && options.env.CODEX_HOME)
@@ -101,6 +104,17 @@ export function startCodexTransport(options: {
     options.disconnected(cause);
   }
   function send(frame: object) {
+    if (
+      options.metadataOnly &&
+      !z
+        .object({
+          method: z.enum(['initialize', 'initialized', 'account/read', 'plugin/installed']),
+        })
+        .safeParse(frame).success
+    ) {
+      stop('metadata_only');
+      throw new Error('metadata_only');
+    }
     if (reason) throw new Error(reason);
     const line = JSON.stringify(frame) + '\n';
     if (child.stdin.writableLength + Buffer.byteLength(line) > maxBytes) {

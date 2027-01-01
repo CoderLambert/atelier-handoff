@@ -1,10 +1,11 @@
 /**
  * @file 呈现引擎模型、工作台权限与工具范围。
- * @implementation 将状态提示交给共享组件，复用选择控件，只提供运行时报告的模型和当前档位允许的工具。
- * @updated 2027-01-01T13:39:00+08:00
+ * @implementation 区分纯文字引擎与可用工具的引擎，复用选择控件，只提供运行时报告的模型和当前档位允许的工具。
+ * @updated 2027-01-01T16:17:00+08:00
  */
 import { useId } from 'react';
 import { useUiTranslation } from '@/i18n';
+import { localEngineNames } from '@shared/sessions/interop/local';
 import type { InteropEngine } from '@shared/sessions/interop/http';
 import { Field, FieldLabel, FieldDescription } from '@components/ui/field';
 import {
@@ -17,7 +18,7 @@ import {
 } from '@components/ui/select';
 import { visibleTools } from '../../interop/selection';
 
-export const engineNames = { claude: 'Claude', codex: 'Codex', acp: 'ACP' } as const;
+export const engineNames = { claude: 'Claude', ...localEngineNames } as const;
 
 export function ModelField({
   entry,
@@ -57,6 +58,8 @@ export function EngineTools({ entry, mode }: { entry: InteropEngine; mode: 'read
   const { t } = useUiTranslation('interop');
   const tools = visibleTools(entry, mode);
   if (entry.engine === 'claude') return <FieldDescription>{t('settings')}</FieldDescription>;
+  if (entry.engine === 'opencode' || entry.engine === 'pi')
+    return <FieldDescription>{t('textOnly')}</FieldDescription>;
   return (
     <div className="flex flex-col gap-2">
       <FieldDescription>{t('policy')}</FieldDescription>

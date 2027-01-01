@@ -1,9 +1,10 @@
 /**
  * @file 审阅引擎、模型和新会话摘要。
- * @implementation 保留摘要并就地修复本机引擎，新建与协作目标使用独立草稿编号，回读成功后只向空白新草稿写入经确认的文本。
- * @updated 2027-01-01T13:39:00+08:00
+ * @implementation 按注册表展示本机引擎，保留摘要并就地修复，新建与协作目标使用独立草稿编号，回读成功后只向空白新草稿写入经确认的文本。
+ * @updated 2027-01-01T16:17:00+08:00
  */
 import { useId, useState } from 'react';
+import { localEngineIds } from '@shared/sessions/interop/local';
 import type { InteropEngine } from '@shared/sessions/interop/http';
 import { useUiTranslation } from '@/i18n';
 import { Button } from '@components/ui/button';
@@ -96,7 +97,7 @@ export function NewSession({
           ariaLabel={t('engine')}
           value={engine}
           disabled={pending}
-          options={(['claude', 'codex', 'acp'] as const).map((value) => ({
+          options={(['claude', ...localEngineIds] as const).map((value) => ({
             value,
             label: engineNames[value],
           }))}

@@ -1,11 +1,15 @@
 /**
  * @file 在设置页和会话选择器中管理本机引擎。
- * @implementation 共用运行时状态与受控操作，按引擎展示可执行的恢复步骤，项目能力独立复查。
- * @updated 2027-01-01T13:41:00+08:00
+ * @implementation 共用运行时状态与受控操作，按引擎展示原生登录恢复步骤与可折叠模型列表，项目能力独立复查。
+ * @updated 2027-01-01T16:17:00+08:00
  */
 import type { ReactNode } from 'react';
 import { ExternalLink, RefreshCw } from 'lucide-react';
-import type { LocalAction, LocalEngines } from '@shared/sessions/interop/local';
+import {
+  localEngineNames,
+  type LocalAction,
+  type LocalEngines,
+} from '@shared/sessions/interop/local';
 import { useUiTranslation } from '@/i18n';
 import { useLocalEngines } from '@/use-query/interop/use-local-engines';
 import { useUpdateLocalEngine } from '@/use-query/interop/use-update-local-engine';
@@ -14,20 +18,37 @@ import { FieldError } from '@components/ui/field';
 import { Unavailable } from './engine-status';
 
 type Entry = LocalEngines['engines'][number];
-const cli = { codex: 'Codex CLI', acp: 'GitHub Copilot CLI' };
 
 function EngineStatus({ entry, reason }: { entry: Entry; reason?: string }) {
   const { t } = useUiTranslation('interop');
   if (entry.loginPending) return <p role="status">{t('loginPending')}</p>;
   if (!entry.installed && entry.source === 'automatic')
-    return <p role="status">{t('installCli', { cli: cli[entry.engine] })}</p>;
+    return <p role="status">{t('installCli', { cli: localEngineNames[entry.engine] + ' CLI' })}</p>;
   if (!entry.installed) return <Unavailable reason="missing_cli" />;
   if (!entry.enabled) return <Unavailable reason="disabled" />;
+  if (
+    (entry.engine === 'opencode' || entry.engine === 'pi') &&
+    (reason ?? entry.reason) === 'login_required'
+  )
+    return <p role="status">{t('cliLogin', { engine: localEngineNames[entry.engine] })}</p>;
   if (entry.canLogin) return <p role="status">{t('loginNeeded')}</p>;
   if (entry.engine === 'acp' && entry.source === 'automatic' && entry.reason === 'login_required')
     return <p role="status">{t('loginNeeded')}</p>;
   if (reason || !entry.available) return <Unavailable reason={reason ?? entry.reason} />;
   if (!entry.models.length) return <Unavailable reason="no_models" />;
+  if (entry.models.length > 4)
+    return (
+      <details>
+        <summary className="cursor-pointer">
+          {t('modelsReady', { total: entry.models.length })}
+        </summary>
+        <ul>
+          {entry.models.map((model) => (
+            <li key={model}>{model}</li>
+          ))}
+        </ul>
+      </details>
+    );
   return (
     <p role="status">
       {t('ready')} · {entry.models.join(', ')}
@@ -51,6 +72,12 @@ function EngineRow({
   const { t } = useUiTranslation('interop');
   const inline = Boolean(refresh);
   const copilot = entry.engine === 'acp' && entry.source === 'automatic';
+  const profileNote =
+    entry.engine === 'pi'
+      ? t('piHome')
+      : entry.engine === 'opencode'
+        ? t('openCodeHome')
+        : undefined;
   const row = (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -97,6 +124,9 @@ function EngineRow({
   if (inline)
     return (
       <>
+        {profileNote && entry.installed && !entry.enabled && (
+          <p className="text-muted-foreground">{profileNote}</p>
+        )}
         {row}
         {copilot && entry.reason === 'login_required' && (
           <p className="text-muted-foreground">{t('copilotHome')}</p>
@@ -105,12 +135,16 @@ function EngineRow({
     );
   return (
     <fieldset className="settings-form-section">
-      <legend>
-        {t(entry.engine === 'codex' ? 'codexLabel' : copilot ? 'copilotLabel' : 'acpLabel')}
-      </legend>
+      <legend>{copilot ? t('copilotLabel') : localEngineNames[entry.engine]}</legend>
       {row}
-      {entry.source === 'automatic' && (
-        <p className="settings-help">{t(copilot ? 'copilotHome' : 'codexHome')}</p>
+      {profileNote ? (
+        <p className="settings-help">
+          {profileNote} {t('textOnly')}
+        </p>
+      ) : (
+        entry.source === 'automatic' && (
+          <p className="settings-help">{t(copilot ? 'copilotHome' : 'codexHome')}</p>
+        )
       )}
     </fieldset>
   );

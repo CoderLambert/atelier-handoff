@@ -1,8 +1,14 @@
 /**
  * @file 注册受控引擎发现及会话创建接口。
- * @implementation 在配对与令牌门禁内提供引擎探测、会话创建及独立协作查询和取消路由，支持本机引擎配置与隔离。
- * @updated 2027-01-01T13:40:15+08:00
+ * @implementation 在配对与令牌门禁内提供引擎探测、会话创建及独立协作查询和取消路由，支持本机隔离和 Codex 命令。
+ * @updated 2027-01-01T16:47:00+08:00
  */
+import {
+  codexActionSchema,
+  codexActionResultSchema,
+  codexQuerySchema,
+  codexCatalogSchema,
+} from '#shared/sessions/interop/codex.js';
 import { createCollaborationRoutes } from './collaboration.js';
 import { z } from 'zod';
 import { identifier } from '#shared/sessions/interop/binding.js';
@@ -24,6 +30,11 @@ import type { RouteHandler } from '../types.js';
 
 const query = z.strictObject({ projectId: identifier, sessionId: identifier.optional() });
 export function createInteropRoutes(sessions: {
+  command(
+    sessionId: string,
+    action: 'skills' | 'usage' | 'fork',
+    signal: AbortSignal,
+  ): Promise<unknown>;
   local(signal: AbortSignal, input?: LocalAction): Promise<LocalEngines>;
   collaboration: Parameters<typeof createCollaborationRoutes>[0];
   inspect(
@@ -42,6 +53,24 @@ export function createInteropRoutes(sessions: {
     const cancel = () => controller.abort();
     res.once('close', cancel);
     try {
+      if (url.pathname === '/api/interop/codex' && (method === 'GET' || method === 'POST')) {
+        if (method === 'GET') {
+          const { sessionId } = codexQuerySchema.parse(Object.fromEntries(url.searchParams));
+          return json(
+            res,
+            codexCatalogSchema.parse(
+              await sessions.command(sessionId, 'skills', controller.signal),
+            ),
+          );
+        }
+        const { sessionId, action } = codexActionSchema.parse(await body(req));
+        return json(
+          res,
+          codexActionResultSchema.parse(
+            await sessions.command(sessionId, action, controller.signal),
+          ),
+        );
+      }
       if (url.pathname === '/api/interop/local' && (method === 'GET' || method === 'POST')) {
         const input = method === 'POST' ? localActionSchema.parse(await body(req)) : undefined;
         return json(res, localEnginesSchema.parse(await sessions.local(controller.signal, input)));

@@ -1,12 +1,13 @@
 /**
  * @file 组合会话消息、待处理队列、任务清单和输入界面。
- * @implementation 协调消息、队列与聚焦。仅已绑定的外部会话装载探测守卫，不支持实时插话的引擎隐藏队列插入。
- * @updated 2027-01-01T09:44:43+08:00
+ * @implementation 协调消息、队列与聚焦。仅已绑定的外部会话装载探测守卫，按统一插话规则隐藏队列插入。
+ * @updated 2027-01-01T16:17:00+08:00
  */
 import {
   SessionControlSlot,
   SessionGitProject,
 } from '@components/session-controls/session-control-slot';
+import { supportsInsertion } from './interop/selection';
 import { useUiTranslation } from '@/i18n';
 import { TtsMiniPlayerBar } from '@features/voice-tts';
 import {
@@ -412,7 +413,7 @@ function SessionChat(props: ChatProps) {
           activeRun={findActiveRun(snapshot.runs, { includeQueued: false })}
           archived={archived}
           available={directoryAvailable}
-          allowInsertion={!props.sideChatMode && snapshot.session.engine !== 'acp'}
+          allowInsertion={!props.sideChatMode && supportsInsertion(snapshot.session.engine)}
         />
       ) : null}
       {!props.sideChatMode ? (

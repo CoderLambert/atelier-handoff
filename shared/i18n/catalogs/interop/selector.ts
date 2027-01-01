@@ -1,9 +1,41 @@
 /**
  * @file 提供会话引擎与协作的双语词条。
- * @implementation 按本机引擎状态提供启停、登录与恢复建议，审阅后构造主智能体的委派请求。
- * @updated 2027-01-01T13:39:00+08:00
+ * @implementation 按本机引擎状态提供命令、启停、登录与恢复建议，审阅后构造主智能体的委派请求。
+ * @updated 2027-01-01T16:31:19+08:00
  */
 export const interop = {
+  codexPlaceholder: [
+    '输入消息，键入 / 查看命令，或键入 $ 搜索技能…',
+    'Type a message, / for commands or $ to search skills…',
+  ],
+  codexCommands: ['Codex 命令与技能', 'Codex commands and skills'],
+  side: ['在分支会话中起草问题', 'Draft a question in a fork'],
+  btw: ['在分支会话中起草临时问题', 'Draft a quick question in a fork'],
+  usage: ['查看账号用量', 'Check account usage'],
+  fork: ['从当前对话新建分支会话', 'Fork the current conversation'],
+  plan: ['以规划模式发送下一条消息', 'Send the next message in plan mode'],
+  default: ['以默认模式发送下一条消息', 'Send the next message in default mode'],
+  skillsError: [
+    '无法加载 Codex 技能，请重新打开命令菜单。',
+    'Could not load Codex skills. Reopen the command menu.',
+  ],
+  skillsLoading: ['正在读取 Codex 技能…', 'Loading Codex skills…'],
+  unknownCommand: ['未找到匹配的命令或技能。', 'No matching command or skill.'],
+  actionFailed: [
+    '未能确认操作结果，请检查会话列表或登录状态。',
+    'Could not confirm the action. Check your sessions or sign-in status.',
+  ],
+  actionPending: ['正在处理 Codex 命令…', 'Running Codex command…'],
+  codexAuthRequired: ['请先登录 Codex，然后重试。', 'Sign in to Codex and try again.'],
+  codexRateLimit: [
+    '已达到 Codex 用量限制，请稍后重试。',
+    'Codex usage limit reached. Try again later.',
+  ],
+  codexNetworkError: [
+    '无法连接 Codex，请检查网络后重试。',
+    'Could not connect to Codex. Check your network and retry.',
+  ],
+  codexRequestFailed: ['Codex 请求失败，请重试。', 'Codex request failed. Try again.'],
   open: ['会话引擎与协作 · {{engine}}', 'Session engine and collaboration · {{engine}}'],
   localTitle: ['本机引擎', 'Local engines'],
   localNav: ['检测、启用与登录', 'Setup and sign-in'],
@@ -12,8 +44,23 @@ export const interop = {
     'Use installed command-line tools. Once enabled, open Session engine and collaboration in the composer to start a session.',
   ],
   automatic: ['自动检测', 'Automatic discovery'],
-  codexLabel: ['Codex', 'Codex'],
-  acpLabel: ['ACP', 'ACP'],
+  piHome: [
+    'Pi 使用本机用户级模型配置，可能执行其中的凭据命令。请先确认配置可信，再启用。',
+    'Pi uses your local user-level model configuration and may run credential commands defined there. Enable Pi only if you trust that configuration.',
+  ],
+  openCodeHome: [
+    'OpenCode 也可能列出免登录模型。有可用模型不代表已登录。',
+    'OpenCode may list models that need no sign-in. Available models do not confirm sign-in.',
+  ],
+  cliLogin: [
+    '请在 {{engine}} CLI 中登录，然后重新检测。',
+    'Sign in with the {{engine}} CLI, then check again.',
+  ],
+  modelsReady: ['可用 · {{total}} 个模型', 'Ready · {{total}} models'],
+  textOnly: [
+    '仅支持只读文字对话，无法使用工具或委派任务。',
+    'Read-only text chat. Tools and delegation are unavailable.',
+  ],
   copilotLabel: ['ACP · GitHub Copilot CLI', 'ACP · GitHub Copilot CLI'],
   copilotHome: [
     'Copilot 使用独立的 HOME。如需登录，请将 HOME 设为 Atelier 数据目录下的 copilot-home，再使用 Copilot CLI 登录。',

@@ -1,14 +1,18 @@
 /**
  * @file 管理配对桌面的本机引擎偏好和登录。
- * @implementation 固定可信候选路径，在数据根原子保存启停设置，原生登录前复核状态。
- * @updated 2027-01-01T13:42:00+08:00
+ * @implementation 固定系统、用户和 mise 安装目录候选，兼容旧偏好，新引擎需主动启用。
+ * @updated 2027-01-01T16:34:00+08:00
  */
 import { accessSync, constants, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
 import { hasErrorCode } from '#shared/utils/async.js';
-import type { LocalEngines, LocalAction } from '#shared/sessions/interop/local.js';
+import {
+  localEngineIds,
+  type LocalEngines,
+  type LocalAction,
+} from '#shared/sessions/interop/local.js';
 import type { InteropEngine } from '#shared/sessions/interop/http.js';
 import {
   atomicWriteRegularFileNoFollow,
@@ -17,7 +21,12 @@ import {
 import { createLocalLogin } from './login.js';
 
 type Key = LocalAction['engine'];
-const settings = z.strictObject({ codex: z.boolean(), acp: z.boolean() });
+const settings = z.strictObject({
+  codex: z.boolean(),
+  acp: z.boolean(),
+  opencode: z.boolean().default(false),
+  pi: z.boolean().default(false),
+});
 function installed(file: string, automatic = true) {
   try {
     accessSync(file, constants.X_OK);
@@ -34,12 +43,15 @@ function installed(file: string, automatic = true) {
     return false;
   }
 }
-export function systemCli(home: string, name: 'codex' | 'copilot') {
+export function systemCli(home: string, name: Exclude<Key, 'acp'> | 'copilot') {
   const candidates = [
     '/usr/bin',
     '/usr/local/bin',
     join(home, '.local/bin'),
     join(home, '.npm-global/bin'),
+    join(home, '.local/share/mise/installs', name, 'latest/bin'),
+    join(home, '.local/share/mise/installs/node/latest/bin'),
+    ...(name === 'opencode' ? [join(home, '.opencode/bin')] : []),
   ].map((dir) => join(dir, name));
   // Retry discovery until the first installation. Never silently switch a bound runtime.
   let pinned: string | undefined;
@@ -56,7 +68,7 @@ export function localControls(
 ) {
   const file = data && join(data, 'local-engines.json');
   const login = createLocalLogin();
-  let prefs = { codex: true, acp: !profiles.acp?.automatic };
+  let prefs = { codex: true, acp: !profiles.acp?.automatic, opencode: false, pi: false };
   let revision = 0;
   let busy = false;
   async function restore() {
@@ -66,7 +78,8 @@ export function localControls(
         JSON.parse((await readRegularFileNoFollow(file, { maxBytes: 1024 })).toString()),
       );
     } catch (error) {
-      if (!hasErrorCode(error, 'ENOENT')) prefs = { codex: false, acp: false };
+      if (!hasErrorCode(error, 'ENOENT'))
+        prefs = { codex: false, acp: false, opencode: false, pi: false };
     }
   }
   const ready = restore();
@@ -111,7 +124,7 @@ export function localControls(
     if (input) await change(input, signal);
     const current = revision;
     const engines = await Promise.all(
-      (['codex', 'acp'] as const).map(async (engine) => {
+      localEngineIds.map(async (engine) => {
         const profile = profiles[engine];
         const loginPending = engine === 'codex' && login.pending();
         const found = present(engine);

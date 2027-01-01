@@ -1,12 +1,13 @@
 /**
  * @file 定义会话引擎、持久绑定和协商能力。
- * @implementation 与模型路由分离，只有缺少 engine 字段的历史会话可默认选择 Claude。
- * @updated 2027-01-01T01:57:01+08:00
+ * @implementation 从本机注册表派生引擎标识，只有缺少 engine 的历史会话可默认选择 Claude。
+ * @updated 2027-01-01T16:34:00+08:00
  */
 import { z } from 'zod';
 import { runScopeSchema } from '#shared/run/scope.js';
 
-const engineIdSchema = z.enum(['claude', 'codex', 'acp']);
+import { localEngineIds } from './local.js';
+const engineIdSchema = z.enum(['claude', ...localEngineIds]);
 export const identifier = z.string().min(1).max(512).regex(/^\S+$/u);
 
 // Read only the selector from a persisted record. Do not pass legacy fields to a driver.

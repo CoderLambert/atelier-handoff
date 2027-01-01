@@ -1,7 +1,7 @@
 /**
  * @file 管理 Codex 当前轮次的事件顺序、交互与取消回执。
  * @implementation 按线程和原生轮次筛选通知，关联受控 MCP 项目，溢出、断线与终态撤销本轮授权。
- * @updated 2027-01-01T03:11:44+08:00
+ * @updated 2027-01-01T16:47:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -17,6 +17,20 @@ import type { CodexTurnAuthority } from './authority.js';
 import { createApprovals, rejectRequest } from './approvals.js';
 import { nativeId, turn, type Input, type Transport } from './types.js';
 
+// Keep only a stable category. Error bodies may contain credentials or URLs.
+function failureCode(raw: unknown) {
+  const error = z
+    .object({ message: z.string().optional(), codexErrorInfo: z.unknown().optional() })
+    .safeParse(raw);
+  if (!error.success) return;
+  const detail = (error.data.message ?? '') + ' ' + JSON.stringify(error.data.codexErrorInfo ?? '');
+  if (/\b401\b|unauthorized|authenticationFailed|invalid_token/iu.test(detail))
+    return 'codex_auth_required';
+  if (/\b429\b|usageLimitExceeded|rate.limit/iu.test(detail)) return 'codex_rate_limit';
+  if (/connectionFailed|network error|timed out|streamDisconnected/iu.test(detail))
+    return 'codex_network_error';
+  return 'codex_request_failed';
+}
 const context = z.object({ threadId: z.string(), turnId: z.string().nullish() });
 const op = z.object({
   item: z.object({
@@ -56,6 +70,7 @@ export function createTurn(
   let bytes = 0;
   let wake: (() => void) | undefined;
   let done = false;
+  let failure: string | undefined;
   let canceling = false;
   let started = false;
   // 0.180.0 may acknowledge turn/start before the turn is active for steer/interrupt.
@@ -136,6 +151,12 @@ export function createTurn(
           status: canceling ? 'stopped' : 'interrupted',
           reason: 'interrupted',
         });
+      else if (turn.status === 'failed')
+        emit({
+          type: 'finished',
+          status: 'failed',
+          reason: failureCode(turn.error) ?? failure ?? 'codex_request_failed',
+        });
       else emit({ type: 'finished', status: turn.status });
       return;
     }
@@ -179,7 +200,9 @@ export function createTurn(
                   : 'failed',
         });
     } else if (method === 'error') {
-      emit({ type: 'warning', message: 'codex_error' });
+      const detail = z.object({ error: z.unknown() }).parse(params);
+      failure = failureCode(detail.error) ?? 'codex_request_failed';
+      emit({ type: 'warning', message: failure });
     }
   }
   function interrupt() {

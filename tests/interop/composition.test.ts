@@ -1,7 +1,7 @@
 /**
  * @file 验证跨引擎工具装配与用户可见的委派授权范围。
  * @implementation 同时核对工具来源、配置开关、显式回信与隔离的本地引擎调用。
- * @updated 2027-01-01T03:22:44+08:00
+ * @updated 2027-01-01T16:50:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -272,6 +272,10 @@ test('paired runtime without the separate switch exposes no collaboration histor
     const f = await fixture(root, script('claude', 'success'), false);
     try {
       const sessionId = await f.create('claude');
+      await f.request('interop/codex?sessionId=' + sessionId, undefined, 409);
+      await f.request('interop/codex', { sessionId, action: 'fork' }, 409);
+      await f.request('interop/codex', { sessionId, action: 'fork', threadId: 'injected' }, 400);
+      await f.request('interop/codex', { sessionId, action: 'usage', cwd: '/tmp/other' }, 400);
       assert.deepEqual(await f.view(sessionId), {
         available: false,
         reason: 'disabled',

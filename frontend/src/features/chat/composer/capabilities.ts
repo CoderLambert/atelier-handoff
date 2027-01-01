@@ -1,8 +1,9 @@
 /**
  * @file 派生会话输入器的权限模式、上下文/附件能力、可发送状态与 ComposerProps 类型。
- * @implementation 结合工作区、绑定引擎和运行状态裁剪附件、技能与实时插话。
- * @updated 2027-01-01T09:44:43+08:00
+ * @implementation 依据工作区、插话支持范围和运行状态裁剪附件、技能与实时插话。
+ * @updated 2027-01-01T16:17:00+08:00
  */
+import { supportsInsertion } from '../interop/selection';
 import type { RefObject } from 'react';
 import { composerTextLimit, formatMessageText } from '@shared/sessions/message-quotes';
 import type { Draft, ReasoningEffort } from '@shared/types';
@@ -95,7 +96,7 @@ export function deriveComposerCapabilities({
   const directoryAvailable = discussion || policy.directoryAvailable;
   const canPickContext = contextAllowed && directoryAvailable && !policy.archived && !submitting;
   const insertRunId =
-    snapshot.session.engine === 'acp' || sideChatMode || planningNow || planningNext
+    !supportsInsertion(snapshot.session.engine) || sideChatMode || planningNow || planningNext
       ? undefined
       : policy.insertRunId;
   const skillsDisabled = external || workspaceFree || discussion || policy.archived || submitting;
