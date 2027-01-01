@@ -1,7 +1,7 @@
 /**
  * @file 展示文件预览补丁、摘要和完整快照。
  * @implementation 在当前界面语言下渲染差异统计、布局选项和无法预览时的替代内容。
- * @updated 2026-12-29T22:40:00-08:00
+ * @updated 2027-01-01T17:30:00+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useMemo, useState } from 'react';
@@ -55,7 +55,9 @@ function LineContent({ line }: { line: DiffLine }) {
           {code}
           {crlf ? (
             <AppTooltip content={t('diff.crlf')}>
-              <span className="ml-1 text-muted-foreground">␍</span>
+              <span className="ml-1 text-muted-foreground" aria-label={t('diff.crlf')}>
+                ␍
+              </span>
             </AppTooltip>
           ) : null}
           {line.noFinalNewline ? (

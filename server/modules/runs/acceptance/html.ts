@@ -1,7 +1,7 @@
 /**
  * @file Verify explicit static HTML delivery conditions in an isolated Linux Chromium.
  * @implementation Serve immutable bytes once, measure viewport overflow, inspect the printed PDF page boxes, and bound browser launch/shutdown against cancellation or sandbox stalls.
- * @updated 2026-12-05T00:07:00+08:00
+ * @updated 2027-01-01T17:30:00+08:00
  */
 import { execFile } from 'node:child_process';
 import type { CDPSession, Page } from 'playwright-core';
@@ -77,7 +77,7 @@ async function launchBrowser() {
       '--signal=KILL',
       '15s',
       '/usr/bin/prlimit',
-      '--data=536870912',
+      '--data=1073741824',
       '--cpu=15',
       '--fsize=134217728',
       '--core=0',

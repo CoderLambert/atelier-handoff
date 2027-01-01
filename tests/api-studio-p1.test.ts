@@ -386,9 +386,14 @@ test('P7 UI smoke render: MockExpectationsPanel & DatasetRunModal render cleanly
     Button: ({ children, ...props }: any) => React.createElement('button', props, children),
     Input: (props: any) => React.createElement('input', props),
     Badge: ({ children }: any) => React.createElement('span', null, children),
-    Switch: ({ checked }: any) =>
-      React.createElement('input', { type: 'checkbox', checked, readOnly: true }),
-    CodeViewer: ({ code }: any) => React.createElement('pre', null, code),
+    Switch: ({ checked }: Record<string, unknown>) =>
+      React.createElement('input', { type: 'checkbox', checked: Boolean(checked), readOnly: true }),
+    Checkbox: ({ checked }: Record<string, unknown>) =>
+      React.createElement('input', { type: 'checkbox', checked: Boolean(checked), readOnly: true }),
+    Textarea: (props: Record<string, unknown>) => React.createElement('textarea', props),
+    CodeViewer: ({ code }: Record<string, unknown>) =>
+      React.createElement('pre', null, String(code ?? '')),
+    SchemaViewer: () => React.createElement('div', null, 'schema'),
   } as any;
 
   const ep = createEmptyEndpoint({

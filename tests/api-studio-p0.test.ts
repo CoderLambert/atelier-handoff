@@ -120,10 +120,22 @@ function makeMockUiKit(): HostUiKit {
     React.createElement('span', props, props.children as React.ReactNode);
   const Switch = (props: Record<string, unknown>) =>
     React.createElement('input', { type: 'checkbox', ...props });
+  const Checkbox = (props: Record<string, unknown>) =>
+    React.createElement('input', { type: 'checkbox', ...props });
+  const Textarea = (props: Record<string, unknown>) => React.createElement('textarea', props);
   const CodeViewer = (props: Record<string, unknown>) =>
     React.createElement('pre', null, String(props.code ?? ''));
   const SchemaViewer = () => React.createElement('div', null, 'schema');
-  return { Button, Input, Badge, Switch, CodeViewer, SchemaViewer } as unknown as HostUiKit;
+  return {
+    Button,
+    Input,
+    Badge,
+    Switch,
+    Checkbox,
+    Textarea,
+    CodeViewer,
+    SchemaViewer,
+  } as unknown as HostUiKit;
 }
 
 test('P6-01: multipart/form-data upload, binary upload, 10MB guard, binary response preview & OpenAPI import', async () => {

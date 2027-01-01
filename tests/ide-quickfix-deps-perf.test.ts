@@ -385,7 +385,7 @@ describe('Issue 3: Fast host-side workspace file indexing (Quick Open)', () => {
       dataDir: join(tmpdir(), 'atelier-test-data'),
     });
     const t0 = performance.now();
-    const res = await fsAdapter.listAllFiles!('repo', { maxFiles: 5000 });
+    const res = await fsAdapter.listAllFiles!('repo', { maxFiles: 20_000 });
     const elapsedMs = performance.now() - t0;
 
     assert.ok(
