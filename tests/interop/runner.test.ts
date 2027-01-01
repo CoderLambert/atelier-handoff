@@ -1,7 +1,7 @@
 /**
  * @file 用隔离的 SQLite 数据根验证单轮引擎路由、原生权限与清理。
- * @implementation 复用 Claude 回环网关和 Codex 驱动，验证并发、恢复、审批、停止和未知存档引擎的关闭策略。
- * @updated 2027-01-01T09:48:38+08:00
+ * @implementation 复用 Claude 回环网关和 Codex 驱动，验证输出去重与归属、并发、恢复、审批、停止和未知存档引擎的关闭策略。
+ * @updated 2027-01-01T20:17:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -501,4 +501,56 @@ test('a periodic trace failure interrupts the run and releases the driver', asyn
   await runner.start(run, run.prompt);
   assert.equal(store.get('runs', run.id).status, 'interrupted');
   assert.equal(closed, true);
+});
+
+test('native previews remain scoped, redacted and unique through duplicate and interrupted frames', async (t) => {
+  const { store, dir } = fixture(t);
+  const codex = playback(async function* (route) {
+    let seq = 0;
+    const frame = (payload: EngineEvent['payload']) => ({ ...route, seq: ++seq, payload });
+    yield frame({ type: 'started' });
+    const start = {
+      type: 'operation.started',
+      itemId: 'shell',
+      name: 'commandExecution',
+      summary: 'echo --token fixture_cli\n' + '"'.repeat(3000),
+    } as const;
+    yield frame(start);
+    yield frame(start);
+    const finish = {
+      type: 'operation.finished',
+      itemId: 'shell',
+      status: 'succeeded',
+      output:
+        'ok\n+{"refresh_token":"fixture_json","session_token":"fixture_sid"}\nCookie: sid=fixture_cookie\n--password fixture_pass\nAuthorization: Bearer abcdefghijklmnopqrstuvwxyz123456789\n' +
+        'a'.repeat(33000) +
+        'end',
+    } as const;
+    yield { ...frame(finish), turnId: 'foreign' };
+    yield frame(finish);
+    yield frame({ ...finish, output: 'overwritten' });
+    yield frame({ ...start, itemId: 'pending', summary: 'wait' });
+    yield frame({ type: 'finished', status: 'interrupted' });
+  });
+  const { runner } = openRunner(t, store, { codex }, new UnexpectedClaude());
+  const run = queued(store, 'codex');
+  await runner.start(run, run.prompt);
+  const reader = new Store(dir);
+  try {
+    const tools = reader.repos.tools.listByRun(run.id);
+    assert.equal(tools.length, 2);
+    const completed = tools.find((tool) => tool.status === 'succeeded');
+    assert.ok(completed);
+    assert.match(completed.output, /^ok/);
+    assert.equal(completed.outputTruncated, true);
+    const saved = await new FileRecords(reader).toolOutput(completed.id);
+    assert.match(saved, /end$/);
+    assert.doesNotMatch(saved + completed.inputSummary, /fixture_/);
+    assert.doesNotMatch(saved, /abcdefghijklmnopqrstuvwxyz/);
+    assert.doesNotMatch(completed.output, /abcdefghijklmnopqrstuvwxyz/);
+    assert.equal(JSON.parse(completed.inputSummary).native, 'codex');
+    assert.ok(tools.every((tool) => tool.endedAt && tool.sessionId === run.sessionId));
+  } finally {
+    reader.close();
+  }
 });

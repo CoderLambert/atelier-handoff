@@ -1,7 +1,7 @@
 /**
  * @file 在会话消息、子任务和执行轨迹中展示工具调用详情。
- * @implementation 保留原生摘要，首次展开时挂载命令、回执、图片与 Bash 操作，后续折叠保留详情交互状态。
- * @updated 2027-01-01T14:00:00+08:00
+ * @implementation 折叠时间线隐藏输入，展开按需展示原生 Shell、差异、图片和 Bash 控件。
+ * @updated 2027-01-01T20:20:25+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useId, useRef, useState } from 'react';
@@ -11,6 +11,7 @@ import { ChevronRight, PanelBottom, Square } from 'lucide-react';
 import { useControlBash } from '@/use-query/runs/use-control-bash';
 import { StatusBadge, errorMessage, formatDate, formatDuration } from '../shared';
 import { tokenizeShell } from '../shell-highlight';
+import { CodexDiff } from './codex-diff';
 import { ToolOutputImage } from './output-image';
 import {
   formatWebSearchBadge,
@@ -278,7 +279,7 @@ function LegacyToolDetailBody({
             })}
           </p>
         ) : null}
-        {input.isCommand ? (
+        {input.isCommand && !input.codex ? (
           <dl aria-label={t('tool.executionResult')} className="tool-detail__result">
             <div>
               <dt>{t('tool.exitCode')}</dt>
@@ -306,16 +307,25 @@ function LegacyToolDetailBody({
         {output.image ? <ToolOutputImage key={tool.id} toolId={tool.id} /> : null}
         {output.sections
           .filter((section) => section.label !== t('tool.otherFields') && section.text.length > 0)
-          .map((section) => (
-            <ToolText
-              key={section.label}
-              label={section.label}
-              text={section.text}
-              preview
-              excerptLabel={excerptLabel}
-              showLabel
-            />
-          ))}
+          .map((section) => {
+            const text = (
+              <ToolText
+                key={section.label}
+                label={section.label}
+                text={section.text}
+                preview
+                excerptLabel={excerptLabel}
+                showLabel
+              />
+            );
+            return input.codex && tool.name === 'fileChange' && !output.truncated ? (
+              <CodexDiff key={section.label} text={section.text}>
+                {text}
+              </CodexDiff>
+            ) : (
+              text
+            );
+          })}
         {output.sections.some((section) => section.label === t('tool.otherFields')) ? (
           <details className="tool-detail__raw">
             <summary data-preserve-scroll>{t('tool.rawReceipt')}</summary>
@@ -364,7 +374,7 @@ export function ToolDetail({
   const output = toolOutputView(tool);
   const status = toolDisplayStatus(tool, output);
   const binding = transcriptToolBinding(tool);
-  const target = binding ? binding.entry.label : input.target;
+  const target = binding && !input.codex ? binding.entry.label : input.target;
   const exitCode = binding ? binding.entry.exitCode : output.exitCode;
   const [showBody, setShowBody] = useState(false);
   const description = variant === 'compact' ? input.explanation : undefined;

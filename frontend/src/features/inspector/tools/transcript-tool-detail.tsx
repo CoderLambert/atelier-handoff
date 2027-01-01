@@ -1,9 +1,10 @@
 /**
  * @file 展示长会话中的工具详情、完整输出、Read 图片和 Bash 日志。
- * @implementation 披露后才加载当前范围的索引和内容，按资源种类使用分页或媒体读取。
- * @updated 2027-01-01T14:00:00+08:00
+ * @implementation 按范围和修订加载命令与原生差异，按需读取分页正文或媒体。
+ * @updated 2027-01-01T20:20:25+08:00
  */
 import { useEffect, type ReactNode } from 'react';
+import { parseNativeTool } from '@shared/sessions/interop/native-tool';
 import type { ToolCall } from '@shared/types';
 import { useUiTranslation } from '@/i18n';
 import {
@@ -59,10 +60,13 @@ export function ScopedToolDetailBody({
   const sections = query.error ? undefined : query.data?.sections;
   const output = sections?.find(({ kind }) => kind === 'output')?.content;
   const hasFullOutput = image || log || output?.format === 'reference';
+  const native = parseNativeTool(tool.name, tool.inputSummary);
+  const shell = native && tool.name === 'commandExecution';
+  const command = sections?.find(({ kind }) => kind === 'command')?.content;
   const labels = {
-    input: t('tool.parameters'),
+    input: t(shell ? 'tool.command' : 'tool.parameters'),
     command: t('tool.command'),
-    output: t(log ? 'tool.sdkPreview' : 'tool.output'),
+    output: t(log ? 'tool.sdkPreview' : shell ? 'tool.mergedOutput' : 'tool.output'),
   };
   const waiting = tool.status === 'running' || tool.status === 'awaiting_permission';
   return (
@@ -89,16 +93,30 @@ export function ScopedToolDetailBody({
       {query.error ? (
         <TranscriptReceiptError error={query.error} onRetry={() => void query.refetch()} />
       ) : null}
-      {sections?.map(({ kind, content }) =>
-        kind === 'command' || kind === 'input' || kind === 'output' ? (
+      {sections?.map(({ kind, content }) => {
+        if (kind !== 'command' && kind !== 'input' && kind !== 'output') return null;
+        const input =
+          native && kind === 'input' && content.format === 'inline'
+            ? parseNativeTool(tool.name, content.text)
+            : undefined;
+        if (shell && input && command?.format === 'inline' && command.text === input.summary)
+          return null;
+        return (
           <TranscriptReceiptContent
             key={kind}
             binding={binding}
             label={labels[kind]}
-            text={content}
+            text={input ? { format: 'inline', text: input.summary } : content}
+            codex={
+              native && kind === 'input'
+                ? 'input'
+                : native && tool.name === 'fileChange' && kind === 'output'
+                  ? 'diff'
+                  : undefined
+            }
           />
-        ) : null,
-      )}
+        );
+      })}
       {sections && image ? <TranscriptReceiptMedia binding={binding} view="image" /> : null}
       {sections && !output && !image ? (
         <p role={waiting ? 'status' : undefined} className="tool-detail__notice">
@@ -159,6 +177,11 @@ export function ScopedToolOutputDialog({
               <TranscriptReceiptPages
                 binding={binding}
                 reference={output}
+                codex={
+                  tool.name === 'fileChange' && parseNativeTool(tool.name, tool.inputSummary)
+                    ? 'diff'
+                    : undefined
+                }
                 label={t('tool.outputContents')}
               />
             ) : (

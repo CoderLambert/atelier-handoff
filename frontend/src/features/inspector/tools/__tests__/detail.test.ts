@@ -1,7 +1,7 @@
 /**
  * @file 验证共享工具详情的参数格式化、回执摘要与静态渲染回退。
- * @implementation 使用本地合成 ToolCall 与 SSR 校验纯展示与格式化逻辑，浏览器交互用例已迁移至 detail.browser.test.ts。
- * @updated 2026-12-30T23:59:00+08:00
+ * @implementation 使用本地 ToolCall 和 SSR 验证工具回退、Codex 识别和多文件差异。
+ * @updated 2027-01-01T20:20:25+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -406,4 +406,55 @@ test('Bash log actions and byte counts reflect the saved scope while historical 
   assert.equal(legacy.title, '完整工具输出');
   assert.equal(legacy.actionLabel, '查看完整输出');
   assert.equal(legacy.downloadName, 'tool-output.txt');
+});
+
+test('Codex shell output stays literal and does not grant Bash controls', () => {
+  const output = '{"stdout":"opaque","stderr":"raw","exitCode":2}';
+  const value = tool({
+    name: 'commandExecution',
+    inputSummary: JSON.stringify({ native: 'codex', summary: 'echo test' }),
+    output,
+  });
+  assert.equal(toolInputView(value).command, 'echo test');
+  assert.equal(toolOutputView(value).sections[0]?.text, output);
+  assert.equal(toolOutputView(value).exitCode, undefined);
+  assert.equal(toolDisplayStatus(value, toolOutputView(value)), 'succeeded');
+  const markup = renderToStaticMarkup(
+    createElement(ToolDetailBody, { tool: value, automaticallyApproved: false }),
+  );
+  assert.doesNotMatch(markup, /tool-detail__result|<button/);
+  for (const invalid of [
+    { ...value, name: 'mcp__atelier__commandExecution' },
+    { ...value, inputSummary: '{"summary":"cmd"}' },
+    { ...value, inputSummary: '{"native":"codex","summary":123}' },
+    { ...value, inputSummary: '{"native":"codex","summary":"cmd","other":"evidence"}' },
+  ])
+    assert.equal(toolInputView(invalid).codex, undefined);
+});
+
+test('only native file changes render a multi-file patch and malformed diffs fall back to text', () => {
+  const output =
+    '--- a\n+++ a\n@@ -1 +1 @@\n-before\n+after\n--- /dev/null\n+++ b\n@@ -0,0 +1 @@\n+added\n';
+  const value = tool({
+    name: 'fileChange',
+    inputSummary: '{"native":"codex","summary":"a, b"}',
+    output,
+  });
+  const render = (item: ToolCall) =>
+    renderToStaticMarkup(
+      createElement(ToolDetailBody, { tool: item, automaticallyApproved: false }),
+    );
+  assert.equal(render(value).match(/<table/g)?.length, 2);
+  for (const other of [
+    { ...value, outputTruncated: true },
+    { ...value, output: 'could not write file' },
+    { ...value, output: output + '…' },
+    { ...value, inputSummary: '{}' },
+    { ...value, name: 'webSearch' },
+    { ...value, name: 'mcpToolCall' },
+  ]) {
+    const markup = render(other);
+    assert.doesNotMatch(markup, /<table/);
+    assert.ok(markup.includes(other.output));
+  }
 });

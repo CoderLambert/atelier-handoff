@@ -1,7 +1,7 @@
 /**
  * @file 验证会话工具详情、正文分片、审批证据及媒体。
- * @implementation 用隔离 SQLite 和实际归档验证字节预算、版本、授权与取消。
- * @updated 2027-01-01T14:00:00+08:00
+ * @implementation 用隔离 SQLite 和实际归档验证原生预览隔离、字节预算、版本、授权与取消。
+ * @updated 2027-01-01T20:18:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -434,4 +434,24 @@ test('media reads trusted Read images and managed Bash logs only after opening a
   store.projectSessionRefs.detach(p.id, run.sessionId);
   disk.resolve(image.output);
   await assert.rejects(latest, scopeUnavailable);
+});
+
+test('native transcript labels exclude commands, output and forged markers', (t) => {
+  const { createRun, tool, service } = fixture(t);
+  const run = createRun();
+  const inputSummary = JSON.stringify({ native: 'codex', summary: 'private command' });
+  const item = tool(run, { name: 'commandExecution', inputSummary });
+  tool(run, { name: 'Bash', inputSummary });
+  tool(run, { name: 'fileChange', inputSummary: '{"native":"codex","wrong":1}' });
+  const rows = service
+    .page(service.scope(run.sessionId, null), {})
+    .entries.filter((entry) => entry.kind === 'tool');
+  assert.equal(rows.length, 3);
+  for (const row of rows) {
+    assert.equal(
+      row.label,
+      row.toolCallId === item.id ? JSON.stringify({ native: 'codex', summary: '' }) : undefined,
+    );
+    assert.doesNotMatch(JSON.stringify(row), /private command|private output/);
+  }
 });
