@@ -2,20 +2,17 @@
 
 适用于 Linux x64 配对桌面与原生执行环境。原有 Claude 会话继续使用原引擎。新建不同引擎的会话时，输入框草稿留在原会话，只有你选择的摘要会复制到新草稿。
 
-## 启用 Codex
+## 直接使用本机 Codex
 
-准备 Codex CLI 0.180.0，用专用的 `CODEX_HOME` 按 CLI 自身流程完成登录，或者配置受信任的本地提供方。在启动 Atelier 的环境中指定两个绝对路径。例如在已经登录专用配置的机器上，从同一终端启动桌面程序。
+打开**设置 → 本机引擎**，查看检测结果。配对的 Linux x64 桌面会查找已安装的 Codex 和 GitHub Copilot CLI。检测顺序为 `/usr/bin`、`/usr/local/bin`、`~/.local/bin` 和 `~/.npm-global/bin`。新安装后点**重新检测**。已选定的程序路径在本次运行中固定，更换程序位置后请重启。
 
-```sh
-export ATELIER_CODEX_BIN=/usr/bin/codex
-export ATELIER_CODEX_HOME="$HOME/.atelier-codex"
-# 按需启用下列功能
-export ATELIER_CODEX_PLUGINS=1
-export ATELIER_INTEROP_COLLABORATION=1
-/opt/atelier/atelier
-```
+Codex 0.180.0 默认启用。自动模式使用官方提供方、`CODEX_HOME` 或默认的 `~/.codex`。原生 CLI 自行读取登录，Atelier 不复制凭据。若显示尚未登录，点**在浏览器中登录**，完成后回到此页重新检测。可取消登录。模型计费由提供方管理。停用会阻止新运行，不会注销原有账号，已有运行请单独停止。
 
-先正常退出旧实例，避免已有进程沿用原配置。示例路径请按实际安装位置调整。不要在有效配置中声明名为 `atelier` 的 MCP 服务，也不要启用其他 MCP 服务。检查项目级配置是否覆盖了专用配置。登录和费用由所选提供方管理。
+个人配置和项目根目录 `.codex/config.toml` 中的 MCP 服务只在本次启动的 Codex 子进程中禁用，原配置保留。服务名 `atelier` 已保留。如果其他配置仍带入其他已启用的 MCP 服务，工作台会拒绝启动。可以使用单独的 CLI 配置，避免修改原有配置。
+
+### 可选的显式配置
+
+启动前设置 `ATELIER_CODEX_BIN` 和 `ATELIER_CODEX_HOME` 两个绝对路径可以覆盖自动发现。显式模式沿用原有规则，需自行用 CLI 登录专用配置，且不能启用其他 MCP 服务。切换配置后，已绑定会话可能要求恢复原配置。需要插件只读工具或协作时，再分别设置 `ATELIER_CODEX_PLUGINS=1` 和 `ATELIER_INTEROP_COLLABORATION=1`，正常退出并重启。
 
 在项目根目录的普通会话中打开输入栏的**会话引擎与协作**，选**新建会话 → Codex**，核对模型、工作台权限和可请求的工具，再点**创建并打开**。如果报告未登录、版本不兼容或不可用，先修正对应配置，再重新检测。保留原路径，避免已绑定会话连接到另一份引擎配置。
 
@@ -34,6 +31,6 @@ export ATELIER_INTEROP_COLLABORATION=1
 - **终端**。在同一会话打开可写终端。Codex 可请求列表、快照和等待输出。要输入命令，选择**逐次审批**，核对目标终端和完整命令后再允许。原生引擎的审批和工作台的审批分开处理。工作台输入会在真实终端执行，原生只读沙箱不限制已获准的终端命令。
 - **插件**。启用上述插件开关后，在项目启用可信插件，授予 `mcp-tools` 以及相应的 `backend-worker` 或 `storage` 权限。当前只向 Codex 提供符合条件的只读 Worker 和存储工具。执行前再核对包版本和授权。用 `node --import tsx scripts/checks/agent-interop/reachability.mts` 核对示例清单和注册差异，注册成功仍需实际调用验证。
 - **协作**。启用协作开关，在同一项目根目录分别创建普通 Claude 和 Codex 会话。启用逐次审批，等目标空闲后，在协作面板选定目标并审阅委派摘要。按提示分别确认委派和回信。在**任务与回信**看结果或停止任务。仅支持一跳委派，只交换明确发送的内容。若任务显示结果未知，先核查实际副作用，再决定是否重新发起。
-- **其他引擎**。ACP 当前适配 Copilot CLI 1.0.129，提供项目根目录下的只读诊断。用 `ATELIER_ACP_BIN` 指定绝对可执行路径，`ATELIER_ACP_HOME` 指定独立、已初始化的真实目录。目录由当前用户持有，组和其他用户不可写，不能是用户主目录、符号链接或带有额外 MCP、插件、钩子的配置。
+- **其他引擎**。ACP 当前适配 Copilot CLI 1.0.129，提供项目根目录下的只读诊断。自动发现后可按需启用，使用 Atelier 数据根下的 `copilot-home`，在该专用 HOME 中用 Copilot CLI 完成登录。也可以用 `ATELIER_ACP_BIN` 指定绝对可执行路径，`ATELIER_ACP_HOME` 指定独立、已初始化的真实目录。目录由当前用户持有，组和其他用户不可写，不能是用户主目录、符号链接或带有额外 MCP、插件、钩子的配置。
 
-停用时移除相应开关或引擎路径，正常退出并重启。保留专用配置和数据根以便恢复。详见[停用与恢复](agent-interop-recovery.md)和[验收记录](../evidence/agent-interop/acceptance/runtime.md)。
+在本机引擎页停用指定引擎。保留专用配置和数据根以便恢复。详见[停用与恢复](agent-interop-recovery.md)和[验收记录](../evidence/agent-interop/acceptance/runtime.md)。

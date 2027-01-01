@@ -1,7 +1,7 @@
 /**
  * @file 连接会话引擎对话框与当前输入栏。
- * @implementation 按会话隔离弹层，当前外部模型与权限共用草稿控制回调。新建页独立审阅摘要。
- * @updated 2027-01-01T09:44:43+08:00
+ * @implementation 按会话隔离弹层，当前外部模型与权限共用草稿控制回调。新建页独立审阅摘要，共用引擎状态提示。
+ * @updated 2027-01-01T13:39:00+08:00
  */
 import { useState } from 'react';
 import { Cpu } from 'lucide-react';
@@ -25,7 +25,8 @@ import { useEngines } from '@/use-query/interop/use-engines';
 import { externalDraftAllowed, inspectActive } from '../../interop/selection';
 import { Collaboration } from '../../interop/collaboration';
 import { NewSession } from './new-session';
-import { EngineTools, ModelField, Unavailable, engineNames } from './controls';
+import { Unavailable } from '@components/session-controls/engine-status';
+import { EngineTools, ModelField, engineNames } from './controls';
 
 interface Props {
   snapshot: Snapshot;

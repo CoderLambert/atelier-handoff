@@ -1,8 +1,9 @@
 /**
- * @file 验证独立设置页的模型选择、保存、布局和诊断交互。
- * @implementation 通过 Playwright component project 与回环配置替身覆盖 Magpie 开关的独立保存、失败恢复和草稿保留，以及目录切换、布局校验和诊断导出。
- * @updated 2026-12-30T23:59:00+08:00
+ * @file 验证独立设置页的本机引擎、模型选择、保存、布局和诊断交互。
+ * @implementation 通过 Playwright component project 与回环配置替身覆盖引擎启停与重试、 Magpie 开关的独立保存、失败恢复和草稿保留，以及目录切换、布局校验和诊断导出。
+ * @updated 2027-01-01T13:44:00+08:00
  */
+import { join } from 'node:path';
 import type { GatewayModelCatalog } from '@shared/types';
 import type { ConfigInfo } from '@/api/types';
 import { expect, test } from '#e2e/component-fixtures.js';
@@ -294,4 +295,94 @@ test('settings page preserves drafts and manual models, isolates unsaved sources
   } finally {
     await mounted.close();
   }
+});
+
+test('local engines are checked on demand and recover from failed changes in both languages', async ({
+  page,
+  mountBundle,
+}) => {
+  let checks = 0;
+  let enabled = true;
+  const actions: unknown[] = [];
+  await page.route('**/api/**', async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const reply = (json: unknown, status = 200) => route.fulfill({ json, status });
+    if (path === '/api/bootstrap') return reply({ csrfToken: 'token' });
+    if (path === '/api/config') return reply(initial);
+    if (path.startsWith('/api/models')) return reply(catalog(false));
+    if (path !== '/api/interop/local') return reply({});
+    if (request.method() === 'POST') {
+      const body = request.postDataJSON();
+      actions.push(body);
+      if (actions.length === 1) return reply({}, 503);
+      enabled = body.action === 'enable';
+    } else checks++;
+    return reply({
+      engines: [
+        {
+          engine: 'codex',
+          source: 'automatic',
+          installed: true,
+          enabled,
+          available: enabled,
+          models: enabled ? ['gpt-5.4'] : [],
+          loginPending: false,
+          canLogin: false,
+        },
+        {
+          engine: 'acp',
+          source: 'automatic',
+          installed: false,
+          enabled: false,
+          available: false,
+          models: [],
+          loginPending: false,
+          canLogin: false,
+          reason: 'missing_cli',
+        },
+      ],
+    });
+  });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mountBundle({
+    entryCode: ENTRY_CODE,
+    htmlLang: 'zh',
+    bodyHtml: '<div id="app" class="flex h-screen flex-col"></div>',
+  });
+  if (process.env.ATELIER_SELECTOR_CSS)
+    await page.addStyleTag({ path: process.env.ATELIER_SELECTOR_CSS });
+  const screenshot = async (name: string) => {
+    const dir = process.env.ATELIER_SELECTOR_EVIDENCE;
+    if (dir) await page.screenshot({ path: join(dir, name + '.png') });
+  };
+  await page.evaluate("document.documentElement.dataset.theme='classic'");
+  const nav = page.getByRole('button', { name: '本机引擎', exact: true });
+  await expect(nav).toBeVisible();
+  expect(checks).toBe(0);
+  await nav.click();
+  await expect(page.getByText('可用 · gpt-5.4')).toBeVisible();
+  await expect(page.getByText(/请安装 GitHub Copilot CLI/)).toBeVisible();
+  await expect(page.getByRole('button', { name: '在浏览器中登录' })).toHaveCount(0);
+  await expect(page.getByText(/Copilot 使用独立的 HOME/)).toBeVisible();
+  await screenshot('06-settings');
+  const disable = page.getByRole('button', { name: '停用', exact: true });
+  await disable.click();
+  await expect(page.getByText(/操作未确认/)).toBeVisible();
+  await page.getByRole('button', { name: '重新检测' }).click();
+  await expect(disable).toBeEnabled();
+  await disable.click();
+  await expect(page.getByText('未启用此引擎。')).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate("document.documentElement.dataset.theme='midnight'");
+  await page.getByRole('combobox', { name: '界面语言', exact: true }).click();
+  await page.getByRole('option', { name: 'English', exact: true }).click();
+  await expect(page.getByText('This engine is disabled.')).toBeVisible();
+  await screenshot('07-settings');
+  await page.getByRole('button', { name: 'Enable', exact: true }).click();
+  await expect(page.getByText('Ready · gpt-5.4')).toBeVisible();
+  expect(actions).toEqual(
+    ['disable', 'disable', 'enable'].map((action) => ({ engine: 'codex', action })),
+  );
+  expect(checks).toBe(2);
 });

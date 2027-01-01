@@ -1,7 +1,7 @@
 /**
  * @file 在隔离浏览器验证引擎选择与跨会话委派。
- * @implementation 使用真实会话与新建草稿入口，回环 HTTP 替身复用 IA13 样本并模拟协作、审批和流式更新。
- * @updated 2027-01-01T09:46:18+08:00
+ * @implementation 使用真实会话与新建草稿入口，回环 HTTP 替身覆盖本机引擎就地启用、登录与复查，复用 IA13 样本并模拟协作、审批和流式更新。
+ * @updated 2027-01-01T13:39:00+08:00
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -49,6 +49,11 @@ test('engine picker isolates source drafts and routes collaboration, permissions
   let id = '';
   let inspected = 0;
   let login = false;
+  let enabled = false;
+  let signedIn = false;
+  let pending = false;
+  let localChecks = 0;
+  const actions: unknown[] = [];
   let task = 'running';
   let text = '';
   let model = '';
@@ -139,12 +144,50 @@ test('engine picker isolates source drafts and routes collaboration, permissions
     const body = req.postDataJSON();
     const reply = (json: unknown, status = 200) => route.fulfill({ status, json });
     if (path === '/api/bootstrap') return reply({ csrfToken: 'token' });
+    if (path === '/api/interop/local') {
+      localChecks++;
+      if (req.method() === 'POST') {
+        actions.push(body);
+        if (body.action === 'enable') enabled = true;
+        pending = body.action === 'login';
+      }
+      return reply({
+        engines: [
+          {
+            engine: 'codex',
+            source: 'automatic',
+            installed: true,
+            enabled,
+            available: signedIn,
+            loginPending: pending,
+            canLogin: enabled && !pending && !signedIn,
+            models: signedIn ? ['gpt-5.4'] : [],
+          },
+          {
+            engine: 'acp',
+            source: 'configured',
+            installed: true,
+            enabled: login,
+            available: false,
+            reason: login ? 'login_required' : 'disabled',
+            models: [],
+            loginPending: false,
+            canLogin: false,
+          },
+        ],
+      });
+    }
     if (path === '/api/interop/engines') {
       inspected++;
       return reply({
         engines: engines.map((item) =>
           item.engine === 'codex'
-            ? { ...item, models: ['gpt-5.4', 'gpt-alt'] }
+            ? {
+                ...item,
+                available: signedIn,
+                reason: signedIn ? undefined : enabled ? 'login_required' : 'disabled',
+                models: signedIn ? ['gpt-5.4', 'gpt-alt'] : [],
+              }
             : item.engine === 'acp' && login
               ? { ...item, reason: 'login_required' }
               : item,
@@ -259,6 +302,7 @@ test('engine picker isolates source drafts and routes collaboration, permissions
     name: /会话引擎与协作|Session engine and collaboration/,
   });
   expect(inspected).toBe(0);
+  expect(localChecks).toBe(0);
   await trigger.press('Enter');
   await page.getByRole('radio', { name: 'Codex' }).click();
   await page.getByRole('radio', { name: 'Codex' }).press('ArrowRight');
@@ -268,6 +312,22 @@ test('engine picker isolates source drafts and routes collaboration, permissions
   await expect(page.getByText(/尚未登录/)).toBeVisible();
   await screenshot('01-unavailable');
   await page.getByRole('radio', { name: 'Codex' }).click();
+  const repairDraft = page.getByRole('dialog').getByRole('textbox');
+  await repairDraft.fill('keep throughout repair');
+  await page.getByRole('button', { name: '启用', exact: true }).click();
+  await page.getByRole('button', { name: '在浏览器中登录' }).click();
+  await expect(page.getByText(/请在系统浏览器完成登录/)).toBeVisible();
+  await screenshot('01-login');
+  await page.getByRole('button', { name: '取消登录' }).click();
+  await page.getByRole('button', { name: '在浏览器中登录' }).click();
+  await expect(page.getByRole('button', { name: '取消登录' })).toBeEnabled();
+  signedIn = true;
+  pending = false;
+  await page.getByRole('button', { name: '重新检测' }).click();
+  await expect(repairDraft).toHaveValue('keep throughout repair');
+  expect(actions).toEqual(
+    ['enable', 'login', 'cancelLogin', 'login'].map((action) => ({ engine: 'codex', action })),
+  );
   await page.getByRole('combobox', { name: '模型', exact: true }).click();
   await page.getByRole('option', { name: 'gpt-alt' }).click();
   await page.getByRole('button', { name: '复制当前草稿文字' }).click();

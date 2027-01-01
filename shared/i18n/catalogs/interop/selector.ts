@@ -1,10 +1,50 @@
 /**
  * @file 提供会话引擎与协作的双语词条。
- * @implementation 按公开状态显示恢复建议，审阅后构造主智能体的委派请求。
- * @updated 2027-01-01T09:44:43+08:00
+ * @implementation 按本机引擎状态提供启停、登录与恢复建议，审阅后构造主智能体的委派请求。
+ * @updated 2027-01-01T13:39:00+08:00
  */
 export const interop = {
   open: ['会话引擎与协作 · {{engine}}', 'Session engine and collaboration · {{engine}}'],
+  localTitle: ['本机引擎', 'Local engines'],
+  localNav: ['检测、启用与登录', 'Setup and sign-in'],
+  localIntro: [
+    '使用本机已安装的命令行工具。启用后，在输入栏的“会话引擎与协作”中新建会话。',
+    'Use installed command-line tools. Once enabled, open Session engine and collaboration in the composer to start a session.',
+  ],
+  automatic: ['自动检测', 'Automatic discovery'],
+  codexLabel: ['Codex', 'Codex'],
+  acpLabel: ['ACP', 'ACP'],
+  copilotLabel: ['ACP · GitHub Copilot CLI', 'ACP · GitHub Copilot CLI'],
+  copilotHome: [
+    'Copilot 使用独立的 HOME。如需登录，请将 HOME 设为 Atelier 数据目录下的 copilot-home，再使用 Copilot CLI 登录。',
+    'Copilot uses a separate HOME. To sign in, set HOME to copilot-home under the Atelier data directory and use the Copilot CLI.',
+  ],
+  codexHome: [
+    '沿用本机 Codex CLI 的配置和登录状态。',
+    'Uses your local Codex CLI profile and sign-in.',
+  ],
+  configured: ['手动配置', 'Manually configured'],
+  installed: ['已安装', 'Installed'],
+  notInstalled: ['未检测到', 'Not detected'],
+  ready: ['可用', 'Ready'],
+  enable: ['启用', 'Enable'],
+  disable: ['停用', 'Disable'],
+  login: ['在浏览器中登录', 'Sign in with browser'],
+  loginNeeded: ['尚未登录。', 'Sign-in required.'],
+  loginPending: [
+    '请在系统浏览器完成登录，返回后点击“重新检测”。',
+    'Complete sign-in in your system browser, then return and select Check again.',
+  ],
+  cancelLogin: ['取消登录', 'Cancel sign-in'],
+  localError: [
+    '无法读取本机引擎状态，请重新检测。',
+    'Could not load local engine status. Check again.',
+  ],
+  changeError: [
+    '操作未确认，请重新检测后再试。',
+    'Change not confirmed. Check again before retrying.',
+  ],
+  installCli: ['请安装 {{cli}}，然后重新检测。', 'Install {{cli}}, then check again.'],
   nativeReason: ['{{engine}} 原生请求', '{{engine}} native request'],
   delegateReason: [
     '确认向目标会话委派一次只读运行及共享范围。',

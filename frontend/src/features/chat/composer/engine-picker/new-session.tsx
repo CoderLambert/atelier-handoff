@@ -1,7 +1,7 @@
 /**
  * @file 审阅引擎、模型和新会话摘要。
- * @implementation 新建与协作目标使用独立草稿编号，回读成功后只向空白新草稿写入经确认的文本。
- * @updated 2027-01-01T09:44:43+08:00
+ * @implementation 保留摘要并就地修复本机引擎，新建与协作目标使用独立草稿编号，回读成功后只向空白新草稿写入经确认的文本。
+ * @updated 2027-01-01T13:39:00+08:00
  */
 import { useId, useState } from 'react';
 import type { InteropEngine } from '@shared/sessions/interop/http';
@@ -14,7 +14,9 @@ import { useEngines } from '@/use-query/interop/use-engines';
 import { useCreateEngineSession } from '@/use-query/interop/use-create-engine-session';
 import { useUpdateSessionDraft } from '@/use-query/sessions/use-update-session-draft';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
-import { EngineTools, ModelField, Unavailable, engineNames } from './controls';
+import { LocalEnginesPanel } from '@components/session-controls/local-engines';
+import { Unavailable } from '@components/session-controls/engine-status';
+import { EngineTools, ModelField, engineNames } from './controls';
 
 type Engine = InteropEngine['engine'];
 export function NewSession({
@@ -40,7 +42,10 @@ export function NewSession({
   const [conflict, setConflict] = useState(false);
   const engines = useEngines(projectId, undefined, true);
   const entry = engines.data?.engines.find((e) => e.engine === engine);
-  const model = selected ?? entry?.models[0];
+  const model = selected && entry?.models.includes(selected) ? selected : entry?.models[0];
+  const reason = engines.isError
+    ? undefined
+    : (entry?.reason ?? (entry?.available ? 'no_models' : undefined));
   const create = useCreateEngineSession();
   const save = useUpdateSessionDraft();
   const cache = useWorkspaceCache();
@@ -104,18 +109,16 @@ export function NewSession({
       {engines.isFetching ? (
         <p role="status">{t('busy')}</p>
       ) : engines.isError || !entry?.available || !entry.models.length ? (
-        <div className="flex items-center justify-between gap-2">
-          <Unavailable
-            reason={
-              engines.isError
-                ? undefined
-                : (entry?.reason ?? (entry?.available ? 'no_models' : undefined))
-            }
-          />
-          <Button variant="outline" size="sm" onClick={() => void engines.refetch()}>
-            {t('refresh')}
-          </Button>
-        </div>
+        engine === 'claude' ? (
+          <div className="flex items-center justify-between gap-2">
+            <Unavailable reason={reason} />
+            <Button variant="outline" size="sm" onClick={() => void engines.refetch()}>
+              {t('refresh')}
+            </Button>
+          </div>
+        ) : (
+          <LocalEnginesPanel key={engine} engine={engine} reason={reason} />
+        )
       ) : (
         <>
           <ModelField entry={entry} model={model} onChange={setSelected} disabled={pending} />

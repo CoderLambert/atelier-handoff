@@ -147,6 +147,7 @@
     "react-resizable-panels": "4.24.2",
     "rtf.js": "^3.0.9",
     "shiki": "^4.6.0",
+    "smol-toml": "1.9.1",
     "tailwind-merge": "3.7.1",
     "tar-stream": "3.3.0",
     "vscode-jsonrpc": "^10.0.2",

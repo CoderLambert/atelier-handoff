@@ -1,7 +1,7 @@
 /**
  * @file 验证受信任 Codex CLI 的握手、登录状态、有效配置和模型。
- * @implementation 查询与执行复用握手，启动线程前校验当前工作目录的 MCP 来源，只保留可见模型 ID。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 查询与执行复用握手，启动线程前校验当前工作目录的 MCP 来源，只保留可见模型 ID，支持本机引擎配置与隔离。
+ * @updated 2027-01-01T13:40:15+08:00
  */
 import { z } from 'zod';
 import { startCodexTransport } from '#server/infra/agent/codex/transport.js';
@@ -65,6 +65,7 @@ export async function inspectProfile(transport: Transport, cwd: string) {
 }
 
 export async function probeCodex(options: {
+  personal?: boolean;
   executable: string;
   cwd: string;
   env: NodeJS.ProcessEnv;

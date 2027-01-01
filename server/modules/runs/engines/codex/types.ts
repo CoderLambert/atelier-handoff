@@ -1,7 +1,7 @@
 /**
  * @file 定义 Codex 运行边界与原生回执投影。
- * @implementation 复用 IA02 绑定和输入，单轮受控通道由宿主闭包建立，身份与进程句柄不进入协议。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 复用 IA02 绑定和输入，单轮受控通道由宿主闭包建立，身份与进程句柄不进入协议，支持本机引擎配置与隔离。
+ * @updated 2027-01-01T13:40:15+08:00
  */
 import { isAbsolute } from 'node:path';
 import { z } from 'zod';
@@ -37,6 +37,7 @@ const mcp = z.strictObject({
 export const startup = z.object({
   binding: engineBindingSchema.extend({ engine: z.literal('codex') }),
   cwd: absolutePath,
+  personal: z.boolean().optional(),
   executable: absolutePath.optional(),
   /** Public launch coordinates only. Never supply bearer tokens, tickets, or credentials. */
   mcp: mcp.optional(),
