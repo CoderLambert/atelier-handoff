@@ -1,55 +1,46 @@
 /**
  * @file 执行 Codex 分支与用量操作。
- * @implementation 禁止自动重试分叉，仅在目标绑定和空草稿确认后写入问题。
- * @updated 2027-01-01T16:31:19+08:00
+ * @implementation 问题和旁问标记随分叉原子提交。只回读确认目标、来源与草稿，不补写或重试。
+ * @updated 2027-01-01T20:11:00+08:00
  */
 import { useMutation } from '@tanstack/react-query';
-import { codexActionResultSchema } from '@shared/sessions/interop/codex';
+import { codexActionResultSchema, type CodexForkInput } from '@shared/sessions/interop/codex';
 import { api } from '@/api/client';
 import { useWorkspaceCache } from '@/use-query/workspace/use-workspace-cache';
-import { updateSessionDraft } from '@/use-query/sessions/use-update-session-draft';
-
-const endpoint = '/api/interop/codex';
 export function useCodexAction(sessionId: string, projectId: string) {
   const cache = useWorkspaceCache();
   return useMutation({
     mutationKey: ['interop', 'codex', sessionId, 'action'],
     retry: false,
-    mutationFn: async ({ action, question }: { action: 'usage' | 'fork'; question?: string }) => {
-      const result = await api(endpoint, {
+    mutationFn: async (input: Omit<CodexForkInput, 'sessionId'> | { action: 'usage' }) => {
+      const result = await api('/api/interop/codex', {
         method: 'POST',
         schema: codexActionResultSchema,
-        body: { sessionId, action },
+        body: { sessionId, ...input },
       });
-      if (action === 'usage') {
-        if (!result.usage) throw new Error('usage_unavailable');
-        return { usage: result.usage };
+      if (input.action === 'usage') {
+        if (!result.usage && result.lifetimeTokens === undefined && result.activeDays === undefined)
+          throw new Error('usage_unavailable');
+        return { kind: 'usage', data: result } as const;
       }
-      cache.invalidateSessionLists();
       const id = result.sessionId;
       if (!id || id === sessionId) throw new Error('invalid_fork');
       const { session } = await cache.fetchSessionSnapshot(id);
+      const origin = session.draft.codexOrigin;
       if (
         session.id !== id ||
         session.projectId !== projectId ||
         session.engine !== 'codex' ||
-        session.status !== 'active'
+        session.status !== 'active' ||
+        origin?.sessionId !== sessionId ||
+        origin.side !== Boolean(input.side) ||
+        session.draft.text !== (input.question ?? '')
       )
         throw new Error('invalid_fork');
-      if (question) {
-        const { draft } = session;
-        if (
-          draft.text ||
-          draft.attachmentIds.length ||
-          draft.contextPaths.length ||
-          draft.messageQuotes?.length ||
-          draft.extensionSelections?.length
-        )
-          throw new Error('fork_conflict');
-        await updateSessionDraft({ sessionId: id, draft: { ...draft, text: question } });
-        await cache.revalidateSession(id);
-      }
-      return { sessionId: id };
+      return { kind: 'fork', id } as const;
+    },
+    onSettled: (_data, _error, input) => {
+      if (input.action === 'fork') cache.invalidateSessionLists();
     },
   });
 }

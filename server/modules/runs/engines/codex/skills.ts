@@ -1,7 +1,7 @@
 /**
  * @file 通过 Codex 原生技能目录投影可用技能并解析会话命令。
- * @implementation 保持插件关闭，仅向当前进程注册启用插件的技能根。只接受列表里的路径，协作模式沿用原生指令。协作模式同步当前显式推理强度。
- * @updated 2027-01-01T19:35:00+08:00
+ * @implementation 保持插件关闭，仅向当前进程注册启用插件的技能根。只接受列表里的路径，协作模式沿用原生指令。协作模式取当前快照并允许前缀覆盖，保留推理强度。
+ * @updated 2027-01-01T20:09:15+08:00
  */
 import type { CodexEffort } from '#shared/sessions/interop/codex.js';
 import { realpath, readdir } from 'node:fs/promises';
@@ -25,7 +25,9 @@ const listing = z.object({
   data: z.array(z.object({ cwd: z.string(), skills: z.array(skill).max(4096) })).length(1),
 });
 
-type Source = Pick<CodexOptions, 'env' | 'executable' | 'personal'> & { signal?: AbortSignal };
+type Source = Pick<CodexOptions, 'env' | 'executable' | 'personal' | 'codexMode'> & {
+  signal?: AbortSignal;
+};
 const installed = z.object({
   marketplaces: z
     .array(
@@ -136,8 +138,9 @@ export async function commandInput(
   input: Extract<Input, { type: 'start' }>,
   effort?: CodexEffort,
 ) {
-  const mode = /^\s*\/(plan|default)(?:\s+|$)/u.exec(input.text);
-  const text = mode ? input.text.slice(mode[0].length) : input.text;
+  const prefix = /^\s*\/(plan|default)(?:\s+|$)/u.exec(input.text);
+  const mode = prefix?.[1] ?? source.codexMode;
+  const text = prefix ? input.text.slice(prefix[0].length) : input.text;
   if (mode && (!text.trim() || !input.model)) throw new Error('invalid_input');
   const names = new Set(
     Array.from(text.matchAll(/(?:^|\s)\$([-\w.:]{1,160})(?=$|[\s,，。!?！？])/gu), (m) => m[1]),
@@ -152,7 +155,7 @@ export async function commandInput(
     input: [{ type: 'text', text }, ...selected],
     ...(mode && {
       collaborationMode: {
-        mode: mode[1],
+        mode,
         settings: { model: input.model, developer_instructions: null, reasoning_effort: effort },
       },
     }),

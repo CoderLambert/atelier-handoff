@@ -1,10 +1,11 @@
 /**
  * @file 注册受控引擎发现及会话创建接口。
  * @implementation 在配对与令牌门禁内提供引擎探测、会话创建及独立协作查询和取消路由，支持本机隔离和 Codex 命令。
- * @updated 2027-01-01T16:47:00+08:00
+ * @updated 2027-01-01T20:10:00+08:00
  */
 import {
   codexActionSchema,
+  type CodexForkInput,
   codexActionResultSchema,
   codexQuerySchema,
   codexCatalogSchema,
@@ -34,6 +35,7 @@ export function createInteropRoutes(sessions: {
     sessionId: string,
     action: 'skills' | 'usage' | 'fork',
     signal: AbortSignal,
+    fork?: CodexForkInput,
   ): Promise<unknown>;
   local(signal: AbortSignal, input?: LocalAction): Promise<LocalEngines>;
   collaboration: Parameters<typeof createCollaborationRoutes>[0];
@@ -63,11 +65,16 @@ export function createInteropRoutes(sessions: {
             ),
           );
         }
-        const { sessionId, action } = codexActionSchema.parse(await body(req));
+        const input = codexActionSchema.parse(await body(req));
         return json(
           res,
           codexActionResultSchema.parse(
-            await sessions.command(sessionId, action, controller.signal),
+            await sessions.command(
+              input.sessionId,
+              input.action,
+              controller.signal,
+              input.action === 'fork' ? input : undefined,
+            ),
           ),
         );
       }

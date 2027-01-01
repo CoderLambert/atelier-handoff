@@ -1,7 +1,7 @@
 /**
  * @file 为受控运行组装 Codex、进程监督及单次 MCP 连接。
- * @implementation 按启动配置投影内置与插件工具，每次调用核销主线程审批，建连取消和运行中止均先回收代理，支持本机引擎配置与隔离。仅将经驱动核实的命令请求交给人工审批。
- * @updated 2027-01-01T19:35:00+08:00
+ * @implementation 按启动配置投影内置与插件工具，每次调用核销主线程审批，建连取消和运行中止均先回收代理，支持本机引擎配置与隔离。仅将经驱动核实的命令请求交给人工审批，向原生轮次传入协作模式快照。
+ * @updated 2027-01-01T20:09:15+08:00
  */
 import { isPluginRead } from '#server/modules/runs/capabilities/stdio/plugins.js';
 import { openStdioBridge } from '#server/modules/runs/capabilities/stdio/index.js';
@@ -47,6 +47,7 @@ export function createCodexFactory(profile: CodexProfile): EngineFactory {
         executable: profile.executable,
         codexAccess: run.config.codexAccess,
         codexEffort: run.config.codexEffort,
+        codexMode: run.config.codexMode,
         personal: profile.personal,
         env: profile.env,
         cwd: context.workingDirectory,

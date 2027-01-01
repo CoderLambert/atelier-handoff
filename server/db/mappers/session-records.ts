@@ -1,9 +1,9 @@
 /**
  * @file 解码旧版 SQLite 快照记录。
  * @implementation 校验 JSON 字段和记录主键，保留已有可选字段，读取失败返回脱敏错误。
- * @updated 2027-01-01T19:34:27+08:00
+ * @updated 2027-01-01T20:10:00+08:00
  */
-import { codexPreferencesSchema } from '#shared/sessions/interop/codex.js';
+import { codexOriginSchema, codexPreferencesSchema } from '#shared/sessions/interop/codex.js';
 import { workspaceFreeToolPolicySchema } from '#shared/run/tool-policy.js';
 import { runScopeSchema } from '#shared/run/scope.js';
 import { taskPlanningPolicySchema } from '#shared/run/task-planning.js';
@@ -121,6 +121,7 @@ export const records = {
       approvalMode,
       executionPreference: executor,
       ...codexPreferencesSchema.shape,
+      codexOrigin: codexOriginSchema.optional(),
       effort,
       model: str.optional(),
       extensionSelections: z.array(obj(selection)).optional(),

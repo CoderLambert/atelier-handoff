@@ -1,7 +1,7 @@
 /**
  * @file 展示旧对话运行的进度与折叠历史，以及共享运行摘要。
- * @implementation 复用阶段模型和子任务归组，按运行切片渲染等待状态、工具与任务清单。
- * @updated 2026-12-28T12:40:00-08:00
+ * @implementation 显示运行历史、耗时、工具调用与绑定的 Codex 模式，保留运行中状态。
+ * @updated 2027-01-01T20:10:22+08:00
  */
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Activity, ChevronRight } from 'lucide-react';
@@ -40,6 +40,7 @@ export function RunSummary({
   onTrace: () => void;
 }) {
   const { t, locale } = useUiTranslation('chat');
+  const { t: ti } = useUiTranslation('interop');
   const duration =
     run.startedAt && run.endedAt ? Date.parse(run.endedAt) - Date.parse(run.startedAt) : NaN;
   const status = statusLabel(run.status);
@@ -51,6 +52,9 @@ export function RunSummary({
   const content = (
     <>
       <span>{summary}</span>
+      {run.config.codexMode && (
+        <span>{ti(run.config.codexMode === 'plan' ? 'planEnabled' : 'defaultEnabled')}</span>
+      )}
       {tools.length ? (
         <AppTooltip
           content={t('conversation.toolsCompleted', { completed, count: tools.length })}
