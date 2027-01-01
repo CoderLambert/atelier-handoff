@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区外壳、布局面板与功能视图组合。
- * @implementation 接入按项目恢复的分屏和单一焦点会话，复用工作台面板切换和快捷键宿主、诊断交接预览，保持右侧工具在插槽作用域之外。
- * @updated 2027-01-01T19:02:00+08:00
+ * @implementation 接入按项目恢复的分屏、焦点会话、面板切换、快捷键宿主、诊断预览及项目通知。
+ * @updated 2027-01-02T00:00:00+08:00
  */
 import { useSessionGrid } from './session-grid/use-session-grid';
 import { workspacePanelBindings } from './workspace-panel-bindings';
@@ -515,6 +515,7 @@ export default function Workspace() {
             }
           />
           <WorkspaceOverlays
+            cloudTurnProjectId={desktop ? project?.id : undefined}
             switcherOpen={switcherOpen}
             onSwitcherOpenChange={setSwitcherOpen}
             projectsOpen={projectsOpen}

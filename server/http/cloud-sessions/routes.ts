@@ -1,14 +1,22 @@
 /**
  * @file 注册云端 Web 会话批量启动的运行时 HTTP 接口。
  * @implementation 接收前端提交的子分支任务列表，校验后通过桌面内置浏览器 IPC 错峰启动 Gemini Web 等云端会话并返回逐项结果。
- * @updated 2026-12-23T05:25:00-08:00
+ * @updated 2027-01-01T22:00:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
-import { cloudSessionLaunchRequestSchema } from '#shared/desktop/cloud-sessions.js';
+import {
+  cloudSessionLaunchRequestSchema,
+  cloudTurnActionRequestSchema,
+  cloudTurnFollowUpRequestSchema,
+  cloudTurnStartRequestSchema,
+  cloudTurnStatusRequestSchema,
+} from '#shared/desktop/cloud-sessions.js';
 import {
   cloudSessionProviders,
   createDesktopBrowserSessionDriver,
+  createGeminiTurns,
+  geminiWebProvider,
   launchCloudSessionBatch,
   type CloudSessionBrowserDriver,
 } from '#server/modules/cloud-sessions/index.js';
@@ -18,6 +26,7 @@ import { json } from '../response.js';
 import type { RouteHandler } from '../types.js';
 
 export interface CloudSessionRouteDeps {
+  readonly requireProject?: (projectId: string) => void;
   readonly createDriver?: (
     projectId: string,
     runId: string,
@@ -36,7 +45,60 @@ export function createCloudSessionRoutes(deps: CloudSessionRouteDeps = {}): Rout
         navigationOrigins: origins?.navigationOrigins,
       }));
 
+  const turns = createGeminiTurns({
+    createDriver(projectId, runId) {
+      const driver = createDriver(projectId, runId, geminiWebProvider);
+      return {
+        invoke(call, signal) {
+          deps.requireProject?.(projectId);
+          return driver.invoke(call, signal);
+        },
+      };
+    },
+  });
+
   return ({ req, res, method, parts }) => {
+    if (
+      method === 'POST' &&
+      parts.length === 4 &&
+      parts[0] === 'api' &&
+      parts[1] === 'cloud-sessions' &&
+      parts[2] === 'turns'
+    ) {
+      const operation = parts[3];
+      if (
+        operation !== 'start' &&
+        operation !== 'status' &&
+        operation !== 'follow-up' &&
+        operation !== 'stop' &&
+        operation !== 'recheck'
+      )
+        return false;
+      return withClientDisconnect(res, async (signal) => {
+        const payload = await body(req, 128 * 1024);
+        signal.throwIfAborted();
+        if (operation === 'start') {
+          const parsed = cloudTurnStartRequestSchema.parse(payload);
+          deps.requireProject?.(parsed.projectId);
+          return json(res, { turn: turns.start(parsed) });
+        }
+        if (operation === 'status') {
+          const parsed = cloudTurnStatusRequestSchema.parse(payload);
+          deps.requireProject?.(parsed.projectId);
+          return json(res, { turns: turns.status(parsed.projectId) });
+        }
+        if (operation === 'follow-up') {
+          const parsed = cloudTurnFollowUpRequestSchema.parse(payload);
+          deps.requireProject?.(parsed.projectId);
+          return json(res, { turn: turns.followUp(parsed) });
+        }
+        const parsed = cloudTurnActionRequestSchema.parse(payload);
+        deps.requireProject?.(parsed.projectId);
+        const turn = operation === 'stop' ? turns.stop(parsed) : turns.recheck(parsed);
+        return json(res, { turn });
+      });
+    }
+
     if (
       method !== 'POST' ||
       parts.length !== 3 ||

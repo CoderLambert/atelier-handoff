@@ -1,7 +1,7 @@
 /**
  * @file 在设置页和会话选择器中管理本机引擎。
  * @implementation 共用运行时状态与受控操作，按引擎展示原生登录恢复步骤与可折叠模型列表，项目能力独立复查。
- * @updated 2027-01-01T20:46:00+08:00
+ * @updated 2027-01-01T21:47:00+08:00
  */
 import type { ReactNode } from 'react';
 import { ExternalLink, RefreshCw } from 'lucide-react';
@@ -158,8 +158,8 @@ export function LocalEnginesPanel({
   reason?: string;
 }) {
   const { t } = useUiTranslation('interop');
-  const query = useLocalEngines();
-  const change = useUpdateLocalEngine();
+  const query = useLocalEngines(engine);
+  const change = useUpdateLocalEngine(engine);
   const entries = query.data?.engines.filter((item) => !engine || engine === item.engine);
   const busy = query.isFetching || change.isPending;
   const refresh = (

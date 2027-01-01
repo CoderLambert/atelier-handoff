@@ -1,7 +1,7 @@
 /**
  * @file 展示 Codex 持续模式、分支返回和账号用量。
  * @implementation 模式和来源由草稿快照提供，统计逐项区分零与未返回，仅通过宿主导航返回原会话。
- * @updated 2027-01-01T20:11:00+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import type { z } from 'zod';
 import type { codexActionResultSchema } from '@shared/sessions/interop/codex';
@@ -26,7 +26,8 @@ export function CodexCommandStatus({
 }) {
   const { t, locale } = useUiTranslation('interop');
   const { snapshot, draft, onOpenSession } = props;
-  const origin = snapshot.session.draft.codexOrigin;
+  const recordedOrigin = snapshot.session.draft.codexOrigin;
+  const origin = recordedOrigin?.pane ? undefined : recordedOrigin;
   const statistic = (value?: number) =>
     value === undefined ? t('notReported') : value.toLocaleString(locale);
   if (!origin && !draft.codexMode && !usage && !sideInput) return null;
@@ -56,7 +57,7 @@ export function CodexCommandStatus({
           )}
         </div>
       )}
-      {sideInput && <p>{t('branchHint')}</p>}
+      {sideInput && <p>{t('sidePaneHint')}</p>}
       {usage && (
         <section
           role="status"

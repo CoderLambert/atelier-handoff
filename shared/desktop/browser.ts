@@ -1,11 +1,12 @@
 /**
  * @file 兼容重导出桌面浏览器协议（已拆分至 shared/desktop/browser/）。
  * @implementation 仅作为历史路径薄转发层，显式重导出 shared/desktop/browser/index.ts，零 export *。
- * @updated 2026-12-26T06:10:00-06:00
+ * @updated 2027-01-01T20:00:00+08:00
  */
 export {
   browserDownloadPreviewMaxBytes,
   browserDownloadPreviewMime,
+  desktopBrowserAccessibilitySnapshotSchema,
   desktopBrowserAccessStateSchema,
   desktopBrowserAccessUpdateSchema,
   desktopBrowserArgs,

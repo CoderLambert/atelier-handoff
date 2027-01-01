@@ -1,7 +1,7 @@
 /**
  * @file 组合工作台的弹窗、抽屉、会话切换器与提示条。
- * @implementation 集中渲染导航/变更抽屉、项目选择器、会话管理弹窗与全局通知条，减轻 Workspace 主组件体积。
- * @updated 2026-12-17T22:05:00+08:00
+ * @implementation 集中渲染导航/变更抽屉、项目选择器与会话管理弹窗，并接入项目任务通知。
+ * @updated 2027-01-02T00:00:00+08:00
  */
 import { lazy, Suspense, type ComponentProps, type MutableRefObject, type ReactNode } from 'react';
 import type { Project, Session } from '@shared/types';
@@ -24,6 +24,7 @@ import {
 } from '../session/management-controller';
 import { Sidebar } from '../sidebar/sidebar';
 import { WorkspaceSessionSwitcher } from './session-switcher';
+import { CloudTurnNotices } from '../browser/cloud-turns/notices';
 
 const SessionChanges = lazy(() =>
   import('@features/inspector').then(({ SessionChanges }) => ({ default: SessionChanges })),
@@ -35,6 +36,7 @@ const SnippetStudioDialog = lazy(() =>
 );
 
 export interface WorkspaceOverlaysProps {
+  cloudTurnProjectId?: string;
   switcherOpen: boolean;
   onSwitcherOpenChange: (open: boolean) => void;
   projectsOpen: boolean;
@@ -65,6 +67,7 @@ export interface WorkspaceOverlaysProps {
 }
 
 export function WorkspaceOverlays({
+  cloudTurnProjectId,
   switcherOpen,
   onSwitcherOpenChange,
   projectsOpen,
@@ -98,6 +101,9 @@ export function WorkspaceOverlays({
 
   return (
     <>
+      {cloudTurnProjectId ? (
+        <CloudTurnNotices key={cloudTurnProjectId} projectId={cloudTurnProjectId} />
+      ) : null}
       <WorkspaceSessionSwitcher
         open={switcherOpen}
         onOpenChange={onSwitcherOpenChange}

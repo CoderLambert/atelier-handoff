@@ -1,7 +1,7 @@
 /**
  * @file 显式命名聚合导出桌面浏览器状态、IPC、工具调用、云会话导航与扩展契约。
  * @implementation 汇总 state、ipc、tools-protocol、cloud-navigation 与 extension 五个子模块，零 export *。
- * @updated 2026-12-26T10:10:00-06:00
+ * @updated 2027-01-01T20:00:00+08:00
  */
 export {
   browserDownloadPreviewMaxBytes,
@@ -40,6 +40,7 @@ export {
 } from './ipc.js';
 
 export {
+  desktopBrowserAccessibilitySnapshotSchema,
   desktopBrowserArgs,
   desktopBrowserCallSchema,
   desktopBrowserCancelSchema,

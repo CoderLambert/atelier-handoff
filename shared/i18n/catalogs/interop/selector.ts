@@ -1,9 +1,10 @@
 /**
  * @file 提供会话引擎与协作的双语词条。
  * @implementation 提供原生权限的双语风险确认、推理强度与运行范围提示，说明扩展信任、命令、协作及只读文本限制。
- * @updated 2027-01-01T21:00:37+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
 export const interop = {
+  quickValue: ['{{label}} · {{value}}', '{{label}} · {{value}}'],
   codexPlaceholder: [
     '输入消息，键入 / 查看命令，或键入 $ 搜索技能…',
     'Type a message, / for commands or $ to search skills…',
@@ -355,5 +356,35 @@ export const interop = {
   instructions: [
     '请调用 agent_delegate({{payload}})。只委派一次。收到 taskId 后重复调用 agent_wait({taskId, timeoutMs:30000}) 直至结束，再调用 agent_result({taskId}) 汇报回信。在此之前保持当前运行，不要改用其他工具执行该任务。',
     'Call agent_delegate({{payload}}) once. With the returned taskId, repeat agent_wait({taskId, timeoutMs:30000}) until the task ends, then call agent_result({taskId}) and report replies. Keep this run open until then. Do not substitute another tool.',
+  ],
+  sidePane: ['Codex 旁问', 'Codex side question'],
+  sidePaneCommand: ['在右侧打开旁问', 'Open a side question on the right'],
+  sidePaneHint: ['在右侧分屏中发送问题。', 'Send the question in the right split.'],
+  sidePaneClose: ['关闭旁问', 'Close side question'],
+  sidePanePromote: ['转为独立会话', 'Open as a separate session'],
+  sidePanePromoteFailed: [
+    '未确认会话转换，请重试。',
+    'Could not confirm the conversion. Try again.',
+  ],
+  sidePaneLoading: ['正在打开旁问…', 'Opening the side question…'],
+  sidePaneFailed: [
+    '未能打开旁问。已保留输入。',
+    'Could not open the side question. Your text was kept.',
+  ],
+  sidePaneNoHistory: [
+    '完成至少一轮回复后再打开旁问。',
+    'Finish at least one reply before opening a side question.',
+  ],
+  sidePaneBusy: [
+    '请使用 /side 打开并处理旁问中的草稿或运行。',
+    'Use /side to reopen the side question and handle its draft or active turn.',
+  ],
+  sidePaneAccess: [
+    '此旁问未使用只读权限。请先用 /side 打开旁问，再确认权限并手动发送。',
+    'This side question is outside read-only mode. Use /side to open it, confirm access, and send manually.',
+  ],
+  sidePaneContext: [
+    '旁问沿用创建时的主会话上下文。转为独立会话后，可新建旁问。',
+    'This side question keeps the main chat context from when it was opened. Open it as a separate session to start another side question.',
   ],
 } as const;

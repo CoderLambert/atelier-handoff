@@ -1,7 +1,7 @@
 /**
  * @file 在隔离浏览器验证引擎选择与跨会话委派。
  * @implementation 使用真实会话与新建草稿入口，回环 HTTP 替身覆盖本机引擎就地启用、登录与复查，验证 Codex 原生设置、持续模式、技能、局部用量与分支返回，验证 OpenCode 与 Pi 的纯文字会话，复用 IA13 样本并模拟协作、审批和流式更新。
- * @updated 2027-01-01T21:00:37+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import { checkCodexCommands, checkChineseMode } from './codex-commands';
 import { checkCodexPreferences, checkNextCodexSubmission, codexModels } from './codex-preferences';
@@ -22,6 +22,7 @@ const entryCode = `
  import {store} from '@/app/store';
  import {uiI18n} from '@/i18n';
  import SessionChat from '@/app/session/chat';
+ import CodexSideConversation from '@/app/workspace/codex-side-conversation';
  import NewSessionChat from '@/app/session/new-chat';
  import {interopKeys} from '@/use-query/interop/keys';
  import {useSessionSnapshot} from '@/use-query/sessions/use-session-snapshot';
@@ -31,11 +32,12 @@ const entryCode = `
   const [id,select]=useState('');
   const {data}=useSessionSnapshot(id||undefined);
   const [error,setError]=useState('');
-  const refresh=()=>client.invalidateQueries({queryKey:sessionKeys.snapshot(id)});
+  const refresh=(sessionId=id)=>client.invalidateQueries({queryKey:sessionKeys.snapshot(sessionId)});
   const refreshEngines=()=>client.invalidateQueries({queryKey:interopKeys.scopes});
   window.fixture={select,refresh,refreshEngines,chinese:()=>uiI18n.changeLanguage('zh-CN'),english:()=>uiI18n.changeLanguage('en')};
   const common={defaultModel:'claude-sonnet-4-5',onError:setError,nativeExecution:true};
-  return <>{error&&<output>{error}</output>}{!id?<NewSessionChat {...common} project={{id:'p',name:'fixture',available:true,path:'/fixture',branch:'',createdAt:''}} onSent={async(_,next)=>select(next)}/>:data&&<SessionChat key={id} {...common} snapshot={data} onSent={refresh} onOpenSession={select}/>}</>
+  const Chat=data?.session.engine==='codex'&&!data.session.draft.codexOrigin?.side?CodexSideConversation:SessionChat;
+  return <>{error&&<output>{error}</output>}{!id?<NewSessionChat {...common} project={{id:'p',name:'fixture',available:true,path:'/fixture',branch:'',createdAt:''}} onSent={async(_,next)=>select(next)}/>:data&&<Chat key={id} {...common} snapshot={data} onSent={refresh} onOpenSession={select}/>}</>
  }
  const router=createRouter({routeTree:createRootRoute({component:Fixture}),history:createMemoryHistory()});
  createRoot(document.getElementById('app')).render(<Provider store={store}><QueryClientProvider client={client}><TooltipProvider><RouterProvider router={router}/></TooltipProvider></QueryClientProvider></Provider>);
@@ -68,8 +70,9 @@ test('engine picker isolates source drafts and routes collaboration, permissions
   let login = false;
   let enabled = false;
   let signedIn = false;
-  const children = new Map<string, { text: string; side: boolean }>();
+  const children = new Map<string, { text: string; side: boolean; pane: boolean }>();
   const codexActions: string[] = [];
+  const sidePosts: Record<string, unknown>[] = [];
   let usages = 0;
   let failedFork = false;
   let pending = false;
@@ -183,32 +186,58 @@ test('engine picker isolates source drafts and routes collaboration, permissions
         if (usages === 1) return reply({}, 503);
         return reply(usages === 2 ? { usage: '5h · 67%', lifetimeTokens: 0 } : { activeDays: 12 });
       }
+      if (body.action === 'promote-side') {
+        const child = children.get(body.sessionId);
+        if (!child) return reply({}, 404);
+        child.pane = false;
+        return reply({ sessionId: body.sessionId });
+      }
       if (!failedFork) {
         failedFork = true;
-        return reply({}, 503);
+        return reply({ error: { code: 'CODEX_SIDE_NO_HISTORY', message: 'No history' } }, 409);
+      }
+      if (body.side) {
+        for (const [childId, child] of children) {
+          if (!child.pane) continue;
+          if (body.question && child.text) return reply({}, 409);
+          if (body.question) child.text = body.question;
+          return reply({ sessionId: childId });
+        }
       }
       const child = 'child-' + children.size;
-      children.set(child, { text: body.question ?? '', side: body.side });
+      children.set(child, { text: body.question ?? '', side: body.side, pane: body.side });
       return reply({ sessionId: child });
     }
     const key = path.slice('/api/sessions/'.length);
+    const sideMessage = children.get(key.split('/')[0] ?? '');
+    if (sideMessage && key.endsWith('/messages')) {
+      sidePosts.push(body);
+      if (body.text === 'keep after failed send') return reply({}, 503);
+      sideMessage.text = '';
+      return reply({
+        queuedMessage: { id: 'side-q', createdAt: at, text: body.text, error: null },
+      });
+    }
     const child = children.get(key);
     if (child) {
+      if (req.method() === 'PATCH') child.text = body.draft.text;
+      const childSession = {
+        ...session(),
+        id: key,
+        draft: {
+          ...session().draft,
+          text: child.text,
+          codexOrigin: { sessionId: id, side: child.side, ...(child.pane && { pane: true }) },
+          codexEffort: undefined,
+          codexMode: undefined,
+          codexAccess: 'read-only',
+          mode: 'readonly',
+        },
+      };
+      if (req.method() === 'PATCH') return reply({ session: childSession });
       expect(req.method()).toBe('GET');
       return reply({
-        session: {
-          ...session(),
-          id: key,
-          draft: {
-            ...session().draft,
-            text: child.text,
-            codexOrigin: { sessionId: id, side: child.side },
-            codexEffort: undefined,
-            codexMode: undefined,
-            codexAccess: 'read-only',
-            mode: 'readonly',
-          },
-        },
+        session: childSession,
         project: {
           id: 'p',
           name: 'fixture',
@@ -374,7 +403,7 @@ test('engine picker isolates source drafts and routes collaboration, permissions
   // 组件夹具不经过 Tailwind，补齐 Radix Portal 定位所需的工具类。
   const css = process.env.ATELIER_SELECTOR_CSS
     ? readFileSync(process.env.ATELIER_SELECTOR_CSS, 'utf8')
-    : ['styles.css', 'features/chat/chat.css']
+    : ['styles.css', 'features/chat/chat.css', 'app/workspace/codex-side-conversation.css']
         .map((file) => readResolvedCss(join(REPO_ROOT, 'frontend/src', file)))
         .concat(
           '.fixed{position:fixed}.inset-0{inset:0}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden}',
@@ -561,5 +590,5 @@ test('engine picker isolates source drafts and routes collaboration, permissions
   await expect(editor).toHaveText('reviewed');
   phase = 'idle';
   await page.evaluate('window.fixture.refresh()');
-  await checkCodexCommands(page, editor, screenshot, posts, codexActions);
+  await checkCodexCommands(page, screenshot, posts, codexActions, sidePosts);
 });

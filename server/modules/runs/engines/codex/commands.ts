@@ -1,8 +1,9 @@
 /**
  * @file 通过隔离的 app-server 连接读取 Codex 技能与额度，或分叉原生线程。
  * @implementation 复核登录、配置、源线程和分叉回执。只公开技能说明、额度窗口和账户使用汇总，结束后回收连接。可信项目还可查询脱敏的扩展目录。
- * @updated 2027-01-01T20:57:22+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
+import { AppError } from '#shared/errors.js';
 import type { CodexExtensions } from '#shared/sessions/interop/codex.js';
 import { listExtensions } from './extensions.js';
 import { z } from 'zod';
@@ -11,7 +12,7 @@ import { rejectRequest } from './approvals.js';
 import { handshake, inspectProfile } from './profile.js';
 import type { CodexProfile } from './factory.js';
 import { thread, type Transport } from './types.js';
-import { history } from './history.js';
+import { history, lastCompletedTurn } from './history.js';
 import { listSkills } from './skills.js';
 
 const window = z
@@ -58,7 +59,7 @@ async function usage(transport: Transport, signal: AbortSignal) {
   };
 }
 
-async function fork(transport: Transport, cwd: string, threadId: string | null) {
+async function fork(transport: Transport, cwd: string, threadId: string | null, side: boolean) {
   if (!threadId) throw new Error('thread_unavailable');
   const stored = await transport.request(
     'thread/read',
@@ -67,13 +68,17 @@ async function fork(transport: Transport, cwd: string, threadId: string | null) 
   );
   if (stored.thread.id !== threadId || stored.thread.cwd !== cwd)
     throw new Error('thread_mismatch');
-  await history(transport, threadId);
+  const lastTurnId = side ? await lastCompletedTurn(transport, threadId) : undefined;
+  if (side && !lastTurnId)
+    throw new AppError('CODEX_SIDE_NO_HISTORY', '完成至少一轮回复后再打开旁问。', 409);
+  if (!side) await history(transport, threadId);
   const result = await transport.request(
     'thread/fork',
     {
       threadId,
       cwd,
       excludeTurns: true,
+      ...(lastTurnId && { lastTurnId }),
       sandbox: 'read-only',
       approvalPolicy: 'on-request',
       approvalsReviewer: 'user',
@@ -96,7 +101,7 @@ export async function codexCommand(
   options: CodexProfile,
   cwd: string,
   threadId: string | null,
-  action: 'skills' | 'usage' | 'fork' | 'extensions',
+  action: 'skills' | 'usage' | 'fork' | 'side-fork' | 'extensions',
   signal: AbortSignal,
 ): Promise<{
   skills?: { name: string; description: string }[];
@@ -123,7 +128,7 @@ export async function codexCommand(
     disconnected() {},
   });
   try {
-    await handshake(transport, action === 'extensions');
+    await handshake(transport, action === 'extensions' || action === 'side-fork');
     await inspectProfile(transport, cwd, options.personal, options.trustedRoot);
     if (action === 'extensions') {
       const extensions = await listExtensions(transport, cwd, options, signal);
@@ -140,7 +145,8 @@ export async function codexCommand(
       };
     }
     if (action === 'usage') return await usage(transport, signal);
-    if (action === 'fork') return { threadId: await fork(transport, cwd, threadId) };
+    if (action === 'fork' || action === 'side-fork')
+      return { threadId: await fork(transport, cwd, threadId, action === 'side-fork') };
     throw new Error('unsupported_action');
   } finally {
     await transport.close();

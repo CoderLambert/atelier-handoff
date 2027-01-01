@@ -1,12 +1,13 @@
 /**
  * @file 派生会话输入器的权限模式、上下文/附件能力、可发送状态与 ComposerProps 类型。
  * @implementation 根据工作区和引擎模式裁剪输入能力，阻止跨模式实时插话。
- * @updated 2027-01-01T20:10:22+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import { supportsInsertion } from '../interop/selection';
 import type { RefObject } from 'react';
 import { composerTextLimit, formatMessageText } from '@shared/sessions/message-quotes';
 import type { Draft, ReasoningEffort } from '@shared/types';
+import type { InteropEngine } from '@shared/sessions/interop/http';
 import type { SideChatMode } from '@shared/sessions/side-chat';
 import type { Snapshot } from '@/api/types';
 import type { SessionCommandsHandle } from '../commands/menu';
@@ -21,7 +22,10 @@ export interface ComposerProps {
   snapshot: Snapshot;
   newSession?: boolean;
   externalAllowed?: boolean;
+  quickEntry?: InteropEngine;
   onOpenSession?: (sessionId: string) => void;
+  onOpenCodexSide?: (sessionId: string, draft: Draft, question?: string) => boolean;
+  codexSideQuestion?: { text: string; consume: () => boolean };
   sideChatMode?: SideChatMode;
   sideChatToggle?: SideChatToggleProps;
   draft: Draft;

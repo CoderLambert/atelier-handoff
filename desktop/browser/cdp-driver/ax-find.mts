@@ -1,15 +1,25 @@
 /**
  * @file 在 CDP 无障碍树中执行语义控件查找并补齐 DOM 激活态标记。
- * @implementation 支持 role/name/exact/editable 过滤、父级包装器激活态继承，以及针对按钮上 aria-selected/aria-current 等非标准 ARIA 属性的只读 DOM 回退识别。
- * @updated 2026-12-28T09:40:00Z
+ * @implementation 支持 role/name/exact/editable 过滤、包装器激活态和 DOM 回退识别，声明可附加会话状态的临时引用。
+ * @updated 2027-01-01T20:00:00+08:00
  */
 import { z } from 'zod';
 import type { DesktopBrowserSnapshotFind } from '#shared/desktop/browser.js';
+import type { GeminiObservation } from '#shared/desktop/gemini-observation.js';
+
+export type GeminiControlRef = 'taskRef' | 'inputRef' | 'sendRef';
 
 export interface BrowserRefTarget {
   readonly id: number;
   readonly editable: boolean;
   readonly role: string;
+  readonly gemini?: {
+    readonly control: GeminiControlRef;
+    readonly observation: Pick<
+      GeminiObservation,
+      'url' | 'mode' | 'inputText' | 'userCount' | 'replyCount'
+    >;
+  };
 }
 
 export type CdpCommandSender = (name: string, params?: object) => Promise<unknown>;

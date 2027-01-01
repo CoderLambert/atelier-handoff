@@ -1,7 +1,7 @@
 /**
- * @file 定义浏览器视图和下载记录的双语文案。
+ * @file 定义浏览器视图、下载记录和云端任务轮次的双语文案。
  * @implementation 在同一词条中提供中英文，支持项目状态、辅助名称和进度参数。
- * @updated 2026-12-26T12:30:00+08:00
+ * @updated 2027-01-02T00:08:15+08:00
  */
 export const browser = {
   'desktop.label': ['桌面浏览器', 'Desktop browser'],
@@ -260,8 +260,8 @@ export const browser = {
   'cloudSessions.trigger': ['云端会话联调（Gemini Web）', 'Cloud session launcher (Gemini Web)'],
   'cloudSessions.title': ['云端会话联调 · Gemini Web', 'Cloud Session Launcher · Gemini Web'],
   'cloudSessions.description': [
-    '复用当前项目内置浏览器的持久登录态，一键开启独立标签页、语义定位输入框并注入任务 Prompt。',
-    'Reuse this project’s built-in browser login state to open isolated tabs, locate the prompt box semantically, and inject task prompts.',
+    '在当前项目的内置浏览器中预填或发送消息。自动发送的任务会话可在这里查看回复和继续追问。',
+    'Prefill or send messages in this project’s built-in browser. View replies and follow up on task sessions sent automatically.',
   ],
   'cloudSessions.entryUrlLabel': [
     '入口地址（支持标准 Gemini 或自定义 Gem 链接）',
@@ -272,7 +272,7 @@ export const browser = {
   'cloudSessions.sessionKind.chat': ['普通对话（对话）', 'Standard chat'],
   'cloudSessions.modeLabel': ['发射模式', 'Launch mode'],
   'cloudSessions.mode.prefill': ['预填待确认（推荐）', 'Prefill for review (recommended)'],
-  'cloudSessions.mode.autoSend': ['自动发送并回绑 URL', 'Auto-send & capture session URL'],
+  'cloudSessions.mode.autoSend': ['自动发送', 'Send automatically'],
   'cloudSessions.tasksHeading': [
     '并发子分支任务（{{count}}/4）',
     'Parallel branch tasks ({{count}}/4)',
@@ -321,6 +321,140 @@ export const browser = {
   'cloudSessions.status.needsHumanAuth': ['需要人工登录/验证', 'Needs sign-in'],
   'cloudSessions.status.fallbackClipboard': ['已降级剪贴板', 'Clipboard fallback'],
   'cloudSessions.status.failed': ['启动失败', 'Failed'],
+  'cloudTurns.newSession': ['新建会话', 'New session'],
+  'cloudTurns.trackedSessions': ['任务记录', 'Tracked sessions'],
+  'cloudTurns.section': ['云端会话视图', 'Cloud session view'],
+  'cloudTurns.available': ['任务记录（{{count}}）', 'Tracked sessions ({{count}})'],
+  'cloudTurns.activeCount': ['跟踪中的任务（{{count}}）', 'Tasks in progress ({{count}})'],
+  'cloudTurns.loading': ['正在读取任务记录…', 'Loading tracked sessions…'],
+  'cloudTurns.empty': ['当前项目还没有任务记录。', 'This project has no tracked sessions yet.'],
+  'cloudTurns.loadFailed': ['暂时无法读取任务记录。', 'Could not load tracked sessions.'],
+  'cloudTurns.refresh': ['刷新记录', 'Refresh sessions'],
+  'cloudTurns.start': ['发送任务', 'Send tasks'],
+  'cloudTurns.entryUrlLabel': ['Gemini 首页地址', 'Gemini home page URL'],
+  'cloudTurns.taskName': ['任务名称 #{{index}}', 'Task name #{{index}}'],
+  'cloudTurns.taskMessage': ['任务消息', 'Task message'],
+  'cloudTurns.draftsHeading': ['任务草稿（{{count}}/4）', 'Task drafts ({{count}}/4)'],
+  'cloudTurns.emptyDraft': [
+    '请至少填写一个任务名称和一条消息。',
+    'Enter at least one task name and message.',
+  ],
+  'cloudTurns.resetDrafts': ['新建任务草稿', 'Create a new task draft'],
+  'cloudTurns.scope': [
+    '每条消息仅发送一次。收起浏览器后继续跟踪回复。',
+    'Send each message once and keep tracking replies with the browser panel closed.',
+  ],
+  'cloudTurns.controlBlocked': [
+    '浏览器正由你控制。请先在浏览器中主动交还控制权。',
+    'You have control of the browser. Release control in the browser to proceed.',
+  ],
+  'cloudTurns.browserUnavailable': ['内置浏览器尚未就绪。', 'The built-in browser is unavailable.'],
+  'cloudTurns.invalidDraft': [
+    '请检查入口地址、任务名称和消息长度。',
+    'Check the entry URL, task name and message length.',
+  ],
+  'cloudTurns.invalidEntry': [
+    '请使用 Gemini 首页（/app 或 /u/账号序号/app）。已有会话请从任务记录打开。',
+    'Use the Gemini home page (/app or /u/account-number/app). Open existing conversations from Tracked sessions.',
+  ],
+  'cloudTurns.requestUnconfirmed': [
+    '请求结果未能确认。请先查看任务记录或原会话。',
+    'The request result is unconfirmed. Check the tracked sessions or the original conversation first.',
+  ],
+  'cloudTurns.actionFailed': [
+    '操作失败，请刷新记录后重试。',
+    'Action failed. Refresh the sessions and try again.',
+  ],
+  'cloudTurns.openFailed': ['无法打开原会话。', 'Could not open the original conversation.'],
+  'cloudTurns.turnCount': ['第 {{turn}} 轮', 'Turn {{turn}}'],
+  'cloudTurns.openSession': ['查看原会话', 'View original conversation'],
+  'cloudTurns.replyTruncated': [
+    '回复过长，请在原会话中查看全文。',
+    'The reply is truncated. View the full text in the original conversation.',
+  ],
+  'cloudTurns.followUp': ['继续追问', 'Follow up'],
+  'cloudTurns.followUpPrompt': ['追问消息', 'Follow-up message'],
+  'cloudTurns.sendFollowUp': ['发送追问', 'Send follow-up'],
+  'cloudTurns.retryFollowUp': ['重试同一请求', 'Retry the same request'],
+  'cloudTurns.cancelFollowUp': ['收起追问', 'Hide follow-up'],
+  'cloudTurns.stop': ['停止本地跟踪', 'Stop local tracking'],
+  'cloudTurns.recheck': ['重新核对', 'Recheck'],
+  'cloudTurns.status.preparing': ['正在确认任务模式', 'Checking task mode'],
+  'cloudTurns.status.submitting': ['正在提交', 'Submitting'],
+  'cloudTurns.status.waiting': ['等待 Gemini 回复', 'Waiting for Gemini'],
+  'cloudTurns.status.completed': ['回复已完成', 'Reply complete'],
+  'cloudTurns.status.uncertain': ['发送待核对', 'Send unconfirmed'],
+  'cloudTurns.status.paused': ['已暂停', 'Paused'],
+  'cloudTurns.status.failed': ['任务失败', 'Task failed'],
+  'cloudTurns.status.stopped': ['已停止本地跟踪', 'Local tracking stopped'],
+  'cloudTurns.uncertainHelp': [
+    '消息可能已发送。请查看原会话或重新核对。',
+    'The message may have been sent. View the original conversation or recheck.',
+  ],
+  'cloudTurns.stoppedHelp': [
+    'Gemini 网页中的任务可能仍在运行。',
+    'Gemini may still be working on the task.',
+  ],
+  'cloudTurns.reason.pageChanged': ['网页或会话发生变化。', 'The page or conversation changed.'],
+  'cloudTurns.reason.auth': [
+    '请在网页完成登录或验证。',
+    'Sign in or complete verification on the page.',
+  ],
+  'cloudTurns.reason.verificationRequired': [
+    'Google 要求验证。请在浏览器中手动完成验证，或稍后重新核对。发送结果未确认前，请勿重发。',
+    'Google requires verification. Complete it manually in the browser or recheck later. Do not resend while the send status is unknown.',
+  ],
+  'cloudTurns.reason.approval': [
+    '请在网页查看待批准操作。',
+    'Review the pending approval on the page.',
+  ],
+  'cloudTurns.reason.error': ['Gemini 网页出现错误。', 'Gemini reported an error.'],
+  'cloudTurns.reason.humanControlled': ['浏览器正由你控制。', 'You have control of the browser.'],
+  'cloudTurns.reason.tabDetached': [
+    '原浏览器标签已关闭或失去连接。',
+    'The original tab closed or disconnected.',
+  ],
+  'cloudTurns.reason.browserUnavailable': [
+    '暂时无法访问内置浏览器。',
+    'The built-in browser could not be reached.',
+  ],
+  'cloudTurns.reason.modeUnknown': [
+    '无法确认网页当前的对话模式。',
+    'Could not identify the current conversation mode.',
+  ],
+  'cloudTurns.reason.taskControlUnavailable': [
+    '无法切换到任务模式。',
+    'Could not switch to task mode.',
+  ],
+  'cloudTurns.reason.inputControlUnavailable': [
+    '输入区已出现，但暂时无法输入。',
+    'The composer is visible but not ready for input.',
+  ],
+  'cloudTurns.reason.pageBusy': ['网页仍在生成回复。', 'The page is still generating a response.'],
+  'cloudTurns.reason.inputUnavailable': ['网页输入区尚未就绪。', 'The composer is not ready.'],
+  'cloudTurns.reason.draftPresent': ['网页输入区已有草稿。', 'The composer already has a draft.'],
+  'cloudTurns.reason.historyUnavailable': [
+    '原会话历史尚未加载。请在浏览器中打开原会话，加载完成后再追问。',
+    'The original thread history has not loaded. Open the original thread and retry once the history appears.',
+  ],
+  'cloudTurns.reason.historyChanged': [
+    '网页消息已变化，需核对本轮对应的消息。',
+    'The conversation changed. Check which message belongs to this turn.',
+  ],
+  'cloudTurns.reason.sendUnavailable': [
+    '网页发送按钮暂不可用。',
+    'The send button is unavailable.',
+  ],
+  'cloudTurns.reason.submissionUnconfirmed': [
+    '网页尚未确认本轮消息。',
+    'Gemini has not confirmed this message.',
+  ],
+  'cloudTurns.reason.observationTimeout': ['等待回复超时。', 'Timed out waiting for a reply.'],
+  'cloudTurns.noticeCompleted': ['Gemini 已回复「{{label}}」。', 'Gemini replied to “{{label}}”.'],
+  'cloudTurns.noticeAttention': [
+    'Gemini 任务「{{label}}」需要查看。',
+    'Review the Gemini task “{{label}}”.',
+  ],
   'branchWaves.trigger': ['并行分支编排工作台', 'Parallel branch workbench'],
   'branchWaves.title': ['并行分支编排工作台', 'Parallel Branch Workbench'],
   'branchWaves.description': [
@@ -497,6 +631,7 @@ export const browser = {
   'branchWaves.approvalRisk.high': ['高风险', 'High risk'],
   'branchWaves.approvalRisk.unknown': ['待确认风险', 'Unknown risk'],
   'branchWaves.takeoverSingleTab': ['单标签接管', 'Take over tab'],
+  'branchWaves.geminiSubmissionReviewed': ['我已核对原会话', 'I checked the original thread'],
   'branchWaves.releaseAndResume': ['交还 Agent', 'Hand back to Agent'],
   'branchWaves.followUpPlaceholder': [
     '输入追问或报错回灌指令，直接发送到当前云端会话…',

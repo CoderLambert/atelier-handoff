@@ -1,7 +1,7 @@
 /**
  * @file 按既有运行策略装配工具注册族。
  * @implementation 先按范围裁剪各域，再按可信角色注册协作工具，并将本轮外部 MCP 成功注册记录直接传入延期发现目录。
- * @updated 2027-01-01T19:42:00+08:00
+ * @updated 2027-01-01T21:52:04+08:00
  */
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { isWorkspaceFreeScope, resolveRunScope } from '#shared/run/scope.js';
@@ -10,6 +10,7 @@ import { shouldAlwaysLoadMcpServer } from '#server/modules/runs/mcp-tools/disclo
 import type { RunMcpToolHost } from '#server/modules/runs/mcp-tools/types.js';
 import { registerBranchOrchestrationTools } from '#server/modules/runs/mcp-tools/branch-orchestration-tools.js';
 import { registerCollaborationTools } from '#server/modules/runs/mcp-tools/collaboration/index.js';
+import { registerGeminiTaskTools } from '#server/modules/runs/mcp-tools/gemini-task-tools.js';
 import { registerBrowserTools } from '#server/modules/runs/mcp-tools/browser-tools.js';
 import {
   registerBuiltinTools,
@@ -67,6 +68,7 @@ export function collectRunDeclarations(
     : undefined;
   const mcpExecution = { ...host, publishScreenshot, dispatchMcp };
   registerBrowserTools(host, registration('atelier.browser'), publishScreenshot);
+  registerGeminiTaskTools(mcpExecution, registration('atelier.browser'));
   bindingGuidance = registerSkillBindings(mcpExecution, registration('atelier.skills'));
   registerWeatherAndCommand(host, registration('atelier'));
   const external = registerExtensionTools(mcpExecution, registration('atelier.skills'));
