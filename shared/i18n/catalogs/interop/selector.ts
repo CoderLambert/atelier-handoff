@@ -1,7 +1,7 @@
 /**
  * @file 提供会话引擎与协作的双语词条。
- * @implementation 提供原生权限的双语风险确认、推理强度与运行范围提示，保留现有命令与协作词条。
- * @updated 2027-01-01T20:10:00+08:00
+ * @implementation 提供模式持续性、分支来源、原子旁问、额度边界、错误恢复与原生审批等双语提示。
+ * @updated 2027-01-01T20:10:22+08:00
  */
 export const interop = {
   codexPlaceholder: [
@@ -9,12 +9,34 @@ export const interop = {
     'Type a message, / for commands or $ to search skills…',
   ],
   codexCommands: ['Codex 命令与技能', 'Codex commands and skills'],
-  side: ['在分支会话中起草问题', 'Draft a question in a fork'],
-  btw: ['在分支会话中起草临时问题', 'Draft a quick question in a fork'],
+  side: ['创建独立旁问分支，问题保留为草稿', 'Open a side branch with an unsent draft'],
+  sideBranch: [
+    '旁问分支 · 独立保存，可返回原会话',
+    'Side branch · Saved separately from the original chat',
+  ],
+  regularBranch: ['分支会话', 'Forked session'],
+  returnParent: ['返回原会话', 'Back to original'],
+  planEnabled: ['规划模式', 'Plan mode'],
+  defaultEnabled: ['默认模式', 'Default mode'],
+  leavePlan: ['切回默认模式', 'Switch to default'],
+  branchFailed: [
+    '未能确认新分支。已保留输入，请先检查会话列表，避免重复创建。',
+    'Could not confirm the fork. Your text was kept. Check the session list before retrying.',
+  ],
+  lifetimeTokens: ['累计 Token', 'Lifetime tokens'],
+  activeDays: ['统计期内活跃天数', 'Active days in reported period'],
+  rateWindows: ['额度窗口', 'Rate limits'],
+  notReported: ['未返回', 'Not reported'],
+  dismissUsage: ['收起用量', 'Dismiss usage'],
+  branchHint: [
+    '将创建独立保存的分支，问题仅写入草稿，不会自动发送。',
+    'Creates a saved branch. Your question stays in the draft until you send it.',
+  ],
+  btw: ['创建独立旁问分支，问题保留为草稿', 'Open a side branch with an unsent draft'],
   usage: ['查看账号用量', 'Check account usage'],
   fork: ['从当前对话新建分支会话', 'Fork the current conversation'],
-  plan: ['以规划模式发送下一条消息', 'Send the next message in plan mode'],
-  default: ['以默认模式发送下一条消息', 'Send the next message in default mode'],
+  plan: ['切换到规划模式，持续至手动更改', 'Use plan mode until changed'],
+  default: ['切换回默认模式', 'Switch back to default mode'],
   skillsError: [
     '无法加载 Codex 技能，请重新打开命令菜单。',
     'Could not load Codex skills. Reopen the command menu.',

@@ -1,7 +1,7 @@
 /**
  * @file 管理待处理消息与实时插入状态。
  * @implementation 经队列仓储保存顺序、优先级和提交回执，跟踪实时投递及中断后的待确认消息，并将新旧授权范围错误统一映射为待复核状态。中断恢复由运行恢复用例统一完成。
- * @updated 2027-01-01T19:34:27+08:00
+ * @updated 2027-01-01T20:10:00+08:00
  */
 import { codexPreferencesSchema, type CodexPreferences } from '#shared/sessions/interop/codex.js';
 import { randomUUID } from 'node:crypto';
@@ -242,6 +242,7 @@ export class MessageQueue {
       const request = rawRequest as Record<string, unknown>;
       if (
         request.codexAccess !== undefined ||
+        request.codexMode !== undefined ||
         request.codexEffort !== undefined ||
         request.executionPreference === 'native-v1' ||
         request.mode !== 'edit' ||
