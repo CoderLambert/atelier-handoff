@@ -1,7 +1,7 @@
 /**
  * @file 从 Gemini 顶层文档提取会话观测值和可操作控件。
- * @implementation 在独立脚本世界执行固定 DOM 读取，按可见消息节点提取会话正文及可用控件。
- * @updated 2027-01-02T00:07:32+08:00
+ * @implementation 在隔离世界读取 Quill 段落，按模式与焦点限定已核对草稿的选区。
+ * @updated 2027-01-02T02:45:04+08:00
  */
 import type { GeminiObservation } from '#shared/desktop/gemini-observation.js';
 
@@ -11,6 +11,7 @@ export function observeGeminiPage(
   interaction?: {
     readonly point?: { readonly x: number; readonly y: number };
     readonly focused?: boolean;
+    readonly selectDraft?: string;
   },
 ) {
   if (window !== window.top || window.origin !== origin || location.origin !== origin) return null;
@@ -188,9 +189,25 @@ export function observeGeminiPage(
     : dom.find(main, 'rich-textarea [role="textbox"][contenteditable="true"]');
   const input = editor && !duplicateEditor && dom.usable(editor) ? editor : undefined;
   const inputReady = input !== undefined;
-  const editorText = dom.text(editor, 64_000);
-  // Quill inserts a single structural newline in an untouched editor.
-  const inputText = editorText === '\n' && !editor?.textContent ? '' : editorText;
+  // Chromium's innerText adds paragraph margins. Quill uses one <p> per line,
+  // including a lone <br> for a blank line. Preserve intentional whitespace.
+  const lines = Array.from(editor?.childNodes ?? []);
+  const plainLines =
+    lines.length > 0 &&
+    lines.every(
+      (line) =>
+        line instanceof HTMLElement &&
+        line.localName === 'p' &&
+        (!line.childElementCount ||
+          (line.childNodes.length === 1 && line.firstElementChild?.localName === 'br')),
+    );
+  const editorText = plainLines
+    ? lines
+        .map((line) => line.textContent)
+        .join('\n')
+        .slice(0, 64_000)
+    : dom.text(editor, 64_000);
+  const inputText = editorText === '\n' && !editor?.textContent && !plainLines ? '' : editorText;
 
   const controls = 'button, [role="button"], [role="tab"], [role="radio"], mat-button-toggle';
   const controlScope = input?.closest('input-container, .input-area-container') ?? main;
@@ -327,16 +344,40 @@ export function observeGeminiPage(
   } satisfies GeminiObservation;
   const canAct = blocked === 'none' && !generating && inputReady;
   const readyTask = mode === 'task' && canAct;
+  const plainDraft = plainLines || lines.every((line) => line.nodeType === 3);
+  const canReplace =
+    plainDraft &&
+    home &&
+    !users.length &&
+    !replies.length &&
+    !main.querySelector(
+      'uploader-file-preview-container, rich-textarea .ql-editor [contenteditable="false"]',
+    );
+  const inputRef =
+    readyTask &&
+    (inputText === '' || canReplace) &&
+    (!interaction?.focused || document.activeElement === input)
+      ? input
+      : undefined;
+  if (interaction?.selectDraft !== undefined) {
+    if (!inputRef || !canReplace || inputText !== interaction.selectDraft || !interaction.focused)
+      return null;
+    const selection = window.getSelection();
+    if (!selection) return null;
+    selection.selectAllChildren(inputRef);
+  }
   return {
     observation: JSON.stringify(observation),
     taskRef:
-      canAct && mode === 'chat' && task && dom.usable(task.control) && dom.hit(task.control)
+      canAct &&
+      mode === 'chat' &&
+      (!inputText || canReplace) &&
+      task &&
+      dom.usable(task.control) &&
+      dom.hit(task.control)
         ? task.control
         : undefined,
-    inputRef:
-      readyTask && inputText === '' && (!interaction?.focused || document.activeElement === input)
-        ? input
-        : undefined,
+    inputRef,
     sendRef:
       readyTask && inputText !== '' && send && !duplicateSend && dom.usable(send) && dom.hit(send)
         ? send

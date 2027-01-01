@@ -1,7 +1,7 @@
 /**
  * @file 验证桌面 Gemini 固定字段观察和临时控件引用。
- * @implementation 运行隔离世界 DOM 样本、CDP 和视图替身，覆盖模式、回复归属、动作重验和后台恢复。
- * @updated 2027-01-02T00:07:32+08:00
+ * @implementation 验证原生控件引用、草稿选择、模式、段落换行和后台恢复。
+ * @updated 2027-01-02T02:45:04+08:00
  */
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -903,4 +903,64 @@ test('Gemini sends via one fixed button activation and blocks stale or covered t
   button.replaceWith(replacement);
   await assert.rejects(send(), /控件或会话状态已变化/);
   assert.equal(clicks, 1);
+});
+
+test('Gemini restored home draft requires the exact text at focus and at insertion', async (t) => {
+  const page = fixture(home, toggle(true) + editor('original'));
+  t.after(() => page.win.close());
+  const observed = await page.observe();
+  assert.ok(observed.inputRef);
+  const request = (draft?: string) =>
+    desktopBrowserCallSchema.parse({
+      type: 'desktop-browser-call',
+      protocolVersion: desktopBrowserProtocolVersion,
+      id: 'cd3cbaed-505a-4d77-9e3a-66958b02e8a4',
+      projectId: '947cfb5d-e546-4f7c-bd7a-a743b236e84a',
+      runId: '8f20e50b-7951-4251-86c4-4ef378a17a6c',
+      name: 'browser_type',
+      args: {
+        target: observed.inputRef,
+        text: 'second',
+        submit: false,
+        clear: false,
+        geminiReplaceDraft: draft,
+      },
+    });
+  const session = { ...page, hooks: {} };
+  for (const text of [undefined, 'different'])
+    assert.throws(() => guardGeminiControl(request(text), session, page.getUrl));
+  const guarded = guardGeminiControl(request('original'), session, page.getUrl);
+  const input = page.win.document.querySelector('.ql-editor');
+  assert.ok(input instanceof page.win.HTMLElement);
+  await guarded.send('DOM.focus');
+  input.focus();
+  input.textContent = 'edited';
+  await assert.rejects(guarded.send('Input.insertText', { text: 'second' }));
+  assert.ok(!page.commands.includes('Input.insertText'));
+  assert.equal(input.textContent, 'edited');
+  input.textContent = 'original';
+  await guarded.send('Input.insertText', { text: 'second' });
+  assert.equal(page.win.getSelection()?.toString(), 'original');
+});
+
+test('Gemini Quill paragraphs preserve blank lines and indentation for draft comparison', async (t) => {
+  const page = fixture(home, toggle(true) + editor('<p>T01</p><p><br></p><p>  file</p>'));
+  t.after(() => page.win.close());
+  assert.equal((await page.observe()).inputText, 'T01\n\n  file');
+  assert.equal(
+    desktopBrowserArgs.browser_type.safeParse({
+      target: 'r1-1',
+      text: 'b',
+      geminiReplaceDraft: 'a',
+    }).success,
+    false,
+  );
+});
+
+test('Gemini prefill never selects rich drafts with the same visible text', async (t) => {
+  for (const draft of ['<p>T01<img alt=""></p>', '<p><a href="/app">T01</a></p>']) {
+    const page = fixture(home, toggle(true) + editor(draft));
+    t.after(() => page.win.close());
+    assert.equal((await page.observe()).inputRef, undefined);
+  }
 });
