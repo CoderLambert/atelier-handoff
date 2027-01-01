@@ -1,7 +1,7 @@
 /**
  * @file 提供桌面工作台的初始快照和令牌。
  * @implementation 复用项目可用性及网关状态服务，通过窄端口读取隐藏会话集合、待处理工单数与插件快照，返回当前事件游标和有限的最近记录。声明会话时间线读取能力。
- * @updated 2027-01-01T13:42:28+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
 import {
@@ -49,6 +49,8 @@ export function createBootstrapRoutes({
     const projectList = await projects.list();
     const info = await gateway.configInfo();
     const hidden = getHiddenSessionIds();
+    const sessions = store.list('sessions');
+    for (const session of sessions) if (session.draft.codexOrigin?.pane) hidden.add(session.id);
     const referenced = new Set(store.projectSessionRefs.listAllSessionIds());
     const location = store.workspaceLayout.readLocation();
     const locationSession = location && workspaceSessionId(location);
@@ -60,8 +62,7 @@ export function createBootstrapRoutes({
       projects: projectList,
       workspaceLocation: locationSession && hidden.has(locationSession) ? undefined : location,
       workspaceLastSession: lastSession && hidden.has(lastSession) ? undefined : lastSession,
-      sessions: store
-        .list('sessions')
+      sessions: sessions
         .filter(
           (session) =>
             !session.creatingFork &&

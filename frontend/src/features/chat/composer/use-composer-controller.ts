@@ -1,10 +1,10 @@
 /**
  * @file 封装会话输入器的状态、引用、能力派生、附件上传、命令解析、快捷键与提交控制器。
  * @implementation 按会话提供 Codex 草稿变更和下轮选择状态，保持现有队列与命令入口。
- * @updated 2027-01-01T19:34:49+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import type { CodexHandle } from '../interop/codex-commands';
-import { useCallback, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { channelAssistantProjectId } from '@shared/channels/channels';
 import { useUiTranslation } from '@/i18n';
 import { useSessionSkills, type ExtensionPickerHandle } from '@features/extensions';
@@ -192,6 +192,20 @@ export function useComposerController(props: ComposerProps) {
     commands,
     hasInstruction: hasComposerInstruction(draft),
   });
+  const { codexSideQuestion } = props;
+  const readyToSend = allowed && canSend && Boolean(input);
+  useEffect(() => {
+    if (!codexSideQuestion || !readyToSend) return;
+    const current = getDraft();
+    if (!codexSideQuestion.consume()) return;
+    if (
+      current.text === codexSideQuestion.text &&
+      current.codexAccess === 'read-only' &&
+      current.mode === 'readonly' &&
+      !current.messageQuotes?.length
+    )
+      void onSend();
+  }, [codexSideQuestion, getDraft, onSend, readyToSend]);
   const exitCommandMode = () => {
     if (caps.planPending) return;
     commandInput.clear();
@@ -318,6 +332,7 @@ export function useComposerController(props: ComposerProps) {
               getDraft,
               draft,
               defaultModel,
+              quickEntry: props.quickEntry,
               onOpenSession: props.onOpenSession,
               run: caps.run,
               busy: caps.archived || submitting || caps.queueing || caps.planningNext,

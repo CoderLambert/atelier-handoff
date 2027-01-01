@@ -1,7 +1,7 @@
 /**
  * @file 管理配对桌面的本机引擎偏好和登录。
  * @implementation 固定系统、用户和 mise 安装目录候选，兼容旧偏好，新引擎需主动启用。
- * @updated 2027-01-01T16:34:00+08:00
+ * @updated 2027-01-01T21:32:00+08:00
  */
 import { accessSync, constants, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -105,7 +105,11 @@ export function localControls(
       }
       if (engine !== 'codex' || !profile.automatic)
         throw new AppError('LOGIN_UNAVAILABLE', '请使用原生客户端登录。', 409);
-      if (action === 'cancelLogin') return await login.cancel();
+      if (action === 'cancelLogin') {
+        await login.cancel();
+        revision++;
+        return;
+      }
       if (
         !enabled(engine) ||
         login.pending() ||
@@ -115,45 +119,61 @@ export function localControls(
       signal.throwIfAborted();
       if (!present(engine)) throw new AppError('LOGIN_UNAVAILABLE', '未找到 CLI。', 409);
       login.start(profile.executable, profile.home);
+      revision++;
     } finally {
       busy = false;
     }
   }
-  async function local(signal: AbortSignal, input?: LocalAction): Promise<LocalEngines> {
+  async function local(
+    signal: AbortSignal,
+    input?: LocalAction,
+    only?: Key,
+  ): Promise<LocalEngines> {
     await ready;
     if (input) await change(input, signal);
     const current = revision;
     const engines = await Promise.all(
-      localEngineIds.map(async (engine) => {
-        const profile = profiles[engine];
-        const loginPending = engine === 'codex' && login.pending();
-        const found = present(engine);
-        const result =
-          enabled(engine) && found && !loginPending ? await probe(engine, signal) : undefined;
-        return {
-          engine,
-          source: profile?.automatic ? ('automatic' as const) : ('configured' as const),
-          installed: found,
-          enabled: enabled(engine),
-          available: result?.available ?? false,
-          models: result?.models ?? [],
-          reason:
-            result?.reason ??
-            (result?.available
-              ? undefined
-              : !enabled(engine)
-                ? 'disabled'
-                : !found
-                  ? 'missing_cli'
-                  : 'login_required'),
-          loginPending,
-          canLogin:
-            engine === 'codex' && !!profile?.automatic && result?.reason === 'login_required',
-        };
-      }),
+      localEngineIds
+        .filter((engine) => !only || engine === only)
+        .map(async (engine) => {
+          const profile = profiles[engine];
+          const loginPending = engine === 'codex' && login.pending();
+          const found = present(engine);
+          const result =
+            enabled(engine) && found && !loginPending ? await probe(engine, signal) : undefined;
+          return {
+            engine,
+            source: profile?.automatic ? ('automatic' as const) : ('configured' as const),
+            installed: found,
+            enabled: enabled(engine),
+            available: result?.available ?? false,
+            models: result?.models ?? [],
+            reason:
+              result?.reason ??
+              (result?.available
+                ? undefined
+                : !enabled(engine)
+                  ? 'disabled'
+                  : !found
+                    ? 'missing_cli'
+                    : 'login_required'),
+            loginPending,
+            canLogin:
+              engine === 'codex' && !!profile?.automatic && result?.reason === 'login_required',
+          };
+        }),
     );
     if (current !== revision) throw new AppError('ENGINE_BUSY', '请重新检测。', 409);
     return { engines };
   }
-  return { ready, enabled, present, local, close: login.close };
+  return {
+    ready,
+    enabled,
+    present,
+    local,
+    get revision() {
+      return revision;
+    },
+    close: login.close,
+  };
 }

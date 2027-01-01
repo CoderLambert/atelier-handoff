@@ -1,7 +1,7 @@
 /**
  * @file 注册会话读取、生命周期、消息与附件路由。
  * @implementation 校验会话就绪和归属后仅投影绑定的引擎种类，原生线程和配置留在服务端。
- * @updated 2027-01-01T03:19:21+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import { z } from 'zod';
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
@@ -70,6 +70,7 @@ export function createSessionRoutes({
             .filter(
               (s) =>
                 !s.creatingFork &&
+                !s.draft.codexOrigin?.pane &&
                 !hidden.has(s.id) &&
                 (!query || s.title.toLowerCase().includes(query)) &&
                 (projectId

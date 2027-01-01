@@ -1,7 +1,7 @@
 /**
  * @file 连接会话输入、运行偏好、消息发送与会话级运行动作。
  * @implementation 同步远端 Codex 模式、权限与强度，保留当前本地编辑与会话隔离。
- * @updated 2027-01-01T20:10:22+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -82,6 +82,7 @@ export default function SessionChat({
   onTrace = ignoreTrace,
   onOpenSchedule,
   onOpenSession,
+  codexSide,
   getLocationPath,
   onStop,
   onRetry,
@@ -109,6 +110,7 @@ export default function SessionChat({
   onTrace?: (id: string) => void;
   onOpenSchedule?: (taskId: string) => void;
   onOpenSession?: (sessionId: string) => void;
+  codexSide?: Pick<ChatProps, 'onOpenCodexSide' | 'codexSideQuestion'>;
   getLocationPath?: () => string;
   onStop?: (runId: string) => void;
   onRetry?: (runId: string) => void;
@@ -563,6 +565,7 @@ export default function SessionChat({
       onOpenLink={onOpenLink}
       onOpenFile={handleOpenFile}
       onOpenSession={onOpenSession}
+      {...codexSide}
       onModelChange={handleModelChange}
       onEffortChange={handleEffortChange}
       onModeChange={changeMode}

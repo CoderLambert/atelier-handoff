@@ -1,15 +1,17 @@
 /**
  * @file 验证 Codex 技能、原生协作模式、额度和分叉。
  * @implementation 进程替身复核受控启动、目录来源、原生请求格式和跨页活动轮次，禁止以文本拼接模拟分叉。验证扩展目录与项目绑定。
- * @updated 2027-01-01T20:57:22+08:00
+ * @updated 2027-01-01T21:45:00+08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile, readFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { z } from 'zod';
+import { startCodexTransport } from '#server/infra/agent/codex/transport.js';
 import { createCodexAuthority } from '#server/modules/runs/engines/codex/authority.js';
-import { probeCodexModels } from '#server/modules/runs/engines/codex/profile.js';
+import { handshake, probeCodexModels } from '#server/modules/runs/engines/codex/profile.js';
 import { codexCommand } from '#server/modules/runs/engines/codex/commands.js';
 import { openCodexSession } from '#server/modules/runs/engines/codex/session.js';
 
@@ -74,11 +76,20 @@ for await(const line of createInterface({input:process.stdin})){
   send({accountId:'private',rateLimits:{primary:{usedPercent:23,windowDurationMins:300},secondary:{usedPercent:45,windowDurationMins:10080}}});break;
  case 'thread/read':send({thread:{...meta,id:params.threadId,cwd:params.threadId==='wrong'?'/wrong':cwd}});break;
  case 'thread/turns/list':
+  if(params.threadId==='empty'){send({data:[],nextCursor:null});break;}
+  if(params.threadId==='active'){
+    send(params.cursor ? {data:[{id:'completed-boundary',status:'completed'}],nextCursor:null} : {data:[{id:'unfinished',status:'inProgress'}],nextCursor:'more'});
+    break;
+  }
   send({data:[{id:'last',status:params.cursor&&params.threadId==='busy'?'inProgress':'completed'}],nextCursor:params.cursor?null:'more'});break;
  case 'thread/fork':
   assert.equal(params.sandbox,'read-only');
-  assert.equal(params.threadId,'source');
-  send({...detail,thread:{...meta,id:'fork',forkedFromId:'source'}});break;
+  assert.equal(params.threadId,params.lastTurnId?'active':'source');
+  if(params.lastTurnId) {
+    assert.equal(params.lastTurnId,'completed-boundary');
+    assert.equal(params.deferGoalContinuation,undefined);
+  }
+  send({...detail,thread:{...meta,id:'fork',forkedFromId:params.threadId}});break;
  default:throw new Error(method);
  }
 }
@@ -103,7 +114,7 @@ async function fixture(t: TestContext, scenario = 'normal') {
     executable,
     env: { HOME: home, CODEX_HOME: home, PATH: '/usr/bin:/bin' },
   };
-  const run = (action: 'skills' | 'usage' | 'fork', id: string | null = null) =>
+  const run = (action: 'skills' | 'usage' | 'fork' | 'side-fork', id: string | null = null) =>
     codexCommand(profile, cwd, id, action, AbortSignal.timeout(5000));
   return { run, root, cwd, profile };
 }
@@ -124,6 +135,11 @@ test('Codex fork verifies source scope and all turn pages before requesting a ne
   await assert.rejects(run('fork', 'wrong'), /thread_mismatch/);
   await assert.rejects(run('fork', 'busy'), /active_turn/);
   assert.deepEqual(await run('fork', 'source'), { threadId: 'fork' });
+});
+test('Codex side forks select a completed boundary and reject missing history', async (t) => {
+  const { run } = await fixture(t);
+  await assert.rejects(run('side-fork', 'empty'), { code: 'CODEX_SIDE_NO_HISTORY' });
+  assert.deepEqual(await run('side-fork', 'active'), { threadId: 'fork' });
 });
 test('Codex sends resolved native skill inputs and collaborationMode without command prefix', async (t) => {
   const { root, cwd, profile } = await fixture(t);
@@ -464,6 +480,40 @@ test(
     assert.equal(resumed.history.length, 1);
     assert.doesNotMatch(local.requests[2] ?? '', /branch-only/);
     assert.match(local.requests[2] ?? '', /<collaboration_mode># Collaboration Mode: Default/);
+    assert.ok(parent.id);
+    const transport = startCodexTransport({
+      ...options,
+      cwd,
+      controlled: true,
+      signal,
+      timeoutMs: 5000,
+      receive() {},
+      disconnected() {},
+    });
+    try {
+      await handshake(transport, true);
+      const goal = z.object({
+        goal: z.object({ objective: z.string(), status: z.string() }).nullable(),
+      });
+      const sourceGoal = await transport.request(
+        'thread/goal/set',
+        { threadId: parent.id, objective: 'private-parent-goal', status: 'paused', origin: 'user' },
+        goal,
+      );
+      assert.equal(sourceGoal.goal?.status, 'paused');
+      const { threadId: sideId } = await codexCommand(options, cwd, parent.id, 'side-fork', signal);
+      assert.ok(sideId && sideId !== parent.id);
+      assert.deepEqual(await transport.request('thread/goal/get', { threadId: sideId }, goal), {
+        goal: null,
+      });
+      assert.deepEqual(
+        await transport.request('thread/goal/get', { threadId: parent.id }, goal),
+        sourceGoal,
+      );
+      assert.equal(local.requests.length, 3);
+    } finally {
+      await transport.close();
+    }
     await assert.rejects(codexCommand(options, cwd, null, 'usage', signal), /usage_unavailable/);
   },
 );

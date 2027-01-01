@@ -1,13 +1,13 @@
 /**
  * @file 连接会话引擎对话框与当前输入栏。
- * @implementation 按已核实会话展示原生扩展信任范围和清单，保留运行期间的下轮设置。
- * @updated 2027-01-01T20:27:00+08:00
+ * @implementation 提供当前会话的快捷设置、引擎管理与协作入口，保留运行期间的下轮设置。
+ * @updated 2027-01-01T22:32:00+08:00
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { DraftChange } from '../../hooks/use-composer-attachments';
-import { accessLabel, effortLabel } from '../../interop/codex-labels';
 import { CodexPreferences } from './codex-preferences';
-import { Cpu } from 'lucide-react';
+import { Cpu, Settings2 } from 'lucide-react';
+import type { InteropEngine } from '@shared/sessions/interop/http';
 import type { Draft, Run } from '@shared/types';
 import type { Snapshot } from '@/api/types';
 import { useUiTranslation } from '@/i18n';
@@ -29,6 +29,7 @@ import { externalDraftAllowed, inspectActive } from '../../interop/selection';
 import { Collaboration } from '../../interop/collaboration';
 import { NewSession } from './new-session';
 import { Unavailable } from '@components/session-controls/engine-status';
+import { CodexQuickControls } from './codex-quick-controls';
 import { CodexExtensionPanel } from './codex-extensions';
 import { EngineTools, ModelField, engineNames } from './controls';
 
@@ -44,6 +45,7 @@ interface Props {
   onModeChange: (mode: Draft['mode']) => void;
   onOpenSession: (id: string) => void;
   defaultModel: string;
+  quickEntry?: InteropEngine;
   run?: Run;
 }
 export function EnginePicker(props: Props) {
@@ -52,10 +54,13 @@ export function EnginePicker(props: Props) {
   const { session } = snapshot;
   const engine = session.engine ?? 'claude';
   const [open, setOpen] = useState(false);
+  const [newEngine, setNewEngine] = useState<InteropEngine['engine']>();
+  const engineTrigger = useRef<HTMLButtonElement>(null);
   const label = t('open', { engine: engineNames[engine] });
   const projectId = snapshot.project?.id ?? '';
   const canCollaborate = !newSession && (engine === 'claude' || engine === 'codex');
   const external = engine !== 'claude';
+  const quick = engine === 'codex';
   const permission =
     run?.sessionId === session.id &&
     snapshot.permissions.find(
@@ -68,35 +73,69 @@ export function EnginePicker(props: Props) {
     open &&
     snapshot.messages.findLast((item) => item.sessionId === session.id && item.role === 'user');
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setNewEngine(undefined);
+        setOpen(next);
+      }}
+    >
+      {quick && (
+        <CodexQuickControls
+          engineTrigger={engineTrigger}
+          entry={props.quickEntry}
+          draft={draft}
+          run={run}
+          preferencesDisabled={props.preferencesDisabled}
+          onDraftChange={props.onDraftChange}
+          openingNewEngine={open && newEngine !== undefined}
+          onNewEngine={(next) => {
+            setNewEngine(next);
+            setOpen(true);
+          }}
+        />
+      )}
       <AppTooltip content={label} side="top">
         <DialogTrigger asChild>
           <Button
             variant="ghost"
-            size={external ? 'sm' : 'icon-sm'}
-            className={external ? 'composer-model-trigger max-w-52' : 'composer-action-btn'}
+            size={external && !quick ? 'sm' : 'icon-sm'}
+            className={
+              external && !quick ? 'composer-model-trigger max-w-52' : 'composer-action-btn'
+            }
             aria-label={label}
           >
-            <Cpu className={external ? 'composer-model-icon' : undefined} aria-hidden="true" />
-            {external && (
+            {quick ? (
+              <Settings2 aria-hidden="true" />
+            ) : (
+              <Cpu className={external ? 'composer-model-icon' : undefined} aria-hidden="true" />
+            )}
+            {external && !quick && (
               <span className="truncate">
-                {engineNames[engine]} ·{' '}
-                {t(engine === 'codex' ? accessLabel(draft.codexAccess) : draft.mode)} ·{' '}
-                {draft.model}
-                {engine === 'codex' && draft.codexEffort
-                  ? ' · ' + t(effortLabel(draft.codexEffort))
-                  : ''}
+                {engineNames[engine]} · {t(draft.mode)} · {draft.model}
               </span>
             )}
           </Button>
         </DialogTrigger>
       </AppTooltip>
-      <DialogContent className="text-sm wrap-anywhere">
+      <DialogContent
+        className="text-sm wrap-anywhere"
+        onCloseAutoFocus={(event) => {
+          if (newEngine) {
+            event.preventDefault();
+            engineTrigger.current?.focus();
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
-        <Tabs defaultValue={newSession ? 'new' : 'current'} className="gap-4">
+        <Tabs
+          key={newEngine ?? 'manage'}
+          defaultValue={newSession || newEngine ? 'new' : 'current'}
+          className="gap-4"
+        >
           <TabsList aria-label={t('title')}>
             {!newSession && <TabsTrigger value="current">{t('current')}</TabsTrigger>}
             <TabsTrigger value="new">{t('create')}</TabsTrigger>
@@ -121,7 +160,7 @@ export function EnginePicker(props: Props) {
           <TabsContent value="new">
             <NewSession
               projectId={projectId}
-              initial={engine}
+              initial={newEngine ?? engine}
               newDraft={newSession}
               source={
                 newSession ? () => getDraft().text : lastPrompt ? () => lastPrompt.text : undefined
@@ -162,7 +201,7 @@ function CurrentEngine({
   const { t } = useUiTranslation('interop');
   const { session } = snapshot;
   const projectId = snapshot.project?.id ?? '';
-  const query = useEngines(projectId, session.id, true);
+  const query = useEngines(projectId, session.id, true, session.engine ?? 'claude');
   const entry = inspectActive(
     query.data,
     projectId,
@@ -174,7 +213,7 @@ function CurrentEngine({
     entry?.engine === 'codex' && entry.approvalModes.includes('approval')
       ? (['readonly', 'edit'] as const)
       : (['readonly'] as const);
-  if (query.isFetching) return <p role="status">{t('busy')}</p>;
+  if (query.isLoading) return <p role="status">{t('busy')}</p>;
   return (
     <>
       {!entry?.available || query.isError ? (
@@ -220,9 +259,10 @@ function CurrentEngine({
         className="self-start"
         variant="outline"
         size="sm"
-        onClick={() => void query.refetch()}
+        disabled={query.isFetching}
+        onClick={() => void query.refetch({ cancelRefetch: false })}
       >
-        {t('refresh')}
+        {t(query.isFetching ? 'busy' : 'refresh')}
       </Button>
     </>
   );
