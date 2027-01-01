@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台运行时的全部 HTTP 领域路由。
  * @implementation 装配会话时间线、本机路由、引擎、诊断投递和 Orca 插件市场，注入会话、工作树和插件状态。接入同一授权作用域的窗口资料与提问目录，为子代理服务注入项目根解析器与网关。
- * @updated 2027-01-02T01:00:00+08:00
+ * @updated 2027-01-02T02:12:00+08:00
  */
 import { createDiagnosticRoutes } from './interop/diagnostic-handoff.js';
 import { createInteropRoutes } from './interop/routes.js';
@@ -198,7 +198,7 @@ export function buildRuntimeRoutes(deps: {
       },
     }),
     createAdvisorRoutes(store, deps.advisors),
-    createAgentRoutes(deps.agents, resolveProjectRoot, deps.gateway),
+    createAgentRoutes(deps.agents, resolveProjectRoot, deps.gateway, store),
     createExtensionRoutes({
       extensions: deps.extensions,
       mcpSessions: deps.mcpSessions,

@@ -1,7 +1,7 @@
 /**
  * @file 组合项目文件与显式角色点名候选。
  * @implementation 按需读取只读目录，区分查看与可插入项，显式前缀优先角色，路径只查文件。
- * @updated 2027-01-01T00:49:23+08:00
+ * @updated 2027-01-02T02:12:00+08:00
  */
 import { useMemo, useSyncExternalStore } from 'react';
 import type { SubagentCatalogItem } from '@shared/subagents/schema';
@@ -25,7 +25,6 @@ export function useMentionOptions({
   sessionId,
   draft,
   editor,
-  selectionMode,
   contextAllowed,
   skillScope,
   agent,
@@ -50,7 +49,7 @@ export function useMentionOptions({
   active: boolean;
 }) {
   const supported = Boolean(projectId && contextAllowed && !agent && !slashOnly);
-  const controlled = supported && selectionMode === 'readonly' && skillScope.mode === 'controlled';
+  const controlled = supported && skillScope.mode === 'controlled';
   const explicit = query !== undefined && /^agent-[a-z0-9-]*$/.test(query);
   const showRoles = supported && (directory || query === '' || explicit);
   // 工作台只订阅草稿外壳，正文和令牌变化由编辑器直接通知。
@@ -106,7 +105,11 @@ export function useMentionOptions({
         item,
         label: `@agent-${item.slug}`,
         key: `role:${item.source}:${item.id}:${item.version}`,
-        reason: roleReason(item, controlled, Boolean(data?.complete)),
+        reason: roleReason(
+          item,
+          controlled,
+          Boolean(data?.complete || (data?.projectFilesComplete && item.source === 'project_file')),
+        ),
       })),
     [controlled, data],
   );

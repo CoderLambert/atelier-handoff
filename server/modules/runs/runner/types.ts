@@ -1,8 +1,9 @@
 /**
  * @file 定义智能体运行器契约与内部活跃运行句柄。
  * @implementation 定义运行调度、按需读取项目角色快照及适配器契约。
- * @updated 2027-01-02T00:57:40+08:00
+ * @updated 2027-01-02T14:30:00+08:00
  */
+import type { TeamModelCatalog } from '../team/executor-model.js';
 import type { EngineFactories } from '../engines/router/types.js';
 import type { ExperienceService, MemoryLearning } from '#server/modules/memory/index.js';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -37,6 +38,7 @@ export interface LiveRun {
 }
 
 export interface Runner extends RunnerMcpServices {
+  teamModelCatalog?: TeamModelCatalog;
   experience?: Pick<ExperienceService, 'recall'>;
   learning?: Pick<MemoryLearning, 'observe'>;
   start(
@@ -63,6 +65,7 @@ export interface Runner extends RunnerMcpServices {
 }
 
 export interface AgentRunContext extends RunnerMcpServices {
+  teamModelCatalog?: TeamModelCatalog;
   engineFactories?: EngineFactories;
   experience?: Runner['experience'];
   learning?: Runner['learning'];

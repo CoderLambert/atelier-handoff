@@ -1,19 +1,20 @@
 /**
  * @file 构造单次运行所需的运行时工具权限、系统提示词与 SDK 连接启动参数，并入队首轮提示词。
- * @implementation 单独传递提案调查快照；普通点名向父会话下发同批只读派发指引，实时插入时撤销旧轮次手动派发资格。
- * @updated 2027-01-02T01:21:07+08:00
+ * @implementation 装配普通主会话团队工具，保留提案调查快照，并区分可被插话释放的团队等待。
+ * @updated 2027-01-02T16:10:00+08:00
  */
 import type { LearningState } from '#shared/memory/learning.js';
 import type { PersonalMemory } from '#shared/memory/personal.js';
 import { selectPersonalMemory, createPersonalMemoryService } from '#server/modules/memory/index.js';
 import { matchReasonSchema } from '#shared/run/memory.js';
 import { randomUUID } from 'node:crypto';
-import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import type { HookCallback, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { now, type Run } from '#shared/types.js';
 import { nativeSdkOptions, projectInstructionContext } from '#server/infra/agent/native-harness.js';
 import type { SubagentRun } from '#server/infra/agent/subagent-run.js';
 import type { createPluginRunHooks } from '#server/modules/plugins/index.js';
+import { teamGuidance } from '../mcp-tools/index.js';
 import type { assembleRunTools } from '../plan/live-sdk.js';
 import type { createRunPlanning } from '../plan/planning.js';
 import type { PlanProposalSdk } from '../plan/proposal-sdk.js';
@@ -118,7 +119,11 @@ export async function startRunRuntimeSession(params: {
   env: Record<string, string | undefined>;
   assistant: Parameters<typeof systemPromptForRun>[0]['assistant'];
   hooks: Record<string, unknown>;
-  acceptanceHooks: { UserPromptSubmit?: unknown } & Record<string, unknown>;
+  acceptanceHooks: { UserPromptSubmit?: unknown; Stop?: { hooks: HookCallback[] }[] } & Record<
+    string,
+    unknown
+  >;
+  teamStopHook?: HookCallback;
   spawnClaudeCodeProcess: Parameters<AgentRuntimeAdapter['start']>[0]['spawnClaudeCodeProcess'];
   turn: LiveTurnCoordinator;
   onTimeout: () => void;
@@ -197,6 +202,9 @@ export async function startRunRuntimeSession(params: {
   const { delegation } = params;
   const planGuidance = [
     planning.planGuidance,
+    params.teamStopHook && teamGuidance,
+    delegation?.automatic.length &&
+      `本轮可自主调用的已授权项目只读角色：${delegation.automatic.join('、')}。根据用途选择合适的角色，用户要求分配或委派任务时优先使用匹配的项目角色，通过 Agent 的 subagent_type 精确指定，仅传必要目标和范围。无需用户点名。不得用内置角色或自行读取冒充委派，必须依据实际回执答复。无关任务不必派发。`,
     delegation?.requested.length &&
       `本轮用户点名以下子代理，调用 Agent 时 subagent_type 必须精确匹配：${delegation.requested.join('、')}。相互独立的只读目标应在同一条助手回复中发出多条 Agent 工具调用；有依赖或写入范围重叠的目标按顺序派发。每条调用只发送当前任务、范围和验收要求，不传聊天历史或其他子任务的提示。以各自实际返回的报告为准，未启动须明确说明未派发，不得由父会话或其他角色冒充。`,
     delegation &&
@@ -269,7 +277,13 @@ export async function startRunRuntimeSession(params: {
           PostToolBatch: livePlan?.postBatch,
           UserPromptSubmit: acceptanceHooks.UserPromptSubmit,
         }
-      : { ...hooks, ...acceptanceHooks }) as Parameters<AgentRuntimeAdapter['start']>[0]['hooks'],
+      : {
+          ...hooks,
+          ...acceptanceHooks,
+          ...(params.teamStopHook && {
+            Stop: [...(acceptanceHooks.Stop ?? []), { hooks: [params.teamStopHook] }],
+          }),
+        }) as Parameters<AgentRuntimeAdapter['start']>[0]['hooks'],
     spawnClaudeCodeProcess,
   });
 
@@ -477,8 +491,12 @@ export function createRunTurnState(params: {
     tasks,
     blockedByLocalWork: () =>
       (!native && subagents.active) ||
-      [...toolWork.values()].some((subagentId) => !native || !subagentId) ||
+      [...toolWork].some(
+        ([work, subagentId]) => (!native || !subagentId) && !tasks.isTeamWaitWork(work),
+      ) ||
       store.get('runs', run.id).status === 'awaiting_permission',
+    hasTeamWait: () => tasks.hasTeamWait,
+    teamWaitCheckpoint: () => tasks.teamWaitCheckpoint(),
     onInputCheckpoint: () => onInputCheckpoint?.(sessionId),
     persistInput: (message) => {
       subagents.endDelegationTurn();

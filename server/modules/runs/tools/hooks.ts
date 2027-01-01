@@ -1,9 +1,8 @@
 /**
  * @file 构造 Claude SDK 工具调用和回执钩子。
- * @implementation 分离动态角色附件授权与项目读取；签发工具前复核 Profile 与提案阶段，内置任务保留父级授权。
- * @updated 2027-01-02T00:57:40+08:00
+ * @implementation 签发票据前区分主会话团队工具、动态角色授权和提案阶段，内置任务保留父级授权。
+ * @updated 2027-01-02T14:00:00+08:00
  */
-import { collaborationNames } from '../mcp-tools/collaboration/policy.js';
 import { taskPlanSteps } from '../plan/guidance.js';
 import { isSdkTaskGraphTool, type RunTaskGraph } from '../plan/task-graph.js';
 import { documentAccess } from './document-access.js';
@@ -37,6 +36,7 @@ import type { LiveTurnCoordinator } from '../sdk/turn-coordinator.js';
 import type { PlanProposalSdk } from '../plan/proposal-sdk.js';
 import type { ParseMcpInput } from '../mcp-tools/types.js';
 import { validateDraftInput } from '../mcp-tools/subagent-preview.js';
+import { verifyMainMcpCaller } from './mcp-caller.js';
 import type { RunTranscriptLedger } from '../run-transcript-ledger.js';
 import { validateControlledWriteInput } from '../sdk/controlled-approval.js';
 import type {
@@ -188,6 +188,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
       const editing = proposal && isLivePlanEditing?.();
       const investigation = proposal?.checkInvestigation(event, args, native || !!editing);
       const previewDraft = event.tool_name === 'mcp__atelier__preview_subagent';
+      const teamTool = verifyMainMcpCaller(event, sdkSessionId, mcpInputs);
       if (previewDraft) {
         if (event.agent_id || !mcpInputs.has(event.tool_name)) throw new Error('工具未开放。');
         validateDraftInput(args, projectId, run.mode);
@@ -201,11 +202,6 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
       )
         return {};
       const id = appToolId(event.tool_use_id, event.agent_id);
-      if (
-        collaborationNames.some((name) => event.tool_name === 'mcp__atelier__' + name) &&
-        (event.agent_id !== undefined || event.session_id !== sdkSessionId)
-      )
-        throw new AppError('COLLABORATION_DENIED', '协作工具仅允许当前主会话使用。', 403);
       if (
         (event.agent_id !== undefined || event.tool_name === 'Agent') &&
         event.session_id !== sdkSessionId
@@ -323,7 +319,9 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
           ? { name: args.name, scope: args.scope ?? 'project' }
           : event.tool_name === 'Skill'
             ? { skill: args.skill }
-            : args,
+            : teamTool
+              ? { id: args.id, name: args.name, roleSlug: args.roleSlug }
+              : args,
         actor?.id,
         event.tool_use_id,
         event.agent_id,

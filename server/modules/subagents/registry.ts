@@ -1,20 +1,21 @@
 /**
  * @file 合并项目、个人、Profile 与内置子代理的只读预览。
- * @implementation 与排队快照共享 Profile 身份投影，独立标识来源和内容版本，先按原名消歧再检查短名。
- * @updated 2027-01-01T00:12:00+08:00
+ * @implementation 合并来源并固定版本；个人目录中已拒绝的链接不会遮蔽项目新建及授权。
+ * @updated 2027-01-02T14:00:00+08:00
  */
 import { homedir } from 'node:os';
 import { AppError } from '#shared/errors.js';
 import { join } from 'node:path';
 import { fingerprint } from '#server/infra/attachments/path-policy.js';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
-import type { AgentCard, Mode } from '#shared/agents.js';
+import { canAutoDelegate, type AgentCard, type Mode } from '#shared/agents.js';
 import {
   subagentCatalogResponseSchema,
   subagentSlugSchema,
   type SubagentCatalogItem,
   type SubagentIssue,
 } from '#shared/subagents/schema.js';
+import { eligibleFile } from './auto-grants.js';
 import { scanSubagentFiles } from './file-loader.js';
 import { isReservedAgentName, parseNativeAgent } from './native.js';
 import { previewTools } from './tool-preview.js';
@@ -22,6 +23,7 @@ import { previewTools } from './tool-preview.js';
 interface CatalogInput {
   projectId: string;
   projectRoot: string;
+  grants?: readonly { id: string; version: string }[];
   workingDirectory?: string;
   userAgentsDir?: string;
   profiles: readonly AgentCard[];
@@ -91,6 +93,7 @@ export async function buildCatalog(
   {
     projectId,
     projectRoot,
+    grants = [],
     workingDirectory = projectRoot,
     profiles,
     mode,
@@ -117,6 +120,9 @@ export async function buildCatalog(
     ...i,
     location: publicText(i.location),
   }));
+  const projectFilesComplete =
+    scan.issues.length > 0 &&
+    scan.issues.every((i) => i.source === 'user_file' && i.code === 'SYMLINK_REJECTED');
   const candidates: SubagentCatalogItem[] = [];
   const diagnostic = (
     item: Pick<SubagentCatalogItem, 'source' | 'location'>,
@@ -163,7 +169,7 @@ export async function buildCatalog(
       ...ref,
       sdkName: ref.slug,
       description: publicText(card.config.description).slice(0, 300),
-      invocation: 'manual',
+      invocation: card.config.allowAutoDelegate && canAutoDelegate(card.config) ? 'auto' : 'manual',
       hasUnmappedFields: Boolean(card.config.skills.length || card.config.mcp.length),
       ...previewTools({ mode, profile: card.config }),
     });
@@ -186,6 +192,11 @@ export async function buildCatalog(
       continue;
     }
     definitions?.set(id, data);
+    const autoEligible =
+      source === 'project_file' &&
+      location.startsWith('.claude/agents/') &&
+      publicText(location) === location &&
+      eligibleFile(data);
     ranks.set(id, source === 'project_file' ? file.distance : Number.MAX_SAFE_INTEGER);
     add({
       source,
@@ -197,7 +208,11 @@ export async function buildCatalog(
       sdkName: alias(name, id),
       description: publicText(data.description).slice(0, 300),
       ...(data.model ? { model: publicText(data.model) } : {}),
-      invocation: 'manual',
+      ...(autoEligible ? { autoEligible: true } : {}),
+      invocation:
+        autoEligible && grants.some((g) => g.id === id && g.version === fingerprint(data.raw))
+          ? 'auto'
+          : 'manual',
       hasUnmappedFields: data.hasUnmappedFields,
       ...previewTools({ mode, tools: data.tools, disallowedTools: data.disallowedTools }),
     });
@@ -212,7 +227,12 @@ export async function buildCatalog(
           !card.archived &&
           fold(card.config.name) === fold(proposed.name),
       );
-    if (occupied || conflict || scan.issues.length || publicText(proposed.name) !== proposed.name)
+    if (
+      occupied ||
+      conflict ||
+      (scan.issues.length && !(proposed.source === 'project_file' && projectFilesComplete)) ||
+      publicText(proposed.name) !== proposed.name
+    )
       throw new AppError(
         'SUBAGENT_CONFLICT',
         '目录不完整、名称有歧义或文件已存在，请检查后重试。',
@@ -257,5 +277,7 @@ export async function buildCatalog(
     issues,
     previewOnly: true,
     complete: !scan.issues.length,
+    // Rejected personal symlinks are never candidates and cannot shadow a project file.
+    ...(projectFilesComplete ? { projectFilesComplete: true } : {}),
   });
 }

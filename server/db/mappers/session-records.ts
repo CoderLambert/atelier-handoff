@@ -1,7 +1,7 @@
 /**
  * @file 解码旧版 SQLite 快照记录。
  * @implementation 校验 JSON 字段、记录主键与可选的 Codex 偏好和子代理点名快照，读取失败返回脱敏错误。
- * @updated 2027-01-02T00:58:00+08:00
+ * @updated 2027-01-02T02:12:00+08:00
  */
 import { subagentBindingsSchema } from '#shared/subagents/schema.js';
 import { codexOriginSchema, codexPreferencesSchema } from '#shared/sessions/interop/codex.js';
@@ -80,6 +80,7 @@ export const records = {
     branch: str,
     available: z.boolean(),
     createdAt: str,
+    autoSubagents: subagentBindingsSchema.optional(),
     desktopBrowser: obj({ enabled: z.boolean(), revision: str }).optional(),
   }),
   sessions: obj({

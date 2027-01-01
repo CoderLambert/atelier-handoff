@@ -1,11 +1,11 @@
 /**
  * @file 验证显式点名在接收、持久队列和独立运行之间的身份约束。
- * @implementation 使用隔离的 SQLite、真实目录与 Profile、替身执行器验证换源、换版、空快照和 Claude/Codex 实时插入边界。
- * @updated 2027-01-02T01:00:00+08:00
+ * @implementation 跨受控修改、全工具自动化和本机信任使用隔离的 SQLite、真实目录与 Profile、替身执行器验证换源、换版、空快照和 Claude/Codex 实时插入边界。
+ * @updated 2027-01-02T02:35:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, writeFile, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -23,7 +23,7 @@ import { emptyDraft, now, type Run } from '#shared/types.js';
 
 const role = '---\nname: reader\ndescription: Inspect\ntools: Read\n---\nRead carefully.';
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, nativeExecution = false) {
   const root = await mkdtemp(join(tmpdir(), 'atelier-subagent-queue-'));
   const store = new Store(join(root, 'data'));
   const user = join(root, 'user');
@@ -70,7 +70,7 @@ async function fixture(t: TestContext) {
     agents,
     extensions,
     inheritance,
-    nativeExecution: false,
+    nativeExecution,
   });
   const messageQueue = new MessageQueue(store);
   const gateway = {
@@ -99,7 +99,7 @@ async function fixture(t: TestContext) {
     gateway,
     runner,
     messageQueue,
-    nativeExecution: false,
+    nativeExecution,
     queueChanged() {},
     wakeQueue() {},
   };
@@ -237,9 +237,10 @@ test('picker only constrains server matches; typed roles still bind and file pat
   for (const text of ['@./agent-reader', '`@agent-reader`', 'hello']) {
     await assert.rejects(f.send(text, extra), { code: 'SUBAGENT_BINDING_CHANGED' });
   }
-  await assert.rejects(f.send('@agent-reader', { ...extra, mode: 'edit' }), {
-    code: 'SUBAGENT_BINDING_CHANGED',
-  });
+  const edit = (await f.send('@agent-reader', { ...extra, mode: 'edit' })).run;
+  assert.ok(edit);
+  assert.deepEqual(edit.subagentBindings, [selection]);
+  f.finish(edit);
   await assert.rejects(
     f.send('@agent-reader', {
       subagentSelections: [{ ...selection, source: 'user_file' }, selection],
@@ -413,7 +414,7 @@ test('queued Profile cannot switch to a new revision under the same name', async
   assert.ok(f.messageQueue.pending(f.sessionId, item.id));
 });
 
-test('unavailable targets stay empty; edit and scheduled sessions do not bind', async (t) => {
+test('unavailable targets stay empty; controlled edit binds and scheduled sessions do not', async (t) => {
   const f = await fixture(t);
   const { run } = await f.send('@agent-unknown');
   assert.ok(run);
@@ -421,7 +422,7 @@ test('unavailable targets stay empty; edit and scheduled sessions do not bind', 
   f.finish(run);
   const edit = (await f.send('@agent-reader', { mode: 'edit' })).run;
   assert.ok(edit);
-  assert.equal(edit.subagentBindings, undefined);
+  assert.deepEqual(edit.subagentBindings, [await pickRole(f, 'reader')]);
   f.finish(edit);
   f.store.update('sessions', f.sessionId, { origin: 'schedule' });
   assert.equal((await f.send('@agent-reader')).run?.subagentBindings, undefined);
@@ -468,4 +469,158 @@ test('diagnostic text and delegated payloads never activate a mentioned role', a
     assert.equal(run.literalInitialPrompt, true);
     f.finish(run);
   }
+});
+
+for (const options of [
+  { executionPreference: 'project-v1' },
+  { executionPreference: 'project-v1', approvalMode: 'automatic' },
+  { executionPreference: 'native-v1' },
+] as const) {
+  test(`natural delegation checks role version and revocation: ${JSON.stringify(options)}`, async (t) => {
+    const f = await fixture(t, options.executionPreference === 'native-v1');
+    const picked = await pickRole(f, 'reader');
+    const text = '把读取首行的任务分配给合适的子代理';
+    const noGrant = (await f.send(text, { mode: 'edit', ...options })).run;
+    assert.ok(noGrant);
+    assert.equal(noGrant.subagentBindings, undefined);
+    f.finish(noGrant);
+    f.store.update('projects', f.projectId, { autoSubagents: [picked] });
+    const accepted = (await f.send(text, { mode: 'edit', ...options })).run;
+    assert.ok(accepted);
+    assert.equal(accepted.executor, options.executionPreference);
+    if ('approvalMode' in options) assert.equal(accepted.approvalMode, options.approvalMode);
+    assert.deepEqual(accepted.subagentBindings, [picked]);
+    const resolve = () =>
+      resolveRunSubagents({
+        projectId: f.projectId,
+        projectRoot: f.path,
+        workingDirectory: f.path,
+        prompt: text,
+        mode: 'edit',
+        parentTools: ['Read', 'Write', 'Bash'],
+        expectedBindings: accepted.subagentBindings,
+        grants: () => f.store.get('projects', f.projectId).autoSubagents ?? [],
+      });
+    const candidate = await resolve();
+    assert.deepEqual(candidate.requested, []);
+    assert.deepEqual(candidate.automatic, ['reader']);
+    assert.deepEqual(candidate.agents.reader?.tools, ['Read']);
+    const verify = candidate.guards.get('reader');
+    assert.ok(verify);
+    verify();
+    f.store.update('projects', f.projectId, { autoSubagents: [] });
+    assert.throws(verify);
+    assert.deepEqual((await resolve()).automatic, []);
+    f.store.update('projects', f.projectId, { autoSubagents: [picked] });
+    await writeFile(f.file, role + 'Changed');
+    assert.throws(verify);
+    assert.deepEqual((await resolve()).automatic, []);
+  });
+}
+test('automatic Profile revisions stay optional and do not transfer to a queued turn', async (t) => {
+  const f = await fixture(t);
+  const config = {
+    name: 'auditor',
+    description: 'Read project',
+    mode: 'readonly',
+    allowAutoDelegate: true,
+    instructions: 'Audit',
+    capabilities: ['read'],
+  };
+  const card = f.agents.create(f.projectId, config);
+  const { run } = await f.send('请分配给合适的角色', { mode: 'edit' });
+  assert.ok(run);
+  assert.equal(run.subagentBindings?.[0]?.version, card.revisionId);
+  const pending = await f.enqueue('继续');
+  const resolve = (r: Run) =>
+    resolveRunSubagents({
+      projectId: f.projectId,
+      projectRoot: f.path,
+      workingDirectory: f.path,
+      prompt: r.prompt,
+      mode: r.mode,
+      parentTools: ['Read', 'Bash'],
+      expectedBindings: r.subagentBindings,
+      grants: () => [],
+      listProfiles: (id) => f.agents.list(id),
+    });
+  const first = await resolve(run);
+  assert.deepEqual(first.requested, []);
+  assert.deepEqual(first.automatic, ['auditor']);
+  const check = first.profileGuards.get('auditor');
+  assert.ok(check);
+  check.verify();
+  f.agents.update(f.projectId, card.id, {
+    baseRevisionId: card.revisionId,
+    config: { ...config, instructions: 'New revision' },
+  });
+  assert.throws(() => check.verify());
+  f.finish(run);
+  const next = await f.start(f.sessionId, undefined, null, pending);
+  assert.ok(next.run);
+  assert.deepEqual((await resolve(next.run)).automatic, []);
+});
+
+test('named roles remain required while queue replay retains only accepted optional versions', async (t) => {
+  const f = await fixture(t);
+  const picked = await pickRole(f, 'reader');
+  const optionalFile = join(f.path, '.claude', 'agents', 'optional.md');
+  await writeFile(optionalFile, role.replace('name: reader', 'name: optional'));
+  const optional = await pickRole(f, 'optional');
+  f.store.update('projects', f.projectId, { autoSubagents: [picked, optional] });
+  const text = '@agent-reader 查首行，再找一个人查测试';
+  const { run } = await f.send(text);
+  assert.ok(run);
+  assert.deepEqual(run.subagentBindings, [optional, picked]);
+  const resolve = (current: Run) =>
+    resolveRunSubagents({
+      projectId: f.projectId,
+      projectRoot: f.path,
+      workingDirectory: f.path,
+      prompt: text,
+      mode: current.mode,
+      parentTools: ['Read'],
+      expectedBindings: current.subagentBindings,
+      grants: () => f.store.get('projects', f.projectId).autoSubagents ?? [],
+    });
+  const initial = await resolve(run);
+  assert.deepEqual(initial.requested, ['reader']);
+  assert.deepEqual(initial.automatic, ['optional']);
+  assert.deepEqual(initial.unavailable, []);
+  const pending = await f.enqueue(text);
+  await writeFile(optionalFile, role.replace('name: reader', 'name: optional') + ' new version');
+  const changed = await pickRole(f, 'optional');
+  f.store.update('projects', f.projectId, { autoSubagents: [changed] });
+  f.finish(run);
+  const next = await f.start(f.sessionId, undefined, null, pending);
+  assert.ok(next.run);
+  assert.deepEqual(next.run.subagentBindings, [optional, picked]);
+  const restarted = await resolve(next.run);
+  assert.deepEqual(restarted.requested, ['reader']);
+  assert.deepEqual(restarted.automatic, []);
+  assert.deepEqual(restarted.unavailable, []);
+});
+
+test('rejected personal links do not disable verified project files; unsafe project scans still block', async (t) => {
+  const f = await fixture(t);
+  const picked = await pickRole(f, 'reader');
+  f.store.update('projects', f.projectId, { autoSubagents: [picked] });
+  await symlink(f.file, join(f.user, 'blocked.md'));
+  const { run } = await f.send('请分配任务', { mode: 'edit' });
+  assert.ok(run);
+  assert.deepEqual(run.subagentBindings, [picked]);
+  const resolve = () =>
+    resolveRunSubagents({
+      projectId: f.projectId,
+      projectRoot: f.path,
+      workingDirectory: f.path,
+      prompt: run.prompt,
+      mode: run.mode,
+      parentTools: ['Read'],
+      expectedBindings: run.subagentBindings,
+      grants: () => [picked],
+    });
+  assert.deepEqual((await resolve()).automatic, ['reader']);
+  await symlink(f.file, join(f.path, '.claude', 'agents', 'blocked.md'));
+  assert.deepEqual((await resolve()).automatic, []);
 });

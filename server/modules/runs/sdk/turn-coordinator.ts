@@ -1,7 +1,7 @@
 /**
  * @file 管理单轮 SDK 流的实时插话与输入排空。
  * @implementation 在 SDK 拉取输入时确认消费，维护输入槽、消费统一 SdkTaskCoordinationView 前后台视图与回执，按执行模式等待空闲或结算；通过运行宿主回调写入消息与发布事件。
- * @updated 2027-01-01T01:06:00+08:00
+ * @updated 2027-01-02T15:00:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import type {
@@ -116,6 +116,8 @@ type LiveTurnOptions = TaskCoordinationSource & {
   signal: AbortSignal;
   liveInput: { insert?: (message: LiveInput) => void | Promise<void> };
   blockedByLocalWork(): boolean;
+  hasTeamWait?(): boolean;
+  teamWaitCheckpoint?(): () => void;
   onInputCheckpoint?(): void;
   persistInput(message: LiveInput): void;
   publishInput(messageId: string): void;
@@ -221,7 +223,7 @@ export class LiveTurnCoordinator {
       !!this.options.liveInput.insert &&
       !this.insertion &&
       !this.options.blockedByLocalWork() &&
-      (!this.awaitingModel || this.atToolBoundary) &&
+      (!this.awaitingModel || this.atToolBoundary || this.options.hasTeamWait?.() === true) &&
       !this.tasks.foregroundTools().length
     );
   }
@@ -263,7 +265,10 @@ export class LiveTurnCoordinator {
     )
       return;
     if (!this.insertion) {
-      if (this.tasks.hasBash && (!this.awaitingModel || this.atToolBoundary))
+      if (
+        this.tasks.hasBash &&
+        (!this.awaitingModel || this.atToolBoundary || this.options.hasTeamWait?.() === true)
+      )
         this.options.onInputCheckpoint?.();
       return;
     }
@@ -280,7 +285,12 @@ export class LiveTurnCoordinator {
     this.awaitingModel = true;
     this.sdkSessionIdle = false;
     if (this.options.native) this.clearInputIdleTimer();
-    this.queue.push(message.text, [], message.id, message.priority ?? 'now');
+    const duringTeamWait = this.options.hasTeamWait?.();
+    const onRead = duringTeamWait ? this.options.teamWaitCheckpoint?.() : undefined;
+    // The SDK's "now" interrupts and replaces the in-flight MCP result. "next"
+    // lets this bounded wait return its progress before processing the new input.
+    const priority = duringTeamWait ? 'next' : (message.priority ?? 'now');
+    this.queue.push(message.text, [], message.id, priority, undefined, onRead);
     this.options.publishInput(message.id);
   }
 

@@ -1,16 +1,17 @@
 /**
  * @file 从本轮用户正文和同次目录扫描解析实际 SDK 角色。
- * @implementation 同次扫描复核点名、编译只读工具；仅向宿主传递每个 Profile 的身份复核与附件授权。
- * @updated 2027-01-01T00:34:00+08:00
+ * @implementation 同次扫描严格复核点名，并按当前有效授权和入队快照装配可选的只读候选。
+ * @updated 2027-01-02T14:00:00+08:00
  */
 import type { AgentDefinition } from '@anthropic-ai/claude-agent-sdk';
-import type { AgentCard, Mode } from '#shared/agents.js';
+import { canAutoDelegate, type AgentCard, type Mode } from '#shared/agents.js';
 import { agentMentions } from '#shared/subagents/mentions.js';
 import type { SubagentBindings } from '#shared/subagents/schema.js';
 import { assertSubagentBindings, pinProfiles, selectBindings } from './bindings.js';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import { buildCatalog } from './registry.js';
 import type { parseNativeAgent } from './native.js';
+import { eligibleFile, fileGuard } from './auto-grants.js';
 import { previewTools } from './tool-preview.js';
 
 interface RunInput {
@@ -20,6 +21,7 @@ interface RunInput {
   prompt: string;
   mode: Mode;
   parentTools: readonly string[];
+  grants?: () => SubagentBindings;
   expectedBindings?: SubagentBindings;
   listProfiles?: (projectId: string) => readonly AgentCard[];
 }
@@ -33,29 +35,50 @@ export async function resolveRunSubagents(input: RunInput) {
   >();
   const unavailable: string[] = [];
   const profileGuards = new Map<string, { verify: () => void; attachments: boolean }>();
-  const result = { requested, unavailable, agents, identities, profileGuards };
-  if (!requested.length) return result;
+  const required = new Set(requested);
+  const optionalNames = input.grants ? (input.expectedBindings ?? []).map((b) => b.slug) : [];
+  const names = new Set([...requested, ...optionalNames]);
+  const guards = new Map<string, () => void>();
+  const automatic: string[] = [];
+  const result = { requested, unavailable, agents, identities, profileGuards, automatic, guards };
+  if (!names.size) return result;
   const definitions = new Map<string, NonNullable<ReturnType<typeof parseNativeAgent>>>();
-  const { profiles, verify, verifyRole } = pinProfiles(
-    requested,
+  const { profiles, verifyRole } = pinProfiles(
+    [...names],
     () => input.listProfiles?.(input.projectId) ?? [],
   );
-  const catalog = await buildCatalog({ ...input, profiles }, undefined, definitions);
-  verify();
-  if (input.expectedBindings !== undefined) {
-    assertSubagentBindings(input.expectedBindings, selectBindings(catalog, requested));
+  const catalog = await buildCatalog(
+    { ...input, profiles, grants: input.grants?.() },
+    undefined,
+    definitions,
+  );
+  if (requested.length && input.expectedBindings !== undefined) {
+    for (const slug of requested) verifyRole(slug);
+    assertSubagentBindings(
+      input.expectedBindings.filter((binding) => required.has(binding.slug)),
+      selectBindings(catalog, requested),
+    );
   }
-  for (const slug of requested) {
+  for (const slug of names) {
+    const optional = !required.has(slug);
     if (slug === 'atelier-explore' || slug === 'atelier-worker') continue;
     const item = catalog.items.find((i) => i.slug === slug);
     if (
-      !catalog.complete ||
+      (!catalog.complete && !(catalog.projectFilesComplete && item?.source === 'project_file')) ||
       !item ||
+      (optional &&
+        !input.expectedBindings?.some(
+          (b) =>
+            b.slug === slug &&
+            b.id === item.id &&
+            b.source === item.source &&
+            b.version === item.version,
+        )) ||
       item.source === 'builtin' ||
       item.hasUnmappedFields ||
       Object.hasOwn(Object.prototype, slug)
     ) {
-      unavailable.push(slug);
+      if (!optional) unavailable.push(slug);
       continue;
     }
     const file = definitions.get(item.id);
@@ -88,8 +111,32 @@ export async function resolveRunSubagents(input: RunInput) {
         model !== 'opus' &&
         model !== 'haiku')
     ) {
-      unavailable.push(slug);
+      if (!optional) unavailable.push(slug);
       continue;
+    }
+    if (optional) {
+      if (profile) {
+        if (!profile.config.allowAutoDelegate || !canAutoDelegate(profile.config)) continue;
+        try {
+          verifyRole(slug);
+        } catch {
+          continue;
+        }
+      } else {
+        const grant = () =>
+          input
+            .grants?.()
+            .some(
+              (g) =>
+                g.id === item.id &&
+                g.version === item.version &&
+                g.source === 'project_file' &&
+                g.slug === slug,
+            );
+        if (!file || item.source !== 'project_file' || !eligibleFile(file) || !grant()) continue;
+        guards.set(slug, fileGuard(input.projectRoot, item.location, item.version, grant));
+      }
+      automatic.push(slug);
     }
     if (profile) {
       profileGuards.set(slug, {

@@ -1,7 +1,7 @@
 /**
  * @file 定义智能体管理、编辑器与诊断问题双语词条。
  * @implementation 维护 agents、agentEditor 与 agentIssue 词条，包含项目版本委派授权、原生角色草稿和诊断。
- * @updated 2027-01-02T01:20:33+08:00
+ * @updated 2027-01-02T02:12:00+08:00
  */
 export const extensionsAgents = {
   'agents.pageTitle': ['项目智能体', 'Project agents'],
@@ -16,6 +16,12 @@ export const extensionsAgents = {
   'agents.active': ['可用智能体', 'Available agents'],
   'agents.archived': ['已归档', 'Archived'],
   'agents.create': ['创建智能体', 'Create agent'],
+  'agents.enableAuto': ['允许自动委派', 'Allow automatic delegation'],
+  'agents.disableAuto': ['关闭自动委派', 'Disable automatic delegation'],
+  'agents.autoScope': [
+    '仅限此项目的当前文件版本。启用后，主会话可按任务选用此角色，无需点名。只读工具为 {{tools}}。',
+    'Applies only to this file version in this project. When enabled, the main session may choose this role without a mention. Read-only tools: {{tools}}.',
+  ],
   'agents.nativeCreate': ['新建原生角色', 'New native agent'],
   'agents.nativeCatalog': ['原生角色 · {{total}}', 'Native agents · {{total}}'],
   'agents.nativeCatalogError': [

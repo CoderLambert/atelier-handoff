@@ -1,7 +1,7 @@
 /**
  * @file 校验单轮动态子任务身份、候选范围及回执。
  * @implementation 模拟跨会话、重复与迟到 SDK 帧，确保每个实例只持本轮快照，内置与动态工具不串权。
- * @updated 2027-01-01T00:03:00+08:00
+ * @updated 2027-01-02T02:12:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -148,8 +148,8 @@ test('only a regular workspace chat can resolve additional roles', () => {
   assert.ok(!canResolveDelegation(run, { origin: 'schedule' }, 'project'));
   assert.ok(!canResolveDelegation(run, { agentRevisionId: 'rev' }, 'project'));
   assert.ok(canResolveDelegation({ ...run, mode: 'edit', executor: 'native-v1' }, {}, 'project'));
+  assert.ok(canResolveDelegation({ ...run, mode: 'edit', executor: 'project-v1' }, {}, 'project'));
   const excluded: Partial<Run>[] = [
-    { mode: 'edit', executor: 'project-v1' },
     { projectId: null },
     { projectId: 'other' },
     { purpose: 'plan-proposal' },

@@ -176,7 +176,7 @@
     "server/infra/archives/archive-common.ts": 2,
     "server/infra/archives/archive-preview.ts": 2,
     "server/infra/archives/archive-tar.ts": 2,
-    "server/infra/attachments/files.ts": 7,
+    "server/infra/attachments/files.ts": 6,
     "server/infra/platform/capabilities.ts": 4,
     "server/infra/platform/command-sandbox/index.ts": 1,
     "server/infra/platform/command-sandbox/types.ts": 1,

@@ -1,7 +1,7 @@
 /**
  * @file 定义只读子代理目录、版本引用与权限预览的共享契约。
  * @implementation 目录仅传公开元数据与固定诊断码；排队和运行共享短名、来源、身份与版本快照。
- * @updated 2027-01-01T00:02:00+08:00
+ * @updated 2027-01-02T02:12:00+08:00
  */
 import { z } from 'zod';
 import { modeSchema } from '../agents.js';
@@ -29,6 +29,7 @@ const item = subagentIdentitySchema.extend({
   description: z.string().max(300),
   location: z.string(),
   model: z.string().optional(),
+  autoEligible: z.boolean().optional(),
   invocation: z.enum(['auto', 'manual']),
   hasUnmappedFields: z.boolean(),
   tools: z.array(z.string()),
@@ -57,6 +58,7 @@ export const subagentCatalogResponseSchema = z.strictObject({
   mode: modeSchema,
   previewOnly: z.literal(true),
   complete: z.boolean(),
+  projectFilesComplete: z.boolean().optional(),
   items: z.array(item),
   issues: z.array(issue),
 });
