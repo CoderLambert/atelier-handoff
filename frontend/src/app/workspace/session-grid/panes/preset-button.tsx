@@ -1,7 +1,7 @@
 /**
  * @file 从工作台现有标题栏访问布局预设和自由拆分。
  * @implementation 复用工作台菜单和图标按钮，所有操作委托给 SG01 布局动作。
- * @updated 2027-01-01T16:44:51+08:00
+ * @updated 2027-01-01T18:48:00+08:00
  */
 import { PanelsTopLeft } from 'lucide-react';
 import { Button } from '@components/ui/button';
@@ -26,12 +26,20 @@ export function SessionGridPresetButton({
   dispatch: (action: GridAction) => void;
 }) {
   const { t } = useUiTranslation('workbench');
+  const split = layout?.root.kind === 'split';
   return (
     <DropdownMenu>
       <AppTooltip content={t('grid.presets')} side="bottom">
         <DropdownMenuTrigger asChild>
-          <Button size="icon-xs" variant="ghost" aria-label={t('grid.presets')}>
+          <Button
+            size="xs"
+            variant={split ? 'secondary' : 'ghost'}
+            className="session-grid-toggle"
+            aria-label={t('grid.presets')}
+            aria-pressed={split}
+          >
             <PanelsTopLeft aria-hidden="true" />
+            <span>{t('grid.short')}</span>
           </Button>
         </DropdownMenuTrigger>
       </AppTooltip>

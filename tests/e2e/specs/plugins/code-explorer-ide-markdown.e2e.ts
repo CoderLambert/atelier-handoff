@@ -1,7 +1,7 @@
 /**
  * @file 端到端验证 Code Explorer IDE 的全部 Markdown 编辑与预览体验能力（零遗漏真机闭环）。
  * @implementation 启动真实 Atelier Web 运行时并安装 code-explorer-ide 插件，在真实 Chromium + Monaco + @atelier/markdown 中通过真实键盘、鼠标与系统剪贴板（Control+v）验证三态视图、Frontmatter 偏移锚点、双向滚动同步、行内格式快捷键、真实粘贴 URL 成链、单步撤销、列表续行/缩进/退缩/空项退出、任务勾选、代码块退避、Vim Normal 拦截与 Insert 放行、Markdown Snippet 补全、大纲过滤、大纲在预览模式下点击跳转、[TOC] 目录预览跳转、相对路径链接无 [blocked] 以及单容器代码块 UI 视觉与几何断言。
- * @updated 2026-12-30T09:56:00-08:00
+ * @updated 2027-01-01T19:10:00+08:00
  */
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -138,13 +138,13 @@ test.describe('Code Explorer IDE Markdown editing experience', () => {
     await step(
       'install code-explorer-ide plugin and open README.md in Code Workbench',
       async () => {
-        await seedPlugin('code-explorer-ide');
         const sessionId = project.sessionId;
         if (!sessionId) {
           throw new Error('Expected seeded project to include a sessionId');
         }
-        await appPage.waitForLoadState('networkidle');
         await hostShell.openSession(sessionId);
+        await seedPlugin('code-explorer-ide');
+        await appPage.waitForLoadState('networkidle');
 
         const openWbBtn = appPage.locator('button.wb-topbar-capsule').first();
         await expect(openWbBtn).toBeVisible({ timeout: 20_000 });

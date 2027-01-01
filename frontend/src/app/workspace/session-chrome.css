@@ -1,7 +1,7 @@
 /**
  * @file 组合单行会话顶栏与连续的消息、编辑区域。
  * @implementation 只在会话视图覆盖外层留白，按主栏可用宽度紧凑显示操作。分隔条保留原拖动目标。
- * @updated 2027-01-01T02:14:35+08:00
+ * @updated 2027-01-01T18:48:00+08:00
  */
 .react-workspace.app.session-workspace {
   padding: 0;
@@ -218,7 +218,9 @@
   .session-workspace .breadcrumbs {
     gap: 1px;
   }
-  .session-workspace .topbar-actions :is(.session-git-toggle span, .connection-label) {
+  .session-workspace
+    .topbar-actions
+    :is(.session-git-toggle span, .session-grid-toggle span, .connection-label) {
     display: none;
   }
   .session-workspace
@@ -227,6 +229,7 @@
       .session-cleanup-trigger,
       .wb-topbar-capsule,
       .session-git-toggle,
+      .session-grid-toggle,
       .workspace-quick-actions button
     ) {
     width: 28px;
