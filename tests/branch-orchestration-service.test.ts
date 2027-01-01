@@ -1,7 +1,7 @@
 /**
  * @file 验证 BranchOrchestrationService 与 HTTP 路由的波次创建、冲突拦截、Preflight 门禁、云端批量发射回写及跨项目隔离。
- * @implementation 验证波次持久化、项目隔离和多标签预填的草稿恢复及回读。
- * @updated 2027-01-02T02:45:04+08:00
+ * @implementation 验证波次持久化、项目隔离和多标签预填的草稿恢复及回读，覆盖 Neon 模型选择。
+ * @updated 2027-01-02T03:03:54+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -861,6 +861,7 @@ describe('createBranchOrchestrationRoutes HTTP integration', () => {
 
 test('Gemini wave prefill replaces only restored sibling drafts and verifies each tab', async () => {
   const pages = new Map<string, { draft: string; task: boolean }>();
+  const modelClicks: string[] = [];
   let restoreOverride: string | undefined;
   const writes: string[] = [];
   const repo = createMemoryRepo();
@@ -890,6 +891,9 @@ test('Gemini wave prefill replaces only restored sibling drafts and verifies eac
               mode: page.task ? 'task' : 'chat',
               inputReady: true,
               inputText: page.draft,
+              neonSelected: pages.size > 1 || modelClicks.length === 2,
+              modelRef: modelClicks.length === 0 ? 'r1-3' : undefined,
+              neonRef: modelClicks.length === 1 ? 'r1-4' : undefined,
               blocked: 'none',
               generating: false,
               userCount: 0,
@@ -901,6 +905,11 @@ test('Gemini wave prefill replaces only restored sibling drafts and verifies eac
             }),
           };
         if (call.name === 'browser_click') {
+          if (page.task) {
+            assert.ok(page.draft);
+            modelClicks.push(String(call.args.target));
+            return {};
+          }
           assert.equal(call.args.target, 'r1-1');
           page.task = true;
           return {};
@@ -963,4 +972,5 @@ test('Gemini wave prefill replaces only restored sibling drafts and verifies eac
   restoreOverride = 'changed';
   assert.equal((await retry()).results[0]?.status, 'fallback_clipboard');
   assert.equal(writes.length, 6);
+  assert.deepEqual(modelClicks, ['r1-3', 'r1-4']);
 });

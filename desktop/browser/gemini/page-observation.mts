@@ -1,7 +1,7 @@
 /**
  * @file 从 Gemini 顶层文档提取会话观测值和可操作控件。
- * @implementation 在隔离世界读取 Quill 段落，按模式与焦点限定已核对草稿的选区。
- * @updated 2027-01-02T02:45:04+08:00
+ * @implementation 在隔离世界读取 Quill 段落，按模式与焦点限定已核对草稿的选区，覆盖 Neon 模型选择。
+ * @updated 2027-01-02T03:03:54+08:00
  */
 import type { GeminiObservation } from '#shared/desktop/gemini-observation.js';
 
@@ -330,7 +330,25 @@ export function observeGeminiPage(
       ),
     );
   const blocked = auth ? 'auth' : approval ? 'approval' : error ? 'error' : 'none';
+  const composer = input?.closest('input-container');
+  const [trigger, duplicateTrigger] =
+    composer && home && mode === 'task' && inputText
+      ? dom.find(composer, 'button[data-test-id="bard-mode-menu-button"]')
+      : [];
+  const model = trigger && !duplicateTrigger && dom.usable(trigger) ? trigger : undefined;
+  const neonSelected = !!model && dom.text(model, 128).trim() === 'Neon';
+  const options =
+    model && composer && !neonSelected
+      ? dom.find(
+          composer,
+          'gem-menu gem-menu-item[role="menuitemradio"][data-test-id^="bard-mode-option-"]',
+        )
+      : [];
+  const [neon, duplicateNeon] = options.filter(
+    (option) => dom.text(option, 256).trim().split('\n').at(-1)?.trim() === 'Neon',
+  );
   const observation = {
+    neonSelected,
     url,
     mode,
     inputReady,
@@ -368,6 +386,18 @@ export function observeGeminiPage(
   }
   return {
     observation: JSON.stringify(observation),
+    modelRef:
+      readyTask && model && !neonSelected && !options.length && dom.hit(model) ? model : undefined,
+    neonRef:
+      readyTask &&
+      neon &&
+      !duplicateNeon &&
+      dom.usable(neon) &&
+      neon.getAttribute('aria-disabled') === 'false' &&
+      !neon.getAttribute('data-test-id')?.includes('upsell') &&
+      dom.hit(neon)
+        ? neon
+        : undefined,
     taskRef:
       canAct &&
       mode === 'chat' &&

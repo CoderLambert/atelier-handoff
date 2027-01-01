@@ -1,7 +1,7 @@
 /**
  * @file 执行限定 Gemini 来源的桌面只读快照并登记原生控件引用。
- * @implementation 通过 CDP 顶层隔离世界执行固定观测，校验固定字段与文档身份，再把真实控件登记为既有 backend node 引用。
- * @updated 2027-01-01T21:19:03+08:00
+ * @implementation 通过 CDP 顶层隔离世界执行固定观测，校验固定字段与文档身份，再把真实控件登记为既有 backend node 引用，覆盖 Neon 模型选择。
+ * @updated 2027-01-02T03:03:54+08:00
  */
 import { z } from 'zod';
 import {
@@ -40,11 +40,13 @@ const propertiesSchema = z.object({
   ),
 });
 const nodeSchema = z.object({ node: z.object({ backendNodeId: z.int().positive() }) });
-const controlKeys = ['taskRef', 'inputRef', 'sendRef'] as const;
+const controlKeys = ['taskRef', 'inputRef', 'sendRef', 'modelRef', 'neonRef'] as const;
 const observationPayloadSchema = geminiObservationSchema.omit({
   taskRef: true,
   inputRef: true,
   sendRef: true,
+  modelRef: true,
+  neonRef: true,
 });
 export const geminiObjectGroup = 'atelier-gemini-observation';
 
