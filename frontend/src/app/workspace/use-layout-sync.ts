@@ -1,7 +1,7 @@
 /**
  * @file 管理工作台布局的乐观覆盖与服务端持久化同步 Hook。
- * @implementation 协调 useWorkspaceLayout、useUpdateWorkspaceLayout 与本地 pendingLayoutRef，确保快速拖拽与折叠切换不闪烁。
- * @updated 2026-12-03T23:55:00-06:00
+ * @implementation 保存成功或失败时按请求 ID 释放对应的乐观覆盖，回到 Query 中已确认的布局，保留更新的本地编辑。
+ * @updated 2027-01-01T19:40:00+08:00
  */
 import { useCallback, useRef, useState } from 'react';
 import type { WorkspaceLayout } from '@shared/workspace/workspace-layout';
@@ -30,7 +30,7 @@ export function useWorkspaceLayoutSync(onErrorNotice: (message: string) => void)
       pendingLayoutRef.current = override;
       setPendingLayout(override);
       updateLayoutMutate(next, {
-        onSuccess: () => {
+        onSettled: () => {
           const released = releaseLayoutOverride(pendingLayoutRef.current, override.requestId);
           pendingLayoutRef.current = released;
           setPendingLayout(released);

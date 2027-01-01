@@ -1,7 +1,7 @@
 /**
  * @file 封装 Monaco 编辑器的保存格式化、手动格式化、自动修复全部与工具栏动作派发 Hook。
- * @implementation 管理保存防重入锁、Format-on-Save、LSP 格式化/AutoFixAll 异步调用与 editorActionRequest 队列去重。
- * @updated 2026-12-30T05:25:00-08:00
+ * @implementation 按文件或模型锁定保存，异步返回复核目标及 LSP 句柄；仅在挂载确认后由 effect 消费工具栏请求。
+ * @updated 2027-01-01T19:40:00+08:00
  */
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
 import type { DirectMonacoOnMount as OnMount } from './direct-monaco-editor';
@@ -27,7 +27,14 @@ import { runSavePipeline } from '../monaco-mode-coordinator';
 import { runLspAutoFixAll } from '../monaco-autofix';
 import type { AttachedModelLspHandle } from '../monaco-lsp-bridge';
 
-const inFlightSaves = new Set<string>();
+const inFlightSaves = new Map<
+  string | Monaco.editor.ITextModel,
+  { writing: boolean; isCurrent: () => boolean }
+>();
+// The same request survives lazy mounts and remounts. Sequence numbers are local to each producer.
+const consumedActions = new WeakSet<
+  NonNullable<AtelierHostCodeEditorProps['editorActionRequest']>
+>();
 
 export interface UseMonacoActionsParams {
   readonly monacoInstance: PrunedMonaco;
@@ -39,6 +46,7 @@ export interface UseMonacoActionsParams {
   readonly resolvedLanguageRef: MutableRefObject<string>;
   readonly readOnlyRef: MutableRefObject<boolean>;
   readonly onSaveRef: MutableRefObject<AtelierHostCodeEditorProps['onSave']>;
+  readonly editorMounted: boolean;
   readonly editorActionRequest: AtelierHostCodeEditorProps['editorActionRequest'];
 }
 
@@ -53,25 +61,41 @@ export function useMonacoActions({
   readOnlyRef,
   onSaveRef,
   editorActionRequest,
+  editorMounted,
 }: UseMonacoActionsParams) {
-  const savingRef = useRef(false);
   const autoFixingRef = useRef(false);
   const lastActionSeqRef = useRef(0);
 
   const triggerSaveWithFormat = useCallback(
     (editor: Parameters<OnMount>[0]): Promise<boolean> => {
-      if (readOnlyRef.current || savingRef.current) return Promise.resolve(false);
+      const targetModel = editor.getModel();
+      if (readOnlyRef.current || !targetModel || targetModel.isDisposed())
+        return Promise.resolve(false);
       const activeProjectId = projectIdRef.current;
       const activeFilePath = filePathRef.current;
       const saveLockKey =
-        activeProjectId && activeFilePath ? `${activeProjectId}::${activeFilePath}` : null;
-      if (saveLockKey && inFlightSaves.has(saveLockKey)) return Promise.resolve(false);
-      savingRef.current = true;
-      if (saveLockKey) inFlightSaves.add(saveLockKey);
+        activeProjectId && activeFilePath
+          ? JSON.stringify([activeProjectId, activeFilePath])
+          : targetModel;
+      const previous = inFlightSaves.get(saveLockKey);
+      // A disposed editor may still be waiting on LSP. Never supersede an actual write.
+      if (previous && (previous.writing || previous.isCurrent())) return Promise.resolve(false);
+      const lock = {
+        writing: false,
+        isCurrent: () =>
+          editorRef.current === editor &&
+          !readOnlyRef.current &&
+          projectIdRef.current === activeProjectId &&
+          filePathRef.current === activeFilePath &&
+          !targetModel.isDisposed() &&
+          editor.getModel() === targetModel,
+      };
+      if (!lock.isCurrent()) return Promise.resolve(false);
+      inFlightSaves.set(saveLockKey, lock);
+      const isCurrent = () => inFlightSaves.get(saveLockKey) === lock && lock.isCurrent();
       return (async (): Promise<boolean> => {
         try {
-          const targetModel = editor.getModel();
-          let finalValue: string;
+          let finalValue: string | null;
           if (activeProjectId && activeFilePath) {
             let activeSnapshot =
               getCachedEditorExtensionsSnapshot(activeProjectId) ??
@@ -84,6 +108,7 @@ export function useMonacoActions({
                 }),
               ]);
             }
+            if (!isCurrent()) return false;
             const monaco = monacoRef.current ?? monacoInstance;
             finalValue = await runSavePipeline({
               editor,
@@ -121,28 +146,25 @@ export function useMonacoActions({
           } else {
             finalValue = editor.getValue();
           }
-          if (
-            projectIdRef.current !== activeProjectId ||
-            filePathRef.current !== activeFilePath ||
-            editor.getModel() !== targetModel
-          ) {
-            return false;
-          }
-          lspHandleRef.current?.cancelSync();
+          if (finalValue === null || !isCurrent()) return false;
+          lock.writing = true;
+          const handle = lspHandleRef.current;
+          handle?.cancelSync();
           try {
             await onSaveRef.current?.(finalValue);
             return true;
           } catch {
-            lspHandleRef.current?.scheduleSync(finalValue);
+            if (isCurrent() && lspHandleRef.current === handle)
+              handle?.scheduleSync(editor.getValue());
             return false;
           }
         } finally {
-          savingRef.current = false;
-          if (saveLockKey) inFlightSaves.delete(saveLockKey);
+          if (inFlightSaves.get(saveLockKey) === lock) inFlightSaves.delete(saveLockKey);
         }
       })();
     },
     [
+      editorRef,
       filePathRef,
       lspHandleRef,
       monacoInstance,
@@ -309,8 +331,12 @@ export function useMonacoActions({
   const runEditorActionIfPending = useCallback(
     (editor: Parameters<OnMount>[0], req: AtelierHostCodeEditorProps['editorActionRequest']) => {
       if (!req || req.seq <= 0) return;
-      if (lastActionSeqRef.current === req.seq) return;
+      const model = editor.getModel();
+      if (!model || model.isDisposed()) return;
+      const duplicate = lastActionSeqRef.current === req.seq || consumedActions.has(req);
       lastActionSeqRef.current = req.seq;
+      consumedActions.add(req);
+      if (duplicate) return;
       if (req.action === 'save') {
         void triggerSaveWithFormat(editor);
         return;
@@ -343,17 +369,43 @@ export function useMonacoActions({
     [readOnlyRef, triggerAutoFixAll, triggerManualFormat, triggerSaveWithFormat],
   );
 
-  // Trigger built-in Monaco find / replace widget on demand from toolbar controls.
   useEffect(() => {
     const editor = editorRef.current;
-    if (!editor) return;
-    runEditorActionIfPending(editor, editorActionRequest);
-  }, [editorActionRequest, editorRef, runEditorActionIfPending]);
+    // Wait for the committed editor, not the transient mount replayed by StrictMode.
+    if (!editorMounted || !editor || !editorActionRequest) return;
+    const model = editor.getModel();
+    if (model && !model.isDisposed()) {
+      runEditorActionIfPending(editor, editorActionRequest);
+      return;
+    }
+    // A model may attach without a React render. Never forward a waiting action to another file.
+    const projectId = projectIdRef.current;
+    const filePath = filePathRef.current;
+    const subscription = editor.onDidChangeModel(() => {
+      const next = editor.getModel();
+      if (!next || next.isDisposed()) return;
+      subscription.dispose();
+      if (
+        editorRef.current === editor &&
+        projectIdRef.current === projectId &&
+        filePathRef.current === filePath
+      ) {
+        runEditorActionIfPending(editor, editorActionRequest);
+      }
+    });
+    return () => subscription.dispose();
+  }, [
+    editorMounted,
+    editorActionRequest,
+    editorRef,
+    filePathRef,
+    projectIdRef,
+    runEditorActionIfPending,
+  ]);
 
   return {
     triggerSaveWithFormat,
     triggerManualFormat,
     triggerAutoFixAll,
-    runEditorActionIfPending,
   };
 }

@@ -1,12 +1,16 @@
 /**
  * @file 将本轮外部 MCP 注册清单投影为可检索的只读命名空间。
- * @implementation 保留点分命名空间；按注册序号保留 wire 名；查询前逐服务核对授权，快照变化时重建本轮索引。
- * @updated 2026-12-31T19:06:00+08:00
+ * @implementation 仅投影本轮成功且唯一匹配的注册对象，沿用注册名和定义；查询前逐服务核对授权，可见集合变化时重建索引。
+ * @updated 2027-01-01T19:42:00+08:00
  */
 import { z } from 'zod';
 import { currentGrants } from '../external-grants.js';
-import type { RunMcpToolHost, ToolRegistration } from '../types.js';
-import { buildExternalMcpToolName } from '../disclosure-policy.js';
+import type {
+  ExternalMcpRegistration,
+  McpTools,
+  RunMcpToolHost,
+  ToolRegistration,
+} from '../types.js';
 import { discoveryInput, prepareSearch, type DiscoveryTool } from './search.js';
 
 function uniqueSegment(raw: string, used: Set<string>, dotted = false) {
@@ -21,29 +25,34 @@ function uniqueSegment(raw: string, used: Set<string>, dotted = false) {
   return name;
 }
 
-export function registerDiscovery(host: RunMcpToolHost, { custom, mcpTools }: ToolRegistration) {
-  const registered = new Set(mcpTools.map((t) => t.name));
+export function registerDiscovery(
+  host: RunMcpToolHost,
+  { custom, mcpTools }: ToolRegistration,
+  registrations: readonly ExternalMcpRegistration[],
+) {
+  if (!registrations.length) return [];
+  const unique = new Map<string, McpTools[number] | null>();
+  for (const tool of mcpTools) unique.set(tool.name, unique.has(tool.name) ? null : tool);
   const namespaces = new Set<string>();
-  const groups = host.mcp.flatMap((server, i) => {
-    const definitions = new Map(server.tools.map((t) => [t.name, t]));
+  const groups = registrations.flatMap(({ server, entries: records }) => {
     const names = new Set<string>();
     const namespace = uniqueSegment(server.name, namespaces);
-    const entries = server.allowedTools.flatMap(({ name, access }, j) => {
-      const local = buildExternalMcpToolName(i, j, server.name, name);
-      const definition = definitions.get(name);
-      if (!definition || !registered.has(local)) return [];
-      const props = definition.inputSchema?.properties;
-      const tool: DiscoveryTool = {
-        namespace,
-        namespaceDescription: server.description,
-        name: uniqueSegment(name, names, true),
-        description: definition.description,
-        parameters:
-          props && typeof props === 'object' && !Array.isArray(props) ? Object.keys(props) : [],
-        toolName: `mcp__atelier__${local}`,
-      };
-      return [{ name, access, tool }];
-    });
+    const entries = records.flatMap(
+      ({ selected: { name, access }, definition, local, registered }) => {
+        if (unique.get(local) !== registered) return [];
+        const props = definition.inputSchema?.properties;
+        const tool: DiscoveryTool = {
+          namespace,
+          namespaceDescription: server.description,
+          name: uniqueSegment(name, names, true),
+          description: definition.description,
+          parameters:
+            props && typeof props === 'object' && !Array.isArray(props) ? Object.keys(props) : [],
+          toolName: `mcp__atelier__${local}`,
+        };
+        return [{ name, access, tool }];
+      },
+    );
     return entries.length ? [{ server, namespace, entries }] : [];
   });
   if (!groups.length) return [];

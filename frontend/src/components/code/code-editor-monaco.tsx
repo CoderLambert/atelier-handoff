@@ -1,7 +1,7 @@
 /**
  * @file 基于原版 Monaco 同步直挂容器的懒加载可编辑代码编辑器组件。
- * @implementation 离线加载本地 Monaco，同步宿主主题与扩展宿主，并将模型/LSP 同步、保存格式化动作、Vim 与导航快捷键委托至 ./monaco/* 子模块。
- * @updated 2026-12-28T14:34:00-08:00
+ * @implementation 离线加载本地 Monaco，同步宿主主题与扩展；挂载确认后由动作 Hook 唯一消费请求，模型/LSP、Vim 与导航交由对应子模块。
+ * @updated 2027-01-01T19:40:00+08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DirectMonacoEditor } from './monaco/direct-monaco-editor';
@@ -272,7 +272,8 @@ export default function CodeEditorMonaco({
     hasControlledDiagnostics,
   });
 
-  const { triggerSaveWithFormat, triggerAutoFixAll, runEditorActionIfPending } = useMonacoActions({
+  const { triggerSaveWithFormat, triggerAutoFixAll } = useMonacoActions({
+    editorMounted,
     monacoInstance,
     monacoRef,
     editorRef,
@@ -396,10 +397,8 @@ export default function CodeEditorMonaco({
     dynamicLspRules,
     diagnostics,
     hasControlledDiagnostics,
-    editorActionRequest,
     effectiveRevealTarget,
     triggerSaveWithFormat,
-    runEditorActionIfPending,
     flushPendingReveal,
   });
 
