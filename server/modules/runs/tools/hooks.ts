@@ -1,12 +1,12 @@
 /**
  * @file 构造 Claude SDK 工具调用和回执钩子。
- * @implementation 核对协作主会话及原生子代理身份后才签发受控工具票据，保留既有执行前后钩子。
- * @updated 2027-01-01T03:22:44+08:00
+ * @implementation 分离动态角色附件授权与项目读取；签发工具前复核 Profile 与提案阶段，内置任务保留父级授权。
+ * @updated 2027-01-02T00:57:40+08:00
  */
 import { collaborationNames } from '../mcp-tools/collaboration/policy.js';
 import { taskPlanSteps } from '../plan/guidance.js';
 import { isSdkTaskGraphTool, type RunTaskGraph } from '../plan/task-graph.js';
-import { lstat } from 'node:fs/promises';
+import { documentAccess } from './document-access.js';
 import type { HookCallback } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import {
@@ -17,7 +17,7 @@ import {
   type ToolCall,
 } from '#shared/types.js';
 import type { FileRecords } from '#server/infra/attachments/artifacts.js';
-import { readProjectText, validateControlledSearchArgs } from '#server/infra/attachments/files.js';
+import { validateControlledSearchArgs } from '#server/infra/attachments/files.js';
 import type { BashTaskReceipt, NativeBashTasks } from '#server/infra/agent/native-bash.js';
 import { nativeWorkTools } from '#server/infra/agent/native-harness.js';
 import {
@@ -36,6 +36,7 @@ import {
 import type { LiveTurnCoordinator } from '../sdk/turn-coordinator.js';
 import type { PlanProposalSdk } from '../plan/proposal-sdk.js';
 import type { ParseMcpInput } from '../mcp-tools/types.js';
+import { validateDraftInput } from '../mcp-tools/subagent-preview.js';
 import type { RunTranscriptLedger } from '../run-transcript-ledger.js';
 import { validateControlledWriteInput } from '../sdk/controlled-approval.js';
 import type {
@@ -119,8 +120,6 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
     sdkSessionId,
     signal,
     store,
-    files,
-    documentPaths,
     candidates,
     skillCalls,
     verifyWorkspace,
@@ -158,6 +157,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
       : { ...pluginHookContext, workspacePath: workingDirectory }
     : undefined;
 
+  const documents = documentAccess(deps);
   const hasRules = Boolean(projectId && !proposal && !run.sideChat);
   const projectRules =
     explicitProjectRules ?? (hasRules ? createProjectRuleInjector(workingDirectory) : undefined);
@@ -185,10 +185,18 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
       const { atelierTicket: _untrustedTicket, ...args } = z
         .record(z.string(), z.unknown())
         .parse(event.tool_input);
+      const editing = proposal && isLivePlanEditing?.();
+      const investigation = proposal?.checkInvestigation(event, args, native || !!editing);
+      const previewDraft = event.tool_name === 'mcp__atelier__preview_subagent';
+      if (previewDraft) {
+        if (event.agent_id || !mcpInputs.has(event.tool_name)) throw new Error('工具未开放。');
+        validateDraftInput(args, projectId, run.mode);
+      }
       // Defer native plan-only tools, without recording their private draft inputs/outputs.
       if (
         proposal &&
-        !isLivePlanEditing?.() &&
+        !editing &&
+        !investigation &&
         (await proposal.deferNative(event, args, sdkSessionId))
       )
         return {};
@@ -198,13 +206,22 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         (event.agent_id !== undefined || event.session_id !== sdkSessionId)
       )
         throw new AppError('COLLABORATION_DENIED', '协作工具仅允许当前主会话使用。', 403);
-      const actor = event.agent_id ? subagents.actor(event.agent_id) : undefined;
-      if (actor) subagents.ensureBranchSignal(actor.id).throwIfAborted();
       if (
-        actor &&
-        !(actor.kind === 'explore' ? exploreTools : workerTools).includes(event.tool_name)
+        (event.agent_id !== undefined || event.tool_name === 'Agent') &&
+        event.session_id !== sdkSessionId
       )
-        throw new Error('子任务未获此工具权限。');
+        throw new Error('子任务会话不匹配。');
+      const actor =
+        event.agent_id !== undefined
+          ? subagents.actor(event.agent_id, event.agent_type)
+          : undefined;
+      const branch = actor && subagents.ensureBranchSignal(actor.id);
+      branch?.throwIfAborted();
+      if (actor) {
+        const tools = actor.tools ?? (actor.kind === 'explore' ? exploreTools : workerTools);
+        if (!tools.includes(event.tool_name) || event.tool_name === 'ToolSearch')
+          throw new Error('子任务未获此工具权限。');
+      }
       if (
         pluginAgentHooks &&
         effectivePluginHookContext &&
@@ -228,7 +245,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         }
       }
       if (event.tool_name === 'Agent') {
-        if (!delegate || actor) throw new Error('本轮未开放此委派。');
+        if ((!delegate && !investigation) || actor) throw new Error('本轮未开放此委派。');
         const request = subagents.reserve(id, event.tool_use_id, args);
         createTool(
           id,
@@ -239,32 +256,23 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         );
         return decision('allow', '允许本轮本地子代理任务。', request);
       }
+      const dynamic = actor?.tools !== undefined;
       if (event.tool_name === 'Read') {
-        if (typeof args.file_path !== 'string') throw new Error('缺少文件路径。');
-        const attachment = documentPaths.get(args.file_path);
-        if (attachment) {
-          if (!allowed('attachments')) throw new Error('本轮未开放附件读取。');
-          files.attachmentFile(attachment, sessionId);
-          const metadata = await lstat(args.file_path);
-          if (!metadata.isFile() || metadata.nlink !== 1)
-            throw new AppError('ATTACHMENT_UNAVAILABLE', '附件读取视图不可用。', 404);
-        } else if (!native) {
-          if (!allowed('read')) throw new Error('工具未开放。');
-          await readProjectText(workingDirectory, args.file_path);
-        }
+        await documents.read(args.file_path, {
+          dynamic,
+          attachments: !investigation && (!dynamic || actor.attachments === true),
+        });
         signal.throwIfAborted();
-      } else if (event.tool_name === 'Glob') {
+      } else if (event.tool_name === 'Glob' || event.tool_name === 'Grep') {
         if (!native) {
-          if (!allowed('read')) throw new Error('工具未开放。');
-          await validateControlledSearchArgs(workingDirectory, 'Glob', args);
-          signal.throwIfAborted();
+          if (!allowed(event.tool_name === 'Glob' ? 'read' : 'search'))
+            throw new Error('工具未开放。');
+          await validateControlledSearchArgs(workingDirectory, event.tool_name, args);
+          if (investigation && event.tool_name === 'Grep')
+            await investigation.verifyGrep(args.path);
         }
-      } else if (event.tool_name === 'Grep') {
-        if (!native) {
-          if (!allowed('search')) throw new Error('工具未开放。');
-          await validateControlledSearchArgs(workingDirectory, 'Grep', args);
-          signal.throwIfAborted();
-        }
+        if (dynamic) await documents.excludeSearch(args.path);
+        signal.throwIfAborted();
       } else if (event.tool_name === 'TodoWrite') {
         if (!allowed('plan') || taskGraph) throw new Error('工具未开放。');
         taskPlanSteps.parse(args.todos);
@@ -302,12 +310,20 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
         !mcpInputs.has(event.tool_name)
       )
         throw new Error('工具未开放。');
+      branch?.throwIfAborted();
+      // Path validation can yield while a Profile is being archived or revised.
+      if (dynamic && event.agent_id) subagents.actor(event.agent_id, event.agent_type);
+      investigation?.check(event, args);
       const parseMcpInput = mcpInputs.get(event.tool_name);
       const ticketArgs = parseMcpInput?.(args);
       createTool(
         id,
         event.tool_name,
-        event.tool_name === 'Skill' ? { skill: args.skill } : args,
+        previewDraft
+          ? { name: args.name, scope: args.scope ?? 'project' }
+          : event.tool_name === 'Skill'
+            ? { skill: args.skill }
+            : args,
         actor?.id,
         event.tool_use_id,
         event.agent_id,
@@ -464,6 +480,7 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
       const error = cleanError(event.error, Infinity);
       if (event.tool_name === 'Bash' && bash?.deferFailureDuringStop(id, error)) return {};
       if (event.tool_name === 'Agent') {
+        if (event.session_id !== sdkSessionId || event.agent_id) return {};
         subagents.finish(
           id,
           signal.aborted || event.is_interrupt === true ? 'stopped' : 'failed',

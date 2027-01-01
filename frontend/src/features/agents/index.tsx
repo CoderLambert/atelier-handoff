@@ -1,7 +1,7 @@
 /**
  * @file 提供按项目管理智能体的目录页面。
- * @implementation 查询并筛选智能体，协调创建、编辑、复制、归档和开启会话等操作。
- * @updated 2026-12-11T07:18:00-08:00
+ * @implementation 按项目展示原生角色目录与新建入口，独立保留已有 Profile 管理和开启会话操作。
+ * @updated 2026-12-31T22:27:00+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useDeferredValue, useRef, useState } from 'react';
@@ -24,6 +24,9 @@ import {
 import { AgentDialog, AgentProblems } from './components';
 import { AgentEditor } from './editor';
 import { AgentGithubImportDialog } from './github-import-dialog';
+import { useProjectSubagents } from '@/use-query/subagents/use-project-subagents';
+import { NativeDraftDialog } from './native-draft-dialog';
+import { NativeCatalog } from './native-catalog';
 import './agents.css';
 
 export interface AgentsPageProps {
@@ -34,6 +37,7 @@ export interface AgentsPageProps {
 type Modal =
   | { type: 'editor'; item?: AgentCard; template?: boolean; draft?: Partial<AgentConfig> }
   | { type: 'github-import' }
+  | { type: 'native' }
   | { type: 'archive'; item: AgentCard };
 
 export default function AgentsPage({ projects, projectId, onOpenSession }: AgentsPageProps) {
@@ -94,6 +98,7 @@ function ProjectAgents({
   const start = useStartAgentSession(projectId);
   const pending = useIsMutating({ mutationKey: agentKeys.mutations(projectId) }) > 0;
   const canManage = Boolean(project?.available);
+  const native = useProjectSubagents(projectId, 'edit', canManage);
   const items = query.data ?? [];
   const visible = items.filter(
     (item) =>
@@ -161,6 +166,7 @@ function ProjectAgents({
           onClick={() => {
             void query.refetch();
             void extensions.refetch();
+            if (canManage) void native.refetch();
           }}
         >
           <RefreshCw data-icon="inline-start" aria-hidden="true" />
@@ -174,11 +180,29 @@ function ProjectAgents({
           <Download data-icon="inline-start" aria-hidden="true" />
           {t('agents.importGithub')}
         </Button>
+        <Button
+          variant="secondary"
+          disabled={!canManage || pending}
+          onClick={() => setModal({ type: 'native' })}
+        >
+          <Plus data-icon="inline-start" aria-hidden="true" />
+          {t('agents.nativeCreate')}
+        </Button>
         <Button disabled={!canManage || pending} onClick={() => setModal({ type: 'editor' })}>
           <Plus data-icon="inline-start" aria-hidden="true" />
           {t('agents.create')}
         </Button>
       </CatalogToolbar>
+      {canManage ? <NativeCatalog query={native} search={searchText} /> : null}
+      {modal?.type === 'native' && canManage ? (
+        <NativeDraftDialog
+          key={project?.path}
+          projectId={projectId}
+          projectName={project?.name || projectId}
+          onClose={close}
+          onSaved={setNotice}
+        />
+      ) : null}
       {project ? (
         <div className="agents-template">
           <div className="agents-template-icon" aria-hidden="true">

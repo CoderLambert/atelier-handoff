@@ -1,7 +1,7 @@
 /**
  * @file 提供工作台性能剖析的 SQLite 历史与确定性正文回放。
  * @implementation 真实读取首屏，随后从测试回放端提供连续正文和范围变更，复用渲染器已有增量查询。
- * @updated 2027-01-01T16:26:00+08:00
+ * @updated 2027-01-02T01:03:00+08:00
  */
 import { equal, ok } from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -39,7 +39,12 @@ export async function startProfileElectron() {
         if (migration.version <= 40) database.writeTransaction(migration.apply);
       }
       const { repos } = database;
-      const store = { repos, transaction: database.writeTransaction, put: repos.documents.put };
+      const store = {
+        legacyDb: database.db,
+        repos,
+        transaction: database.writeTransaction,
+        put: repos.documents.put,
+      };
       const { session } = fixture;
       store.put('projects', {
         id: projectId,

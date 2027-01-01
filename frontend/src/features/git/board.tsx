@@ -1,7 +1,7 @@
 /**
  * @file 组织所选仓库的文件变动、历史、工作树和文件标签。
- * @implementation 锁定模式下仅使用精确匹配的工作树，目标失效时提供重选并停用写操作入口。
- * @updated 2027-01-01T16:50:00+08:00
+ * @implementation 锁定时要求精确工作树匹配并支持重选，切入文件标签后停用隐藏视图的审查。
+ * @updated 2027-01-02T00:58:00+08:00
  */
 import './git.css';
 import { useEffect, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -454,6 +454,7 @@ export function GitBoard({
           />
         ) : tab === 'files' ? (
           <GitFilesView
+            visible={!fileTabs.active}
             onOpenFile={openFile}
             key={tree.id}
             projectId={projectId}

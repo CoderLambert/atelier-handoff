@@ -1,7 +1,7 @@
 /**
  * @file 装配 Atelier 运行时的核心领域服务、执行槽位、工作树与终端。
- * @implementation 沿用单一执行槽、工作树和审批服务，在显式启用的桌面运行时装配并回收协作调度器，支持本机引擎配置与隔离。
- * @updated 2027-01-01T13:40:15+08:00
+ * @implementation 沿用单一执行槽、工作树和审批服务，在显式启用的桌面运行时装配并回收协作调度器，支持本机引擎隔离并为运行器绑定项目角色查询。
+ * @updated 2027-01-02T01:00:00+08:00
  */
 import { interopSessions } from './interop/sessions.js';
 import { createInteropRuntime } from './interop/service.js';
@@ -153,6 +153,7 @@ export async function createCoreRuntimeServices({
     terminals,
     lsp,
     quickCommands: defaultQuickCommandsStore,
+    listProfiles: (projectId: string) => agents.list(projectId),
     resolveModelPricing: (
       modelId: string,
       config?: Parameters<typeof gateway.resolveModelPricing>[1],

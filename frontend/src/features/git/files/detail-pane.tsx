@@ -1,7 +1,7 @@
 /**
  * @file 展示 Git 差异详情面板、工作台工具栏（Blame / 文件历史 / Monaco Diff）及通用查询反馈组件。
- * @implementation 根据文件类型选择图片预览或文本差异，保留变动层选择和文件历史，按需挂载 Monaco 与 Blame。
- * @updated 2026-12-31T22:35:00+08:00
+ * @implementation 按文件类型和差异层挂载阅读视图，限定只读审查使用当前可见层的文本补丁。
+ * @updated 2027-01-02T00:58:00+08:00
  */
 import { useState } from 'react';
 import { Badge } from '@components/ui/badge';
@@ -17,6 +17,7 @@ import { FileWorkbenchBar, MonacoFileDiff } from './file-workbench-bar';
 import { gitImageType } from '@shared/git/git-image';
 import { GitImageDiff } from './image-diff';
 import { GitFileLabel } from './label';
+import { DiffReview } from './diff-review';
 
 export function GitQueryFeedback({ error, retry }: { error?: unknown; retry: () => void }) {
   const { t } = useUiTranslation('git');
@@ -60,6 +61,7 @@ function FileDiff({
   layer,
   previousPath,
   split,
+  reviewEnabled,
 }: {
   projectId: string;
   treeId: string;
@@ -67,20 +69,36 @@ function FileDiff({
   layer: GitDiffLayer;
   previousPath?: string;
   split: boolean;
+  reviewEnabled: boolean;
 }) {
   const patch = useGitFileDiff(projectId, treeId, { path, layer, previousPath });
   return (
-    <DiffContent
-      path={path}
-      data={patch.data}
-      error={patch.error}
-      split={split}
-      retry={() => void patch.refetch()}
-    />
+    <>
+      {reviewEnabled &&
+        patch.isSuccess &&
+        !patch.isPlaceholderData &&
+        !patch.data.binary &&
+        patch.data.text.trim() && (
+          <DiffReview
+            key={JSON.stringify([projectId, treeId, path, layer, previousPath])}
+            projectId={projectId}
+            diff={patch.data.text}
+            refreshing={patch.isFetching}
+          />
+        )}
+      <DiffContent
+        path={path}
+        data={patch.data}
+        error={patch.error}
+        split={split}
+        retry={() => void patch.refetch()}
+      />
+    </>
   );
 }
 
 export function GitFileDetailPane({
+  reviewEnabled = true,
   projectId,
   treeId,
   current,
@@ -97,6 +115,7 @@ export function GitFileDetailPane({
 }: {
   projectId: string;
   treeId: string;
+  reviewEnabled?: boolean;
   current?: { path: string; layer: GitDiffLayer };
   activeFile?: GitFile;
   hasBothLayers: boolean;
@@ -259,6 +278,7 @@ export function GitFileDetailPane({
                 >
                   <h4 className="git-diff-comparison-heading">{t(`layer.${layer}`)}</h4>
                   <FileDiff
+                    reviewEnabled={reviewEnabled && isFileSelected}
                     projectId={projectId}
                     treeId={treeId}
                     path={current.path}
@@ -271,6 +291,7 @@ export function GitFileDetailPane({
             </div>
           ) : (
             <FileDiff
+              reviewEnabled={reviewEnabled && isFileSelected}
               key={current.layer + ':' + current.path}
               projectId={projectId}
               treeId={treeId}

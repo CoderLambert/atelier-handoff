@@ -1,7 +1,7 @@
 /**
  * @file 接收原生 SDK 的规划交接并保存待评审提案。
- * @implementation 核对同轮原生退出与私有草稿；新评审交由运行时回调，旧路径保存提案后中断退出。
- * @updated 2026-11-30T04:01:45+08:00
+ * @implementation 原生草稿仅限父级，提交前封存调查授权，子任务不得通过审批回调获得任何附加权限。
+ * @updated 2026-12-31T23:22:00+08:00
  */
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import { openReadOnly } from '#server/infra/platform/fs-safe.js';
@@ -26,6 +26,7 @@ import { findLatestCompletedForkAnchor, prepareSdkResume } from '#server/infra/a
 import type { Store } from '#server/store.js';
 import type { ParseMcpInput } from '../mcp-tools/types.js';
 import { isErrnoException } from '#shared/errors.js';
+import { bindProposalInvestigation, type InvestigationInput } from './investigation.js';
 
 export const exitPlanTool = 'ExitPlanMode';
 export const draftTools = ['Write', 'Edit'];
@@ -64,6 +65,32 @@ export function prepareRunSdkResume(store: Store, session: Session, run: Run) {
 }
 
 export class PlanProposalSdk {
+  private research?: Awaited<ReturnType<typeof bindProposalInvestigation>>;
+
+  get investigation() {
+    return this.research;
+  }
+
+  async bindInvestigation(input: InvestigationInput) {
+    this.research = await bindProposalInvestigation(this.store, this.run, this.workspace, input);
+  }
+
+  checkInvestigation(
+    event: PreToolUseHookInput,
+    args: Record<string, unknown>,
+    forbidden: boolean,
+  ) {
+    if (
+      event.agent_id === undefined &&
+      event.agent_type === undefined &&
+      event.tool_name !== 'Agent'
+    )
+      return;
+    if (forbidden || !this.investigation) throw new Error('本轮未开放规划调查。');
+    this.investigation.check(event, args);
+    return this.investigation;
+  }
+
   private configDirectory?: string;
   private planDirectory?: FileHandle;
   private planDirectoryPath?: string;
@@ -232,10 +259,15 @@ export class PlanProposalSdk {
     sdkSessionId: string,
   ) {
     if (event.tool_name !== exitPlanTool && !draftTools.includes(event.tool_name)) return false;
-    if (event.agent_id || event.session_id !== sdkSessionId || event.permission_mode !== 'plan')
+    if (
+      event.agent_id !== undefined ||
+      event.session_id !== sdkSessionId ||
+      event.permission_mode !== 'plan'
+    )
       throw new Error('规划工具不属于当前原生规划轮。');
     if (event.tool_name === exitPlanTool) {
       if (this.exitCalls.size >= 32) throw new Error('规划提交次数超出限制。');
+      this.investigation?.seal();
       this.exitCalls.add(event.tool_use_id);
       return true;
     }
@@ -296,7 +328,7 @@ export class PlanProposalSdk {
     return async (tool, input, options) => {
       const { agentID, signal, toolUseID, mcpServer } = options;
       const denied = { behavior: 'deny' as const, message: '此工具未获规划权限。' };
-      if (agentID || this.savedExit || signal.aborted) return denied;
+      if (agentID !== undefined || this.savedExit || signal.aborted) return denied;
       const parse = mcpInputs.get(tool);
       if (
         parse &&

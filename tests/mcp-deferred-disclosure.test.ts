@@ -1,7 +1,7 @@
 /**
  * @file 验证 Atelier MCP 工具的渐进式延迟加载策略、跨协议能力门控、外部工具语义命名与安全边界。
- * @implementation 覆盖披露策略与门控矩阵单测、外部 MCP <=64 字符语义工具名、searchHint 控制字符/标签清洗、非共享只读注解、多服务分搜与跨语言重试提示及子代理 ToolSearch 拒绝。
- * @updated 2026-12-31T20:56:00+08:00
+ * @implementation 覆盖披露策略与门控矩阵单测、外部 MCP <=64 字符语义工具名、searchHint 控制字符/标签清洗、非共享只读注解、多服务分搜与跨语言重试提示及子代理 ToolSearch 拒绝、敏感草稿在插件与工具记录前拒绝。
+ * @updated 2026-12-31T22:01:00+08:00
  */
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -582,7 +582,7 @@ test('ToolSearch is allowed in controlled approval fallback and PreToolUse/PostT
       recordBlockedTool: () => {},
     } as never,
     toolGate: { issue: () => 'ticket' } as never,
-    mcpInputs: new Map(),
+    mcpInputs: buildRunMcpTools(host).mcpInputs,
     exploreTools: [],
     workerTools: [],
     pagedOutputIds: new Set(),
@@ -603,6 +603,27 @@ test('ToolSearch is allowed in controlled approval fallback and PreToolUse/PostT
   });
 
   const preHook = hooks.PreToolUse[0]!.hooks[0]!;
+  for (const instructions of ['password=secret-value', 'GITLAB_TOKEN=glpat-abcdefghijklmnopqrst']) {
+    const draftResult = await preHook(
+      {
+        hook_event_name: 'PreToolUse',
+        tool_name: 'mcp__atelier__preview_subagent',
+        tool_input: { name: 'reader', description: 'review', instructions },
+        tool_use_id: 'draft',
+        session_id: 'sdk-session',
+        cwd: host.workingDirectory,
+        transcript_path: 'fixture',
+      },
+      'draft',
+      { signal: host.signal },
+    );
+    assert.equal(pluginHookCalled, false);
+    assert.deepEqual(created, []);
+    assert.doesNotMatch(JSON.stringify(draftResult), /secret-value/);
+    assert.match(JSON.stringify(draftResult), /deny/);
+    assert.match(JSON.stringify(draftResult), /凭据/);
+    assert.doesNotMatch(JSON.stringify(draftResult), /glpat-/);
+  }
   const preRes = await preHook(
     {
       hook_event_name: 'PreToolUse',

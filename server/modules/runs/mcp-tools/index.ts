@@ -1,7 +1,7 @@
 /**
  * @file 装配运行的 Atelier MCP 工具并统一处理 SDK 工具回执。
- * @implementation 从共享运行目录派生 Claude 工具及票据解析器，在取消作用域内核验执行；大工具集按单工具 alwaysLoad/searchHint 渐进式披露并附带含 mcp_discover 命名空间目录的域索引 instructions，外部 404 提示只读降级，压缩轮次免挂 MCP 工具。
- * @updated 2027-01-01T02:20:00+08:00
+ * @implementation 从注册 schema 派生票据解析器，在取消作用域内核验执行；大工具集按单工具 alwaysLoad/searchHint 渐进式披露并附带含 mcp_discover 命名空间目录的域索引 instructions，外部 404 提示只读降级，普通项目对话支持只读子代理草稿预览，压缩轮次免挂 MCP 工具。
+ * @updated 2027-01-02T00:57:40+08:00
  */
 import { createSdkMcpServer, tool, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -44,7 +44,15 @@ function runMcpServers(
       [name]: createSdkMcpServer({
         name,
         tools,
-        ...(eager ? { alwaysLoad: true } : { instructions: buildAtelierMcpInstructions(mcp) }),
+        ...(eager
+          ? { alwaysLoad: true }
+          : {
+              instructions:
+                buildAtelierMcpInstructions(mcp) +
+                (tools.some((t) => t.name === 'preview_subagent')
+                  ? '\n- preview_subagent (子代理草稿): draft a Claude Code agent for review only, never save or activate it'
+                  : ''),
+            }),
         timeout: CONTROLLED_MCP_TOOL_TIMEOUT_MS,
       }),
     },

@@ -1,7 +1,7 @@
 /**
  * @file 定义运行实例、工具调用、审批权限、交付物与运行事件的领域类型与 Schema。
- * @implementation 描述运行的记忆选择、生命周期状态、计划步骤、用量统计、工具调用与审批记录，并导出 artifactSchema 与 runEventSchema。
- * @updated 2027-01-01T19:34:27+08:00
+ * @implementation 描述运行生命周期、显式点名身份快照、计划步骤、用量统计、工具调用与审批记录。
+ * @updated 2027-01-02T00:57:40+08:00
  */
 import { type CodexPreferences } from '#shared/sessions/interop/codex.js';
 import { z } from 'zod';
@@ -14,6 +14,7 @@ import type { RunTranscript } from '../sessions/ordered-transcript.js';
 import type { LivePlan, PlanProposal } from '../sessions/session-commands.js';
 import type { QueuedSessionMessage } from '../sessions/types.js';
 import type { MemoryTrace } from './memory.js';
+import type { SubagentBindings } from '../subagents/schema.js';
 import type { BashExecution } from './bash-execution.js';
 import type { ContextUsage } from './context-usage.js';
 import type { ApprovalMode } from './permission-tier.js';
@@ -75,6 +76,7 @@ export interface Run {
   maxSearchChargeFen?: number;
   browserRevision?: string;
   inputScope?: string;
+  subagentBindings?: SubagentBindings;
   id: string;
   sessionId: string;
   projectId: string | null;

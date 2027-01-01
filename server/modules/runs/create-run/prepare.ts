@@ -1,23 +1,41 @@
 /**
  * @file 提供创建运行前的附件校验与入队消息构造辅助函数。
- * @implementation 从 create-run.ts 抽取校验与延迟入队逻辑，保持主文件聚焦于三阶段编排。
- * @updated 2027-01-01T19:34:27+08:00
+ * @implementation 验证请求并在持久队列意图中保存服务端点名快照，不信任客户端指定的身份。
+ * @updated 2027-01-02T00:57:40+08:00
  */
 import { codexPreferencesSchema } from '#shared/sessions/interop/codex.js';
 import type { ChannelQueueRoute } from '#shared/channels/channels.js';
+import { resolveConsumerRunScope } from '#server/infra/store/consumer-scope.js';
+import { requireScheduleDispatch } from '../schedule-dispatch.js';
 import type { RunScope } from '#shared/run/scope.js';
 import {
   AppError,
+  permissionTierToExecutionFields,
   type ModelCapabilities,
   type Run,
   type SendSessionMessageResult,
   type Session,
 } from '#shared/types.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
+import { assertSubagentBindings } from '#server/modules/subagents/index.js';
 import { fingerprint } from '#server/infra/attachments/files.js';
 import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
+import { codexInput } from '../engines/router/admission.js';
 import type { ScheduleDispatch, SessionMessageInput } from '../message-input.js';
 import type { CreateRunCommand, CreateRunOptions, InsertionMode } from './types.js';
+
+// 手写点名可以与选择器混用；逐项核验，不能用同名后项覆盖较早的选择。
+export function assertSubagentSelections(
+  selections: SessionMessageInput['subagentSelections'],
+  bindings: Run['subagentBindings'],
+) {
+  if (!selections?.length) return;
+  const current = new Map(bindings?.map((item) => [item.slug, item]));
+  for (const selected of selections) {
+    const binding = current.get(selected.slug);
+    assertSubagentBindings([selected], binding ? [binding] : []);
+  }
+}
 
 export async function validateRunAttachments({
   store,
@@ -76,6 +94,7 @@ export function enqueueDeferredRunMessage({
   request,
   model,
   plannedScope,
+  subagentBindings,
   plannedSkills,
   runScope,
   workspaceFreeToolPolicy,
@@ -100,6 +119,7 @@ export function enqueueDeferredRunMessage({
   request: SessionMessageInput;
   model: string;
   plannedScope: Run['inputScope'];
+  subagentBindings?: Run['subagentBindings'];
   plannedSkills: readonly { id: string }[];
   runScope: RunScope;
   workspaceFreeToolPolicy?: Run['workspaceFreeToolPolicy'];
@@ -141,6 +161,7 @@ export function enqueueDeferredRunMessage({
       request,
       model,
       scope: plannedScope,
+      subagentBindings,
       runScope,
       workspaceFreeToolPolicy,
       scheduleDispatch,
@@ -315,4 +336,74 @@ export async function resolveRunWorkspacePath({
       leaseBusy: true,
     };
   }
+}
+
+export function normalizeRunInput(
+  store: CreateRunOptions['store'],
+  sessionId: string,
+  parsed: SessionMessageInput,
+  scheduleDispatch?: ScheduleDispatch,
+  command?: CreateRunCommand,
+) {
+  const rawInput = codexInput(store.repos.interop, sessionId, parsed);
+  const input = rawInput.permissionTier
+    ? { ...rawInput, ...permissionTierToExecutionFields(rawInput.permissionTier) }
+    : rawInput;
+  if (
+    Boolean(input.scheduleMeta) !== Boolean(scheduleDispatch) ||
+    (scheduleDispatch && input.scheduleMeta?.taskId !== scheduleDispatch.taskId)
+  )
+    throw new AppError('SCHEDULE_META_RESERVED', '普通消息不能指定计划任务信息。', 400);
+  const expectedPurpose =
+    command?.kind === 'plan'
+      ? 'plan-proposal'
+      : command?.kind === 'compact'
+        ? 'compact'
+        : undefined;
+  if (input.purpose !== expectedPurpose)
+    throw new AppError('SESSION_COMMAND_REQUIRED', '请通过会话命令启动规划或压缩。', 400);
+  return input;
+}
+
+export function readRunReceipt(
+  store: CreateRunOptions['store'],
+  messageQueue: CreateRunOptions['messageQueue'],
+  key: string,
+  bodyHash: string,
+  pending: boolean,
+): SendSessionMessageResult | undefined {
+  const previous = store.runReceipts.find(key);
+  if (previous) {
+    if (previous.bodyHash !== bodyHash)
+      throw new AppError('IDEMPOTENCY_CONFLICT', '同一请求编号不能用于不同内容。', 409);
+    return { run: store.get('runs', previous.runId) };
+  }
+  const item = pending ? undefined : messageQueue.receipt(key, bodyHash);
+  return item ? { queuedMessage: item } : undefined;
+}
+
+export function bindConsumerScope(
+  store: CreateRunOptions['store'],
+  sessionId: string,
+  expected: RunScope | undefined,
+  targetProjectId: string | null | undefined,
+  scheduleDispatch: ScheduleDispatch | undefined,
+  validateChannelRoute: (() => { projectId: string | null }) | undefined,
+) {
+  return function currentScope(acceptedRunId?: string): RunScope {
+    const route = validateChannelRoute?.();
+    const task =
+      scheduleDispatch &&
+      requireScheduleDispatch(store, scheduleDispatch, sessionId, acceptedRunId);
+    const explicit = route
+      ? route.projectId
+      : task
+        ? task.projectId
+        : expected
+          ? expected.kind === 'workspace'
+            ? expected.projectId
+            : null
+          : targetProjectId;
+    return resolveConsumerRunScope(store, sessionId, explicit);
+  };
 }

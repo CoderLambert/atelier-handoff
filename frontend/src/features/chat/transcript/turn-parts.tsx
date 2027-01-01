@@ -1,17 +1,19 @@
 /**
  * @file 有序对话与旧历史共用的气泡、消息页脚、审批及运行结果。
- * @implementation 展示记忆依据、消息操作与执行回执，按当前语言标明已知引擎错误及协作审批原因。
- * @updated 2027-01-01T16:31:19+08:00
+ * @implementation 呈现消息操作、记忆依据和本地化反馈，区分历史点名徽章与任务执行回执。
+ * @updated 2027-01-02T00:58:00+08:00
  */
 import { MemoryTraceButton } from './memory-trace';
 import { useMemo } from 'react';
-import { Activity, File, FileCode2, Folder, RotateCcw, Shield } from 'lucide-react';
-import type { Message, Permission, Run, ToolCall } from '@shared/types';
+import { Activity, Bot, File, FileCode2, Folder, RotateCcw, Shield } from 'lucide-react';
+import type { Message, Permission, Run } from '@shared/types';
 import { acceptanceReceipt } from '@shared/run/acceptance';
 import { looksLikeFileReference } from '@/app/workspace/composer-insert';
 import { codexFailure } from '@/i18n/codex-failure';
 import { interopPermissionReason } from '@/i18n/interop-permission';
 import { useUiTranslation } from '@/i18n';
+import { agentMentions, messageQuoteLines } from '@features/extensions';
+import { Badge } from '@components/ui/badge';
 import { Button } from '@components/ui/button';
 import { AdvisorSnapshotPill } from '@features/advisors';
 import { ArtifactAction, permissionOperation, StatusBadge } from '@features/inspector';
@@ -20,48 +22,13 @@ import { isActive, recoverable, type RunSlice, type TurnActions, type TurnState 
 import { hasMessageForkAnchor, MessageActions } from '../messages/actions';
 import { RunLiveStatus } from '../run/live-status';
 import { RunSummary } from '../run/progress';
-import { toolLabel } from '../run/stage';
+import { BrowserToolNotice } from './browser-tool-notice';
 import { TaskPlan } from '../plan/task-plan';
 import { AppTooltip } from '@components/ui/tooltip';
 
 export function formatMessageTime(value: string, timeFormat: Intl.DateTimeFormat) {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? value : timeFormat.format(parsed);
-}
-
-function BrowserToolNotice({
-  tools,
-  onTrace,
-}: {
-  tools: readonly ToolCall[];
-  onTrace: () => void;
-}) {
-  const { t } = useUiTranslation('chat');
-  const browserTools = tools.filter((tool) => tool.name.startsWith('mcp__atelier__browser_'));
-  const last = browserTools.findLast((tool) => tool.status === 'failed');
-  if (!last) return null;
-  const continued = browserTools.some(
-    (tool) => tool.status === 'succeeded' && last.endedAt && tool.startedAt >= last.endedAt,
-  );
-  return (
-    <section
-      className="run-recovery"
-      data-status="failed"
-      aria-label={t('conversation.browserIssue')}
-    >
-      <div role="status">
-        <strong>{t('conversation.toolFailed', { name: toolLabel(last.name, t) })}</strong>
-        <p className="break-words">{last.output.slice(0, 550) || t('conversation.traceHelp')}</p>
-        {continued ? <p>{t('conversation.browserContinued')}</p> : null}
-      </div>
-      <div className="run-recovery-actions">
-        <Button type="button" variant="outline" size="sm" onClick={onTrace}>
-          <Activity data-icon="inline-start" aria-hidden="true" />
-          {t('conversation.browserTrace')}
-        </Button>
-      </div>
-    </section>
-  );
 }
 
 function RunResult({
@@ -125,6 +92,27 @@ function RunResult({
 }
 
 export function renderMentionText(text: string, keyPrefix: string): React.ReactNode[] {
+  const mentions = agentMentions(text);
+  if (!mentions.length) return renderFiles(text, keyPrefix);
+  const nodes: React.ReactNode[] = [];
+  let offset = 0;
+  for (const { start, end, slug } of mentions) {
+    if (start > offset)
+      nodes.push(...renderFiles(text.slice(offset, start), `${keyPrefix}:${offset}`));
+    nodes.push(
+      <Badge key={`${keyPrefix}:agent:${start}`} variant="secondary" data-agent-mention={slug}>
+        <Bot aria-hidden="true" data-icon="inline-start" />
+        {text.slice(start, end)}
+      </Badge>,
+    );
+    offset = end;
+  }
+  if (offset < text.length)
+    nodes.push(...renderFiles(text.slice(offset), `${keyPrefix}:${offset}`));
+  return nodes;
+}
+
+function renderFiles(text: string, keyPrefix: string) {
   const regex =
     /(?:^|(?<=[\s(\["']))@([a-zA-Z0-9_\-./]+(?::L\d+(?:-L\d+)?)?)(?=[,.;:!?)\]"'\s]|$)/g;
   const nodes: React.ReactNode[] = [];
@@ -175,17 +163,18 @@ function splitUserMessageSegments(
   text: string,
 ): Array<{ kind: 'quote' | 'text'; content: string }> {
   const lines = text.split(/\r?\n/);
+  const quotes = messageQuoteLines(text);
   const segments: Array<{ kind: 'quote' | 'text'; content: string }> = [];
   let i = 0;
 
   while (i < lines.length) {
     const line = lines[i];
     if (line === undefined) break;
-    if (/^>(?: |$)/.test(line)) {
+    if (quotes.has(i)) {
       const quoteLines: string[] = [];
       while (i < lines.length) {
         const current = lines[i];
-        if (current === undefined || !/^>(?: |$)/.test(current)) break;
+        if (current === undefined || !quotes.has(i)) break;
         quoteLines.push(current.replace(/^> ?/, ''));
         i += 1;
       }
@@ -201,7 +190,7 @@ function splitUserMessageSegments(
     const textLines: string[] = [];
     while (i < lines.length) {
       const current = lines[i];
-      if (current === undefined || /^>(?: |$)/.test(current)) break;
+      if (current === undefined || quotes.has(i)) break;
       textLines.push(current);
       i += 1;
     }

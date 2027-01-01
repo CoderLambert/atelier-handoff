@@ -1,7 +1,7 @@
 /**
  * @file 定义只读子代理目录、版本引用与权限预览的共享契约。
- * @implementation 严格区分原生身份与引用短名，目录只传公开元数据和固定诊断码。
- * @updated 2026-12-31T21:29:00+08:00
+ * @implementation 目录仅传公开元数据与固定诊断码；排队和运行共享短名、来源、身份与版本快照。
+ * @updated 2027-01-01T00:02:00+08:00
  */
 import { z } from 'zod';
 import { modeSchema } from '../agents.js';
@@ -17,6 +17,11 @@ export const subagentIdentitySchema = z.strictObject({
   version: z.string().min(1),
   source,
 });
+// A missing snapshot is distinct from a user naming a role that did not exist ([]).
+export const subagentBindingsSchema = z.array(
+  subagentIdentitySchema.extend({ slug: subagentSlugSchema }),
+);
+export type SubagentBindings = z.infer<typeof subagentBindingsSchema>;
 const item = subagentIdentitySchema.extend({
   sdkName: subagentSlugSchema,
   name: z.string().min(1).max(256),

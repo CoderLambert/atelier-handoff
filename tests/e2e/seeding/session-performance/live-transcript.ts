@@ -1,7 +1,7 @@
 /**
  * @file 验证生产会话正文从 SQLite 提交到 Chromium 更新及断线恢复。
  * @implementation 使用隔离运行时、真实事件流与增量请求，主动关闭一次 SSE 连接并核对离线写入的有序追赶与清理。
- * @updated 2027-01-01T16:33:25+08:00
+ * @updated 2027-01-02T01:03:00+08:00
  */
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -41,7 +41,12 @@ async function seedLegacyHistory(dataDir: string) {
     }
     const { repos } = database;
     return await persistFixture(
-      { repos, transaction: database.writeTransaction, put: repos.documents.put },
+      {
+        legacyDb: database.db,
+        repos,
+        transaction: database.writeTransaction,
+        put: repos.documents.put,
+      },
       fixture,
       new AbortController().signal,
     );

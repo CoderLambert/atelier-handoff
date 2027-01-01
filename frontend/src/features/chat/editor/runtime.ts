@@ -1,7 +1,7 @@
 /**
  * @file 管理会话编辑器的 Lexical 实例、编辑命令和纯文本读写。
- * @implementation 在本地维护文档、选区和原子引用；从纯文本投影更新可选高亮，避免干预输入法组合，按请求恢复失焦前的纯文本选区。
- * @updated 2027-01-01T01:07:00+08:00
+ * @implementation 维护文档、选区和原子引用，支持点名高亮、输入法组合与失焦选区恢复。
+ * @updated 2027-01-02T00:58:00+08:00
  */
 import { createEmptyHistoryState, registerHistory } from '@lexical/history';
 import { registerPlainText } from '@lexical/plain-text';
@@ -35,6 +35,7 @@ import {
   boundedText,
   canonicalText,
 } from './text-projection';
+import { agentMentions } from '@features/extensions';
 import { createComposerTextHighlight } from './text-highlight';
 import type {
   ComposerEditorHandle,
@@ -93,7 +94,11 @@ function sameReferences(
         reference.text === previous.text &&
         reference.kind === previous.kind &&
         reference.id === previous.id &&
-        reference.version === previous.version
+        reference.version === previous.version &&
+        reference.binding?.slug === previous.binding?.slug &&
+        reference.binding?.id === previous.binding?.id &&
+        reference.binding?.source === previous.binding?.source &&
+        reference.binding?.version === previous.binding?.version
       );
     })
   );
@@ -191,14 +196,17 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
   let pendingSync: (() => void) | undefined;
   let findHighlightRange: ComposerEditorHighlightRange | undefined;
   const highlight = createComposerTextHighlight();
+  const roles = createComposerTextHighlight('atelier-composer-agent');
 
   function updateHighlight(projection: ReturnType<typeof $projectComposerText>) {
-    if (element && findHighlightRange)
-      highlight.update(editor, projection, findHighlightRange(projection.text));
+    if (!element) return;
+    const command = findHighlightRange?.(projection.text);
+    highlight.update(editor, projection, command ? [command] : []);
+    roles.update(editor, projection, agentMentions(projection.text));
   }
 
   function refreshHighlight() {
-    if (element && findHighlightRange && !composing && !editor.isComposing()) {
+    if (element && !composing && !editor.isComposing()) {
       updateHighlight(editor.getEditorState().read($projectComposerText));
     }
   }
@@ -408,6 +416,7 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
       root.removeEventListener('compositionend', finishComposition, true);
       root.removeEventListener('mousedown', removeQuoteOnCloseClick, true);
       highlight.clear();
+      roles.clear();
       editor.setRootElement(null);
       element = null;
       composing = false;
@@ -478,6 +487,9 @@ export function createComposerEditorRuntime(options: RuntimeOptions): ComposerEd
           const projection = $projectComposerText();
           if (
             end > projection.text.length ||
+            (reference &&
+              projection.references.length >= 128 &&
+              !projection.references.some((ref) => start <= ref.start && end >= ref.end)) ||
             (text && projection.text.length - (end - start) + text.length > options.maxLength())
           )
             return;

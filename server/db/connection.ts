@@ -1,7 +1,7 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
- * @implementation 回填时按进度报告条数，收集事务内授权变化。启动迁移前备份旧库，共享数据库句柄，组合只读项目历史查询、委派和原生绑定仓储，登记至 v42 迁移（v41 本机引擎 + v42 转录历史与提交日志）。
- * @updated 2027-01-01T17:15:00+08:00
+ * @implementation 回填时按进度报告条数，收集事务内授权变化。启动迁移前备份旧库，共享数据库句柄，组合只读项目历史查询、委派和原生绑定仓储，在 v42 转录日志后追加 v43 子任务身份快照。
+ * @updated 2027-01-02T00:58:00+08:00
  */
 import { applyTranscriptAuthorization } from './migrations/apply-transcript-authorization.js';
 import { transcriptAuthorizationRepository } from './repositories/transcript-authorization.js';
@@ -88,6 +88,7 @@ import { applyPersonalMemory } from './migrations/apply-personal-memory.js';
 import { applyMemoryLearning } from './migrations/apply-memory-learning.js';
 import { applyMemoryExperience } from './migrations/apply-memory-experience.js';
 import { applyMemorySkills } from './migrations/apply-memory-skills.js';
+import { applySubagentIdentity } from './migrations/apply-subagent-identity.js';
 import { ticketsRepository } from './repositories/tickets.js';
 import { pluginsRepository } from './repositories/plugins.js';
 import { branchOrchestrationRepository } from './repositories/branch-orchestration.js';
@@ -102,7 +103,7 @@ import { createMemoryHistoryRepository } from './repositories/memory-history.js'
 import type { LegacyDatabase } from './types.js';
 export type { LegacyDatabase };
 
-export const LATEST_SCHEMA_VERSION = 42;
+export const LATEST_SCHEMA_VERSION = 43;
 export type SchemaMigration = { version: number; apply: () => void };
 
 export async function preservePreUpgradeDatabase(directory: string) {
@@ -306,6 +307,7 @@ export function openWorkbenchDatabase(path: string, onMigration?: (records: numb
         transcriptReady = true;
       },
     },
+    { version: 43, apply: () => applySubagentIdentity(db) },
   ];
   const repos = {
     interop: createInteropRepository(orm),

@@ -1,7 +1,7 @@
 /**
  * @file 构造单次运行所需的运行时工具权限、系统提示词与 SDK 连接启动参数，并入队首轮提示词。
- * @implementation 验证项目和环境后按需携带一条复验经验，独立追踪偏好选择与输入流消费。
- * @updated 2027-01-01T01:57:00+08:00
+ * @implementation 单独传递提案调查快照；普通本轮点名下发至父会话，实时插入时撤销旧轮次手动派发资格。
+ * @updated 2027-01-02T00:57:40+08:00
  */
 import type { LearningState } from '#shared/memory/learning.js';
 import type { PersonalMemory } from '#shared/memory/personal.js';
@@ -12,6 +12,7 @@ import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { now, type Run } from '#shared/types.js';
 import { nativeSdkOptions, projectInstructionContext } from '#server/infra/agent/native-harness.js';
+import type { SubagentRun } from '#server/infra/agent/subagent-run.js';
 import type { createPluginRunHooks } from '#server/modules/plugins/index.js';
 import type { assembleRunTools } from '../plan/live-sdk.js';
 import type { createRunPlanning } from '../plan/planning.js';
@@ -90,6 +91,7 @@ export async function startRunRuntimeSession(params: {
   native: boolean;
   workspaceFree: boolean;
   delegate: boolean;
+  delegation?: ReturnType<SubagentRun['bindDelegation']>;
   resumeExisting: boolean;
   allowed: (cap: 'read' | 'search' | 'write' | 'command' | 'attachments') => boolean;
   documentPathsSize: number;
@@ -192,6 +194,16 @@ export async function startRunRuntimeSession(params: {
     promptMessageId,
   } = params;
 
+  const { delegation } = params;
+  const planGuidance = [
+    planning.planGuidance,
+    delegation?.requested.length &&
+      `本轮用户点名以下子代理，逐一调用 Agent，subagent_type 必须精确匹配：${delegation.requested.join('、')}。仅发送对应任务、范围和验收要求，不传聊天历史。以各自实际返回的报告为准，未启动须明确说明未派发，不得由父会话或其他角色冒充。`,
+    delegation?.unavailable.length &&
+      `本轮点名但不可用：${delegation.unavailable.join('、')}。请逐一说明未派发，禁止替代或冒充。`,
+  ]
+    .filter(Boolean)
+    .join('\n');
   const connection = runtimeAdapter.start({
     prompt: run.sideChat ? verifiedSideChatInput(turn.input, verifyCurrent) : turn.input,
     cwd: workingDirectory,
@@ -206,6 +218,7 @@ export async function startRunRuntimeSession(params: {
       command: !workspaceFree && run.mode === 'edit' && allowed('command'),
       workspaceFree,
       delegate,
+      dynamicAgents: delegation?.dynamicAgents,
       exploreTools,
       workerTools,
       skills: skillCandidates,
@@ -214,6 +227,7 @@ export async function startRunRuntimeSession(params: {
       deferredMcpTools,
       planning,
       canUseTool: controlledCanUseTool,
+      investigation: proposal?.investigation,
       proposalPermission: proposal?.canUseTool({
         mcpInputs,
         matches: matchesToolGate,
@@ -241,10 +255,10 @@ export async function startRunRuntimeSession(params: {
           workspaceFreeToolPolicy: workspaceFreeToolPolicy(run),
           approvalMode: run.approvalMode,
           delegate,
-          planGuidance: planning.planGuidance,
+          planGuidance,
           assistant,
         }),
-    ...(native ? { nativeOptions: nativeSdkOptions(planning.planGuidance) } : {}),
+    ...(native ? { nativeOptions: nativeSdkOptions(planGuidance) } : {}),
     hooks: (proposal
       ? {
           ...hooks,
@@ -416,7 +430,7 @@ export function createRunTurnState(params: {
   signal: AbortSignal;
   live: LiveRun;
   tasks: SdkTaskCoordinator;
-  subagents: { active: boolean };
+  subagents: Pick<SubagentRun, 'active' | 'endDelegationTurn'>;
   toolWork: Map<Promise<unknown>, string | undefined>;
   onInputCheckpoint?: (sessionId: string) => void;
   replaceAcceptanceInput: (text: string, messageId: string) => void;
@@ -463,6 +477,7 @@ export function createRunTurnState(params: {
       store.get('runs', run.id).status === 'awaiting_permission',
     onInputCheckpoint: () => onInputCheckpoint?.(sessionId),
     persistInput: (message) => {
+      subagents.endDelegationTurn();
       assistantId = ledger.recordUserInput(message.id, (transcriptOrder) => {
         store.put('messages', {
           id: message.id,

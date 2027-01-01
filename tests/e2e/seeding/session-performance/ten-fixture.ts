@@ -1,7 +1,7 @@
 /**
  * @file 构造十个独立的 v40 会话并核对真实桌面升级结果。
  * @implementation 按桌面回归或大档压力规格写入历史，为每个会话替换确切的尾部标记，再用只读连接核对升级前备份与升级后的历史计数。
- * @updated 2027-01-01T16:47:00+08:00
+ * @updated 2027-01-02T01:03:00+08:00
  */
 import { deepStrictEqual, equal, ok } from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -64,6 +64,7 @@ export function makeTenHistoryFixture(profile: 'large' | 'tiny' = 'large') {
       }
       equal(legacy.readUserVersion(), 40);
       const store = {
+        legacyDb: legacy.db,
         repos: legacy.repos,
         put: legacy.repos.documents.put,
         transaction: legacy.writeTransaction,

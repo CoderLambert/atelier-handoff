@@ -1,7 +1,7 @@
 /**
  * @file 定义创建会话运行的选项类型、调用参数与默认上下文窗口回退解析。
- * @implementation 分离外部输入与诊断、服务端委派的复核和原子认领钩子。
- * @updated 2027-01-01T03:19:00+08:00
+ * @implementation 定义运行准备依赖和会话命令，允许从项目 Profile 目录固定显式角色版本。
+ * @updated 2027-01-02T00:57:40+08:00
  */
 import type { ChannelQueueRoute } from '#shared/channels/channels.js';
 import {
@@ -60,7 +60,7 @@ export interface CreateRunOptions {
   >;
   worktrees: Pick<DevelopmentWorktrees, 'directory' | 'resolveSession' | 'assertUnlocked'>;
   files: Pick<FileRecords, 'attachmentFile' | 'attachmentContent'>;
-  agents: Pick<AgentProfiles, 'requireReady'>;
+  agents: Pick<AgentProfiles, 'requireReady'> & Partial<Pick<AgentProfiles, 'list'>>;
   extensions: Pick<ProjectExtensions, 'get' | 'resolve'>;
   inheritance: Pick<SkillInheritance, 'snapshot'>;
   skills: SkillScope;

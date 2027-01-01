@@ -1,7 +1,7 @@
 /**
  * @file 采集隔离 Electron 从空会话首次切入 SQLite 长历史的耗时。
  * @implementation 启动前播种项目和会话，观察实际历史请求及尾部正文，并记录冷打开、切换时首次布局、进入视口和稳定可编辑的分段耗时、滚动和单轮历史前插。可选十路流式回放，或采集各阶段与静置期间的内存指标。
- * @updated 2027-01-01T16:37:00+08:00
+ * @updated 2027-01-02T01:03:00+08:00
  */
 import { equal, ok } from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -28,6 +28,7 @@ function legacyWriter(directory: string) {
   db.configurePragmas();
   for (const m of db.migrations) if (m.version <= 40) db.writeTransaction(m.apply);
   return {
+    legacyDb: db.db,
     repos: db.repos,
     transaction: db.writeTransaction,
     put: db.repos.documents.put,

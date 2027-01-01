@@ -1,7 +1,7 @@
 /**
- * @file 只读发现授权项目祖先和用户 agents 目录中的原生子代理 Markdown。
- * @implementation 逐段拒绝链接并在 Linux 固定目录句柄；按来源限制遍历和读取，复核路径及文件版本后才返回原文和相对位置。
- * @updated 2026-12-31T21:23:00+08:00
+ * @file 发现授权目录中的原生子代理 Markdown，提供逐层固定目录的访问原语。
+ * @implementation 拒绝链接并在 Linux 固定目录句柄；按来源限制扫描，新建复用相同的路径复核并预留目录容量。
+ * @updated 2026-12-31T22:21:00+08:00
  */
 import { isUtf8 } from 'node:buffer';
 import { constants, type BigIntStats, type Dirent } from 'node:fs';
@@ -25,7 +25,8 @@ type Scan = {
   files: { source: Source; location: string; distance: number; text: string }[];
   issues: { source: Source; location: string; code: Code }[];
 };
-type Directory = { absolute: string; access: string };
+type PathPair = { absolute: string; access: string };
+export type Directory = PathPair & { info: BigIntStats; verify: () => Promise<void> };
 type Budget = { entries: number; files: number; stopped: boolean };
 
 class Rejected extends Error {
@@ -55,8 +56,8 @@ function sameEntry(expected: BigIntStats, actual: BigIntStats): void {
 
 // Keep the descriptor open until all descendants finish. A rename must invalidate
 // the entire subtree, even if the replacement points back to the original inode.
-async function withDirectory(
-  parent: Directory,
+export async function withDirectory(
+  parent: PathPair,
   name: string,
   optional: boolean,
   visit: (directory: Directory) => Promise<void>,
@@ -78,16 +79,35 @@ async function withDirectory(
       access = `/proc/self/fd/${handle.fd}`;
     }
     const verifyPath = async () => {
+      sameEntry(info, await lstat(path, { bigint: true }));
       const resolved = handle ? await readlink(access) : await realpath(absolute);
       if (resolved !== absolute) throw new Rejected('SYMLINK_REJECTED');
     };
     await verifyPath();
-    await visit({ access, absolute });
-    sameEntry(info, await lstat(path, { bigint: true }));
+    await visit({ access, absolute, info, verify: verifyPath });
     await verifyPath();
   } finally {
     await closeQuietly(handle);
   }
+}
+
+export async function withRootDirectory(
+  rootPath: string,
+  optional: boolean,
+  visit: (directory: Directory) => Promise<void>,
+): Promise<void> {
+  const root = checkedPath(rootPath);
+  const volume = parse(root).root;
+  const parts = root.slice(volume.length).split(sep);
+  if (parts.length > MAX_ROOT_COMPONENTS) throw new Rejected('SCAN_LIMIT');
+  async function descend(parent: PathPair, index: number): Promise<void> {
+    const next = parts[index];
+    if (!next) throw new Rejected();
+    return withDirectory(parent, next, optional, (child) =>
+      index + 1 === parts.length ? visit(child) : descend(child, index + 1),
+    );
+  }
+  await descend({ access: volume, absolute: volume }, 0);
 }
 
 function checkFile(info: BigIntStats): void {
@@ -148,6 +168,7 @@ async function scanSource(
   source: Source,
   rootPath: string,
   cwd?: string,
+  onEntry?: (source: Source, location: string) => void,
 ): Promise<void> {
   const budget: Budget = { entries: 0, files: 0, stopped: false };
   const issue = (location: string, code: Code) => result.issues.push({ source, location, code });
@@ -184,6 +205,7 @@ async function scanSource(
         continue;
       }
       const child = location === '.' ? entry.name : `${location}/${entry.name}`;
+      onEntry?.(source, child);
       if (entry.isSymbolicLink()) {
         issue(child, 'SYMLINK_REJECTED');
       } else if (entry.isDirectory()) {
@@ -215,9 +237,6 @@ async function scanSource(
 
   await isolate('.', async () => {
     const root = checkedPath(rootPath);
-    const volume = parse(root).root;
-    const parts = root.slice(volume.length).split(sep);
-    if (parts.length > MAX_ROOT_COMPONENTS) throw new Rejected('SCAN_LIMIT');
     const working = source === 'project_file' ? checkedPath(cwd ?? '') : root;
     if (!isPathInside(root, working)) throw new Rejected();
     const relative = toPosixRelative(root, working);
@@ -246,17 +265,17 @@ async function scanSource(
       );
     }
 
-    async function descend(directory: Directory, index: number): Promise<void> {
-      const next = parts[index];
-      if (next !== undefined) {
-        return withDirectory(directory, next, source === 'user_file', (nested) =>
-          descend(nested, index + 1),
-        );
-      }
-      if (source === 'user_file') return walk(directory, '.', 0);
-      return visitProject(directory, 0);
-    }
-    await descend({ access: volume, absolute: volume }, 0);
+    await withRootDirectory(root, source === 'user_file', (directory) =>
+      source === 'user_file' ? walk(directory, '.', 0) : visitProject(directory, 0),
+    );
+    // Proposed definitions must still fit after publication, even if every
+    // existing Markdown file is an unregistered companion document.
+    if (
+      onEntry &&
+      source === 'project_file' &&
+      (budget.files >= MAX_FILES || budget.entries >= MAX_ENTRIES)
+    )
+      issue('.', 'SCAN_LIMIT');
   });
 }
 
@@ -264,9 +283,10 @@ export async function scanSubagentFiles(
   projectRoot: string,
   workingDirectory: string,
   userAgentsDir: string,
+  onEntry?: (source: Source, location: string) => void,
 ): Promise<Scan> {
   const result: Scan = { files: [], issues: [] };
-  await scanSource(result, 'project_file', projectRoot, workingDirectory);
-  await scanSource(result, 'user_file', userAgentsDir);
+  await scanSource(result, 'project_file', projectRoot, workingDirectory, onEntry);
+  await scanSource(result, 'user_file', userAgentsDir, undefined, onEntry);
   return result;
 }

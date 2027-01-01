@@ -1,7 +1,7 @@
 /**
  * @file 管理会话草稿、运行偏好与消息提交。
- * @implementation 持久模式参与草稿修订、排队指纹与回执，Codex 提交绑定原生权限，分支来源只从运行时快照读取。
- * @updated 2027-01-01T20:10:22+08:00
+ * @implementation 按会话修订协调本地和服务端草稿，发送时同时绑定原生权限、记忆策略及点名快照。
+ * @updated 2027-01-02T00:58:00+08:00
  */
 import { codexDraft } from './session/codex-draft';
 import { codexPreferencesSchema } from '@shared/sessions/interop/codex';
@@ -22,6 +22,7 @@ import {
   composerReferencesSchema,
   leadingSlashSelection,
   matchComposerReferences,
+  resolveComposerMentions,
 } from '@shared/sessions/composer-references';
 import { appendDraftQuote, appendInlineQuote, parseSearchChargeLimit } from '@features/chat';
 import { draftSelectionLimit } from '@features/extensions';
@@ -419,7 +420,8 @@ export async function submitDraft(
     throw new Error(
       getTranslator('extensions')('inheritance.selectionLimit', { count: draftSelectionLimit }),
     );
-  const text = formatMessageText(input.text, messageQuotes);
+  const { text: bodyText, ...mentions } = resolveComposerMentions(input.text, composerReferences);
+  const text = formatMessageText(bodyText, messageQuotes);
   if (text.length > composerTextLimit)
     throw new Error(getTranslator('navigation')('drafts.inputTooLong'));
   const payload: Omit<SessionMessageBody, 'idempotencyKey'> = workspaceFree
@@ -436,6 +438,7 @@ export async function submitDraft(
     : {
         ...input,
         ...(memoryPause ? { memoryDisabled: true } : {}),
+        ...mentions,
         text,
         extensionSelections,
         ...(slashSelection && sideChatMode !== 'discussion'

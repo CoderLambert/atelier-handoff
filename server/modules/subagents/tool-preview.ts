@@ -1,7 +1,7 @@
 /**
  * @file 计算受控模式的保守工具预览，不能作为运行授权使用。
- * @implementation 先规范化别名，再应用父级、Profile、模式和拒绝集合；不推测外部 MCP 授权。
- * @updated 2026-12-31T21:29:00+08:00
+ * @implementation 草稿和目录共用工具别名规范，应用父级、Profile、模式和拒绝集合；不推测外部 MCP 授权。
+ * @updated 2026-12-31T22:03:00+08:00
  */
 import type { AgentConfig, Mode } from '#shared/agents.js';
 
@@ -29,7 +29,7 @@ const aliases = new Map([
   ['WebSearch', 'web_search'],
   ['DeleteFile', 'delete_file'],
 ]);
-function canonical(name: string) {
+export function canonical(name: string) {
   const canonicalName = `mcp__atelier__${aliases.get(name) ?? name}`;
   return known.has(canonicalName) ? canonicalName : name;
 }

@@ -1,9 +1,10 @@
 /**
  * @file 合并项目、个人、Profile 与内置子代理的只读预览。
- * @implementation 来源和内容版本独立标识，先按原名消歧再检查短名，拒绝覆盖保留项及歧义回退。
- * @updated 2026-12-31T21:30:00+08:00
+ * @implementation 与排队快照共享 Profile 身份投影，独立标识来源和内容版本，先按原名消歧再检查短名。
+ * @updated 2027-01-01T00:12:00+08:00
  */
 import { homedir } from 'node:os';
+import { AppError } from '#shared/errors.js';
 import { join } from 'node:path';
 import { fingerprint } from '#server/infra/attachments/path-policy.js';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
@@ -15,7 +16,7 @@ import {
   type SubagentIssue,
 } from '#shared/subagents/schema.js';
 import { scanSubagentFiles } from './file-loader.js';
-import { parseNativeAgent } from './native.js';
+import { isReservedAgentName, parseNativeAgent } from './native.js';
 import { previewTools } from './tool-preview.js';
 
 interface CatalogInput {
@@ -61,6 +62,16 @@ function alias(name: string, id: string) {
   return subagentSlugSchema.safeParse(lower).success ? lower : `role-${id.slice(0, 16)}`;
 }
 
+function sourceId(projectId: string, source: SubagentCatalogItem['source'], key: string) {
+  return fingerprint(JSON.stringify([projectId, source, key]));
+}
+
+export function profileReference(card: AgentCard) {
+  const id = sourceId(card.projectId, 'project_profile', card.id);
+  const name = publicText(card.config.name);
+  return { id, name, slug: alias(name, id), version: card.revisionId };
+}
+
 function groupBy(items: SubagentCatalogItem[], key: (item: SubagentCatalogItem) => string) {
   const groups = new Map<string, SubagentCatalogItem[]>();
   for (const item of items) {
@@ -72,16 +83,36 @@ function groupBy(items: SubagentCatalogItem[], key: (item: SubagentCatalogItem) 
   return groups;
 }
 
-export async function listSubagents({
-  projectId,
-  projectRoot,
-  workingDirectory = projectRoot,
-  profiles,
-  mode,
-  userAgentsDir = process.env.ATELIER_USER_CLAUDE_AGENTS_DIR ??
-    join(homedir(), '.claude', 'agents'),
-}: CatalogInput) {
-  const scan = await scanSubagentFiles(projectRoot, workingDirectory, userAgentsDir);
+export async function listSubagents(input: CatalogInput) {
+  return buildCatalog(input);
+}
+
+export async function buildCatalog(
+  {
+    projectId,
+    projectRoot,
+    workingDirectory = projectRoot,
+    profiles,
+    mode,
+    userAgentsDir = process.env.ATELIER_USER_CLAUDE_AGENTS_DIR ??
+      join(homedir(), '.claude', 'agents'),
+  }: CatalogInput,
+  proposed?: { source: 'project_file' | 'user_file'; location: string; name: string },
+  definitions?: Map<string, NonNullable<ReturnType<typeof parseNativeAgent>>>,
+) {
+  const fold = (value: string) => value.normalize('NFC').toLowerCase();
+  let occupied = false;
+  const scan = await scanSubagentFiles(
+    projectRoot,
+    workingDirectory,
+    userAgentsDir,
+    proposed
+      ? (source, location) => {
+          if (source === proposed.source && fold(location) === fold(proposed.location))
+            occupied = true;
+        }
+      : undefined,
+  );
   const issues: SubagentIssue[] = scan.issues.map((i) => ({
     ...i,
     location: publicText(i.location),
@@ -94,14 +125,14 @@ export async function listSubagents({
     issues.push({ source: item.source, location: publicText(item.location), code });
   };
   const add = (item: SubagentCatalogItem) => {
-    if (item.source !== 'builtin' && /^(?:atelier-|snippet-architect$)/i.test(item.name)) {
+    if (item.source !== 'builtin' && isReservedAgentName(item.name)) {
       diagnostic(item, 'RESERVED_NAME');
       return;
     }
     candidates.push(item);
   };
   const idFor = (source: SubagentCatalogItem['source'], key: string) =>
-    fingerprint(JSON.stringify([projectId, source, key]));
+    sourceId(projectId, source, key);
   for (const role of builtins) {
     add({
       id: idFor('builtin', role.name),
@@ -125,16 +156,12 @@ export async function listSubagents({
       diagnostic({ source, location }, 'PROFILE_UNAVAILABLE');
       continue;
     }
-    const id = idFor(source, location);
-    const name = publicText(card.config.name);
+    const ref = profileReference(card);
     add({
       source,
-      id,
       location,
-      version: card.revisionId,
-      name,
-      slug: alias(name, id),
-      sdkName: alias(name, id),
+      ...ref,
+      sdkName: ref.slug,
       description: publicText(card.config.description).slice(0, 300),
       invocation: 'manual',
       hasUnmappedFields: Boolean(card.config.skills.length || card.config.mcp.length),
@@ -158,6 +185,7 @@ export async function listSubagents({
       diagnostic(file, 'INVALID_FRONTMATTER');
       continue;
     }
+    definitions?.set(id, data);
     ranks.set(id, source === 'project_file' ? file.distance : Number.MAX_SAFE_INTEGER);
     add({
       source,
@@ -173,6 +201,23 @@ export async function listSubagents({
       hasUnmappedFields: data.hasUnmappedFields,
       ...previewTools({ mode, tools: data.tools, disallowedTools: data.disallowedTools }),
     });
+  }
+  if (proposed) {
+    const slug = alias(proposed.name, idFor(proposed.source, proposed.location));
+    const conflict =
+      candidates.some((item) => fold(item.name) === fold(proposed.name) || item.slug === slug) ||
+      profiles.some(
+        (card) =>
+          card.projectId === projectId &&
+          !card.archived &&
+          fold(card.config.name) === fold(proposed.name),
+      );
+    if (occupied || conflict || scan.issues.length || publicText(proposed.name) !== proposed.name)
+      throw new AppError(
+        'SUBAGENT_CONFLICT',
+        '目录不完整、名称有歧义或文件已存在，请检查后重试。',
+        409,
+      );
   }
   const resolved: SubagentCatalogItem[] = [];
   for (const group of groupBy(candidates, (item) =>

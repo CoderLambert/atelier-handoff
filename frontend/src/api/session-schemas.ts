@@ -1,7 +1,7 @@
 /**
  * @file 提供前端 API 响应中会话、工作区、消息队列与快照的结构化校验 Schema。
- * @implementation 只从会话快照校验 Codex 分支来源。队列与草稿共用原生权限和模式校验。
- * @updated 2027-01-01T20:10:22+08:00
+ * @implementation 会话快照校验 Codex 分支来源，队列与草稿兼容原生权限、模式和点名引用。
+ * @updated 2027-01-02T00:58:00+08:00
  */
 import { codexPreferencesSchema, codexOriginSchema } from '@shared/sessions/interop/codex';
 import { z } from 'zod';
@@ -21,6 +21,7 @@ import { interopTargetSchema } from '@shared/sessions/interop/http';
 import { approvalModeSchema } from '@shared/run/permission-tier';
 import type { Subagent } from '@shared/run/subagents';
 import type { ComposerReference } from '@shared/sessions/composer-references';
+import { subagentBindingsSchema } from '@shared/subagents/schema';
 import type { MessageQuote } from '@shared/sessions/message-quotes';
 import type { TranscriptPart } from '@shared/sessions/ordered-transcript';
 import { planModeSchema, type SessionPlanMode } from '@shared/sessions/session-commands';
@@ -64,7 +65,8 @@ const messageQuoteWireSchema: z.ZodType<MessageQuote> = z.looseObject({
 });
 
 const composerReferenceWireSchema: z.ZodType<ComposerReference> = z.looseObject({
-  kind: z.enum(['skill', 'command', 'file', 'quote']),
+  kind: z.enum(['skill', 'command', 'file', 'quote', 'agent']),
+  binding: subagentBindingsSchema.element.optional(),
   text: z.string(),
   start: z.number(),
   end: z.number(),

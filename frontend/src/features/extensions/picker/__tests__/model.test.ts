@@ -1,13 +1,14 @@
 /**
  * @file 验证扩展选择器模型的状态过滤与分组逻辑。
  * @implementation 覆盖扩展搜索、分类筛选与排序行为的单元测试。
- * @updated 2026-12-10T08:42:00-08:00
+ * @updated 2027-01-01T00:49:23+08:00
  */
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import type { SkillInheritanceItem } from '@shared/extensions/skill-inheritance';
 import type { Draft, Extension } from '@shared/types';
 import { uiI18n } from '@/i18n';
+import { agentMentions, isAgentsCommand } from '../mentions';
 import { capabilityLabels, initialConfig } from '@features/agents/api';
 import {
   allowedTools,
@@ -328,6 +329,18 @@ test('@ token activates file completion and excludes emails', () => {
   }
 });
 
+test('a root file named like a role is unambiguously a path; hand-typed mentions still bind', () => {
+  const token = atEnd('@agent-');
+  assert.ok(token);
+  const input = { text: '@agent-', contextPaths: [], attachmentIds: [], mode: 'readonly' as const };
+  const { draft, caret } = chooseFile(input, token, { path: 'agent-api' });
+  assert.equal(draft.text, '@./agent-api ');
+  assert.equal(caret, draft.text.length);
+  assert.deepEqual(agentMentions(draft.text), []);
+  assert.deepEqual(agentMentions('@agent-api'), [{ start: 0, end: 10, slug: 'api' }]);
+  assert.equal(chooseFile(input, token, { path: 'agent-api.ts' }).draft.text, '@agent-api.ts ');
+});
+
 test('chooseFile updates draft text with @file reference and does not modify contextPaths', () => {
   const inputDraft: Draft = {
     text: 'please check @styl and fix it',
@@ -391,4 +404,45 @@ test('chooseDirectory replaces @query with @dir/ without trailing space and does
   assert.equal(finalResult.draft.text, 'please inspect @frontend/src/styles.css  and review');
   assert.deepEqual(finalResult.draft.contextPaths, ['src/existing.ts']);
   assert.equal(finalResult.caret, 'please inspect @frontend/src/styles.css '.length);
+});
+
+test('agent completions respect punctuation without eating neighboring text or code', () => {
+  const text = '检查：@agent-api，@agent-doc。';
+  const start = text.indexOf('@');
+  const end = text.indexOf('，');
+  assert.deepEqual(triggerAt(text, end, end), {
+    start,
+    end,
+    symbol: '@',
+    word: '@agent-api',
+    query: 'agent-api',
+  });
+  assert.equal(atEnd('检查：@agent-')?.query, 'agent-');
+  for (const value of [
+    '> @agent-api',
+    '  > @agent-api',
+    '\\@agent-api',
+    'a@agent-api',
+    '` @agent-api',
+    '~~~ts\n@agent-api',
+    '```\n> a\n@agent-api',
+    '    @agent-api',
+    '```js\n> quote\n@agent-api',
+  ])
+    assert.equal(atEnd(value), null, value);
+  assert.equal(atEnd('@agent-file/path.ts')?.query, 'agent-file/path.ts');
+});
+
+test('only a standalone non-code command opens the directory on submit', () => {
+  assert.ok(isAgentsCommand('/agents '));
+  for (const text of [
+    '    /agents',
+    '\t/agents',
+    '`/agents`',
+    '> /agents',
+    '/agents task',
+    '```\n/agents',
+    '\\/agents',
+  ])
+    assert.equal(isAgentsCommand(text), false, text);
 });

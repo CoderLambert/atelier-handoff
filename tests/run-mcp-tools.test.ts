@@ -1,7 +1,7 @@
 /**
  * @file 验证运行 MCP 工具装配、语义化外部工具名、调用边界和审批语义。
- * @implementation 核对冷启动多服务、显式关闭与代理降级后的同名工具派发、404 隔离、回执续读和嵌套工具注册；使用实际 SDK 工具定义、内存运行状态和派发替身，检查发现与撤权、票据、参数上限、授权漂移及调用事件。
- * @updated 2026-12-31T20:41:13+08:00
+ * @implementation 通过真实 SDK 工具定义及派发替身核对子代理草稿预览、服务隔离、续读、票据和授权漂移。
+ * @updated 2027-01-02T00:57:40+08:00
  */
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -463,6 +463,78 @@ test('MCP argument limit counts encoded UTF-8 bytes before approval or dispatch'
   }
 });
 
+test('main chat builds a ticketed native subagent draft without writing, executing or granting tools', async () => {
+  const { host, approvals } = fixture(service('read'), 'readonly');
+  host.run.prompt = '帮我创建一个子代理，负责审查 API';
+  host.claimTool = (ticket) => (ticket === 'draft' ? { id: 'draft' } : undefined);
+  host.getTool = (id) => ({
+    id,
+    sessionId: 'session',
+    runId: 'run',
+    status: 'running',
+    name: 'mcp__atelier__preview_subagent',
+    inputSummary: '',
+    output: '',
+    startedAt: '',
+    endedAt: null,
+  });
+  const built = buildRunMcpTools(host);
+  const tool = built.mcpTools.find((t) => t.name === 'preview_subagent');
+  assert.ok(tool);
+  assert.equal(tool.annotations?.readOnlyHint, true);
+  const fields = {
+    name: 'api-reviewer',
+    description: '检查兼容性',
+    instructions: '请列出调用方。',
+    tools: ['Read', 'Edit'],
+  };
+  const parse = built.mcpInputs.get('mcp__atelier__preview_subagent');
+  assert.ok(parse);
+  assert.throws(() => parse({ ...fields, permissionMode: 'bypassPermissions' }));
+  assert.equal((await tool.handler(fields, {})).isError, true);
+  const result = await tool.handler({ ...fields, atelierTicket: 'draft' }, {});
+  const content = result.content[0];
+  assert.ok(content?.type === 'text');
+  const response = z
+    .object({ markdown: z.string(), previewOnly: z.literal(true), tools: z.array(z.string()) })
+    .parse(JSON.parse(content.text));
+  assert.match(response.markdown, /name: api-reviewer/);
+  const large = await tool.handler(
+    { ...fields, instructions: 'x'.repeat(32000), atelierTicket: 'draft' },
+    {},
+  );
+  assert.equal(large.isError, true);
+  assert.doesNotMatch(JSON.stringify(large.content), /x{100}/);
+  assert.deepEqual(response.tools, ['Read']);
+  assert.deepEqual(approvals, []);
+  const getTool = host.getTool;
+  host.getTool = (id) => ({ ...getTool(id), subagentId: 'nested' });
+  assert.equal((await tool.handler({ ...fields, atelierTicket: 'draft' }, {})).isError, true);
+  host.getTool = getTool;
+  const scheduled = {
+    ...host.run,
+    scheduleMeta: {
+      taskId: 'task',
+      taskName: 'job',
+      triggerKind: 'scheduled' as const,
+      scheduledFor: '2026-12-31T00:00:00Z',
+    },
+  };
+  assert.equal(
+    buildRunMcpTools({ ...host, run: scheduled }).mcpInputs.has('mcp__atelier__preview_subagent'),
+    false,
+  );
+  host.getCurrentRun = () => scheduled;
+  assert.equal((await tool.handler({ ...fields, atelierTicket: 'draft' }, {})).isError, true);
+  host.getCurrentRun = () => host.run;
+  host.allowed = () => false;
+  assert.equal((await tool.handler({ ...fields, atelierTicket: 'draft' }, {})).isError, true);
+  assert.equal(
+    buildRunMcpTools(host).mcpTools.some((t) => t.name === 'preview_subagent'),
+    false,
+  );
+});
+
 test('registration preserves ordering, descriptors and ticket rejection, and skips a stale grant definition', async () => {
   const server = service('read');
   server.allowedTools.unshift({ name: 'missing', access: 'read' });
@@ -496,6 +568,7 @@ test('registration preserves ordering, descriptors and ticket rejection, and ski
       'delete_file',
       'weather_lookup',
       'external_0_1_data_lookup',
+      'preview_subagent',
       'render_ui',
       'open_git_ai_commit',
       'open_workbench_panel',

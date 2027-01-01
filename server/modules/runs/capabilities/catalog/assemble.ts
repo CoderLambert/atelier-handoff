@@ -1,7 +1,7 @@
 /**
  * @file 按既有运行策略装配工具注册族。
- * @implementation 先按范围裁剪各域，再按可信角色注册协作工具，并将本轮外部 MCP 成功注册记录直接传入延期发现目录。
- * @updated 2027-01-01T21:52:04+08:00
+ * @implementation 先按范围裁剪各域，再按可信角色注册协作工具与受控草稿预览，并将本轮外部 MCP 成功注册记录直接传入延期发现目录。
+ * @updated 2027-01-02T00:57:40+08:00
  */
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { isWorkspaceFreeScope, resolveRunScope } from '#shared/run/scope.js';
@@ -23,6 +23,7 @@ import {
 import { registerDiscovery } from '#server/modules/runs/mcp-tools/discovery/catalog.js';
 import { registerLspTools } from '#server/modules/runs/mcp-tools/lsp-tools.js';
 import { registerQuickCommandTools } from '#server/modules/runs/mcp-tools/quick-command-tools.js';
+import { registerSubagentPreview } from '#server/modules/runs/mcp-tools/subagent-preview.js';
 import { registerSnippetTools } from '#server/modules/runs/mcp-tools/snippet-tools.js';
 import { registerTerminalTools } from '#server/modules/runs/mcp-tools/terminal-tools.js';
 import { registerScheduleTools } from '#server/modules/runs/mcp-tools/schedule-tools.js';
@@ -79,6 +80,7 @@ export function collectRunDeclarations(
   registerLspTools(host, registration('atelier.lsp'));
   registerTerminalTools(host, registration('atelier.terminal'));
   registerQuickCommandTools(host, registration('atelier.terminal'));
+  registerSubagentPreview(host, registration('atelier'));
   registerSnippetTools(host, registration('atelier.snippets'));
   registerUiTools(host, registration('atelier.ui'));
   registerWorkbenchActionTools(host, registration('atelier.workbench'));

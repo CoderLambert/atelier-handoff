@@ -1,7 +1,7 @@
 /**
  * @file 定义工作区、会话导航、统一快捷入口与高危确认的双语词条。
- * @implementation 词条通过稳定语义键与动态参数映射到工作区视图、分屏标签、Git 面板切换、快捷入口浮层及运行状态反馈。
- * @updated 2027-01-01T18:48:00+08:00
+ * @implementation 维护工作区分屏、Git 切换、快捷入口、片段预览和运行状态的双语词条。
+ * @updated 2027-01-02T00:58:00+08:00
  */
 export const workbench = {
   'grid.presets': ['分屏布局', 'Session layout'],
@@ -344,6 +344,32 @@ export const workbench = {
     'Paste VS Code .code-snippets JSONC content...',
   ],
   'snippetStudio.askAi': ['AI 编写', 'Ask AI'],
+  'snippetStudio.generate.open': ['AI 片段预览', 'AI snippet preview'],
+  'snippetStudio.generate.requirement': ['描述希望生成的片段', 'Describe the snippet you want'],
+  'snippetStudio.generate.notice': [
+    '生成时会将语言、需求和当前正文发给模型。不会执行或保存。',
+    'Generating sends the language, request and current snippet to the model. Nothing runs or saves.',
+  ],
+  'snippetStudio.generate.start': ['生成预览', 'Generate preview'],
+  'snippetStudio.generate.pending': ['模型正在生成预览…', 'Generating preview…'],
+  'snippetStudio.generate.apply': ['替换草稿正文（不保存）', 'Replace draft body without saving'],
+  'snippetStudio.generate.dismiss': ['放弃预览', 'Discard preview'],
+  'snippetStudio.generate.expired': [
+    '输入或版本已变化，请重新生成。',
+    'The input or version changed. Generate a new preview.',
+  ],
+  'snippetStudio.generate.invalid': [
+    '请检查语言、需求长度和当前正文。',
+    'Check the language, request length and current snippet.',
+  ],
+  'snippetStudio.generate.failed': [
+    '无法生成有效片段，请检查输入或重试。',
+    'Could not generate a valid snippet. Check the input or try again.',
+  ],
+  'snippetStudio.generate.noProject': [
+    '请先打开项目再生成片段。',
+    'Open a project to generate a snippet.',
+  ],
   'snippetStudio.askAiTooltip': [
     '唤起「代码片段工坊专家」在对话中直接新增或修改代码片段',
     'Open chat with Snippet Architect to create or edit snippets',
