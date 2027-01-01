@@ -1,7 +1,7 @@
 /**
  * @file 在 Gemini 的临时控件引用上施加发送与输入前置检查。
- * @implementation 复用原生键鼠生命周期，在动作前核对当前标签 URL、模式、草稿、轮次、DOM 节点及其可操作性。
- * @updated 2027-01-01T20:00:00+08:00
+ * @implementation 复核标签内输入引用、焦点和预期草稿，禁止误删与提交。
+ * @updated 2027-01-02T02:45:04+08:00
  */
 import type { DesktopBrowserCall } from '#shared/desktop/browser.js';
 import type { CdpTabSession } from '#desktop/browser/cdp-driver/core.mjs';
@@ -23,10 +23,16 @@ export function guardGeminiControl(
     ('target' in args ? args.target : undefined) ?? ('ref' in args ? args.ref : undefined) ?? '';
   const target = session.refs.get(ref);
   const gemini = target?.gemini;
+  const replaceDraft =
+    request.name === 'browser_type' ? request.args.geminiReplaceDraft : undefined;
+  if (replaceDraft !== undefined && gemini?.control !== 'inputRef')
+    throw new Error('只能替换已核对的 Gemini 任务草稿。');
   if (!gemini) return session;
 
   const { control, observation: expected } = gemini;
   if (control === 'inputRef') {
+    if ((replaceDraft ?? '') !== expected.inputText)
+      throw new Error('Gemini 草稿已变化，请重新读取页面。');
     if (request.name !== 'browser_type' || request.args.clear !== false || request.args.submit)
       throw new Error('Gemini 输入引用仅支持不清空及不提交的输入。');
   } else if (
@@ -65,7 +71,11 @@ export function guardGeminiControl(
           {
             send: session.send,
             getUrl,
-            interaction: { point, focused: method === 'Input.insertText' },
+            interaction: {
+              point,
+              focused: method === 'Input.insertText',
+              selectDraft: method === 'Input.insertText' ? replaceDraft : undefined,
+            },
           },
           [control],
         );

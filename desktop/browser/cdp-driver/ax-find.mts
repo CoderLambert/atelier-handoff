@@ -1,13 +1,13 @@
 /**
  * @file 在 CDP 无障碍树中执行语义控件查找并补齐 DOM 激活态标记。
- * @implementation 支持 role/name/exact/editable 过滤、包装器激活态和 DOM 回退识别，声明可附加会话状态的临时引用。
- * @updated 2027-01-01T20:00:00+08:00
+ * @implementation 支持 role/name/exact/editable 过滤、包装器激活态和 DOM 回退识别，声明可附加会话状态的临时引用，覆盖 Neon 模型选择。
+ * @updated 2027-01-02T03:03:54+08:00
  */
 import { z } from 'zod';
 import type { DesktopBrowserSnapshotFind } from '#shared/desktop/browser.js';
 import type { GeminiObservation } from '#shared/desktop/gemini-observation.js';
 
-export type GeminiControlRef = 'taskRef' | 'inputRef' | 'sendRef';
+export type GeminiControlRef = 'taskRef' | 'inputRef' | 'sendRef' | 'modelRef' | 'neonRef';
 
 export interface BrowserRefTarget {
   readonly id: number;

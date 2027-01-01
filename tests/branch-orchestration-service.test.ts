@@ -1,9 +1,10 @@
 /**
  * @file 验证 BranchOrchestrationService 与 HTTP 路由的波次创建、冲突拦截、Preflight 门禁、云端批量发射回写及跨项目隔离。
- * @implementation 使用内存仓储与可注入 Git/CloudLauncher 替身覆盖全部正常路径与 fail-closed 失败路径。
- * @updated 2026-12-23T01:35:00+08:00
+ * @implementation 验证波次持久化、项目隔离和多标签预填的草稿恢复及回读，覆盖 Neon 模型选择。
+ * @updated 2027-01-02T03:03:54+08:00
  */
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, test } from 'node:test';
@@ -856,4 +857,120 @@ describe('createBranchOrchestrationRoutes HTTP integration', () => {
       server.close();
     }
   });
+});
+
+test('Gemini wave prefill replaces only restored sibling drafts and verifies each tab', async () => {
+  const pages = new Map<string, { draft: string; task: boolean }>();
+  const modelClicks: string[] = [];
+  let restoreOverride: string | undefined;
+  const writes: string[] = [];
+  const repo = createMemoryRepo();
+  const service = createBranchOrchestrationService({
+    repo,
+    resolveProjectRoot: () => '/test',
+    resolveBaseCommit: async () => 'a'.repeat(40),
+    runPreflight: async () => cleanPreflight,
+    createDriver: () => ({
+      async invoke(call) {
+        const url = 'https://gemini.google.com/app';
+        if (call.name === 'browser_open_tab') {
+          const tabId = randomUUID();
+          const draft =
+            pages.size === 4
+              ? 'T01\n人工改写'
+              : (restoreOverride ?? pages.values().next().value?.draft ?? '');
+          pages.set(tabId, { draft, task: false });
+          return { text: `tabId: ${tabId}\n已打开 ${url}` };
+        }
+        const page = pages.get(call.tabId ?? '');
+        assert.ok(page);
+        if (call.name === 'browser_snapshot')
+          return {
+            text: JSON.stringify({
+              url,
+              mode: page.task ? 'task' : 'chat',
+              inputReady: true,
+              inputText: page.draft,
+              neonSelected: pages.size > 1 || modelClicks.length === 2,
+              modelRef: modelClicks.length === 0 ? 'r1-3' : undefined,
+              neonRef: modelClicks.length === 1 ? 'r1-4' : undefined,
+              blocked: 'none',
+              generating: false,
+              userCount: 0,
+              replyCount: 0,
+              lastUserText: '',
+              lastReplyText: '',
+              taskRef: page.task ? undefined : 'r1-1',
+              inputRef: page.task ? 'r1-2' : undefined,
+            }),
+          };
+        if (call.name === 'browser_click') {
+          if (page.task) {
+            assert.ok(page.draft);
+            modelClicks.push(String(call.args.target));
+            return {};
+          }
+          assert.equal(call.args.target, 'r1-1');
+          page.task = true;
+          return {};
+        }
+        assert.equal(call.name, 'browser_type');
+        assert.equal(call.args.submit, false);
+        assert.equal(call.args.clear, false);
+        assert.equal(call.args.geminiReplaceDraft ?? '', page.draft);
+        writes.push(String(call.args.text));
+        page.draft = pages.size === 6 ? 'wrong' : String(call.args.text);
+        return {};
+      },
+    }),
+  });
+  const prompts = Array.from({ length: 6 }, (_, i) => `T0${i + 1}\n独立任务`);
+  const { wave } = await service.createWave({
+    projectId: 'p',
+    title: 'Wave 1',
+    parentBranch: 'main',
+    tasks: prompts.map((promptText, i) => ({
+      id: 'task-' + i,
+      title: 'Task ' + i,
+      branchName: 'feat/task-' + i,
+      promptText,
+      executor: 'cloud-web',
+      exclusivePaths: [],
+      sharedAppendPaths: [],
+      verificationCommands: [],
+      dependsOnTaskIds: [],
+    })),
+  });
+  const { results } = await service.launchCloudTasks('p', wave.id, {
+    mode: 'prefill',
+    providerId: 'gemini-web',
+    sessionKind: 'task',
+    staggerMs: 0,
+  });
+  assert.deepEqual(
+    results.map((r) => r.status),
+    [...Array(4).fill('prefilled'), 'fallback_clipboard', 'fallback_clipboard'],
+  );
+  assert.deepEqual(
+    [...pages.values()].map((p) => p.draft),
+    [...prompts.slice(0, 4), 'T01\n人工改写', 'wrong'],
+  );
+  assert.deepEqual(writes, [...prompts.slice(0, 4), prompts[5]]);
+  const retry = () =>
+    service.launchCloudTasks('p', wave.id, {
+      mode: 'prefill',
+      providerId: 'gemini-web',
+      sessionKind: 'task',
+      staggerMs: 0,
+      taskIds: ['task-4'],
+    });
+  assert.equal((await retry()).results[0]?.status, 'prefilled');
+  const first = repo.getTask(wave.id, 'task-0');
+  assert.ok(first);
+  repo.upsertTask({ ...first, promptText: 'changed' });
+  // A manually restored text can match edited metadata without matching the original tab.
+  restoreOverride = 'changed';
+  assert.equal((await retry()).results[0]?.status, 'fallback_clipboard');
+  assert.equal(writes.length, 6);
+  assert.deepEqual(modelClicks, ['r1-3', 'r1-4']);
 });

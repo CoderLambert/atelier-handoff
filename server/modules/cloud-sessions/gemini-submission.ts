@@ -1,7 +1,7 @@
 /**
  * @file 按已确认的模式和线程提交 Gemini 提示词，并提供只读提交核对。
- * @implementation 固定页面来源和提交基线，复用首页预热观测，发送后仅观察本轮消息。
- * @updated 2027-01-02T00:05:00+08:00
+ * @implementation 在模式、历史和来源校验下识别同波次草稿，预填后回读，发送仍要求空草稿，覆盖 Neon 模型选择。
+ * @updated 2027-01-02T03:03:54+08:00
  */
 import { z } from 'zod';
 import {
@@ -184,6 +184,7 @@ interface PrepareGeminiSubmission extends GeminiTab {
   pollMs?: number;
   beforeClick: (checkpoint: GeminiSubmissionCheckpoint) => void;
   prefillOnly?: boolean;
+  wavePrefills?: ReadonlyMap<string, string>;
   firstObservation?: GeminiObservation;
 }
 
@@ -198,6 +199,28 @@ export async function submitGeminiPrompt(
   let switches = 0;
   let eligibleSinceSwitch = 0;
   let historyLoading = false;
+  const wave =
+    options.prefillOnly && mode === 'task' && !existingThread ? options.wavePrefills : undefined;
+  async function checkDraft(page: GeminiObservation) {
+    if (!page.inputText) return;
+    if (!wave || page.userCount || page.replyCount) throw new GeminiTurnError('draft_present');
+    if (page.inputText === promptText) return;
+
+    // Task text can change after a launch. The persisted status alone is not proof.
+    const sourceId = wave.get(page.inputText);
+    if (!sourceId || sourceId === tabId) throw new GeminiTurnError('draft_present');
+    const source = await observeGemini({ driver, tabId: sourceId, signal });
+    checkGeminiPage(source, expectedUrl);
+    if (
+      source.mode !== 'task' ||
+      !source.inputRef ||
+      source.generating ||
+      source.userCount ||
+      source.replyCount ||
+      source.inputText !== page.inputText
+    )
+      throw new GeminiTurnError('draft_present');
+  }
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     if (attempt > 0) {
@@ -230,7 +253,7 @@ export async function submitGeminiPrompt(
             (prior.lastReplyText && !observed.lastReplyText)),
         ));
     if (observed.mode === mode && observed.inputReady && !observed.generating) {
-      if (normalized(observed.inputText)) throw new GeminiTurnError('draft_present');
+      await checkDraft(observed);
       if (!observed.inputRef || historyLoading) continue;
       initial = observed;
       break;
@@ -241,7 +264,7 @@ export async function submitGeminiPrompt(
     }
     eligibleSinceSwitch += 1;
     if (switches === 0 || (switches === 1 && eligibleSinceSwitch >= 6)) {
-      if (normalized(observed.inputText)) throw new GeminiTurnError('draft_present');
+      await checkDraft(observed);
       switches += 1;
       eligibleSinceSwitch = 0;
       await driver.invoke(
@@ -262,16 +285,45 @@ export async function submitGeminiPrompt(
   }
 
   signal.throwIfAborted();
-  await driver.invoke(
-    {
-      name: 'browser_type',
-      tabId,
-      args: { target: initial.inputRef, text: promptText, clear: false, submit: false },
-    },
-    signal,
-  );
+  if (!initial.inputText || initial.inputText !== promptText)
+    await driver.invoke(
+      {
+        name: 'browser_type',
+        tabId,
+        args: {
+          target: initial.inputRef,
+          text: promptText,
+          clear: false,
+          submit: false,
+          ...(initial.inputText ? { geminiReplaceDraft: initial.inputText } : {}),
+        },
+      },
+      signal,
+    );
 
-  if (options.prefillOnly) return;
+  if (options.prefillOnly) {
+    let opened = false;
+    let selected = false;
+    for (let attempt = 0; attempt < (wave ? 8 : 3); attempt++) {
+      if (attempt) await sleepAbortable(pollMs, signal);
+      const current = await observeGemini(options);
+      checkGeminiPage(current, expectedUrl);
+      if (current.mode !== mode || current.generating || !sameHistory(initial, current))
+        throw new GeminiTurnError('history_changed');
+      if (!current.inputReady || current.inputText !== promptText || !promptText) {
+        if (opened || selected) throw new GeminiTurnError('prefill_mismatch');
+        continue;
+      }
+      if (!wave || current.neonSelected) return;
+      if (selected) continue;
+      const target = current.neonRef ?? (!opened ? current.modelRef : undefined);
+      if (!target) continue;
+      if (current.neonRef) selected = true;
+      else opened = true;
+      await driver.invoke({ name: 'browser_click', tabId, args: { target } }, signal);
+    }
+    throw new GeminiTurnError('prefill_mismatch');
+  }
 
   let sendReady = false;
   for (let attempt = 0; attempt < Math.max(2, Math.min(attempts, 12)); attempt += 1) {
