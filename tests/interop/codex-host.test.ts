@@ -1,7 +1,7 @@
 /**
  * @file 验证 Codex 宿主的会话授权、单次调用与真实 CLI 受控工具。
- * @implementation 使用临时数据、独立引擎配置与回环模型，验证身份关联、拒绝、实际终端、重启和原生权限切换。
- * @updated 2027-01-01T19:36:00+08:00
+ * @implementation 使用临时数据、独立引擎配置与回环模型，验证身份关联、拒绝、实际终端、重启、协作模式和原生权限切换。
+ * @updated 2027-01-01T20:10:30+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -736,7 +736,8 @@ test(
           run: { id },
         } = z.object({ run: z.object({ id: z.uuid() }) }).parse(
           await f.request('sessions/' + sessionId + '/messages', {
-            text: index === 0 ? '/plan test' : '/default test ' + index,
+            text: 'test ' + index,
+            codexMode: index === 0 ? 'plan' : 'default',
             mode: readonly ? 'readonly' : 'edit',
             codexAccess,
             model: index % 2 ? alternate : model,
@@ -756,6 +757,7 @@ test(
         assert.equal(sent.reasoning.effort, index % 2 ? 'medium' : 'high');
         assert.match(request, /exec_command/);
         if (index === 0) assert.match(request, /Plan Mode/);
+        if (index === 1) assert.match(request, /<collaboration_mode># Collaboration Mode: Default/);
         const bound = f.app.store.interop.binding(sessionId)?.nativeSessionId;
         assert.ok(bound);
         threadId ??= bound;

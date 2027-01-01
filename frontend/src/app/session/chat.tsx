@@ -1,7 +1,7 @@
 /**
  * @file 连接会话输入、运行偏好、消息发送与会话级运行动作。
- * @implementation 监测远端草稿与 Codex 偏好变化，在无本地编辑冲突时同步，保留消息提交与运行控制。
- * @updated 2027-01-01T19:34:49+08:00
+ * @implementation 同步远端 Codex 模式、权限与强度，保留当前本地编辑与会话隔离。
+ * @updated 2027-01-01T20:10:22+08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -158,6 +158,7 @@ export default function SessionChat({
     const sig = JSON.stringify([
       serverDraft.model ?? null,
       serverDraft.effort ?? null,
+      serverDraft.codexMode,
       serverDraft.codexAccess,
       serverDraft.codexEffort,
       serverDraft.mode,
@@ -169,17 +170,7 @@ export default function SessionChat({
     if (prev && prev.id === id && prev.sig !== sig) {
       syncServerDraftControls(id, serverDraft);
     }
-  }, [
-    id,
-    serverDraft,
-    serverDraft.model,
-    serverDraft.effort,
-    serverDraft.codexAccess,
-    serverDraft.codexEffort,
-    serverDraft.mode,
-    serverDraft.executionPreference,
-    serverDraft.approvalMode,
-  ]);
+  }, [id, serverDraft]);
 
   const getDraft = useCallback(() => readDraft(id, serverDraft), [id, serverDraft]);
   const fallback = useMemo(() => getDraft(), [getDraft]);
@@ -415,7 +406,13 @@ export default function SessionChat({
       if (!result) return;
       if (insertIntoRunId && result.queuedMessage?.insertion === 'priority') {
         onError(t('session.insertRequiresStop'));
-      } else if (insertIntoRunId && result.queuedMessage?.insertion === 'live') {
+      } else if (
+        insertIntoRunId &&
+        result.queuedMessage?.insertion === 'live' &&
+        (snapshot.session.engine !== 'codex' ||
+          (activeRun?.id === insertIntoRunId &&
+            result.queuedMessage.codexMode === activeRun.config.codexMode))
+      ) {
         try {
           await insertQueuedMessage({
             itemId: result.queuedMessage.id,
@@ -434,6 +431,7 @@ export default function SessionChat({
     },
     [
       configuringSideChat,
+      activeRun,
       defaultModel,
       expectedPlanModeVersion,
       planning,

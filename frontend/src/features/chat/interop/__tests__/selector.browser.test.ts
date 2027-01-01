@@ -1,8 +1,9 @@
 /**
  * @file 在隔离浏览器验证引擎选择与跨会话委派。
- * @implementation 使用真实会话与新建草稿入口，回环 HTTP 替身覆盖本机引擎就地启用、登录与复查，验证 Codex 原生设置、技能、用量与分支草稿，验证 OpenCode 与 Pi 的纯文字会话，复用 IA13 样本并模拟协作、审批和流式更新。
- * @updated 2027-01-01T20:10:00+08:00
+ * @implementation 使用真实会话与新建草稿入口，回环 HTTP 替身覆盖本机引擎就地启用、登录与复查，验证 Codex 原生设置、持续模式、分支返回和局部用量，验证 OpenCode 与 Pi 的纯文字会话，复用 IA13 样本并模拟协作、审批和流式更新。
+ * @updated 2027-01-01T20:12:10+08:00
  */
+import { checkCodexCommands, checkChineseMode } from './codex-commands';
 import { checkCodexPreferences, checkNextCodexSubmission, codexModels } from './codex-preferences';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -67,9 +68,10 @@ test('engine picker isolates source drafts and routes collaboration, permissions
   let login = false;
   let enabled = false;
   let signedIn = false;
-  let childText = '';
+  const children = new Map<string, { text: string; side: boolean }>();
   const codexActions: string[] = [];
-  let failUsage = true;
+  let usages = 0;
+  let failedFork = false;
   let pending = false;
   let localChecks = 0;
   const actions: unknown[] = [];
@@ -176,13 +178,37 @@ test('engine picker isolates source drafts and routes collaboration, permissions
       if (req.method() === 'GET')
         return reply({ skills: [{ name: 'review', description: 'Review changes' }] });
       codexActions.push(body.action);
-      if (body.action === 'usage') return failUsage ? reply({}, 503) : reply({ usage: '5h · 67%' });
-      return reply({ sessionId: 'child' });
+      if (body.action === 'usage') {
+        usages++;
+        if (usages === 1) return reply({}, 503);
+        return reply(usages === 2 ? { usage: '5h · 67%', lifetimeTokens: 0 } : { activeDays: 12 });
+      }
+      if (!failedFork) {
+        failedFork = true;
+        return reply({}, 503);
+      }
+      const child = 'child-' + children.size;
+      children.set(child, { text: body.question ?? '', side: body.side });
+      return reply({ sessionId: child });
     }
-    if (path === '/api/sessions/child') {
-      if (req.method() === 'PATCH') childText = body.draft.text;
+    const key = path.slice('/api/sessions/'.length);
+    const child = children.get(key);
+    if (child) {
+      expect(req.method()).toBe('GET');
       return reply({
-        session: { ...session(), id: 'child', draft: { ...session().draft, text: childText } },
+        session: {
+          ...session(),
+          id: key,
+          draft: {
+            ...session().draft,
+            text: child.text,
+            codexOrigin: { sessionId: id, side: child.side },
+            codexEffort: undefined,
+            codexMode: undefined,
+            codexAccess: 'read-only',
+            mode: 'readonly',
+          },
+        },
         project: {
           id: 'p',
           name: 'fixture',
@@ -236,6 +262,7 @@ test('engine picker isolates source drafts and routes collaboration, permissions
     }
     if (path === '/api/interop/engines') {
       inspected++;
+      const requested = url.searchParams.get('sessionId');
       return reply({
         engines: engines.map((item) =>
           item.engine === 'codex'
@@ -251,8 +278,8 @@ test('engine picker isolates source drafts and routes collaboration, permissions
               ? { ...item, reason: 'login_required' }
               : item,
         ),
-        ...(url.searchParams.get('sessionId') === id && id
-          ? { target: { ...sample.inspect.target, engine: activeEngine, sessionId: id } }
+        ...(requested && (requested === id || children.has(requested))
+          ? { target: { ...sample.inspect.target, engine: activeEngine, sessionId: requested } }
           : {}),
       });
     }
@@ -292,7 +319,11 @@ test('engine picker isolates source drafts and routes collaboration, permissions
         text = body.draft.text;
         model = body.draft.model;
         mode = body.draft.mode;
-        preferences = { codexAccess: body.draft.codexAccess, codexEffort: body.draft.codexEffort };
+        preferences = {
+          codexMode: body.draft.codexMode,
+          codexAccess: body.draft.codexAccess,
+          codexEffort: body.draft.codexEffort,
+        };
         return reply({ session: session() });
       }
       const pending = phase === 'awaiting_permission';
@@ -437,6 +468,7 @@ test('engine picker isolates source drafts and routes collaboration, permissions
   await page.evaluate('window.fixture.select(' + JSON.stringify(id) + ')');
   await expect(editor).toHaveText('reviewed');
   await expect(page.locator('.composer-command-launcher')).toHaveCount(0);
+  await checkChineseMode(page, editor, screenshot);
   await trigger.press('Enter');
   await page.getByText('可请求的工具').click();
   await expect(page.getByText('terminal_input')).toHaveCount(0);
@@ -509,55 +541,5 @@ test('engine picker isolates source drafts and routes collaboration, permissions
   await expect(editor).toHaveText('reviewed');
   phase = 'idle';
   await page.evaluate('window.fixture.refresh()');
-  await editor.fill('/');
-  await expect(page.getByRole('option', { name: /\/usage/ })).toBeVisible();
-  await expect(page.getByRole('option', { name: /Review changes/ })).toBeVisible();
-  await screenshot('codex-commands');
-  await editor.press('ArrowDown');
-  await editor.press('Tab');
-  await expect(editor).toHaveText('/btw');
-  await editor.fill('$rev');
-  await editor.press('Enter');
-  await expect(editor).toHaveText('$review');
-  await editor.fill('/plan');
-  await editor.press('Enter');
-  await expect.poll(() => editor.textContent()).toBe('/plan ');
-  await editor.press('Enter');
-  await editor.fill('/default');
-  await editor.press('Enter');
-  await expect.poll(() => editor.textContent()).toBe('/default ');
-  await editor.fill('/plan $rev');
-  await editor.press('Tab');
-  await expect(editor).toHaveText('/plan $review');
-  await editor.fill('/nonsense');
-  await editor.press('Enter');
-  await expect(
-    page.getByRole('alert').filter({ hasText: 'No matching command or skill.' }),
-  ).toBeVisible();
-  for (const message of ['/plan write tests', '$review changes']) {
-    await editor.fill(message);
-    await editor.press('Enter');
-    await expect.poll(() => posts.at(-1)?.text).toBe(message);
-    expect(posts.at(-1)).toMatchObject({
-      mode: 'readonly',
-      codexAccess: 'read-only',
-      codexEffort: 'high',
-      executionPreference: 'project-v1',
-    });
-    expect(posts.at(-1)).not.toHaveProperty('approvalMode');
-    await expect(editor).toHaveText('');
-  }
-  await editor.fill('/usage');
-  await editor.press('Enter');
-  await expect(page.getByText(/Could not confirm the action/)).toBeVisible();
-  failUsage = false;
-  await editor.press('Enter');
-  await expect(page.getByText('5h · 67%')).toBeVisible();
-  await expect(editor).toHaveText('');
-  await editor.fill('/side another question');
-  await editor.press('Enter');
-  await expect.poll(() => childText).toBe('another question');
-  await expect(editor).toHaveText('another question');
-  expect(codexActions).toEqual(['usage', 'usage', 'fork']);
-  expect(posts).toHaveLength(6);
+  await checkCodexCommands(page, editor, screenshot, posts, codexActions);
 });

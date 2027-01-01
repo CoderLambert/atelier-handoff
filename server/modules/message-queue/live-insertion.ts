@@ -1,7 +1,7 @@
 /**
  * @file 判定已排队消息的实时插入兼容性并跟踪回执。
  * @implementation 用冻结的权限、推理强度与实时绑定复核投递，仅对已附着主线程且当前可插话的 Codex 提供即时插入，保留原生会话技能校验。
- * @updated 2027-01-01T19:37:00+08:00
+ * @updated 2027-01-01T20:10:00+08:00
  */
 import { isWorkspaceFreeScope, resolveRunScope, runScopeKey } from '#shared/run/scope.js';
 import { AppError, type AppConfig, type Run } from '#shared/types.js';
@@ -55,6 +55,7 @@ export function createLiveInsertion({
     if (
       external &&
       (binding.engine !== 'codex' ||
+        /^\s*\/(?:plan|default)(?:\s|$)/u.test(request.text) ||
         !binding.nativeSessionId ||
         !runScope ||
         runScopeKey(binding.scope) !== runScopeKey(activeScope) ||
@@ -74,6 +75,7 @@ export function createLiveInsertion({
       request.memoryDisabled === run.memoryDisabled &&
       request.effort === run.config.effort &&
       request.codexAccess === run.config.codexAccess &&
+      request.codexMode === run.config.codexMode &&
       request.codexEffort === run.config.codexEffort &&
       request.approvalMode === run.approvalMode &&
       request.maxSearchChargeFen === run.maxSearchChargeFen &&
