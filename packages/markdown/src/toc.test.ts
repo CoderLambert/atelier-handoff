@@ -1,7 +1,7 @@
 /**
  * @file 验证 Markdown 标题锚点生成、user-content- 前缀剥离、[TOC] 与纯锚点目录列表卡片升级以及安全 URL 过滤器的单元测试。
  * @implementation 覆盖中文/英文标题 Slug 去重、[TOC]/[[toc]] 与手写/插件生成目录列表替换、普通列表不误伤、源行号保留以及危险协议拦截。
- * @updated 2026-12-30T11:13:00-08:00
+ * @updated 2027-01-01T18:28:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -212,16 +212,25 @@ test('safeUrlTransform allows https, mailto, Unicode #anchors, and safe relative
   assert.equal(safeUrlTransform('#常用开发与验证命令'), '#常用开发与验证命令');
   assert.equal(safeUrlTransform('#section-10'), '#section-10');
   assert.equal(safeUrlTransform('AGENTS.md'), 'AGENTS.md');
+  assert.equal(safeUrlTransform('AGENTS.md:42'), 'AGENTS.md:42');
+  assert.equal(safeUrlTransform('package.json:10:2'), 'package.json:10:2');
+  assert.equal(
+    safeUrlTransform('.claude/agents/plane-task-sync.md:1'),
+    '.claude/agents/plane-task-sync.md:1',
+  );
   assert.equal(safeUrlTransform('./docs/guide.md#intro'), './docs/guide.md#intro');
+  assert.equal(safeUrlTransform('docs/guide.md:12:4'), 'docs/guide.md:12:4');
   assert.equal(safeUrlTransform('../README.md'), '../README.md');
 
   // Dangerous schemes & edge cases must be blocked
   assert.equal(safeUrlTransform('javascript:alert(1)'), '');
+  assert.equal(safeUrlTransform('javascript:1'), '');
   assert.equal(safeUrlTransform('JAVASCRIPT:alert(1)'), '');
   assert.equal(safeUrlTransform('data:text/html,<script>alert(1)</script>'), '');
   assert.equal(safeUrlTransform('vbscript:msgbox(1)'), '');
   assert.equal(safeUrlTransform('file:///etc/passwd'), '');
   assert.equal(safeUrlTransform('blob:https://example.com/123'), '');
+  assert.equal(safeUrlTransform('foo.bar:abc'), '');
   assert.equal(safeUrlTransform('//evil.example.com/phish'), '');
   assert.equal(safeUrlTransform('#'), '');
   assert.equal(safeUrlTransform('   '), '');

@@ -1,7 +1,7 @@
 /**
  * @file 提供 Markdown 标题锚点 Slug 生成、文档级标题提取、HAST 级 [TOC] 与纯锚点目录列表卡片升级以及安全 URL 白名单过滤器。
  * @implementation 修复 rehype-sanitize 给 #锚点注入 user-content- 前缀导致的点击跳转失效，支持 [TOC]/[[toc]] 与标准 Markdown 嵌套目录列表统一升级为语义化目录卡片，并保持源行号零漂移。
- * @updated 2026-12-30T11:12:00-08:00
+ * @updated 2027-01-01T18:28:00+08:00
  */
 import type { HastNode } from './source-line.js';
 
@@ -18,6 +18,7 @@ const TOC_DIRECTIVE_RE = /^(?:\[toc\]|\[\[toc\]\])$/iu;
 const ATX_HEADING_RE = /^(#{1,6})\s+(.+?)(?:\s+#+\s*)?$/u;
 const FENCE_RE = /^\s*(`{3,}|~{3,})/u;
 const ALLOWED_ABSOLUTE_RE = /^(?:https?:\/\/|mailto:)/iu;
+const ROOT_FILE_LINE_RE = /^[a-zA-Z0-9_-]+\.[a-zA-Z0-9]{1,16}:\d+(?::\d+)?$/u;
 const SCHEME_PREFIX_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/u;
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/u;
 const SANITIZE_CLOBBER_PREFIX = 'user-content-';
@@ -406,6 +407,7 @@ export function safeUrlTransform(url: string): string {
     return trimmed.length > 1 && !/\s/u.test(trimmed) ? trimmed : '';
   }
   if (trimmed.startsWith('//')) return '';
+  if (ROOT_FILE_LINE_RE.test(trimmed)) return trimmed;
   if (SCHEME_PREFIX_RE.test(trimmed)) return '';
   return trimmed;
 }

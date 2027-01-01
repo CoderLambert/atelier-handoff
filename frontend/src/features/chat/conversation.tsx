@@ -1,7 +1,7 @@
 /**
  * @file 组合会话对话、历史轮次和审批与输出弹窗。
  * @implementation 选择虚拟时间线或旧轮次，协调尾部首挂载、目标跳转及审批弹窗。非焦点分屏使用只读简明行与独立滚动位置。
- * @updated 2027-01-01T16:56:00+08:00
+ * @updated 2027-01-01T18:28:00+08:00
  */
 import { memo, useId, useMemo, useState } from 'react';
 import {
@@ -13,6 +13,7 @@ import { RunInspectorDialogs } from '@features/inspector';
 import { cn } from '@components/ui/utils';
 import { useUiTranslation } from '@/i18n';
 import { ChatWebLinkDialog, type ChatLinkOpener } from './chat-web-link-dialog';
+import type { ChatFileLinkLocation } from './transcript/markdown-link-target';
 import { buildConversationTurns, isActive } from './transcript/turns';
 import { ConversationTurn } from './transcript/conversation-turn';
 import { ConversationWelcome } from './transcript/conversation-welcome';
@@ -41,7 +42,8 @@ interface ConversationProps {
   onOpenSchedule?: (taskId: string) => void;
   onOpenLink?: ChatLinkOpener;
   onSendUiReply?: (text: string) => boolean | void;
-  onOpenUiFile?: (path: string) => boolean | void;
+  onOpenUiFile?: (path: string, location?: ChatFileLinkLocation) => boolean | void;
+  onInvalidFileLink?: (rawHref: string) => void;
   onOpenUiPanel?: (target: string, actionId?: string) => boolean | void;
   onCreateTicketDraft?: (draft: {
     title: string;
@@ -107,7 +109,7 @@ export const Conversation = memo(function Conversation(props: ConversationProps)
   const dialogs = useConversationDialogs(snapshot, preview);
   const { outputTool, permission, webLink } = dialogs;
   const actions = useTurnActions(
-    props,
+    { ...props, projectPath: snapshot.project?.path },
     dialogs.onPermission,
     dialogs.onOutput,
     dialogs.chooseWebLink,
