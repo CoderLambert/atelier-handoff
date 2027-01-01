@@ -1,7 +1,7 @@
 /**
  * @file 对话快照的按运行归并与历史轮次比较。
  * @implementation 用线性索引保留消息顺序、占位和页脚归属，按实体引用比较轮次与工具行切片。
- * @updated 2027-01-01T13:39:00+08:00
+ * @updated 2027-01-01T18:28:00+08:00
  */
 import { activeStatuses } from '@shared/types';
 import type { Snapshot } from '@/api/types';
@@ -15,6 +15,7 @@ import type {
   RunEvent,
   ToolCall,
 } from '@shared/types';
+import type { ChatFileLinkLocation } from './markdown-link-target';
 import type { MessageDraftAction } from '../messages/actions';
 import type { MouseEvent } from 'react';
 
@@ -199,7 +200,7 @@ export interface TurnActions {
   onStartSideChat?: (messageId: string) => void;
   onRewindMessage?: MessageDraftAction;
   onSendUiReply?: (text: string) => boolean | void;
-  onOpenUiFile?: (path: string) => boolean | void;
+  onOpenUiFile?: (path: string, location?: ChatFileLinkLocation) => boolean | void;
   onOpenUiPanel?: (target: string, actionId?: string) => boolean | void;
   onCreateTicketDraft?: (draft: {
     title: string;

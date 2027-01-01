@@ -1,7 +1,7 @@
 /**
  * @file 组合会话消息、待处理队列、任务清单和输入界面。
  * @implementation 协调消息、队列、聚焦与外部会话输入，向工作区提供可独立挂载的时间线；仅已绑定的外部会话装载探测守卫并按统一插话规则隐藏队列插入。
- * @updated 2027-01-01T17:15:00+08:00
+ * @updated 2027-01-01T18:28:00+08:00
  */
 import {
   SessionControlSlot,
@@ -35,6 +35,8 @@ import type { ComposerEditorHandle } from './editor';
 import type { SideChatToggleProps } from './side-chat-toggle';
 import { appendInlineQuote, findActiveRun, isDirectoryAvailable } from './composer/policy';
 import { Conversation } from './conversation';
+import type { ChatFileLinkLocation } from './transcript/markdown-link-target';
+export type { ChatFileLinkLocation };
 import { useSessionCommands } from './hooks/use-session-commands';
 import type { OpenPlanPreview } from './plan/preview-target';
 import { MessageQueue } from './messages/queue';
@@ -84,7 +86,7 @@ export interface ChatProps {
   onRewindMessage?: (messageId: string, expectedHeadId: string) => Promise<void>;
   forkingMessageId?: string;
   onOpenLink?: ChatLinkOpener;
-  onOpenFile?: (path: string) => void;
+  onOpenFile?: (path: string, location?: ChatFileLinkLocation) => boolean | void;
   onBindProject?: () => void;
   onOpenVoiceSettings?: () => void;
   onOpenUiPanel?: (target: string, actionId?: string) => boolean | void;
@@ -158,7 +160,11 @@ function SessionChat(props: ChatProps) {
   const [editing, setEditing] = useState(false);
   const [scrollToBottomRequest, setScrollToBottomRequest] = useState(0);
   const [actionError, setActionError] = useState<
-    'draft.tooLong' | 'draft.quoteLimit' | 'draft.quoteTooLong' | 'draft.selectionTooLong'
+    | 'draft.tooLong'
+    | 'draft.quoteLimit'
+    | 'draft.quoteTooLong'
+    | 'draft.selectionTooLong'
+    | 'link.fileInvalid'
   >();
   const archived = snapshot.session.status === 'archived';
   const draftDisabled = archived || submitting;
@@ -234,13 +240,17 @@ function SessionChat(props: ChatProps) {
   );
 
   const openUiFile = useCallback(
-    (path: string) => {
+    (path: string, location?: ChatFileLinkLocation) => {
       if (!onOpenFile) return false;
-      onOpenFile(path);
-      return true;
+      setActionError(undefined);
+      const handled = onOpenFile(path, location);
+      return handled !== false;
     },
     [onOpenFile],
   );
+  const handleInvalidFileLink = useCallback(() => {
+    setActionError('link.fileInvalid');
+  }, []);
 
   const replaceText = useCallback(
     (text: string) => {
@@ -375,6 +385,7 @@ function SessionChat(props: ChatProps) {
         onOpenLink={onOpenLink}
         onSendUiReply={sendUiReply}
         onOpenUiFile={props.onOpenFile ? openUiFile : undefined}
+        onInvalidFileLink={handleInvalidFileLink}
         onOpenUiPanel={props.onOpenUiPanel}
         onCreateTicketDraft={
           props.onCreateTicketDraft ??

@@ -1,7 +1,7 @@
 /**
  * @file 连接会话输入、运行偏好、消息发送与会话级运行动作。
  * @implementation 按会话协调草稿、执行偏好与导航。外部会话使用受控发送，隐藏原生计划与分叉。
- * @updated 2027-01-01T13:35:00+08:00
+ * @updated 2027-01-01T18:28:00+08:00
  */
 import { useUiTranslation, translateError } from '@/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -41,6 +41,7 @@ import {
 } from '@/use-query/sessions/use-send-session-message';
 import { readDraft, submitDraft, syncServerDraftControls, updateDraft } from '../drafts';
 import { actions, store, useWorkspace } from '../store';
+import { useChatOpenWorkspaceFile } from './open-workspace-file';
 
 const ignoreTrace = () => {};
 const quoteLengths = new WeakMap<readonly MessageQuote[], number>();
@@ -541,6 +542,8 @@ export default function SessionChat({
       ? forkSession.variables.messageId
       : undefined);
 
+  const handleOpenFile = useChatOpenWorkspaceFile(Boolean(snapshot.project), onError, t);
+
   return (
     <Chat
       snapshot={snapshot}
@@ -554,6 +557,7 @@ export default function SessionChat({
       defaultModel={defaultModel}
       nativeExecution={nativeAvailable}
       onOpenLink={onOpenLink}
+      onOpenFile={handleOpenFile}
       onOpenSession={onOpenSession}
       onModelChange={handleModelChange}
       onEffortChange={handleEffortChange}

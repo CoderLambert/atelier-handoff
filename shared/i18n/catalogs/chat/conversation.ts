@@ -1,7 +1,7 @@
 /**
  * @file 定义对话流、消息、回溯与会话窗口双语词条。
  * @implementation 维护会话、分屏待审批提示、记忆依据、知识整理、历史回忆、任务经验、Skill 提炼、项目学习、规则复核与消息操作双语词条。
- * @updated 2027-01-01T16:57:00+08:00
+ * @updated 2027-01-01T18:28:00+08:00
  */
 export const chatConversation = {
   'preview.approval': ['等待审批，切换到此栏处理', 'Approval pending. Focus this pane to review.'],
@@ -749,6 +749,15 @@ export const chatConversation = {
   'link.description': ['选择打开位置', 'Choose where to open it'],
   'link.external': ['在外部浏览器打开', 'Open in external browser'],
   'link.internal': ['在内置浏览器打开', 'Open in built in browser'],
+  'link.fileInvalid': [
+    '无法打开该文件链接：仅支持当前项目目录内的安全路径。',
+    'Cannot open this file link: only safe paths inside the current project are allowed.',
+  ],
+  'link.fileOpenFailed': ['打开工作区文件失败。', 'Could not open the workspace file.'],
+  'link.fileUnavailable': [
+    '当前会话无法打开工作区文件（请确认已绑定项目并启用 Git 文件面板）。',
+    'Cannot open workspace files in this session (bind a project and enable the Git file panel).',
+  ],
   'link.invalid': [
     '链接地址无效。请使用不含用户名或密码的 HTTP 或 HTTPS 网页地址。',
     'Invalid link. Use an HTTP or HTTPS URL without a username or password.',
