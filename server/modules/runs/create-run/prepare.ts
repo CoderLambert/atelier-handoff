@@ -1,8 +1,9 @@
 /**
  * @file 提供创建运行前的附件校验与入队消息构造辅助函数。
  * @implementation 从 create-run.ts 抽取校验与延迟入队逻辑，保持主文件聚焦于三阶段编排。
- * @updated 2026-12-27T04:20:00-06:00
+ * @updated 2027-01-01T19:34:27+08:00
  */
+import { codexPreferencesSchema } from '#shared/sessions/interop/codex.js';
 import type { ChannelQueueRoute } from '#shared/channels/channels.js';
 import type { RunScope } from '#shared/run/scope.js';
 import {
@@ -131,7 +132,11 @@ export function enqueueDeferredRunMessage({
     sessionId,
     key,
     bodyHash,
-    { text: request.text, ...(usedExtensions?.length ? { extensions: usedExtensions } : {}) },
+    {
+      ...codexPreferencesSchema.parse(request),
+      text: request.text,
+      ...(usedExtensions?.length ? { extensions: usedExtensions } : {}),
+    },
     {
       request,
       model,

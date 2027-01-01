@@ -1,7 +1,7 @@
 /**
  * @file 翻译 Codex 原生运行错误。
  * @implementation 只匹配对外公开的失败代码，保留其他引擎和未知错误。
- * @updated 2027-01-01T16:31:19+08:00
+ * @updated 2027-01-01T20:10:00+08:00
  */
 import { getTranslator } from '@/i18n';
 export function codexFailure(reason?: string | null) {
@@ -15,6 +15,8 @@ export function codexFailure(reason?: string | null) {
       return t('codexNetworkError');
     case 'codex_rate_limit':
       return t('codexRateLimit');
+    case 'codex_effort_unavailable':
+      return t('codexEffortUnavailable');
     default:
       return reason;
   }

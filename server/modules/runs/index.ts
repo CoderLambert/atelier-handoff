@@ -1,10 +1,10 @@
 /**
  * @file runs 领域模块根出口。
  * @implementation 公开 Codex、Copilot、OpenCode 和 Pi 工厂、探测入口及运行用例。
- * @updated 2027-01-01T16:47:00+08:00
+ * @updated 2027-01-01T19:34:27+08:00
  */
 export { codexCommand } from './engines/codex/commands.js';
-export { createCodexFactory, probeCodex, type CodexProfile } from './engines/codex/index.js';
+export { createCodexFactory, probeCodexModels, type CodexProfile } from './engines/codex/index.js';
 export { createOpenCodeFactory, inspectOpenCode } from './engines/opencode/index.js';
 export { createPiFactory, inspectPi } from './engines/pi/index.js';
 export { createAcpFactory, acpProfileId, inspectAcp } from './engines/acp/index.js';

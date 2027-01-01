@@ -7,6 +7,7 @@
 - [技术方案](../../../docs/agent-interop.md) · [声明与注册审计](../../../docs/agent-interop-audit.md) · [并行任务卡](../../../docs/agent-interop-tasks.md) · [导入草稿](../../../docs/agent-interop-waves.json)。Claude 保持兼容，原生 Codex 优先，随后验证 ACP 样本和同项目协作。
 - [ATELIER-89～108](http://127.0.0.1:8091/atelier/browse/ATELIER-88/)（PR #290～#294、#298～#300、#302～#305、#307、#309～#312、#314～#317）已全部合入 main，Linux x64 安装件通过隔离验收（回环模型）。参见[启用步骤](../../../docs/guides/agent-interop.md)、[验收范围](../../../docs/evidence/agent-interop/acceptance/runtime.md)。
 - **ATELIER-146 / 147 / 148（PR #319、#321）已合入 main**：自动发现本机 Codex / Copilot / OpenCode ACP / Pi RPC 引擎、Codex 原生登录/选路/斜杠命令与原生技能目录，锁定 SQLite `v41`（`0041-local-engines.sql`）。
+- **ATELIER-156 / 157 Slice 1 已合入 main**：Codex 三档原生权限（只读 / 自动 / 完全访问）、原生 Shell 与沙箱审批、动态模型与推理强度实时切换（下一次提交生效，保留运行与排队权限快照；沿用 SQLite `v42`）。参见[权限与回退策略](../../../docs/decisions/2027-01-01-codex-native-policy.md)。
 
 ## 已合入主线 · 多会话工作台与超大会话性能（ATELIER-76～83、129、131～143）
 

@@ -1,8 +1,9 @@
 /**
  * @file 通过 Codex 原生技能目录投影可用技能并解析会话命令。
- * @implementation 保持插件关闭，仅向当前进程注册启用插件的技能根。只接受列表里的路径，协作模式沿用原生指令。
- * @updated 2027-01-01T16:29:00+08:00
+ * @implementation 保持插件关闭，仅向当前进程注册启用插件的技能根。只接受列表里的路径，协作模式沿用原生指令。协作模式同步当前显式推理强度。
+ * @updated 2027-01-01T19:35:00+08:00
  */
+import type { CodexEffort } from '#shared/sessions/interop/codex.js';
 import { realpath, readdir } from 'node:fs/promises';
 import { join, isAbsolute } from 'node:path';
 import { z } from 'zod';
@@ -133,6 +134,7 @@ export async function commandInput(
   cwd: string,
   source: Source,
   input: Extract<Input, { type: 'start' }>,
+  effort?: CodexEffort,
 ) {
   const mode = /^\s*\/(plan|default)(?:\s+|$)/u.exec(input.text);
   const text = mode ? input.text.slice(mode[0].length) : input.text;
@@ -151,7 +153,7 @@ export async function commandInput(
     ...(mode && {
       collaborationMode: {
         mode: mode[1],
-        settings: { model: input.model, developer_instructions: null },
+        settings: { model: input.model, developer_instructions: null, reasoning_effort: effort },
       },
     }),
   };

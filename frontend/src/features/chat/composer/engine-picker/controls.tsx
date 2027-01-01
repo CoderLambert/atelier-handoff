@@ -1,7 +1,7 @@
 /**
  * @file 呈现引擎模型、工作台权限与工具范围。
- * @implementation 区分纯文字引擎与可用工具的引擎，复用选择控件，只提供运行时报告的模型和当前档位允许的工具。
- * @updated 2027-01-01T16:17:00+08:00
+ * @implementation 区分 Codex 原生权限、传统只读沙箱与纯文字引擎，按协商结果展示工具。
+ * @updated 2027-01-01T19:34:49+08:00
  */
 import { useId } from 'react';
 import { useUiTranslation } from '@/i18n';
@@ -62,7 +62,9 @@ export function EngineTools({ entry, mode }: { entry: InteropEngine; mode: 'read
     return <FieldDescription>{t('textOnly')}</FieldDescription>;
   return (
     <div className="flex flex-col gap-2">
-      <FieldDescription>{t('policy')}</FieldDescription>
+      <FieldDescription>
+        {t(entry.nativePolicy === 'codex' ? 'codexTools' : 'policy')}
+      </FieldDescription>
       {entry.pluginReads === true && <FieldDescription>{t('plugins')}</FieldDescription>}
       {tools.length ? (
         <details>

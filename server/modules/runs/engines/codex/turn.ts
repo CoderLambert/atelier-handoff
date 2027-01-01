@@ -1,7 +1,7 @@
 /**
  * @file 管理 Codex 当前轮次的事件顺序、交互与取消回执。
- * @implementation 按线程和原生轮次筛选通知，关联受控 MCP 项目，溢出、断线与终态撤销本轮授权。
- * @updated 2027-01-01T16:47:00+08:00
+ * @implementation 按线程和原生轮次筛选通知，关联受控 MCP 项目，溢出、断线与终态撤销本轮授权。向路由传递已核对的原生审批类型。
+ * @updated 2027-01-01T19:35:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -259,7 +259,7 @@ export function createTurn(
     interrupt,
     events,
     reply: approvals.reply,
-    approvedRequest: approvals.approvedRequest,
+    approvalKind: approvals.approvalKind,
     disconnect(reason: string) {
       emit({ type: 'finished', status: 'interrupted', reason });
     },

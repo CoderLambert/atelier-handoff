@@ -1,7 +1,7 @@
 /**
  * @file 为单个 Atelier 会话和代次打开原生 Codex 线程。
- * @implementation 在握手和配置核验后注入单轮受控服务。按线程恢复历史并以原生字段发送技能与协作模式，等 turn/start 确认目标后再投递先到的通知。
- * @updated 2027-01-01T16:29:00+08:00
+ * @implementation 在握手和配置核验后注入单轮受控服务。按线程恢复历史并以原生字段发送技能与协作模式，等 turn/start 确认目标后再投递先到的通知。按轮校验原生线程权限和模型强度。
+ * @updated 2027-01-01T20:10:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -12,6 +12,7 @@ import {
 import { startCodexTransport, type CodexMessage } from '#server/infra/agent/codex/transport.js';
 import { handshake, inspectProfile } from './profile.js';
 import { rejectRequest } from './approvals.js';
+import { policy } from './policy.js';
 import { history } from './history.js';
 import { commandInput } from './skills.js';
 import { createTurn } from './turn.js';
@@ -33,8 +34,14 @@ async function initialize(
 ) {
   const { cwd, binding } = options;
   await handshake(transport, true);
-  if (host && !(await inspectProfile(transport, cwd, options.personal)).includes(host.model))
-    throw new Error('model_unavailable');
+  if (host) {
+    const models = await inspectProfile(transport, cwd, options.personal);
+    const model = models.find((item) => item.model === host.model);
+    if (!model) throw new Error('model_unavailable');
+    if (options.codexEffort && !model.efforts.includes(options.codexEffort))
+      throw new Error('codex_effort_unavailable');
+  }
+  const selected = policy(options.codexAccess);
   const mcp = host ? startup.shape.mcp.unwrap().parse(await host.connect(transport)) : options.mcp;
   const threadId = binding.nativeSessionId;
   if (threadId) {
@@ -52,9 +59,7 @@ async function initialize(
     {
       ...(threadId ? { threadId, excludeTurns: true } : {}),
       cwd,
-      approvalPolicy: 'on-request',
-      approvalsReviewer: 'user',
-      sandbox: 'read-only',
+      ...selected.params,
       // Session-local configuration only. CLI settings are never written to disk by Atelier.
       ...(mcp
         ? {
@@ -70,7 +75,11 @@ async function initialize(
       cwd: z.string(),
       approvalPolicy: z.unknown(),
       approvalsReviewer: z.string(),
-      sandbox: z.object({ type: z.string(), networkAccess: z.boolean().optional() }),
+      sandbox: z.object({
+        type: z.string(),
+        networkAccess: z.boolean().optional(),
+        writableRoots: z.array(z.string()).optional(),
+      }),
       turnsBackwardsCursor: cursor.optional(),
     }),
   );
@@ -80,13 +89,7 @@ async function initialize(
     (threadId && result.thread.id !== threadId)
   )
     throw new Error('thread_mismatch');
-  if (
-    result.sandbox.type !== 'readOnly' ||
-    result.sandbox.networkAccess !== false ||
-    result.approvalPolicy !== 'on-request' ||
-    result.approvalsReviewer !== 'user'
-  )
-    throw new Error('unsafe_policy');
+  selected.verify(result);
   return {
     threadId: result.thread.id,
     history: threadId ? await history(transport, threadId, result.turnsBackwardsCursor) : [],
@@ -105,6 +108,7 @@ export async function openCodexSession(options: CodexOptions) {
   const transport = startCodexTransport({
     ...config,
     controlled: Boolean(options.host),
+    nativeShell: config.codexAccess !== undefined,
     executable: config.executable ?? 'codex',
     signal: options.signal,
     receive(message, bytes) {
@@ -132,18 +136,26 @@ export async function openCodexSession(options: CodexOptions) {
       const input = engineInputSchema.parse(value);
       engineTurnSchema.shape.runId.parse(runId);
       if (input.type !== 'start' || opening || active) throw new Error('inactive_or_busy');
+      if (options.host && input.model !== options.host.model) throw new Error('model_unavailable');
       signal?.throwIfAborted();
       opening = true;
       const cancel = () => active?.interrupt();
       signal?.addEventListener('abort', cancel, { once: true });
       try {
-        const content = await commandInput(transport, config.cwd, { ...config, signal }, input);
+        const content = await commandInput(
+          transport,
+          config.cwd,
+          { ...config, signal },
+          input,
+          config.codexEffort,
+        );
         signal?.throwIfAborted();
         const result = await transport.request(
           'turn/start',
           {
             threadId,
             model: input.model,
+            effort: config.codexEffort,
             clientUserMessageId: input.messageId,
             ...content,
           },
@@ -185,8 +197,8 @@ export async function openCodexSession(options: CodexOptions) {
       binding: { ...binding, nativeSessionId: threadId },
       history,
       run,
-      approvedRequest: (requestId: string, itemId: string) =>
-        active?.approvedRequest(requestId, itemId) === true,
+      approvalKind: (requestId: string, itemId: string, summary: string) =>
+        active?.approvalKind(requestId, itemId, summary),
       async steer(input: Input) {
         if (!active) throw new Error('inactive_turn');
         await active.steer(input);

@@ -1,7 +1,7 @@
 /**
  * @file 选择跨引擎目标并展示委派状态与回信。
- * @implementation 当前用户向本会话主智能体发送普通审批模式消息，独立查询、取消已授权的委派。
- * @updated 2027-01-01T09:44:43+08:00
+ * @implementation 保留来源会话明确选择的 Codex 权限与强度，审批、委派与取消仍走独立请求。
+ * @updated 2027-01-01T19:34:49+08:00
  */
 import { useId, useState } from 'react';
 import type { Draft } from '@shared/types';
@@ -47,7 +47,10 @@ export function Collaboration({ projectId, sessionId, engine, draft, busy }: Sou
     data?.targets.filter((item) => item.engine === peer && item.sessionId !== sessionId) ?? [];
   const current = targets.find((item) => item.sessionId === targetId);
   const approved =
-    draft.mode === 'edit' && !draft.approvalMode && draft.executionPreference !== 'native-v1';
+    draft.mode === 'edit' &&
+    !draft.approvalMode &&
+    draft.executionPreference !== 'native-v1' &&
+    (engine !== 'codex' || draft.codexAccess === 'auto' || draft.codexAccess === 'full-access');
   const blocked =
     !current ||
     current.busy ||
@@ -71,6 +74,9 @@ export function Collaboration({ projectId, sessionId, engine, draft, busy }: Sou
         body: {
           text: t('instructions', { payload }),
           model: draft.model,
+          ...(engine === 'codex'
+            ? { codexAccess: draft.codexAccess, codexEffort: draft.codexEffort }
+            : {}),
           mode: 'edit',
           executionPreference: 'project-v1',
           attachmentIds: [],
@@ -171,7 +177,15 @@ export function Collaboration({ projectId, sessionId, engine, draft, busy }: Sou
             />
             <FieldDescription>{t('reviewTask')}</FieldDescription>
             {busy || !approved ? (
-              <FieldDescription>{t(busy ? 'waiting' : 'approvalRequired')}</FieldDescription>
+              <FieldDescription>
+                {t(
+                  busy
+                    ? 'waiting'
+                    : engine === 'codex'
+                      ? 'codexApprovalRequired'
+                      : 'approvalRequired',
+                )}
+              </FieldDescription>
             ) : null}
           </Field>
           {send.isError && <FieldError>{t('sendError')}</FieldError>}

@@ -1,8 +1,9 @@
 /**
  * @file 解析会话创建和草稿更新请求。
  * @implementation 分别校验创建时的会话记忆停用与已有会话草稿的本轮选择，限制草稿编号和智能体组合。
- * @updated 2027-01-01T01:02:30+08:00
+ * @updated 2027-01-01T19:34:27+08:00
  */
+import { codexPreferencesSchema } from '#shared/sessions/interop/codex.js';
 import { z } from 'zod';
 import { composerTextLimit, messageQuotesSchema } from '#shared/sessions/message-quotes.js';
 import { composerReferencesSchema } from '#shared/sessions/composer-references.js';
@@ -19,6 +20,7 @@ const draftSchema = z
     composerReferences: composerReferencesSchema.optional(),
     mode: z.enum(['readonly', 'edit']),
     model: gatewayModelId.optional(),
+    ...codexPreferencesSchema.shape,
     effort: z.enum(reasoningEfforts).optional(),
     approvalMode: approvalModeSchema.optional(),
     executionPreference: executorSchema.optional(),

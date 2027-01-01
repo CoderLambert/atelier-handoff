@@ -1,8 +1,9 @@
 /**
  * @file 接收消息并创建会话运行。
  * @implementation 按绑定选择原生引擎或 Claude 路由，事务内复核诊断目标、权限与执行槽，委派独立认领且不覆盖草稿或转入普通队列。
- * @updated 2027-01-01T03:19:00+08:00
+ * @updated 2027-01-01T19:34:27+08:00
  */
+import { codexPreferencesSchema } from '#shared/sessions/interop/codex.js';
 import { randomUUID } from 'node:crypto';
 import {
   isWorkspaceFreeScope,
@@ -296,7 +297,10 @@ export function createRunStarter({
     const resolvedRoute = external
       ? undefined
       : resolveRunModelRoute({ gateway, defaults, model, effort });
-    const selectedConfig = resolvedRoute?.config ?? externalConfig(defaults, model);
+    const selectedConfig = resolvedRoute?.config ?? {
+      ...externalConfig(defaults, model),
+      ...codexPreferencesSchema.parse(request),
+    };
     const usingMagpie = resolvedRoute?.target.providerKind === 'magpie';
     const side =
       sideChat &&

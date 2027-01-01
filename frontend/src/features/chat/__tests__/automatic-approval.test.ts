@@ -1,7 +1,7 @@
 /**
  * @file 验证会话自动审批模式与任务发送行为。
- * @implementation 使用存储和发送替身检查直接运行或入队后的模式、Skill 与单次费用处理，以及串行保存、迟到编辑保护和会话隔离；浏览器菜单用例已迁移至 browser/automatic-approval.browser.test.ts。
- * @updated 2026-12-30T23:59:00+08:00
+ * @implementation 核对 Codex 队列、旧设置防提权。使用存储和发送替身检查直接运行或入队后的模式、Skill 与单次费用处理，以及串行保存、迟到编辑保护和会话隔离；浏览器菜单用例已迁移至 browser/automatic-approval.browser.test.ts。
+ * @updated 2027-01-01T19:37:40+08:00
  */
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
@@ -496,4 +496,45 @@ test('permission detail parser retains automatic decision provenance and accepts
     permissionSchema.parse({ ...record, decisionSource: 'automatic' }).decisionSource,
     'automatic',
   );
+});
+
+test('Codex queue requests retain confirmed preferences and never upgrade legacy edit mode', async (t) => {
+  memoryStorage(t);
+  const id = 'codex-next-submission';
+  const initial: Draft = { ...emptyDraft('edit'), text: 'legacy', model: 'codex-local' };
+  const requests: SessionMessageBody[] = [];
+  const send = async ({ body }: { body: SessionMessageBody }) => {
+    requests.push(body);
+    return { queuedMessage: { id: 'q', text: body.text, createdAt: 'now', error: null } };
+  };
+  const submit = () =>
+    submitDraft(id, initial, send, false, undefined, false, undefined, undefined, false, true);
+  try {
+    await submit();
+    assert.equal(requests[0]?.mode, 'readonly');
+    assert.equal(requests[0]?.codexAccess, 'read-only');
+    assert.equal(readDraft(id).codexAccess, 'read-only');
+    updateDraft(id, {
+      ...initial,
+      codexAccess: 'full-access',
+      codexEffort: 'xhigh',
+      executionPreference: 'native-v1',
+      approvalMode: 'automatic',
+      text: 'confirmed',
+    });
+    await submit();
+    assert.equal(requests[1]?.mode, 'edit');
+    assert.equal(requests[1]?.codexAccess, 'full-access');
+    assert.equal(requests[1]?.codexEffort, 'xhigh');
+    assert.equal(requests[1]?.executionPreference, 'project-v1');
+    assert.equal(requests[1]?.approvalMode, undefined);
+    assert.equal(readDraft(id).codexEffort, 'xhigh');
+    assert.equal(readDraft(id).codexAccess, 'full-access');
+    updateDraft(id, { ...initial, mode: 'readonly', codexAccess: 'read-only', text: 'lowered' });
+    await submit();
+    assert.equal(requests[2]?.codexAccess, 'read-only');
+    assert.equal(requests[1]?.codexAccess, 'full-access');
+  } finally {
+    await deleteDraft(id, async () => {});
+  }
 });

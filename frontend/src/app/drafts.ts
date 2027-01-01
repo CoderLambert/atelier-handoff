@@ -1,8 +1,9 @@
 /**
  * @file 管理会话草稿、运行偏好与消息提交。
- * @implementation 提交引用和文件选区共用会话 revision 协调草稿副本。自动记忆停用参与提交幂等判断，回执后消费单轮选择。
- * @updated 2027-01-01T01:15:00+08:00
+ * @implementation 将 Codex 权限与推理强度纳入草稿修订、幂等请求和回执。原生配置不混入通用审批模式。
+ * @updated 2027-01-01T19:34:49+08:00
  */
+import { codexPreferencesSchema } from '@shared/sessions/interop/codex';
 import {
   composerTextLimit,
   formatMessageText,
@@ -165,7 +166,14 @@ function localDraft(id: string): Partial<Draft> {
   }
 }
 function persistedDraft(draft: Draft): Draft {
+  const preferences = codexPreferencesSchema.safeParse(draft);
   return {
+    ...(preferences.success && preferences.data.codexAccess
+      ? { codexAccess: preferences.data.codexAccess }
+      : {}),
+    ...(preferences.success && preferences.data.codexEffort
+      ? { codexEffort: preferences.data.codexEffort }
+      : {}),
     text: draft.text,
     ...(draft.memoryPause === 'turn' || draft.memoryPause === 'session'
       ? { memoryPause: draft.memoryPause }
@@ -204,6 +212,8 @@ export function readDraft(id: string, server?: Draft): Draft {
           executionPreference: local.executionPreference,
           model: local.model,
           effort: local.effort,
+          codexAccess: local.codexAccess,
+          codexEffort: local.codexEffort,
           advisorId: local.advisorId,
           messageQuotes: local.messageQuotes,
           composerReferences: local.composerReferences,
@@ -267,6 +277,8 @@ export function syncServerDraftControls(id: string, server: Draft, baseRevision?
     ...current,
     model: server.model,
     effort: server.effort,
+    codexAccess: server.codexAccess,
+    codexEffort: server.codexEffort,
     mode: server.mode,
     executionPreference: server.executionPreference,
     approvalMode: server.approvalMode,
@@ -274,6 +286,8 @@ export function syncServerDraftControls(id: string, server: Draft, baseRevision?
   if (
     current.model === next.model &&
     current.effort === next.effort &&
+    current.codexAccess === next.codexAccess &&
+    current.codexEffort === next.codexEffort &&
     current.mode === next.mode &&
     current.executionPreference === next.executionPreference &&
     current.approvalMode === next.approvalMode
@@ -365,10 +379,29 @@ export async function submitDraft(
   sideChatMode?: import('@shared/sessions/side-chat').SideChatMode,
   plan?: { expectedVersion: string | null; planning: boolean },
   workspaceFree = false,
+  codex = false,
 ) {
   if (store.getState().workspace.submitting[id]) return;
   const save = lane(id);
-  const draft = readDraft(id, server);
+  const currentDraft = readDraft(id, server);
+  const draft: Draft = codex
+    ? {
+        ...currentDraft,
+        codexAccess:
+          readonlyProfile || currentDraft.mode !== 'edit'
+            ? 'read-only'
+            : (currentDraft.codexAccess ?? 'read-only'),
+        mode:
+          !readonlyProfile &&
+          currentDraft.mode === 'edit' &&
+          (currentDraft.codexAccess === 'auto' || currentDraft.codexAccess === 'full-access')
+            ? 'edit'
+            : 'readonly',
+        executionPreference: 'project-v1',
+        approvalMode: undefined,
+        effort: undefined,
+      }
+    : currentDraft;
   flushLocalDraft(id, save);
   const searchChargeLimit = store.getState().workspace.searchChargeLimits[id];
   const approvalMode =
@@ -458,6 +491,8 @@ export async function submitDraft(
         executionPreference,
         model: draft.model,
         effort: draft.effort,
+        codexAccess: payload.codexAccess,
+        codexEffort: payload.codexEffort,
         ...(draft.advisorId ? { advisorId: draft.advisorId } : {}),
         extensionSelections:
           sideChatMode === 'discussion'

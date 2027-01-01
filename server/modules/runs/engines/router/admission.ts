@@ -1,7 +1,7 @@
 /**
  * @file 约束受控外部会话提交前的执行范围与模型选择。
  * @implementation 在绑定原生线程前校验只读引擎文本和范围，不继承 Claude 提示、自动加载扩展、凭据或网关路由，排队时保留配置和范围指纹。
- * @updated 2027-01-01T16:36:00+08:00
+ * @updated 2027-01-01T19:34:27+08:00
  */
 import { acceptsText } from './text-policy.js';
 import { runScopeKey, type RunScope } from '#shared/run/scope.js';
@@ -20,6 +20,17 @@ export function prepareEngineScope(
 ) {
   const { session, request, runScope, executor, retryOf } = options;
   const binding = repo.binding(session.id);
+  if (request.codexAccess || request.codexEffort) {
+    if (
+      binding?.engine !== 'codex' ||
+      request.approvalMode ||
+      request.permissionTier ||
+      request.effort ||
+      (request.codexAccess &&
+        request.mode !== (request.codexAccess === 'read-only' ? 'readonly' : 'edit'))
+    )
+      unsupported();
+  }
   if (!binding || binding.engine === 'claude')
     return { ...prepareRunScope(options), external: false };
   return {

@@ -1,7 +1,7 @@
 /**
  * @file 校验引擎和当前会话的归属与可提交性。
- * @implementation 只接受运行时返回的明确目标和模型，按引擎和执行档位收窄插话与工具能力。
- * @updated 2027-01-01T16:17:00+08:00
+ * @implementation 按引擎和执行档位校验模型、Codex 强度、权限和工具，旧编辑档不升级原生权限。
+ * @updated 2027-01-01T19:34:49+08:00
  */
 import type { InteropEngine, InteropTarget } from '#shared/sessions/interop/http.js';
 import type { Draft } from '#shared/sessions/types.js';
@@ -33,7 +33,20 @@ export function externalDraftAllowed(entry: InteropEngine | undefined, draft: Dr
   return Boolean(
     entry?.available &&
     entry.engine !== 'claude' &&
-    entry.nativePolicy === 'read_only' &&
+    (entry.nativePolicy === 'read_only' ||
+      (entry.engine === 'codex' && entry.nativePolicy === 'codex')) &&
+    (!draft.codexAccess ||
+      (entry.engine === 'codex' &&
+        entry.nativePolicy === 'codex' &&
+        (draft.codexAccess === 'read-only') === (draft.mode === 'readonly'))) &&
+    (!draft.codexEffort ||
+      (entry.engine === 'codex' &&
+        entry.codexModels?.some(
+          (item) =>
+            item.model === draft.model &&
+            draft.codexEffort &&
+            item.efforts.includes(draft.codexEffort),
+        ))) &&
     draft.model &&
     entry.models.includes(draft.model) &&
     (draft.mode === 'readonly'
