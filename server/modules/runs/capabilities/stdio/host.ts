@@ -1,13 +1,15 @@
 /**
  * @file 为外部引擎创建单轮工作台工具宿主。
- * @implementation 固定目录及内置来源，复核实时范围、终端开关和工作树，保留同一终端观察记录及独立宿主审批。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 按来源复核内置与插件只读授权、协作身份、工作树和终端开关，调用只核销主线程事件。
+ * @updated 2027-01-01T03:19:21+08:00
  */
+import { collaborationAction } from '#server/modules/runs/mcp-tools/collaboration/policy.js';
 import { runScopeKey } from '#shared/run/scope.js';
 import type { ToolDescriptor } from '#shared/tools/interop/types.js';
 import type { EngineContext } from '#server/modules/runs/engines/router/types.js';
 import { terminalTargetBaseline } from '#server/modules/runs/mcp-tools/terminal-tools.js';
 import type { RunMcpToolHost } from '#server/modules/runs/mcp-tools/types.js';
+import { authorizedPluginRead, isPluginRead } from './plugins.js';
 import { denied } from '../authorization/check.js';
 import { buildRunToolCatalog } from '../catalog/index.js';
 import type { DispatchHost } from '../dispatch/types.js';
@@ -34,6 +36,7 @@ export function isApprovedBuiltin(tool: ToolDescriptor) {
     tool.scope !== 'workspace'
   )
     return false;
+  if (collaborationAction(tool)) return true;
   if (source.ownerId === 'atelier.lsp') return lspTools.includes(publicName) && access === 'read';
   return (
     source.ownerId === 'atelier.terminal' &&
@@ -42,7 +45,7 @@ export function isApprovedBuiltin(tool: ToolDescriptor) {
   );
 }
 
-export function createDispatchHost(context: EngineContext): DispatchHost {
+export function createDispatchHost(context: EngineContext, pluginReads = false): DispatchHost {
   const { binding, run, host } = context;
   const { sessionId, scope, generation, engine } = binding;
   let instance: RunMcpToolHost | undefined;
@@ -59,12 +62,14 @@ export function createDispatchHost(context: EngineContext): DispatchHost {
       );
       return buildRunToolCatalog(instance).tools;
     },
+    hasReplyGrant() {
+      return instance?.collaboration?.can('send') === true;
+    },
     authorize(tool, execution) {
       const current = host.getCurrentRun();
       if (
         !instance ||
         execution.actor.kind !== 'main' ||
-        !isApprovedBuiltin(tool) ||
         !instance.allowed('read') ||
         current.approvalMode ||
         current.executor === 'native-v1' ||
@@ -73,7 +78,21 @@ export function createDispatchHost(context: EngineContext): DispatchHost {
         scope.projectId !== current.projectId
       )
         return;
-      if (tool.source.ownerId === 'atelier.lsp') {
+      if (!isApprovedBuiltin(tool)) {
+        if (
+          pluginReads &&
+          engine === 'codex' &&
+          !scope.worktreeId &&
+          isPluginRead(tool) &&
+          authorizedPluginRead(instance, tool)
+        )
+          return tool;
+        return;
+      }
+      const action = collaborationAction(tool);
+      if (action) {
+        if (engine !== 'codex' || !instance.collaboration?.can(action)) return;
+      } else if (tool.source.ownerId === 'atelier.lsp') {
         if (!instance.lsp?.verifyWorktree || scope.worktreeId) return;
         instance.lsp.verifyWorktree(scope.projectId, context.workingDirectory);
       } else {
@@ -97,7 +116,11 @@ export function createDispatchHost(context: EngineContext): DispatchHost {
       return runScopeKey(scope);
     },
     prepareApproval(tool) {
-      if (isApprovedBuiltin(tool) && tool.publicName === 'terminal_input') return 'handler';
+      if (
+        isApprovedBuiltin(tool) &&
+        (tool.publicName === 'terminal_input' || collaborationAction(tool))
+      )
+        return 'handler';
       return;
     },
   };

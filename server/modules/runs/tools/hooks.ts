@@ -1,8 +1,9 @@
 /**
  * @file 构造 Claude SDK 工具调用和回执钩子。
- * @implementation 校验工具权限，签发关联 SDK 提示的工具票据，并处理计划写入和工具结果。
- * @updated 2026-12-30T21:44:00-08:00
+ * @implementation 核对协作主会话及原生子代理身份后才签发受控工具票据，保留既有执行前后钩子。
+ * @updated 2027-01-01T03:22:44+08:00
  */
+import { collaborationNames } from '../mcp-tools/collaboration/policy.js';
 import { taskPlanSteps } from '../plan/guidance.js';
 import { isSdkTaskGraphTool, type RunTaskGraph } from '../plan/task-graph.js';
 import { lstat } from 'node:fs/promises';
@@ -192,6 +193,11 @@ export function createRunToolHooks(deps: RunToolHooksDeps) {
       )
         return {};
       const id = appToolId(event.tool_use_id, event.agent_id);
+      if (
+        collaborationNames.some((name) => event.tool_name === 'mcp__atelier__' + name) &&
+        (event.agent_id !== undefined || event.session_id !== sdkSessionId)
+      )
+        throw new AppError('COLLABORATION_DENIED', '协作工具仅允许当前主会话使用。', 403);
       const actor = event.agent_id ? subagents.actor(event.agent_id) : undefined;
       if (actor) subagents.ensureBranchSignal(actor.id).throwIfAborted();
       if (

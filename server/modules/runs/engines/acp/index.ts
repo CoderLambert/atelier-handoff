@@ -1,7 +1,7 @@
 /**
  * @file 为受控的 Copilot CLI 提供引擎探测和单轮会话工厂。
- * @implementation 握手后才传入当次 MCP，等待工具列举再交给路由。加载回放不进入新轮，失败、中止与退出统一清理。
- * @updated 2027-01-01T03:05:05+08:00
+ * @implementation 握手后才传入单轮 MCP，按配置绑定恢复，回放不进入新轮，失败、中止与退出统一清理。
+ * @updated 2027-01-01T03:19:21+08:00
  */
 import { z } from 'zod';
 import { client, RequestError } from '@agentclientprotocol/sdk';
@@ -169,14 +169,17 @@ export async function inspectAcp(options: AcpOptions, signal = new AbortControll
 }
 
 export function createAcpFactory(
-  options: AcpOptions & { createDispatchHost: (context: EngineContext) => DispatchHost },
+  options: AcpOptions & {
+    profileId?: string;
+    createDispatchHost: (context: EngineContext) => DispatchHost;
+  },
 ): EngineFactory {
   return async (context) => {
     const binding = engineBindingSchema.parse(context.binding);
     const { run, signal } = context;
     if (
       binding.engine !== 'acp' ||
-      binding.profileId !== acpProfileId ||
+      binding.profileId !== (options.profileId ?? acpProfileId) ||
       binding.sessionId !== run.sessionId ||
       binding.scope.kind !== 'workspace' ||
       binding.scope.projectId !== run.projectId ||

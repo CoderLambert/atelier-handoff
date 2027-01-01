@@ -1,7 +1,7 @@
 /**
  * @file 编排智能体运行生命周期、实时输入插入与取消控制。
- * @implementation 按运行隔离取消与交互句柄，只向单轮执行入口传递受控引擎工厂。
- * @updated 2027-01-01T02:45:00+08:00
+ * @implementation 每轮独立传入会话工厂与协作绑定端口，沿用既有取消和审批生命周期。
+ * @updated 2027-01-01T03:22:44+08:00
  */
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '#shared/run/bash-execution.js';
@@ -28,6 +28,7 @@ export type { AttachmentImages, LiveInput, Runner } from './types.js';
 export class AgentRunner implements Runner {
   experience?: Runner['experience'];
   learning?: Runner['learning'];
+  collaboration?: Runner['collaboration'];
   tickets?: RunMcpToolHost['tickets'];
   branchOrchestration?: RunMcpToolHost['branchOrchestration'];
   pluginLifecycle?: RunMcpToolHost['pluginLifecycle'];
@@ -81,6 +82,7 @@ export class AgentRunner implements Runner {
         onInputCheckpoint: this.onInputCheckpoint,
         schedules: this.schedules,
         forkTranscript: this.forkTranscript,
+        collaboration: this.collaboration,
         tickets: this.tickets,
         branchOrchestration: this.branchOrchestration,
         pluginLifecycle: this.pluginLifecycle,

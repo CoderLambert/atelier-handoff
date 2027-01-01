@@ -1,8 +1,9 @@
 /**
  * @file 为受控运行组装 Codex、进程监督及单次 MCP 连接。
- * @implementation 每轮绑定显式配置，建连期间取消即回收进程，运行中先撤销工具并等待原生 interrupt 回执。
- * @updated 2027-01-01T03:11:44+08:00
+ * @implementation 按启动配置投影内置与插件工具，每次调用核销主线程审批，建连取消和运行中止均先回收代理。
+ * @updated 2027-01-01T03:19:21+08:00
  */
+import { isPluginRead } from '#server/modules/runs/capabilities/stdio/plugins.js';
 import { openStdioBridge } from '#server/modules/runs/capabilities/stdio/index.js';
 import {
   createDispatchHost,
@@ -18,6 +19,7 @@ export interface CodexProfile {
   executable: string;
   env: CodexOptions['env'];
   proxyEntry?: string;
+  pluginReads?: boolean;
 }
 
 export function createCodexFactory(profile: CodexProfile): EngineFactory {
@@ -53,9 +55,10 @@ export function createCodexFactory(profile: CodexProfile): EngineFactory {
             bridge = await openStdioBridge({
               engine: transport.child,
               proxyEntry: profile.proxyEntry,
-              host: createDispatchHost(context),
+              host: createDispatchHost(context, profile.pluginReads),
               ttlMs: 3600000,
-              allow: isApprovedBuiltin,
+              allow: (tool) =>
+                isApprovedBuiltin(tool) || (profile.pluginReads === true && isPluginRead(tool)),
               claim: authority.claim,
             });
             void bridge.closed.then(() => {

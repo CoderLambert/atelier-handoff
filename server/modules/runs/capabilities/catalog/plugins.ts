@@ -1,7 +1,7 @@
 /**
  * @file 为本次运行解析插件工具来源与冲突。
- * @implementation 按同一安装快照收集已授权声明，保留只读内置名称（含未启用的 LSP 工具），隔离存量重复并复检跨包限定名。
- * @updated 2027-01-01T02:40:18+08:00
+ * @implementation 保留内置名称及未启用的协作工具，防止插件在授权收窄时冒用原始公开名。
+ * @updated 2027-01-01T03:22:44+08:00
  */
 import {
   analyzePluginToolConflicts,
@@ -9,6 +9,7 @@ import {
   registerExternalPluginStorageTools,
   registerExternalPluginWorkerTools,
 } from '#server/modules/plugins/index.js';
+import { collaborationNames } from '#server/modules/runs/mcp-tools/collaboration/policy.js';
 import { desktopBrowserArgs } from '#shared/desktop/browser.js';
 import { toolIdentity } from '#shared/tools/interop/types.js';
 import { ALWAYS_LOAD_MCP_TOOLS } from '#server/modules/runs/mcp-tools/disclosure-policy.js';
@@ -22,6 +23,7 @@ import type { CatalogDiagnostic, Declaration } from './types.js';
 const hostNames = new Set([
   ...ALWAYS_LOAD_MCP_TOOLS,
   ...readOnlyBuiltins,
+  ...collaborationNames,
   ...Object.keys(desktopBrowserArgs),
   'weather_lookup',
   'skill_search',

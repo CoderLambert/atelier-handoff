@@ -1,8 +1,9 @@
 /**
  * @file 在派发、审批和读取回执时核验连接身份及当前工具授权。
- * @implementation 对照建连快照、实时运行和已授权的工具描述，禁止工作树、执行者、代次或插件版本漂移。
- * @updated 2027-01-01T02:24:43+08:00
+ * @implementation 核对连接、运行与实时授权，仅允许已认领的只读主线程申请内置回信审批。
+ * @updated 2027-01-01T03:22:44+08:00
  */
+import { collaborationAction } from '#server/modules/runs/mcp-tools/collaboration/policy.js';
 import { isDeepStrictEqual } from 'node:util';
 import { AppError } from '#shared/errors.js';
 import { resolveRunScope } from '#shared/run/scope.js';
@@ -38,7 +39,16 @@ export function checkGrant(
       (scope.projectId !== bound.scope.projectId ||
         (scope.worktreeId ?? null) !== (bound.scope.worktreeId ?? null))) ||
     (scope.kind === 'workspace' ? run.projectId !== scope.projectId : run.projectId !== null) ||
-    (tool.access === 'approval' && (run.mode !== 'edit' || scope.kind === 'workspace_free')) ||
+    (tool.access === 'approval' &&
+      (scope.kind === 'workspace_free' ||
+        (run.mode !== 'edit' &&
+          !(
+            run.mode === 'readonly' &&
+            bound.engine === 'codex' &&
+            bound.actor.kind === 'main' &&
+            collaborationAction(tool) === 'send' &&
+            host.hasReplyGrant?.() === true
+          )))) ||
     (tool.source.localName === 'terminal_input' && bound.actor.kind !== 'main')
   )
     denied();
