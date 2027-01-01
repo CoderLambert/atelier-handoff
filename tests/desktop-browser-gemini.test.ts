@@ -1,7 +1,7 @@
 /**
  * @file 验证桌面 Gemini 固定字段观察和临时控件引用。
- * @implementation 验证原生控件引用、草稿选择、模式、段落换行和后台恢复。
- * @updated 2027-01-02T02:45:04+08:00
+ * @implementation 验证原生控件引用、草稿选择、模式、段落换行和后台恢复，覆盖 Neon 模型选择。
+ * @updated 2027-01-02T03:03:54+08:00
  */
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -963,4 +963,32 @@ test('Gemini prefill never selects rich drafts with the same visible text', asyn
     t.after(() => page.win.close());
     assert.equal((await page.observe()).inputRef, undefined);
   }
+});
+
+test('Gemini task model menu offers only an enabled Neon option and confirms the selection', async (t) => {
+  const page = fixture(home, toggle(true) + editor('T01'));
+  t.after(() => page.win.close());
+  const container = page.win.document.querySelector('input-container');
+  assert.ok(container);
+  container.insertAdjacentHTML(
+    'beforeend',
+    '<button data-test-id="bard-mode-menu-button">Helium</button>',
+  );
+  assert.ok((await page.observe()).modelRef);
+  container.insertAdjacentHTML(
+    'beforeend',
+    '<gem-menu><gem-menu-item role="menuitemradio" data-test-id="bard-mode-option-upsell_TEST" aria-disabled="false">Neon</gem-menu-item></gem-menu>',
+  );
+  const item = container.querySelector('gem-menu-item');
+  assert.ok(item);
+  assert.equal((await page.observe()).neonRef, undefined);
+  item.setAttribute('data-test-id', 'bard-mode-option-real');
+  item.setAttribute('aria-disabled', 'true');
+  assert.equal((await page.observe()).neonRef, undefined);
+  item.setAttribute('aria-disabled', 'false');
+  assert.ok((await page.observe()).neonRef);
+  const trigger = container.querySelector('[data-test-id]');
+  assert.ok(trigger);
+  trigger.textContent = 'Neon';
+  assert.equal((await page.observe()).neonSelected, true);
 });

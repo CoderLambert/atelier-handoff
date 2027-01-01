@@ -1,7 +1,7 @@
 /**
  * @file 按已确认的模式和线程提交 Gemini 提示词，并提供只读提交核对。
- * @implementation 在模式、历史和来源校验下识别同波次草稿，预填后回读，发送仍要求空草稿。
- * @updated 2027-01-02T02:45:04+08:00
+ * @implementation 在模式、历史和来源校验下识别同波次草稿，预填后回读，发送仍要求空草稿，覆盖 Neon 模型选择。
+ * @updated 2027-01-02T03:03:54+08:00
  */
 import { z } from 'zod';
 import {
@@ -302,13 +302,25 @@ export async function submitGeminiPrompt(
     );
 
   if (options.prefillOnly) {
-    for (let attempt = 0; attempt < 3; attempt++) {
+    let opened = false;
+    let selected = false;
+    for (let attempt = 0; attempt < (wave ? 8 : 3); attempt++) {
       if (attempt) await sleepAbortable(pollMs, signal);
       const current = await observeGemini(options);
       checkGeminiPage(current, expectedUrl);
       if (current.mode !== mode || current.generating || !sameHistory(initial, current))
         throw new GeminiTurnError('history_changed');
-      if (current.inputReady && current.inputText === promptText && promptText) return;
+      if (!current.inputReady || current.inputText !== promptText || !promptText) {
+        if (opened || selected) throw new GeminiTurnError('prefill_mismatch');
+        continue;
+      }
+      if (!wave || current.neonSelected) return;
+      if (selected) continue;
+      const target = current.neonRef ?? (!opened ? current.modelRef : undefined);
+      if (!target) continue;
+      if (current.neonRef) selected = true;
+      else opened = true;
+      await driver.invoke({ name: 'browser_click', tabId, args: { target } }, signal);
     }
     throw new GeminiTurnError('prefill_mismatch');
   }
