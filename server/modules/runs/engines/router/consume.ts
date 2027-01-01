@@ -1,7 +1,7 @@
 /**
  * @file 将原生事件与实时输入限定在同一会话、运行、代次和原生轮次。
  * @implementation 仅接收服务端已确认的首轮，忽略重复和错投。插话由目标轮确认，停止后只接受终态。
- * @updated 2027-01-01T20:17:00+08:00
+ * @updated 2027-01-01T20:35:00+08:00
  */
 import { AppError } from '#shared/types.js';
 import {
@@ -109,6 +109,10 @@ export async function consume(
     switch (payload.type) {
       case 'started':
         trace.event('engine.started', { ...route, engine: binding.engine });
+        if (binding.engine === 'codex' && session.stopChild) {
+          const stop = session.stopChild.bind(session);
+          live.stopSubagent = (id) => trace.children.stop(id, context, stop);
+        }
         bindSteer(live, context, session, trace, route);
         break;
       case 'approval.request':

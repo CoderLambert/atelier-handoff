@@ -1,7 +1,7 @@
 /**
  * @file 用隔离的 SQLite 数据根验证单轮引擎路由、原生权限与清理。
- * @implementation 复用 Claude 回环网关和 Codex 驱动，验证输出去重与归属、并发、恢复、审批、停止和未知存档引擎的关闭策略。
- * @updated 2027-01-01T20:17:00+08:00
+ * @implementation 复用 Claude 回环网关和 Codex 驱动，验证子任务生命周期、输出去重与归属、并发、恢复、审批、停止和未知存档引擎的关闭策略。
+ * @updated 2027-01-01T20:35:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -554,3 +554,158 @@ test('native previews remain scoped, redacted and unique through duplicate and i
     reader.close();
   }
 });
+
+test(
+  'native child controls bind a local cycle, never stop the parent, and preserve terminal history',
+  { timeout: 15000 },
+  async (t) => {
+    const { store, dir } = fixture(t);
+    const ready = latch();
+    const resume = latch();
+    const calls: string[] = [];
+    const play = playback(async function* (route) {
+      let seq = 0;
+      function frame(payload: EngineEvent['payload']) {
+        return { ...route, seq: ++seq, payload };
+      }
+      yield frame({ type: 'started' });
+      const child = {
+        type: 'subagent.state',
+        threadId: 'private-child',
+        itemId: 'a',
+        action: 'spawnAgent',
+        status: 'running',
+      } as const;
+      yield { ...frame(child), sessionId: 'other' };
+      yield frame({ ...child, status: 'pendingInit' });
+      yield frame(child);
+      yield frame(child);
+      yield frame({ ...child, itemId: 'watch', action: 'wait', message: 'progress' });
+      ready.resolve();
+      await resume.promise;
+      yield frame({ ...child, itemId: 'late', status: 'completed' });
+      yield frame({ ...child, itemId: 'new', action: 'resumeAgent' });
+      yield frame({ ...child, status: 'errored', message: 'late owner' });
+      yield frame({
+        ...child,
+        itemId: 'new',
+        action: 'resumeAgent',
+        status: 'completed',
+        message: 'final',
+      });
+      yield frame({
+        ...child,
+        itemId: 'new',
+        action: 'resumeAgent',
+        status: 'completed',
+        message: 'duplicate final',
+      });
+      yield frame({ ...child, itemId: 'orphan', threadId: 'another' });
+      yield frame({ type: 'finished', status: 'completed' });
+    });
+    const codex: EngineFactory = async (ctx) => ({
+      ...(await play(ctx)),
+      async stopChild(thread, itemId) {
+        assert.equal(itemId, 'a');
+        calls.push(thread);
+        if (calls.length === 1) throw new Error('unconfirmed');
+      },
+    });
+    const { runner } = openRunner(t, store, { codex }, new UnexpectedClaude());
+    const run = queued(store, 'codex');
+    const pending = runner.start(run, run.prompt);
+    await ready.promise;
+    try {
+      const rows = () => store.sessionSnapshots.read(run.sessionId).subagents;
+      assert.equal(rows().length, 1);
+      const first = rows()[0];
+      assert.ok(first);
+      assert.equal(first.summary, 'progress');
+      assert.equal(
+        store.runHistory(run.id).events.filter((e) => e.type === 'subagent.progress').length,
+        2,
+      );
+      await assert.rejects(runner.stopSubagent(run.id, 'private-child'));
+      await assert.rejects(runner.stopSubagent(run.id, first.id));
+      assert.equal(rows()[0]?.status, 'running');
+      await runner.stopSubagent(run.id, first.id);
+      assert.deepEqual(calls, ['private-child', 'private-child']);
+      assert.equal(rows()[0]?.status, 'stopped');
+      assert.equal(store.get('runs', run.id).status, 'running');
+    } finally {
+      resume.resolve();
+      await pending;
+    }
+    const reader = new Store(dir);
+    try {
+      const rows = reader.sessionSnapshots.read(run.sessionId).subagents;
+      assert.deepEqual(rows.map((s) => s.status).sort(), ['completed', 'interrupted', 'stopped']);
+      assert.equal(rows.find((s) => s.status === 'completed')?.summary, 'final');
+      assert.doesNotMatch(JSON.stringify(rows), /private-child/);
+      assert.equal(reader.get('runs', run.id).status, 'completed');
+    } finally {
+      reader.close();
+    }
+  },
+);
+
+function latch() {
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+test(
+  'a native child completing while stop is in flight cannot be reported as stopped',
+  { timeout: 10000 },
+  async (t) => {
+    const { store } = fixture(t);
+    const ready = latch(),
+      entered = latch(),
+      completed = latch(),
+      end = latch();
+    const play = playback(async function* (route) {
+      yield { ...route, seq: 1, payload: { type: 'started' } };
+      const child = {
+        type: 'subagent.state',
+        threadId: 'child',
+        itemId: 'start',
+        action: 'spawnAgent',
+        status: 'running',
+      } as const;
+      yield { ...route, seq: 2, payload: child };
+      ready.resolve();
+      await entered.promise;
+      yield { ...route, seq: 3, payload: { ...child, status: 'completed' } };
+      completed.resolve();
+      await end.promise;
+      yield { ...route, seq: 4, payload: { type: 'finished', status: 'completed' } };
+    });
+    const codex: EngineFactory = async (ctx) => ({
+      ...(await play(ctx)),
+      async stopChild() {
+        entered.resolve();
+        await completed.promise;
+      },
+    });
+    const { runner } = openRunner(t, store, { codex }, new UnexpectedClaude());
+    const run = queued(store, 'codex');
+    const pending = runner.start(run, run.prompt);
+    await ready.promise;
+    try {
+      const get = () => store.sessionSnapshots.read(run.sessionId).subagents[0];
+      const first = get();
+      assert.ok(first);
+      await assert.rejects(runner.stopSubagent(run.id, first.id), {
+        code: 'SUBAGENT_STOP_UNAVAILABLE',
+      });
+      assert.equal(get()?.status, 'completed');
+    } finally {
+      entered.resolve();
+      end.resolve();
+      await pending;
+    }
+  },
+);

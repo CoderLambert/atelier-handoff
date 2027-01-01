@@ -1,7 +1,7 @@
 /**
  * @file 装配工作台翻译、语言切换和错误展示。
- * @implementation 使用受控桌面接口或同源存储读取和保存界面语言，React 监听实际生效的语言。
- * @updated 2026-12-26T02:18:00-06:00
+ * @implementation 按错误码映射子任务停止与其他请求失败提示，统一装配工作台翻译、语言切换和偏好保存。
+ * @updated 2027-01-01T20:36:00+08:00
  */
 import { STORAGE_KEYS } from '@/app/storage-keys';
 import { useState } from 'react';
@@ -176,6 +176,9 @@ const errors = new Map<string, keyof typeof import('@shared/i18n/catalogs/common
   ['PATH_DENIED', 'errors.pathDenied'],
   ['SESSION_ARCHIVED', 'errors.sessionArchived'],
   ['RUN_ACTIVE', 'errors.runActive'],
+  ['SUBAGENT_STOP_UNAVAILABLE', 'errors.subagentStopUnavailable'],
+  ['SUBAGENT_NOT_ACTIVE', 'errors.subagentNotActive'],
+  ['RUN_NOT_ACTIVE', 'errors.runNotActive'],
   ['BASH_CONTROL_UNAVAILABLE', 'errors.bashControlUnavailable'],
   ['BASH_CONTROL_BUSY', 'errors.bashControlBusy'],
   ['BASH_CONTROL_UNCONFIRMED', 'errors.bashControlUnconfirmed'],

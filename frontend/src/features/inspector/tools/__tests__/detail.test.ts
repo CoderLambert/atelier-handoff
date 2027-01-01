@@ -1,7 +1,7 @@
 /**
  * @file 验证共享工具详情的参数格式化、回执摘要与静态渲染回退。
- * @implementation 使用本地 ToolCall 和 SSR 验证工具回退、Codex 识别和多文件差异。
- * @updated 2027-01-01T20:20:25+08:00
+ * @implementation 使用本地 ToolCall 和 SSR 验证工具回退、Codex 子任务活动识别和多文件差异。
+ * @updated 2027-01-01T20:36:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -457,4 +457,20 @@ test('only native file changes render a multi-file patch and malformed diffs fal
     assert.doesNotMatch(markup, /<table/);
     assert.ok(markup.includes(other.output));
   }
+});
+
+test('Codex child activity keeps its reported phase and requires the native marker', () => {
+  const child = tool({
+    name: 'subAgentActivity',
+    inputSummary: JSON.stringify({ native: 'codex', summary: 'started' }),
+    output: '',
+  });
+  const input = toolInputView(child);
+  assert.equal(input.codex, true);
+  assert.equal(input.target, 'started');
+  assert.match(input.name, /Codex/);
+  assert.equal(
+    toolInputView({ ...child, inputSummary: '{"summary":"started"}' }).name,
+    'subAgentActivity',
+  );
 });

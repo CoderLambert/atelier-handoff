@@ -1,7 +1,7 @@
 /**
  * @file 管理 Codex 当前轮次的事件顺序、交互与取消回执。
- * @implementation 按线程和原生轮次筛选通知，关联受控 MCP 项目，溢出、断线与终态撤销本轮授权。在确认归属后投影本轮原生操作、增量和结果。
- * @updated 2027-01-01T20:17:00+08:00
+ * @implementation 按线程和原生轮次筛选通知，关联受控 MCP 项目，溢出、断线与终态撤销本轮授权。在确认归属后投影本轮原生操作、增量和结果。仅转发已确认子轮的状态。
+ * @updated 2027-01-01T20:35:00+08:00
  */
 import { z } from 'zod';
 import {
@@ -14,6 +14,7 @@ import type { CodexMessage } from '#server/infra/agent/codex/transport.js';
 import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import { ResourceScope } from '#server/infra/lifecycle/resource-scope.js';
 import type { CodexTurnAuthority } from './authority.js';
+import { createChildren } from './children.js';
 import { createOperations } from './operations.js';
 import { createApprovals, rejectRequest } from './approvals.js';
 import { nativeId, turn, type Input, type Transport } from './types.js';
@@ -47,6 +48,7 @@ export function createTurn(
   threadId: string,
   route: EngineTurn,
   timeoutMs: number,
+  cwd: string,
   authority?: CodexTurnAuthority,
 ) {
   const scope = new ResourceScope();
@@ -72,6 +74,14 @@ export function createTurn(
     if (canceling) sendInterrupt();
   }
   const files = new Map<string, string>();
+  const children = createChildren(
+    transport,
+    threadId,
+    route.turnId,
+    cwd,
+    emit,
+    () => !done && !canceling,
+  );
   const operations = createOperations(emit, files);
   const approvals = createApprovals(transport, route, emit, files, authority);
   function emit(payload: EngineEvent['payload']) {
@@ -105,6 +115,14 @@ export function createTurn(
   function receive(message: CodexMessage) {
     const { method, params, id } = message;
     const owner = context.safeParse(params);
+    if (
+      !done &&
+      !canceling &&
+      id === undefined &&
+      owner.success &&
+      owner.data.threadId !== threadId
+    )
+      children.childEvent(owner.data.threadId, method, params);
     if (done || !owner.success || owner.data.threadId !== threadId)
       return rejectRequest(transport, message);
     if (id !== undefined) {
@@ -169,6 +187,8 @@ export function createTurn(
         void transport.close('invalid_frame');
         return;
       }
+      if (!canceling && (item?.type === 'subAgentActivity' || item?.type === 'collabAgentToolCall'))
+        children.parentEvent(method, nativeItem.parse(params).item);
       if (authority && !canceling && item?.type === 'mcpToolCall') {
         if (method === 'item/started') authority.started(nativeItem.parse(params).item);
         else authority.finished(item.id);
@@ -232,6 +252,7 @@ export function createTurn(
     steer,
     interrupt,
     events,
+    stopChild: children.stopChild,
     reply: approvals.reply,
     approvalKind: approvals.approvalKind,
     disconnect(reason: string) {

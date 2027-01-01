@@ -1,7 +1,7 @@
 /**
  * @file 编排受控会话的建连、恢复、取消与持久化收尾。
  * @implementation 核对一次性委派预留，普通运行比较写入代次与原生线程。停止时先撤销工具与审批，等驱动中断回执，关闭本轮连接后再发布一次终态。
- * @updated 2027-01-01T02:56:00+08:00
+ * @updated 2027-01-01T20:35:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -145,7 +145,9 @@ export async function executeExternalRun({
       cleanupUncertain,
       failure,
     });
+    live.stopSubagent = undefined;
     store.transaction(() => {
+      trace.children.close();
       if (!activeStatuses.includes(store.get('runs', id).status)) return;
       trace.flush();
       finalizeUnfinishedRunTools(store, id, {
