@@ -1,7 +1,7 @@
 /**
  * @file 验证跨引擎工具装配与用户可见的委派授权范围。
- * @implementation 核对旁问历史与原生权限队列、工具来源、配置开关、显式回信与隔离的本地引擎调用。
- * @updated 2027-01-01T20:12:00+08:00
+ * @implementation 核对扩展项目隔离、原生权限队列、工具来源、配置开关、显式回信与隔离的本地引擎调用。
+ * @updated 2027-01-01T20:57:22+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -9,7 +9,7 @@ import { collaborationViewSchema } from '#shared/sessions/interop/collaboration.
 
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile, rename } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -158,7 +158,12 @@ function script(
     replyId,
   };
 }
-async function fixture(root: string, plan: ReturnType<typeof script>, enabled: boolean) {
+async function fixture(
+  root: string,
+  plan: ReturnType<typeof script>,
+  enabled: boolean,
+  trusted = false,
+) {
   const executable = process.env.ATELIER_TEST_CODEX_BIN;
   const pairing = randomUUID();
   const model = 'fixture-session-evidence-resume';
@@ -203,6 +208,7 @@ async function fixture(root: string, plan: ReturnType<typeof script>, enabled: b
       SHELL: '/bin/sh',
       ATELIER_CODEX_BIN: executable ?? join(root, 'missing'),
       ATELIER_CODEX_HOME: profile,
+      ...(trusted && { ATELIER_CODEX_TRUSTED_PROJECT: project }),
       ...(enabled && { ATELIER_INTEROP_COLLABORATION: '1' }),
     };
     await writeFile(join(profile, 'config.toml'), local.config);
@@ -475,7 +481,17 @@ test(
       const plan = script('claude', 'cancel');
       const f = await fixture(root, plan, false);
       try {
-        const endpoint = 'sessions/' + (await f.create('codex'));
+        const sessionId = await f.create('codex');
+        const isolated = await f.request('interop/codex', { sessionId, action: 'extensions' });
+        z.object({
+          extensions: z.object({
+            trusted: z.literal(false),
+            plugins: z.null(),
+            hooks: z.null(),
+            mcp: z.null(),
+          }),
+        }).parse(isolated);
+        const endpoint = 'sessions/' + sessionId;
         const send = (opts: Record<string, unknown>, status?: number) =>
           f.request(
             endpoint + '/messages',
@@ -525,6 +541,45 @@ test(
           { runId, mode: 'live' },
           409,
         );
+      } finally {
+        await f.close();
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  'explicit extension profiles are scoped to one project and cannot be switched by clients',
+  { skip: !process.env.ATELIER_TEST_CODEX_BIN, timeout: 45000 },
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'atelier-extensions-'));
+    try {
+      const plan = script('claude', 'success');
+      const f = await fixture(root, plan, false, true);
+      try {
+        const sessionId = await f.create('codex');
+        const action = { action: 'extensions', sessionId };
+        await f.request('interop/codex', { ...action, trusted: true }, 400);
+        const out = await f.request('interop/codex', action);
+        z.object({
+          extensions: z.object({ trusted: z.literal(true), skills: z.array(z.string()) }),
+        }).parse(out);
+        assert.ok(!JSON.stringify(out).includes(root));
+        const path = join(root, 'other');
+        await mkdir(path);
+        const projectId = z
+          .object({ project: z.object({ id: z.uuid() }) })
+          .parse(await f.request('projects', { path })).project.id;
+        const engines = z
+          .object({ engines: z.array(z.object({ engine: z.string(), available: z.boolean() })) })
+          .parse(await f.request('interop/engines?projectId=' + projectId)).engines;
+        assert.equal(engines.find((engine) => engine.engine === 'codex')?.available, false);
+        await rename(join(root, 'profile'), join(root, 'moved'));
+        await mkdir(join(root, 'profile'));
+        await f.request('interop/codex', action, 409);
+        assert.equal(plan.requests.length, 0);
       } finally {
         await f.close();
       }

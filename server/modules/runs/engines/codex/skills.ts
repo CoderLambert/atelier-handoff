@@ -1,13 +1,14 @@
 /**
  * @file 通过 Codex 原生技能目录投影可用技能并解析会话命令。
- * @implementation 保持插件关闭，仅向当前进程注册启用插件的技能根。只接受列表里的路径，协作模式沿用原生指令。协作模式取当前快照并允许前缀覆盖，保留推理强度。
- * @updated 2027-01-01T20:09:15+08:00
+ * @implementation 未信任时保持插件关闭，仅向当前进程注册启用插件的技能根。只接受列表里的路径，协作模式沿用原生指令。协作模式同步当前显式推理强度。可信项目直接使用原生插件技能。
+ * @updated 2027-01-01T20:57:22+08:00
  */
 import type { CodexEffort } from '#shared/sessions/interop/codex.js';
 import { realpath, readdir } from 'node:fs/promises';
 import { join, isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { startCodexTransport } from '#server/infra/agent/codex/transport.js';
+import { redactSecrets } from '#server/infra/tools/secret-redaction.js';
 import { handshake } from './profile.js';
 import type { Input, Transport, CodexOptions } from './types.js';
 
@@ -25,10 +26,13 @@ const listing = z.object({
   data: z.array(z.object({ cwd: z.string(), skills: z.array(skill).max(4096) })).length(1),
 });
 
-type Source = Pick<CodexOptions, 'env' | 'executable' | 'personal' | 'codexMode'> & {
+type Source = Pick<
+  CodexOptions,
+  'env' | 'executable' | 'personal' | 'trustedRoot' | 'codexMode'
+> & {
   signal?: AbortSignal;
 };
-const installed = z.object({
+export const installed = z.object({
   marketplaces: z
     .array(
       z.object({
@@ -107,7 +111,7 @@ async function pluginRoots(transport: Transport, cwd: string, source: Source) {
 }
 
 export async function listSkills(transport: Transport, cwd: string, source: Source) {
-  const extraRoots = await pluginRoots(transport, cwd, source);
+  const extraRoots = source.trustedRoot ? [] : await pluginRoots(transport, cwd, source);
   if (extraRoots.length)
     await transport.request('skills/extraRoots/set', { extraRoots }, z.object({}));
   const { data } = await transport.request(
@@ -123,6 +127,7 @@ export async function listSkills(transport: Transport, cwd: string, source: Sour
       !item.enabled ||
       !isAbsolute(item.path) ||
       item.path.length > 4096 ||
+      redactSecrets(item.name, 'checkpoint') !== item.name ||
       !/^[-\w.:]{1,160}$/u.test(item.name)
     )
       continue;

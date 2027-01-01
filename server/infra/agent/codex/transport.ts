@@ -1,9 +1,10 @@
 /**
  * @file 管理单个 Codex app-server 的 stdio 生命周期。
- * @implementation 在握手前安装有界 JSONL 解码器，将受监督进程交给本轮通道核验，统一清理超时和进程组，元数据连接仅允许握手与列举已安装插件。仅允许会话进程启用原生 Shell。
- * @updated 2027-01-01T19:35:00+08:00
+ * @implementation 在握手前安装有界 JSONL 解码器，将受监督进程交给本轮通道核验，统一清理超时和进程组，元数据连接仅允许握手与列举已安装插件。仅允许会话进程启用原生 Shell。仅显式绑定规范项目根的专用配置可使用原生扩展。
+ * @updated 2027-01-01T20:25:00+08:00
  */
 import { personalOverrides } from './personal.js';
+import { realpathSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { z } from 'zod';
 import { hasErrorCode, sleepAbortable } from '#shared/utils/async.js';
@@ -52,6 +53,8 @@ export function startCodexTransport(options: {
   env: NodeJS.ProcessEnv;
   timeoutMs: number;
   personal?: boolean;
+  trustedRoot?: string;
+  validateTrust?: (cwd: string) => boolean;
   controlled?: boolean;
   metadataOnly?: boolean;
   nativeShell?: boolean;
@@ -60,6 +63,18 @@ export function startCodexTransport(options: {
   disconnected: (reason: string) => void;
 }) {
   if (options.metadataOnly && (!options.controlled || !options.personal || !options.env.CODEX_HOME))
+    throw new Error('unsafe_profile');
+  const trusted = options.trustedRoot !== undefined;
+  if (
+    trusted &&
+    (options.personal ||
+      options.metadataOnly ||
+      !options.controlled ||
+      !options.env.CODEX_HOME ||
+      options.cwd !== options.trustedRoot ||
+      realpathSync.native(options.cwd) !== options.cwd ||
+      (options.validateTrust && !options.validateTrust(options.cwd)))
+  )
     throw new Error('unsafe_profile');
   const optionsForHost = options.controlled
     ? ['shell_tool', 'hooks', 'plugins', 'apps'].flatMap((name) => [
@@ -70,7 +85,8 @@ export function startCodexTransport(options: {
           String(
             options.metadataOnly
               ? name === 'plugins'
-              : options.nativeShell === true && name === 'shell_tool',
+              : (options.nativeShell === true && name === 'shell_tool') ||
+                  (trusted && (name === 'hooks' || name === 'plugins')),
           ),
       ])
     : [];

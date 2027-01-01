@@ -1,7 +1,7 @@
 /**
  * @file 按当前项目和受控引擎创建会话并读取可用目标。
  * @implementation 按注册表核对配置和模型，校验原生分叉代次，在事务内绑定身份并复核归属。
- * @updated 2027-01-01T20:10:00+08:00
+ * @updated 2027-01-01T20:57:22+08:00
  */
 import type { CodexForkInput } from '#shared/sessions/interop/codex.js';
 import { channelAssistantProjectId } from '#shared/channels/channels.js';
@@ -172,10 +172,11 @@ export function interopSessions(deps: SessionPorts) {
       throw new AppError('IDEMPOTENCY_CONFLICT', '草稿编号已被使用。', 409);
     return { target: current };
   }
+  type Action = 'fork' | 'usage' | 'skills' | 'extensions';
   const pendingForks = new Set<string>();
   async function command(
     sessionId: string,
-    action: 'fork' | 'usage' | 'skills',
+    action: Action,
     signal: AbortSignal,
     input?: CodexForkInput,
   ) {
@@ -190,7 +191,7 @@ export function interopSessions(deps: SessionPorts) {
   }
   async function runCommand(
     sessionId: string,
-    action: 'fork' | 'usage' | 'skills',
+    action: Action,
     signal: AbortSignal,
     input?: CodexForkInput,
   ) {
@@ -231,10 +232,12 @@ export function interopSessions(deps: SessionPorts) {
       return current;
     };
     const before = verify();
+    if (interop.trustedRoot && (before.scope.worktreeId || path !== interop.trustedRoot)) stale();
     const cwd = await deps.worktrees.resolveSession(source, before.scope);
     verify();
     const result = await interop.command(cwd, binding.nativeSessionId, action, signal);
     verify();
+    if (action === 'extensions') return { extensions: result.extensions };
     if (action === 'skills') return { skills: result.skills ?? [] };
     if (action === 'usage')
       return {
