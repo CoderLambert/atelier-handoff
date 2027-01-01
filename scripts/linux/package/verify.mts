@@ -1,7 +1,7 @@
 /**
  * @file Linux 发布包暂存运行时探针与二进制身份断言。
  * @implementation 校验语法、依赖解析隔离、Store/SQLite/Drizzle/Keyring、终端 PTY 以及 SDK CLI 与 ast-grep 二进制版本。
- * @updated 2026-12-29T18:46:00-08:00
+ * @updated 2027-01-01T16:33:08+08:00
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -56,6 +56,8 @@ export async function verifyStagedRuntime(
               }
             });
             await import('./server/app.js');
+            await import('./server/modules/plugins/orca/catalog.js');
+            await import('./server/modules/plugins/orca/inspection.js');
             const { Store } = await import('./server/store.js');
             const fresh = new Store(process.argv[1]);
             fresh.close();

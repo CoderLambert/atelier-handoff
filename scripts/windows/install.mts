@@ -2,7 +2,7 @@
 /**
  * @file 一键编译、校验、安装并启动 Windows x64 本地桌面应用。
  * @implementation 复用锁定依赖与当前 Node/Electron 组装独立运行目录，停止旧实例并原子切换至用户目录，生成快捷方式后脱离终端启动。
- * @updated 2026-12-27T08:58:00-08:00
+ * @updated 2027-01-01T16:33:08+08:00
  */
 import { spawn, spawnSync, type StdioOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -530,6 +530,8 @@ async function stageWindowsApp(stageDir: string): Promise<void> {
         },
       });
       await import('./server/app.js');
+      await import('./server/modules/plugins/orca/catalog.js');
+      await import('./server/modules/plugins/orca/inspection.js');
       const { Store } = await import('./server/store.js');
       const store = new Store(process.argv[1]);
       store.close();
