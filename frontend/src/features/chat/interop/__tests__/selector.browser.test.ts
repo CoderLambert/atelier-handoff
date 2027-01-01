@@ -1,7 +1,7 @@
 /**
  * @file 在隔离浏览器验证引擎选择与跨会话委派。
  * @implementation 使用真实会话与新建草稿入口，回环 HTTP 替身复用 IA13 样本并模拟协作、审批和流式更新。
- * @updated 2027-01-01T09:44:43+08:00
+ * @updated 2027-01-01T09:46:18+08:00
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -233,10 +233,14 @@ test('engine picker isolates source drafts and routes collaboration, permissions
     if (path === '/api/advisors') return reply({ items: [], domains: [], issues: [] });
     return reply({});
   });
+  // 组件夹具不经过 Tailwind，补齐 Radix Portal 定位所需的工具类。
   const css = process.env.ATELIER_SELECTOR_CSS
     ? readFileSync(process.env.ATELIER_SELECTOR_CSS, 'utf8')
     : ['styles.css', 'features/chat/chat.css']
         .map((file) => readResolvedCss(join(REPO_ROOT, 'frontend/src', file)))
+        .concat(
+          '.fixed{position:fixed}.inset-0{inset:0}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden}',
+        )
         .join('\n');
   await page.setViewportSize({ width: 1280, height: 800 });
   await mountBundle({

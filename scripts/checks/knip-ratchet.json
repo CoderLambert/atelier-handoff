@@ -153,7 +153,6 @@
     "frontend/src/use-query/sessions/use-insert-queued-message.ts": 1,
     "frontend/src/use-query/sessions/use-resume-message-queue.ts": 1,
     "frontend/src/use-query/sessions/use-session-deletion-preview.ts": 1,
-    "frontend/src/use-query/sessions/use-update-session-draft.ts": 1,
     "frontend/src/use-query/sessions/use-withdraw-queued-message.ts": 1,
     "frontend/src/use-query/side-chats/use-delete-side-chat.ts": 1,
     "frontend/src/use-query/side-chats/use-side-chat-deletion-preview.ts": 1,
