@@ -6,7 +6,7 @@
 
 在仓库根运行 `node --import tsx scripts/checks/agent-interop/reachability.mts` 输出对账报告。运行 `node --import tsx --test tests/interop/reachability.test.ts` 另查已审计工具、SDK 和动作基线及重名反例。合入时 25 项编辑态、17 项只读态可见，撤权和未安装均为 0。报告中的注册结果不代表已调用插件方法。
 
-新安装校验现已拒绝同包重名和保留名。以下复现描述初始缺口，当前存量包运行期同名处理仍待 IA05，悬停与文档符号待 IA11。
+新安装校验现已拒绝同包重名和保留名。下文是开工时的缺口快照。IA05 已补齐运行时目录的重名处理，IA11 已注册悬停和文档符号。Codex 通过受控 MCP 调用获准的工具，插件只读工具须另行启用。参见[用户指南](guides/agent-interop.md)和[安装件验收](evidence/agent-interop/acceptance/runtime.md)。
 
 ## 结论与证据范围
 
