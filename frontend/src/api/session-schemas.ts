@@ -1,9 +1,9 @@
 /**
  * @file 提供前端 API 响应中会话、工作区、消息队列与快照的结构化校验 Schema。
- * @implementation 草稿与队列复用 Codex 原生配置校验，兼容旧会话缺省值。
- * @updated 2027-01-01T19:34:49+08:00
+ * @implementation 只从会话快照校验 Codex 分支来源。队列与草稿共用原生权限和模式校验。
+ * @updated 2027-01-01T20:10:22+08:00
  */
-import { codexPreferencesSchema } from '@shared/sessions/interop/codex';
+import { codexPreferencesSchema, codexOriginSchema } from '@shared/sessions/interop/codex';
 import { z } from 'zod';
 import { installedExternalPluginSchema, pluginPreferencesSchema } from '@shared/plugins';
 import { terminalCapabilitiesSchema } from '@shared/terminal';
@@ -74,6 +74,7 @@ const composerReferenceWireSchema: z.ZodType<ComposerReference> = z.looseObject(
 
 const draftWireSchema: z.ZodType<Draft> = z.looseObject({
   ...codexPreferencesSchema.shape,
+  codexOrigin: codexOriginSchema.optional(),
   memoryPause: z.literal('turn').optional(),
   text: z.string(),
   composerReferences: z.array(composerReferenceWireSchema).optional(),

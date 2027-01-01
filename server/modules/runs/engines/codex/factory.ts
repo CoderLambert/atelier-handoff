@@ -1,7 +1,7 @@
 /**
  * @file 为受控运行组装 Codex、进程监督及单次 MCP 连接。
- * @implementation 按启动配置投影内置与插件工具，每次调用核销主线程审批，建连取消和运行中止均先回收代理，支持本机引擎配置与隔离。仅将经驱动核实的命令请求交给人工审批。
- * @updated 2027-01-01T19:35:00+08:00
+ * @implementation 按启动配置投影内置与插件工具，每次调用核销主线程审批，建连取消和运行中止均先回收代理，支持本机引擎配置与隔离。仅将经驱动核实的命令请求交给人工审批。传入协作模式快照与专用配置绑定的信任目录。
+ * @updated 2027-01-01T20:57:22+08:00
  */
 import { isPluginRead } from '#server/modules/runs/capabilities/stdio/plugins.js';
 import { openStdioBridge } from '#server/modules/runs/capabilities/stdio/index.js';
@@ -21,6 +21,8 @@ export interface CodexProfile {
   proxyEntry?: string;
   pluginReads?: boolean;
   personal?: boolean;
+  trustedRoot?: string;
+  validateTrust?: (cwd: string) => boolean;
 }
 
 export function createCodexFactory(profile: CodexProfile): EngineFactory {
@@ -35,7 +37,7 @@ export function createCodexFactory(profile: CodexProfile): EngineFactory {
       throw new Error('unsupported_profile');
     await context.verifyDispatch();
     signal.throwIfAborted();
-    const authority = createCodexAuthority();
+    const authority = createCodexAuthority(profile.trustedRoot !== undefined);
     let bridge: Awaited<ReturnType<typeof openStdioBridge>> | undefined;
     const startup = new AbortController();
     const abort = () => startup.abort();
@@ -47,7 +49,10 @@ export function createCodexFactory(profile: CodexProfile): EngineFactory {
         executable: profile.executable,
         codexAccess: run.config.codexAccess,
         codexEffort: run.config.codexEffort,
+        codexMode: run.config.codexMode,
         personal: profile.personal,
+        trustedRoot: profile.trustedRoot,
+        validateTrust: profile.validateTrust,
         env: profile.env,
         cwd: context.workingDirectory,
         signal: startup.signal,

@@ -1,7 +1,7 @@
 /**
  * @file 展示当前会话输入区上方的待处理消息队列。
- * @implementation 按快照显示已提交消息的 Codex 权限与强度，不随下一轮草稿设置变化。
- * @updated 2027-01-01T19:34:49+08:00
+ * @implementation 显示每条队列快照的原生权限、强度和模式，禁止跨模式实时插话。
+ * @updated 2027-01-01T20:10:22+08:00
  */
 import { accessLabel, effortLabel } from '../interop/codex-labels';
 import { useUiTranslation } from '@/i18n';
@@ -110,8 +110,9 @@ export function MessageQueue({
                       </summary>
                     </AppTooltip>
                     <p className="chat-message-queue-text">{item.text}</p>
-                    {(item.codexAccess || item.codexEffort) && (
+                    {(item.codexAccess || item.codexEffort || item.codexMode) && (
                       <p className="text-xs text-muted-foreground">
+                        {ti(item.codexMode === 'plan' ? 'planEnabled' : 'defaultEnabled')} ·{' '}
                         {ti(accessLabel(item.codexAccess))} · {ti(effortLabel(item.codexEffort))}
                       </p>
                     )}
@@ -136,7 +137,10 @@ export function MessageQueue({
                       {deliveryLabel}
                     </span>
                   ) : null}
-                  {allowInsertion && item.insertion && !item.extensionStale ? (
+                  {allowInsertion &&
+                  item.insertion &&
+                  !item.extensionStale &&
+                  (item.insertion !== 'live' || item.codexMode === activeRun?.config.codexMode) ? (
                     <Button
                       size="xs"
                       variant="outline"

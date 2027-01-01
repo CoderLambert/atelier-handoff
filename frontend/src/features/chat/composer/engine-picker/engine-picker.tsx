@@ -1,7 +1,7 @@
 /**
  * @file 连接会话引擎对话框与当前输入栏。
- * @implementation 保留旧引擎控件。Codex 可在运行中为下一次提交选择原生权限、模型和强度。
- * @updated 2027-01-01T19:34:49+08:00
+ * @implementation 按已核实会话展示原生扩展信任范围和清单，保留运行期间的下轮设置。
+ * @updated 2027-01-01T20:27:00+08:00
  */
 import { useState } from 'react';
 import type { DraftChange } from '../../hooks/use-composer-attachments';
@@ -29,6 +29,7 @@ import { externalDraftAllowed, inspectActive } from '../../interop/selection';
 import { Collaboration } from '../../interop/collaboration';
 import { NewSession } from './new-session';
 import { Unavailable } from '@components/session-controls/engine-status';
+import { CodexExtensionPanel } from './codex-extensions';
 import { EngineTools, ModelField, engineNames } from './controls';
 
 interface Props {
@@ -180,6 +181,9 @@ function CurrentEngine({
         <Unavailable reason={query.isError ? undefined : entry?.reason} />
       ) : (
         <>
+          {entry.engine === 'codex' && (
+            <CodexExtensionPanel sessionId={session.id} trusted={entry.codexTrusted} />
+          )}
           {entry.engine === 'codex' && entry.nativePolicy === 'codex' ? (
             <CodexPreferences
               entry={entry}
