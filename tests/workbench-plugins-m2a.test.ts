@@ -1,7 +1,7 @@
 /**
  * @file 验证 Phase M2a：静态 Import Map + 精确 sha256 CSP、同源 React 虚拟模块、Tier 2 四重门禁资产路由、Desktop Pairing 与 Origin: null 拒止、/plugin-assets 跨轨拦截，以及 M1 损坏主密钥防覆盖回归。
- * @implementation 通过内存 stub 与真实 HTTP 服务器端到端验证请求头、状态码、错误码与符号链接边界。
- * @updated 2026-12-17T21:52:00+08:00
+ * @implementation 通过内存 stub 与真实 HTTP 服务器端到端验证请求头、状态码、错误码、Orca 项目级公开沙箱资产与符号链接边界。
+ * @updated 2027-01-01T02:12:18+08:00
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -328,6 +328,34 @@ test('M2a: runtime-shims, trusted-assets 4 gates, Desktop Pairing, Origin: null,
       );
       assert.equal(publicTrustedRes.status, 403);
       assert.equal((await publicTrustedRes.json()).error.code, 'PLUGIN_ASSET_FORBIDDEN');
+
+      const orcaId = 'orca.excalidraw';
+      const orca = makeInstalledRecord(trustedDir, { id: orcaId });
+      await mkdir(join(trustedDir, 'orca'));
+      await writeFile(join(trustedDir, 'orca/index.html'), '<!doctype html>');
+      records.set(orcaId, orca);
+      const orcaBase = `${baseUrl}/plugin-assets/${orcaId}/${localDigestVersionKey}`;
+      const orcaEntry = `${orcaBase}/orca/@proj-1/index.html`;
+      projectScopedEnabled.set('proj-1', true);
+      const orcaRes = await fetch(orcaEntry);
+      assert.equal(orcaRes.status, 200);
+      assert.equal(await orcaRes.text(), '<!doctype html>');
+      const orcaCsp = orcaRes.headers.get('content-security-policy') || '';
+      assert.ok(orcaCsp.includes('sandbox allow-scripts'));
+      assert.ok(orcaCsp.includes("connect-src 'none'"));
+      assert.ok(orcaCsp.includes(`script-src ${orcaBase}/orca/@proj-1/`));
+      assert.ok(!orcaCsp.includes('allow-same-origin'));
+      assert.equal((await fetch(`${orcaBase}/orca/@proj-2/index.html`)).status, 403);
+      assert.equal((await fetch(`${orcaBase}/dist/client/index.mjs`)).status, 403);
+      assert.equal((await fetch(orcaEntry.replace(localDigestVersionKey, 'local'))).status, 404);
+      prefs = { ...prefs, allowTrustedHostPlugins: false };
+      assert.equal((await fetch(orcaEntry)).status, 403);
+      prefs = { ...prefs, allowTrustedHostPlugins: true };
+      records.set(orcaId, { ...orca, trustedApprovedDigest: DIGEST_B });
+      assert.equal((await fetch(orcaEntry)).status, 403);
+      records.delete(orcaId);
+      assert.equal((await fetch(orcaEntry)).status, 404);
+      projectScopedEnabled.clear();
 
       // 11. Encoded traversal (%2e%2e normalized away -> 404; ..%2f decoded segment -> 403 PLUGIN_ASSET_FORBIDDEN).
       const normalizedTraversalRes = await fetch(

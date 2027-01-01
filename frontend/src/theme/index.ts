@@ -1,8 +1,9 @@
 /**
  * @file 管理工作台界面视觉主题（皮肤）与响应式切换。
  * @implementation 支持黑曜工作室、工坊经典、暖纸书卷、冰川冷白、晨曦蔷薇与深空墨夜等经典流行主题，通过桌面 Profile 与本地存储持久化，并同步根节点 dataset。
- * @updated 2026-12-26T02:18:00-06:00
+ * @updated 2027-01-01T03:07:32+08:00
  */
+import { applyBaseTheme, selectPluginTheme } from './plugin-themes';
 import { STORAGE_KEYS } from '@/app/storage-keys';
 import { useCallback, useSyncExternalStore } from 'react';
 import {
@@ -62,9 +63,7 @@ export function getUiTheme(): UiTheme {
 }
 
 export function applyTheme(theme: UiTheme): void {
-  if (typeof document !== 'undefined') {
-    document.documentElement.dataset.theme = theme;
-  }
+  applyBaseTheme(theme);
 }
 
 /**
@@ -102,6 +101,7 @@ export async function initializeUiTheme(): Promise<UiTheme> {
 }
 
 export function setUiTheme(theme: UiTheme): void {
+  selectPluginTheme();
   currentTheme = resolveUiTheme(theme);
   try {
     localStorage.setItem(uiThemeStorageKey, currentTheme);

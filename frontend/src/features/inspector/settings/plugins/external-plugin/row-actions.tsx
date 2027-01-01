@@ -1,7 +1,7 @@
 /**
  * @file 已安装外部插件的行内操作条与卸载确认弹窗。
- * @implementation 提供来源标识（commit SHA 或本地徽章）、检查更新以及可选清除插件数据的卸载确认弹窗。
- * @updated 2026-12-29T22:40:00-08:00
+ * @implementation 本机 Orca 包的同版本内容变化使用独立提示。提供来源标识（commit SHA 或本地徽章）、检查更新以及可选清除插件数据的卸载确认弹窗。
+ * @updated 2027-01-01T03:07:32+08:00
  */
 import { useState } from 'react';
 import { RefreshCw, Trash2 } from 'lucide-react';
@@ -20,7 +20,7 @@ import { Switch } from '@components/ui/switch';
 import { useUiTranslation } from '@/i18n';
 import { useCheckExternalPluginUpdate } from '@/use-query/plugins/use-check-external-plugin-update';
 import { useUninstallExternalPlugin } from '@/use-query/plugins/use-uninstall-external-plugin';
-import { formatExternalPluginError } from './catalog';
+import { findLocalOrcaPackage, formatExternalPluginError } from './catalog';
 import { AppTooltip } from '@components/ui/tooltip';
 
 export interface ExternalPluginRowActionsProps {
@@ -45,7 +45,7 @@ export function ExternalPluginRowActions({
 
   const sourceUrl =
     installed.source.kind === 'github'
-      ? `https://github.com/${installed.source.owner}/${installed.source.repo}${
+      ? `${installed.source.orca ? 'orca:' : ''}https://github.com/${installed.source.owner}/${installed.source.repo}${
           installed.source.ref !== 'HEAD' || installed.source.subdir
             ? `/tree/${installed.source.ref}${installed.source.subdir ? `/${installed.source.subdir}` : ''}`
             : ''
@@ -58,7 +58,12 @@ export function ExternalPluginRowActions({
       const result = await checkUpdate.mutateAsync({ pluginId: installed.id });
       if (result.hasUpdate && result.preview) {
         setStatusNote(
-          t('external.updateAvailable', { version: result.latestVersion ?? result.currentVersion }),
+          findLocalOrcaPackage(result.preview) &&
+            result.currentVersion === result.preview.manifest.version
+            ? t('external.orca.updateAvailable')
+            : t('external.updateAvailable', {
+                version: result.latestVersion ?? result.currentVersion,
+              }),
         );
         onUpgradeReady(sourceUrl, result.preview);
       } else {

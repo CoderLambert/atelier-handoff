@@ -1,10 +1,10 @@
 /**
  * @file 覆盖外部插件静态资源路由（/plugin-assets）的 Host/CSP 注入防护、停用态拦截、符号链接拒绝与体积上限安全测试。
  * @implementation 使用真实 HTTP Server 与隔离临时目录验证 parseValidatedHostHeader、x-forwarded-proto、O_NOFOLLOW 与 MAX_EXTERNAL_ASSET_BYTES。
- * @updated 2026-12-27T03:25:00-06:00
+ * @updated 2027-01-01T03:07:32+08:00
  */
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, symlink, truncate, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { createServer, request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -142,6 +142,34 @@ test('plugin asset route enforces Host/proto CSP, disabled state, symlink reject
     const addr = server.address();
     assert.ok(addr && typeof addr === 'object');
 
+    const generatedId = 'orca-generated.offline-fixture';
+    const original = JSON.parse(await readFile(join(srcDir, 'atelier-plugin.json'), 'utf8'));
+    await writeFile(
+      join(srcDir, 'atelier-plugin.json'),
+      JSON.stringify({ ...original, id: generatedId, permissions: [] }),
+    );
+    const generated = await installer.preview('local:' + srcDir);
+    await installer.install({
+      source: 'local:' + srcDir,
+      expectedDigest: generated.packageDigest,
+      grantedPermissions: [],
+      confirmPermissions: true,
+    });
+    const offline = await rawGet({
+      port: addr.port,
+      path: '/plugin-assets/' + generatedId + '/local/ui/index.html',
+      headers: { Host: '127.0.0.1:' + addr.port },
+    });
+    assert.equal(offline.status, 200);
+    for (const directive of [
+      'sandbox allow-scripts',
+      "connect-src 'none'",
+      "worker-src 'none'",
+      "frame-src 'none'",
+      "form-action 'none'",
+    ])
+      assert.ok(String(offline.headers['content-security-policy']).includes(directive));
+    assert.equal(offline.body, '<!doctype html>');
     // 1. Valid HTTPS forwarded proto reflected in CSP (using loopback Host allowed by request-handler).
     const httpsRes = await rawGet({
       port: addr.port,

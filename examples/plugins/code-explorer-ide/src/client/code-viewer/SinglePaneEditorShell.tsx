@@ -200,7 +200,9 @@ export function SinglePaneEditorShell({
               setOpenWithOpen(false);
             }}
             onSave={() =>
-              mainContent.CodeEditor ? triggerEditorAction('save') : void handleSave(content, false)
+              toolbar.isCodeEditorActive && mainContent.CodeEditor
+                ? triggerEditorAction('save')
+                : void handleSave(content, false)
             }
             onFormat={handleFormatDocument}
             onAutoFixAll={() => triggerEditorAction('autoFixAll')}

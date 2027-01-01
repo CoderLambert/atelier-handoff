@@ -1,14 +1,68 @@
 /**
  * @file 外部插件隔离 Worker 宿主共享类型、状态容器与安全 IPC 发送辅助函数。
  * @implementation 定义 ExternalPluginWorkerHost 对外契约、ActiveWorker 运行时状态结构、熔断器状态与 sendSafe/workerKey 基础原语。
- * @updated 2026-12-26T00:24:00-08:00
+ * @updated 2027-01-01T03:08:55+08:00
  */
+import { AppError } from '#shared/errors.js';
 import type { ChildProcess, ForkOptions } from 'node:child_process';
 import type { PluginWorkerDiagnostics, PluginWsTicketResponse } from '#shared/plugins/index.js';
 import type { HostServiceContainer } from '#server/modules/plugins/host-services/index.js';
 import type { PluginLifecycleService } from '#server/modules/plugins/types.js';
 import type { WorkerHostCallSession } from '../worker-host-calls.js';
 import type { ConsumedPluginWsTicket } from '../ws-tickets.js';
+
+// Internal capability: an HTTP payload cannot supply this server-local identity.
+export const MCP_WORKER_TOOL_ORIGIN = Symbol('mcp-worker-tool');
+export function assertWorkerMethodOrigin(
+  lifecycle: PluginLifecycleService,
+  pluginId: string,
+  method: string,
+  origin?: typeof MCP_WORKER_TOOL_ORIGIN,
+) {
+  if (origin === MCP_WORKER_TOOL_ORIGIN) return;
+  if (
+    lifecycle
+      .getInstalledRecord(pluginId)
+      ?.manifest.contributes.workerTools?.some((t) => t.method === method && t.mcpOnly)
+  )
+    throw new AppError(
+      'PLUGIN_MCP_ONLY',
+      'This method requires an authorized agent tool invocation.',
+      403,
+    );
+}
+
+/** Revalidate after asynchronous process startup, directly before dispatch or fork. */
+export function assertWorkerRevision(
+  lifecycle: PluginLifecycleService,
+  pluginId: string,
+  projectId: string | null,
+  expected: { installDir: string; packageDigest: string },
+  origin?: typeof MCP_WORKER_TOOL_ORIGIN,
+) {
+  if (!lifecycle.isEnabled(pluginId, projectId))
+    throw new AppError('PLUGIN_DISABLED', '插件已停用。', 403);
+  const latest = lifecycle.getInstalledRecord(pluginId);
+  if (
+    !latest ||
+    latest.installDir !== expected.installDir ||
+    latest.packageDigest !== expected.packageDigest
+  )
+    throw new AppError('PLUGIN_PACKAGE_CHANGED', '插件安装版本已变更，请重试。', 409);
+  if (
+    !latest.manifest.serverEntry ||
+    !latest.grantedPermissions.includes('backend-worker') ||
+    (origin === MCP_WORKER_TOOL_ORIGIN && !latest.grantedPermissions.includes('mcp-tools'))
+  )
+    throw new AppError('PLUGIN_PERMISSION_DENIED', '插件 Worker 授权已变更。', 403);
+  if (
+    latest.trustLevel === 'trusted-host' &&
+    (!lifecycle.readPreferences().allowTrustedHostPlugins ||
+      latest.trustedApprovedDigest !== latest.packageDigest)
+  )
+    throw new AppError('PLUGIN_TRUST_REQUIRED', '插件受信宿主授权已变更。', 403);
+  return latest;
+}
 
 export interface PluginWorkerStreamHandlers {
   onOpened?(): void;
@@ -57,6 +111,7 @@ export interface ActiveWorker {
   readonly projectId: string | null;
   readonly isTier2: boolean;
   readonly installDir: string;
+  readonly packageDigest: string;
   readonly child: ChildProcess;
   readonly pending: Map<string, PendingWorkerCall>;
   readonly streams: Map<string, ActiveWorkerStream>;
@@ -79,6 +134,7 @@ export interface ExternalPluginWorkerHost {
       timeoutMs?: number;
       signal?: AbortSignal;
       expectedDigest?: string;
+      origin?: typeof MCP_WORKER_TOOL_ORIGIN;
     },
   ): Promise<unknown>;
   openStream(
@@ -163,7 +219,10 @@ export interface WorkerHostRuntimeConfig {
 
 export interface WorkerHostSharedState {
   readonly workers: Map<string, ActiveWorker>;
-  readonly pendingSpawns: Map<string, { isTier2: boolean; promise: Promise<ActiveWorker> }>;
+  readonly pendingSpawns: Map<
+    string,
+    { isTier2: boolean; installDir: string; packageDigest: string; promise: Promise<ActiveWorker> }
+  >;
   readonly stoppingWorkers: Map<string, Promise<void>>;
   readonly spawnEpoch: Map<string, number>;
   readonly eventSubscribers: Map<

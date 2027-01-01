@@ -1,7 +1,7 @@
 /**
  * @file 提供 Code Explorer IDE 媒体/二进制文件类型分流、通用多查看器解析（Open With）与原始流 URL 构造工具。
  * @implementation 按扩展名精确识别图片、SVG、视频、音频、PDF 与 Markdown 文件，结合宿主 FileViewerRegistry 动态解析可用查看器与默认偏好。
- * @updated 2026-12-30T08:25:00-08:00
+ * @updated 2027-01-01T03:11:25+08:00
  */
 import type { AtelierHostFilePreviewProps, AtelierRegisteredFileViewer } from '@atelier/plugin-sdk';
 
@@ -400,7 +400,11 @@ export function resolveAvailableViewers(
       ...customOptions,
     ];
   }
-  return [{ id: BUILTIN_VIEWER_CODE, kind: 'code' }, ...customOptions];
+  return [
+    ...customOptions.filter((v) => v.customViewer?.editableText),
+    { id: BUILTIN_VIEWER_CODE, kind: 'code' },
+    ...customOptions.filter((v) => !v.customViewer?.editableText),
+  ];
 }
 
 export function resolveActiveViewerId(params: {

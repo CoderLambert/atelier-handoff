@@ -147,3 +147,7 @@ Tier 1 零信任沙箱、Tier 2 受信宿主扩展、懒激活、`engines.atelie
 
 1. **外部插件 MCP 工具权限统一治理（Phase 2A，已完成）**：按 `docs/decisions/2026-12-20-phase2a-plugin-mcp-permission-governance.md` 将外部插件 `storageTools` / `workerTools` 全面接入宿主四档权限、人工审批与 TOCTOU 二次复检。
 2. **开放协议生态深化（Phase 2B）**：推进 LSP 诊断/跳转桥接与更多官方插件本地零冷启动 MCP 工具开放。
+
+### 自定义文本编辑器
+
+受信插件可通过 `sdk.ui.registerFileViewer` 注册 `editableText: true` 与精确的文件类型匹配器。Code Explorer 会优先打开匹配的编辑器，并尊重用户指定的打开方式。宿主按已授予的 `workspace-fs:write` 权限启用编辑。加载完成的可写文档提供 `replaceDraft(expected, next)`，调用返回 `true` 表示已替换当前标签的文本草稿。只读文件、过期回调和已变更的基线不能写入。保存、脏标签关闭和文件修改冲突都由 Code Explorer 管理。需要在首次打开文件时可发现的查看器应声明 `onStartup` 激活事件。

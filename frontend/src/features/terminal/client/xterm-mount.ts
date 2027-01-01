@@ -1,8 +1,9 @@
 /**
  * @file xterm.js 实例挂载、插件加载（Fit/Unicode11/WebLinks/WebGL）与快捷键拦截初始化。
  * @implementation 按需创建并挂载 Terminal 实例到离屏容器，配置静态暗色主题与剪贴板监听，不引入空转 MutationObserver。
- * @updated 2026-12-26T06:35:00-08:00
+ * @updated 2027-01-01T03:07:32+08:00
  */
+import { subscribePluginThemes } from '@/theme/plugin-themes';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
@@ -47,6 +48,17 @@ export function mountXtermInstance(host: MountXtermHost): void {
     disableStdin: true,
     minimumContrastRatio: resolveTerminalContrastRatio(state.container),
     theme: resolveTerminalTheme(state.container),
+  });
+  let unsubscribe: (() => void) | undefined;
+  terminal.loadAddon({
+    activate() {
+      unsubscribe = subscribePluginThemes(() => {
+        terminal.options.theme = resolveTerminalTheme(state.container);
+      });
+    },
+    dispose() {
+      unsubscribe?.();
+    },
   });
   state.terminal = terminal;
   state.fitAddon = new FitAddon();

@@ -1,10 +1,11 @@
 /**
  * @file 提供受控外部插件静态资源只读路由（/plugin-assets/:pluginId/:versionKey/*）。
- * @implementation 每次读取前校验已安装记录（明确拒绝 trusted-host 插件防跨轨泄露）、启用态、版本号匹配、realpath 根目录归属与 O_NOFOLLOW/maxBytes 原子读取；严格校验 Host 与 x-forwarded-proto 构造 CSP 防注入，显式返回支持 Origin: null 下 ESM/字体加载的 CORS 头且禁止凭据透传。
- * @updated 2026-12-29T08:45:00-08:00
+ * @implementation 每次读取前校验已安装记录（受信插件仅允许固定 Orca 沙箱资源并复核项目、总开关与摘要）、启用态、版本号匹配、realpath 根目录归属与 O_NOFOLLOW/maxBytes 原子读取；严格校验 Host 与 x-forwarded-proto 构造 CSP 防注入，显式返回支持 Origin: null 下 ESM/字体加载的 CORS 头且禁止凭据透传。
+ * @updated 2027-01-01T03:07:32+08:00
  */
 import type { IncomingMessage } from 'node:http';
 import { basename, extname, join, sep } from 'node:path';
+import { orcaPackages } from '#shared/plugins/orca-catalog.js';
 import { AppError, isErrnoException } from '#shared/errors.js';
 import {
   readRegularFileNoFollowWithMode,
@@ -142,27 +143,56 @@ export function createExternalPluginAssetRoute(lifecycle: PluginLifecycleService
     if (!record) {
       throw new AppError('PLUGIN_NOT_FOUND', '未找到已安装的外部插件。', 404);
     }
-    if (record.trustLevel === 'trusted-host') {
-      throw new AppError(
-        'PLUGIN_ASSET_FORBIDDEN',
-        '受信宿主插件禁止通过公共 /plugin-assets 路由读取。',
-        403,
-      );
-    }
-
-    // /plugin-assets is a global versioned static-asset route without a projectId parameter;
-    // allow when enabled globally or in at least one project override (matching trusted-asset-route).
     const preferences = lifecycle.readPreferences();
-    const isEnabledAnyScope =
-      lifecycle.isEnabled(pluginId, undefined) ||
-      Object.keys(preferences.byProject).some((pid) => lifecycle.isEnabled(pluginId, pid));
-    if (!isEnabledAnyScope) {
+    const isTrusted = record.trustLevel === 'trusted-host';
+    let projectId: string | undefined;
+    let diskSegments = relSegments;
+    if (isTrusted) {
+      const scope = relSegments[1];
+      if (
+        !orcaPackages.some((item) => item.id === pluginId) ||
+        record.source.kind !== 'local' ||
+        relSegments[0] !== 'orca' ||
+        !scope?.startsWith('@') ||
+        !/^@[a-zA-Z0-9_-]{1,120}$/u.test(scope) ||
+        relSegments.length < 3
+      ) {
+        throw new AppError('PLUGIN_ASSET_FORBIDDEN', '禁止公开读取受信插件宿主资源。', 403);
+      }
+      if (
+        !preferences.allowTrustedHostPlugins ||
+        !/^[a-f0-9]{64}$/u.test(record.packageDigest) ||
+        record.trustedApprovedDigest !== record.packageDigest
+      ) {
+        throw new AppError('PLUGIN_TRUST_REQUIRED', 'Orca 扩展尚未获得当前摘要授权。', 403);
+      }
+      projectId = scope.slice(1);
+      diskSegments = ['orca', ...relSegments.slice(2)];
+      const diskPath = diskSegments.join('/');
+      const suffix = extname(diskPath).toLowerCase();
+      if (
+        !Object.hasOwn(MIME_BY_EXT, suffix) ||
+        (suffix === '.html' && diskPath !== 'orca/index.html') ||
+        [record.manifest.serverEntry, record.manifest.uiBundle].some(
+          (entry) => entry?.replace(/^\.\//u, '') === diskPath,
+        )
+      ) {
+        throw new AppError('PLUGIN_ASSET_FORBIDDEN', '禁止公开读取此 Orca 资源。', 403);
+      }
+    }
+    const enabled =
+      projectId !== undefined
+        ? lifecycle.isEnabled(pluginId, projectId)
+        : lifecycle.isEnabled(pluginId, undefined) ||
+          Object.keys(preferences.byProject).some((pid) => lifecycle.isEnabled(pluginId, pid));
+    if (!enabled) {
       throw new AppError('PLUGIN_DISABLED', '该外部插件当前处于停用状态。', 403);
     }
 
-    const validVersionKey =
-      basename(record.installDir) === versionKey ||
-      (record.source.kind === 'local' && versionKey === 'local');
+    const validVersionKey = isTrusted
+      ? versionKey === `local-${record.packageDigest.slice(0, 16)}`
+      : basename(record.installDir) === versionKey ||
+        (record.source.kind === 'local' && versionKey === 'local');
     if (!validVersionKey) {
       throw new AppError(
         'PLUGIN_ASSET_VERSION_MISMATCH',
@@ -176,13 +206,16 @@ export function createExternalPluginAssetRoute(lifecycle: PluginLifecycleService
     let content: Buffer | undefined;
     try {
       realRoot = await resolveRealPath(record.installDir);
-      const candidatePath = join(realRoot, ...relSegments);
+      const candidatePath = join(realRoot, ...diskSegments);
       const linkStat = await statFileEntry(candidatePath);
       if (linkStat.isSymbolicLink() || !linkStat.isFile()) {
         throw new AppError('PLUGIN_ASSET_FORBIDDEN', '插件资源禁止访问符号链接或非常规文件。', 403);
       }
       realCandidate = await resolveRealPath(candidatePath);
-      if (realCandidate !== realRoot && !realCandidate.startsWith(`${realRoot}${sep}`)) {
+      if (
+        (isTrusted && realCandidate !== candidatePath) ||
+        (realCandidate !== realRoot && !realCandidate.startsWith(`${realRoot}${sep}`))
+      ) {
         throw new AppError('PLUGIN_ASSET_FORBIDDEN', '插件资源路径超出已安装根目录。', 403);
       }
 
@@ -207,11 +240,22 @@ export function createExternalPluginAssetRoute(lifecycle: PluginLifecycleService
     }
 
     const assetOriginPrefix = `${protocol}://${host}/plugin-assets/${encodeURIComponent(pluginId)}/${encodeURIComponent(versionKey)}/`;
-    const csp = buildSandboxCsp({
-      assetOriginPrefix,
-      allowNetwork: record.grantedPermissions.includes('network'),
+    const scopePrefix = isTrusted ? `${assetOriginPrefix}orca/@${projectId}/` : assetOriginPrefix;
+    const sandboxCsp = buildSandboxCsp({
+      assetOriginPrefix: scopePrefix,
+      allowNetwork: !isTrusted && record.grantedPermissions.includes('network'),
       networkAllowlist: record.manifest.networkAllowlist,
     });
+
+    const derived =
+      record.trustLevel === 'sandboxed' &&
+      ((record.source.kind === 'local' && pluginId.startsWith('orca-generated.')) ||
+        (record.source.kind === 'github' && record.source.orca));
+    const csp = derived
+      ? "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; worker-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'"
+      : isTrusted
+        ? `${sandboxCsp}; sandbox allow-scripts; frame-src 'none'; worker-src 'none'`
+        : sandboxCsp;
 
     const contentType =
       MIME_BY_EXT[extname(realCandidate).toLowerCase()] ?? 'application/octet-stream';
@@ -230,6 +274,8 @@ export function createExternalPluginAssetRoute(lifecycle: PluginLifecycleService
       const normalizedRelPath = relSegments.join('/');
       const normalizedEntry = record.manifest.uiEntry.replace(/^\.?\//u, '');
       const isEntryHtml =
+        !isTrusted &&
+        !derived &&
         method === 'GET' &&
         extname(realCandidate).toLowerCase() === '.html' &&
         normalizedRelPath === normalizedEntry;

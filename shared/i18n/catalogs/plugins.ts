@@ -1,9 +1,11 @@
 /**
  * @file 定义工作台插件系统、内置模块说明、设置管理、外部插件安装与 Tier 2 受信宿主高危确认的双语词条。
- * @implementation 以中英文成对元组维护内置与外部插件分组、状态徽章、权限说明、停用确认、受信宿主风险提示与槽位异常降级文案。
- * @updated 2026-12-23T20:49:00-08:00
+ * @implementation 以中英文成对元组维护内置与外部插件分组、Orca 市场报告、目录、适配包更新和缺包准备命令、状态徽章、权限说明、停用确认、受信宿主风险提示与槽位异常降级文案。
+ * @updated 2027-01-01T03:07:32+08:00
  */
+import { orcaMarket } from './orca-market.js';
 export const plugins = {
+  ...orcaMarket,
   settingsTitle: ['工作台插件', 'Workbench plugins'],
   settingsNavDescription: [
     '管理工作台内置功能模块开关与外部独立插件安装',
@@ -170,6 +172,44 @@ export const plugins = {
     'No external plugins installed yet. Install custom boards and tools from a GitHub repository URL or local folder.',
   ],
   'external.installButton': ['安装外部插件', 'Install plugin'],
+  'external.orca.missing': [
+    '未找到本机 Orca 包。请在 Atelier 仓库运行 node --import tsx scripts/orca/build.mts，再打开安装预览。',
+    'Local Orca package missing. Run node --import tsx scripts/orca/build.mts in the Atelier checkout, then reopen the install preview.',
+  ],
+  'external.orca.updateTitle': ['更新 {{name}}', 'Update {{name}}'],
+  'external.orca.updateDescription': [
+    '请核对本机适配包的新摘要和所需权限，然后应用更新。',
+    'Review the new digest and requested permissions before applying the local adapter update.',
+  ],
+  'external.orca.contentUpdate': [
+    '上游版本仍为 v{{version}}，本机适配包内容已更新。',
+    'The upstream version remains v{{version}}. The local adapter contents have changed.',
+  ],
+  'external.orca.updateAvailable': ['发现本机适配包更新', 'Local adapter update available'],
+  'external.orca.updating': ['正在更新适配包…', 'Updating adapter…'],
+  'external.orca.confirmUpdate': ['更新适配包', 'Update adapter'],
+  'external.orca.approveUpdate': ['授权并更新适配包', 'Approve and update adapter'],
+  'external.orca.installTitle': ['安装 {{name}}', 'Install {{name}}'],
+  'external.orca.installDescription': [
+    '此 Orca 扩展使用本机构建的适配包。安装前请核对包摘要与所需权限。',
+    'This Orca extension uses a locally built adapter. Review its digest and permissions before installing.',
+  ],
+  'external.orca.heading': ['Orca 扩展', 'Orca extensions'],
+  'external.orca.draw.title': ['Excalidraw 白板', 'Excalidraw'],
+  'external.orca.draw.description': [
+    '在项目中绘图、保存和重新打开白板。',
+    'Draw, save, and reopen a whiteboard in this project.',
+  ],
+  'external.orca.scripts.title': ['工作区脚本', 'Workspace Scripts'],
+  'external.orca.scripts.description': [
+    '查看项目的 npm 脚本，确认后在终端运行。',
+    'Review project npm scripts and confirm before running them in a terminal.',
+  ],
+  'external.orca.git.title': ['Git 控制台', 'Git Control'],
+  'external.orca.git.description': [
+    '查看项目的 Git 状态、差异和提交历史。',
+    'Inspect Git status, diffs, and commit history for this project.',
+  ],
   'external.officialExamplesHeading': ['官方示例插件', 'Official example plugins'],
   'external.installExampleButton': ['一键安装', 'One-click install'],
   'external.exampleInstalled': ['已安装', 'Installed'],

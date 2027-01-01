@@ -1,8 +1,9 @@
 /**
  * @file 提供跨平台安全文件打开、权限收敛、可执行检测与 Windows 句柄锁重试原语。
  * @implementation 屏蔽 Windows 缺失的 POSIX open flags 与 chmod 位语义，并提供 EBUSY/EPERM 重试与防符号链接读取。
- * @updated 2026-12-28T12:52:00-08:00
+ * @updated 2027-01-01T03:05:03+08:00
  */
+import { atomicPublishNewFile } from './link.js';
 import { accessSync, chmodSync, constants, createReadStream, openSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import {
@@ -263,6 +264,7 @@ export function openFileReadStream(targetPath: string) {
 }
 
 export interface AtomicWriteOptions {
+  readonly createOnly?: boolean;
   readonly mode?: number;
   readonly tempPrefix?: string;
   readonly platform?: NodeJS.Platform;
@@ -294,7 +296,10 @@ export async function atomicWriteRegularFileNoFollow(
     if (platform !== 'win32') {
       await chmod(tmpPath, mode).catch(() => undefined);
     }
-    await renameWithRetry(tmpPath, targetPath, { platform });
+    if (options?.createOnly) {
+      await atomicPublishNewFile(tmpPath, targetPath, { platform });
+      await unlink(tmpPath);
+    } else await renameWithRetry(tmpPath, targetPath, { platform });
   } catch (error) {
     await closeQuietly(handle);
     await unlink(tmpPath).catch(catchMissingFile(undefined));

@@ -1,7 +1,7 @@
 /**
  * @file 渲染无同源特权的外部插件沙箱 iframe 容器（sandbox="allow-scripts allow-forms"）。
  * @implementation 加载 /plugin-assets/:pluginId/:versionKey/:uiEntry，自动建立 MessageChannel Bridge，实时同步工作台主题变量、语言、项目上下文与 PluginStorage SSE 更新。
- * @updated 2026-12-29T08:51:00-08:00
+ * @updated 2027-01-01T03:07:32+08:00
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -27,7 +27,26 @@ export interface ExternalPluginSandboxFrameProps {
   readonly sessionId?: string | null;
 }
 
-export function ExternalPluginSandboxFrame({
+export function ExternalPluginSandboxFrame(props: ExternalPluginSandboxFrameProps) {
+  const { installed } = props;
+  if (
+    installed.trustLevel === 'sandboxed' &&
+    ((installed.source.kind === 'local' && installed.id.startsWith('orca-generated.')) ||
+      (installed.source.kind === 'github' && installed.source.orca))
+  ) {
+    return (
+      <iframe
+        title={installed.manifest.name}
+        src={resolveExternalPluginAssetUrl(installed)}
+        sandbox="allow-scripts"
+        referrerPolicy="no-referrer"
+        className="h-full min-h-0 w-full flex-1 border-0 bg-transparent"
+      />
+    );
+  }
+  return <BridgedSandboxFrame {...props} />;
+}
+function BridgedSandboxFrame({
   installed,
   projectId = null,
   sessionId = null,

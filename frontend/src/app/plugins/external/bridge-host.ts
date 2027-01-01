@@ -1,8 +1,9 @@
 /**
  * @file 实现外部插件沙箱 iframe 的 MessageChannel Bridge 宿主协议处理器。
  * @implementation 采集工作台主题变量与上下文，经专用 MessagePort 分发受控 storage/toast/worker RPC 并推送主题、上下文及存储实时更新，全程不暴露宿主凭据或同源特权。
- * @updated 2026-12-17T23:58:00+08:00
+ * @updated 2027-01-01T03:07:32+08:00
  */
+import { githubPluginVersionKey } from '@shared/plugins/external-manifest';
 import {
   ATELIER_PLUGIN_INIT_MESSAGE_TYPE,
   ATELIER_PLUGIN_SDK_PROTOCOL_VERSION,
@@ -75,7 +76,10 @@ export function collectThemeCssVars(): {
 }
 
 export function resolveExternalPluginAssetUrl(installed: InstalledExternalPlugin): string {
-  const versionKey = installed.source.kind === 'github' ? installed.source.commitSha : 'local';
+  const versionKey =
+    installed.source.kind === 'github'
+      ? githubPluginVersionKey(installed.source, installed.packageDigest)
+      : 'local';
   const entrySegments = installed.manifest.uiEntry.split('/').map(encodeURIComponent).join('/');
   const cacheBust = encodeURIComponent(installed.updatedAt);
   return `/plugin-assets/${encodeURIComponent(installed.id)}/${encodeURIComponent(versionKey)}/${entrySegments}?v=${cacheBust}`;
