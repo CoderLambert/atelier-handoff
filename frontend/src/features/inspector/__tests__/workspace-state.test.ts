@@ -1,7 +1,7 @@
 /**
  * @file 验证工作区焦点信号、布局覆盖释放与导航/会话恢复的纯状态流转。
- * @implementation 使用隔离 Redux store 与纯函数测试聚焦请求确认/清理、并发布局覆盖释放、引擎设置路由、启动路由回退及删除会话落点。
- * @updated 2027-01-01T13:39:00+08:00
+ * @implementation 使用隔离 Redux store 与纯函数测试聚焦请求、并发布局释放、引擎设置路由、双活跃会话下的启动恢复顺序及删除回退。
+ * @updated 2027-01-01T19:42:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -172,6 +172,35 @@ test('resolveInitialWorkspaceRoute restores valid saved paths and falls back cle
     }),
     { kind: 'sessions', openProjects: true },
   );
+});
+
+test('startup checks the server and local session independently before defaulting to the first active session', () => {
+  const ready = {
+    sessions: [
+      { id: sessionAId, status: 'active' as const },
+      { id: sessionBId, status: 'active' as const },
+    ],
+    projects: [{ id: 'p1' }],
+    workspaceLastSession: sessionCId,
+  };
+  assert.deepEqual(resolveInitialWorkspaceRoute(ready, sessionBId), {
+    kind: 'session',
+    sessionId: sessionBId,
+    openProjects: false,
+  });
+  assert.deepEqual(
+    resolveInitialWorkspaceRoute({ ...ready, workspaceLastSession: sessionBId }, sessionAId),
+    {
+      kind: 'session',
+      sessionId: sessionBId,
+      openProjects: false,
+    },
+  );
+  assert.deepEqual(resolveInitialWorkspaceRoute(ready, sessionCId), {
+    kind: 'session',
+    sessionId: sessionAId,
+    openProjects: false,
+  });
 });
 
 test('selectSessionAfterDelete prefers an active session in the same project before falling back', () => {

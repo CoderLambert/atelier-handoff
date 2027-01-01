@@ -1,7 +1,7 @@
 /**
  * @file 封装 Monaco 编辑器挂载初始化、事件订阅清理、跨文件文本模型服务与首屏加载性能上报。
- * @implementation 集中管理 handleMount、资源释放、AtelierTextModelService 委托注册以及 editorFileLoadPerf 指标打点。
- * @updated 2026-12-29T04:10:00-08:00
+ * @implementation 初始化编辑器后报告挂载状态，不在挂载回调中消费工具栏请求；管理资源释放、文本模型服务及首屏打点。
+ * @updated 2027-01-01T19:40:00+08:00
  */
 import {
   useEffect,
@@ -80,13 +80,8 @@ export interface UseMonacoMountParams {
   dynamicLspRules: DynamicMonacoLspRules;
   diagnostics?: readonly LspDiagnostic[];
   hasControlledDiagnostics: boolean;
-  editorActionRequest?: AtelierHostCodeEditorProps['editorActionRequest'];
   effectiveRevealTarget: AtelierEditorRevealTarget | null;
   triggerSaveWithFormat: (editor: Monaco.editor.IStandaloneCodeEditor) => Promise<boolean | void>;
-  runEditorActionIfPending: (
-    editor: Monaco.editor.IStandaloneCodeEditor,
-    request?: AtelierHostCodeEditorProps['editorActionRequest'],
-  ) => void;
   flushPendingReveal: (editor?: Monaco.editor.IStandaloneCodeEditor | null) => void;
 }
 
@@ -129,10 +124,8 @@ export function useMonacoMountAndServices(params: UseMonacoMountParams) {
     dynamicLspRules,
     diagnostics,
     hasControlledDiagnostics,
-    editorActionRequest,
     effectiveRevealTarget,
     triggerSaveWithFormat,
-    runEditorActionIfPending,
     flushPendingReveal,
   } = params;
 
@@ -253,8 +246,6 @@ export function useMonacoMountAndServices(params: UseMonacoMountParams) {
       const markers = monaco.editor.getModelMarkers({ resource: mountedModel.uri });
       onMarkersChangeRef.current(mapMonacoMarkersToLspDiagnostics(monaco, filePath, markers));
     }
-
-    runEditorActionIfPending(editor, editorActionRequest);
 
     if (
       effectiveRevealTarget &&
