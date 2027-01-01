@@ -1,13 +1,17 @@
 /**
  * @file 为外部引擎会话装载能力探测与输入守卫。
- * @implementation 只在已绑定外部引擎的会话中加载，失效或未确认的权限与模型均禁止键盘和按钮发送。
- * @updated 2027-01-01T09:44:43+08:00
+ * @implementation 只在已绑定外部引擎的会话中加载，失效或未确认的权限与模型及不支持的文本均禁止键盘和按钮发送。
+ * @updated 2027-01-01T20:45:00+08:00
  */
+import { useSyncExternalStore } from 'react';
+import { textIssue } from '@shared/sessions/interop/text-policy';
+import { formatMessageText } from '@shared/sessions/message-quotes';
 import { useUiTranslation } from '@/i18n';
 import { useEngines } from '@/use-query/interop/use-engines';
 import { Composer, type ComposerProps } from '../composer/composer';
 import { inspectActive, externalDraftAllowed } from './selection';
 
+const idle = () => () => {};
 export default function ExternalComposer(props: ComposerProps) {
   const { snapshot, draft } = props;
   const { session } = snapshot;
@@ -22,7 +26,17 @@ export default function ExternalComposer(props: ComposerProps) {
     session.engine ?? 'claude',
     snapshot.workspace?.id,
   );
-  const allowed = !inspection.isError && externalDraftAllowed(selected, draft);
+  const engine = session.engine;
+  const textOnly = engine === 'opencode' || engine === 'pi';
+  const issue = useSyncExternalStore(
+    textOnly && props.subscribeDraft ? props.subscribeDraft : idle,
+    () => {
+      if (!textOnly) return;
+      const current = props.getDraft();
+      return textIssue(engine, formatMessageText(current.text, current.messageQuotes));
+    },
+  );
+  const allowed = !issue && !inspection.isError && externalDraftAllowed(selected, draft);
   const notice =
     allowed || archived
       ? props.modeNotice
@@ -31,7 +45,7 @@ export default function ExternalComposer(props: ComposerProps) {
             ? 'busy'
             : inspection.isError || !selected?.available
               ? 'unavailable'
-              : 'invalidDraft',
+              : (issue ?? 'invalidDraft'),
         );
   return <Composer {...props} externalAllowed={allowed} modeNotice={notice} />;
 }

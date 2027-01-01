@@ -1,9 +1,10 @@
 /**
  * @file 探测 Pi 原生模型并为工作台绑定独立的只读 RPC 会话。
- * @implementation 由 CLI 使用本机登录，按项目、配置与会话派生独立文件，恢复时复核会话和模型。只接受文本并等候原生稳定终态。
- * @updated 2027-01-01T16:21:00+08:00
+ * @implementation 由 CLI 使用本机登录，按项目、配置与会话派生独立文件，恢复时复核会话和模型。只接受文本并在原生稳定终态汇总用量。
+ * @updated 2027-01-01T20:45:00+08:00
  */
-import { acceptsText } from '../router/text-policy.js';
+import { piMeter } from '../router/native-usage.js';
+import { acceptsText } from '#shared/sessions/interop/text-policy.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -53,10 +54,11 @@ export async function inspectPi(options: Options, signal = new AbortController()
 }
 
 const delta = z.object({ type: z.literal('text_delta'), delta: z.string() });
+const assistant = z.object({ role: z.literal('assistant') });
 const end = z.object({
   role: z.literal('assistant'),
-  stopReason: z.string(),
-  usage: z.object({ input: z.int().nonnegative(), output: z.int().nonnegative() }).optional(),
+  stopReason: z.string().min(1),
+  usage: z.unknown().optional(),
 });
 const accepted = z.object({
   command: z.literal('prompt'),
@@ -95,6 +97,7 @@ function createTurn(context: EngineContext, rpc: Rpc): EngineSession['run'] {
     try {
       rpc.send('prompt', { message: input.text });
       yield event({ type: 'started' });
+      const meter = piMeter();
       let confirmed = false;
       let reason: string | undefined;
       for await (const frame of rpc.frames) {
@@ -110,19 +113,17 @@ function createTurn(context: EngineContext, rpc: Rpc): EngineSession['run'] {
           const result = end.safeParse(frame.message);
           if (result.success) {
             reason = result.data.stopReason;
-            const usage = result.data.usage;
-            if (usage)
-              yield event({
-                type: 'usage',
-                inputTokens: usage.input,
-                outputTokens: usage.output,
-                costUsd: null,
-              });
-          }
+            meter.add(result.data.usage);
+          } else if (assistant.safeParse(frame.message).success) throw new Error('pi_unconfirmed');
         } else if (frame.type === 'agent_settled') {
-          if (frame.aborted === true) yield event({ type: 'finished', status: 'stopped' });
-          else if (!confirmed || stopped.aborted || frame.aborted !== false || !reason)
+          if (
+            frame.aborted !== true &&
+            (!confirmed || stopped.aborted || frame.aborted !== false || !reason)
+          )
             throw new Error('pi_unconfirmed');
+          const usage = meter.result();
+          if (usage && confirmed) yield event(usage);
+          if (frame.aborted === true) yield event({ type: 'finished', status: 'stopped' });
           else if (reason === 'stop') yield event({ type: 'finished', status: 'completed' });
           else yield event({ type: 'finished', status: 'failed', reason: 'pi_model_failed' });
           return;

@@ -1,7 +1,7 @@
 /**
  * @file 把原生会话文本、操作与用量写入现有消息和工具轨迹。
- * @implementation 共享转录顺位并按同一原生消息合并增量。工具主键由本地创建，调度回执保留分页、拒绝与未知状态。
- * @updated 2027-01-01T02:46:00+08:00
+ * @implementation 拆分缓存用量，共享转录顺位并按同一原生消息合并增量。工具主键由本地创建，调度回执保留分页、拒绝与未知状态。
+ * @updated 2027-01-01T20:45:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import type { EngineEvent } from '#shared/sessions/interop/index.js';
@@ -153,8 +153,8 @@ export function createTrace(ctx: AgentRunContext, run: Run, promptMessageId?: st
             model: run.config.model,
             inputTokens,
             outputTokens,
-            cacheReadTokens: null,
-            cacheCreationTokens: null,
+            cacheReadTokens: payload.cacheReadTokens ?? null,
+            cacheCreationTokens: payload.cacheCreationTokens ?? null,
             costEstimateUsd: costUsd,
             sdkEstimateUsd: null,
             pricingBasis: 'unknown',

@@ -1,7 +1,7 @@
 /**
  * @file 提供会话引擎与协作的双语词条。
  * @implementation 提供原生权限的双语风险确认、推理强度与运行范围提示，保留现有命令与协作词条。
- * @updated 2027-01-01T20:10:00+08:00
+ * @updated 2027-01-01T20:45:00+08:00
  */
 export const interop = {
   codexPlaceholder: [
@@ -104,9 +104,33 @@ export const interop = {
     'Sign in with the {{engine}} CLI, then check again.',
   ],
   modelsReady: ['可用 · {{total}} 个模型', 'Ready · {{total}} models'],
-  textOnly: [
-    '仅支持只读文字对话，无法使用工具或委派任务。',
-    'Read-only text chat. Tools and delegation are unavailable.',
+  openCodeText: [
+    '仅支持只读文字对话。OpenCode 通过 ACP 续聊，可换模型或停止。不支持命令、@ 文件引用、工具、扩展或插话。列出的模型可能需要登录。',
+    'Read-only OpenCode chat over ACP. Resume, switch models or stop. Commands, @file references, tools, extensions and steering are unavailable. Listed models may require sign-in.',
+  ],
+  piText: [
+    '仅支持只读文字对话。Pi 通过 RPC 恢复本地历史，可换模型或停止。不支持命令、工具、扩展或插话。列出的模型可能需要登录。',
+    'Read-only Pi chat over RPC. Resume local history, switch models or stop. Commands, tools, extensions and steering are unavailable. Listed models may require sign-in.',
+  ],
+  textCommand: [
+    '只读会话不执行命令。请移除开头的 / 或 ! 后再发送。',
+    'Read-only chats cannot run commands. Remove the leading / or ! to send.',
+  ],
+  textReference: [
+    'OpenCode 只读会话无法读取 @ 引用。请直接粘贴文本。',
+    'Read-only OpenCode chats cannot read @ references. Paste the text directly.',
+  ],
+  textTooLong: [
+    '文本超过 512 KiB，请分段发送。',
+    'Text exceeds 512 KiB. Send it in smaller parts.',
+  ],
+  historyMissing: [
+    '无法确认原生会话历史。请新建会话，原对话记录会保留。',
+    'Native history could not be verified. Start a new session. This transcript will be kept.',
+  ],
+  modelGone: [
+    '所选模型不可用。请重新检测并选择其他模型。',
+    'The selected model is unavailable. Check again and select another model.',
   ],
   copilotLabel: ['ACP · GitHub Copilot CLI', 'ACP · GitHub Copilot CLI'],
   copilotHome: [

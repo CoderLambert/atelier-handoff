@@ -1,7 +1,7 @@
 /**
  * @file 定义会话输入、原生轮次的有序通知与审批回复。
- * @implementation 将厂商消息归一为严格判别联合，按会话、运行、代次、轮次和请求标识定位回复。
- * @updated 2027-01-01T01:51:12+08:00
+ * @implementation 将厂商消息和可选缓存计数归一为严格判别联合，按会话、运行、代次、轮次和请求标识定位回复。
+ * @updated 2027-01-01T20:45:00+08:00
  */
 import { z } from 'zod';
 import { engineBindingSchema, identifier } from './binding.js';
@@ -43,6 +43,8 @@ const payload = z.discriminatedUnion('type', [
     type: z.literal('usage'),
     inputTokens: tokenCount,
     outputTokens: tokenCount,
+    cacheReadTokens: tokenCount.optional(),
+    cacheCreationTokens: tokenCount.optional(),
     costUsd: z.number().nonnegative().nullable(),
   }),
   z.strictObject({ type: z.literal('warning'), message: z.string().min(1) }),

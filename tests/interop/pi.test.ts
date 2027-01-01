@@ -1,7 +1,7 @@
 /**
  * @file 验证 Pi 的离线探测、原生会话、流式消息及停止确认。
  * @implementation 受控替身覆盖握手和错误。选择运行的真实 Pi 连接隔离 HOME 中的本机回环模型。
- * @updated 2027-01-01T16:40:00+08:00
+ * @updated 2027-01-01T20:45:00+08:00
  */
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -169,7 +169,7 @@ test(
             baseUrl: 'http://127.0.0.1:' + address.port + '/v1',
             api: 'openai-completions',
             apiKey: 'local',
-            models: [{ id: 'fixture' }],
+            models: [{ id: 'fixture' }, { id: 'next' }],
           },
         },
       }),
@@ -177,16 +177,25 @@ test(
     await writeFile(options.executable, '#!/bin/sh\nexport HOME="$PWD"\nexec /usr/bin/pi "$@"\n', {
       mode: 0o700,
     });
-    assert.deepEqual((await inspectPi(options)).models, ['loopback/fixture']);
+    assert.deepEqual((await inspectPi(options)).models.sort(), [
+      'loopback/fixture',
+      'loopback/next',
+    ]);
     const first = await turn('first question');
     assert.deepEqual(first.at(-1), { type: 'finished', status: 'completed' });
     assert.ok(first.some((p) => p.type === 'message.delta' && p.text === 'local output'));
+    assert.equal(
+      first.some((p) => p.type === 'usage'),
+      false,
+    );
+    context.run.config.model = 'loopback/next';
     const original = context.binding.nativeSessionId;
     assert.deepEqual((await turn('second question')).at(-1), {
       type: 'finished',
       status: 'completed',
     });
     assert.equal(original, context.binding.nativeSessionId);
+    assert.equal(JSON.parse(requests[1] ?? '{}').model, 'next');
     assert.match(requests[1] ?? '', /first question/u);
     assert.deepEqual((await turn('third question', true)).at(-1), {
       type: 'finished',
@@ -218,3 +227,49 @@ test('Pi reaps a helper after its parent exits and all stdio closes', linux, asy
   assert.equal(info.reason, 'login_required');
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
 });
+
+test(
+  'Pi rejects unconfirmed settlements and malformed retries before reporting totals',
+  linux,
+  async (t) => {
+    for (const invalidRetry of [false, true]) {
+      const { options, open, context } = await fixture(t);
+      await writeFile(
+        options.executable,
+        '#!' +
+          process.execPath +
+          '\n' +
+          `
+ const send=frame=>console.log(JSON.stringify(frame));
+ const model={provider:'loopback',id:'fixture'};
+ require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
+ const {type,id}=JSON.parse(line);
+ const data={get_state:{sessionId:'owned',sessionFile:process.argv[process.argv.indexOf('--session')+1]},get_available_models:{models:[model]},set_model:model,prompt:{disposition:'started'}}[type];
+ send({type:'response',command:type,id,success:true,data});
+ if(type==='prompt'){
+ send({type:'message_end',message:{role:'assistant',stopReason:'stop',usage:{input:5,output:3,cacheRead:0,cacheWrite:0}}});
+ if(${invalidRetry})send({type:'message_end',message:{role:'assistant'}});
+ send({type:'agent_settled',aborted:${invalidRetry ? 'false' : 'undefined'}});
+ }
+ });
+ `,
+        { mode: 0o700 },
+      );
+      const session = await open(context);
+      const seen: string[] = [];
+      try {
+        await assert.rejects(async () => {
+          for await (const event of session.run(
+            context.run.id,
+            { type: 'start', model: 'loopback/fixture', messageId: 'input', text: 'test' },
+            context.signal,
+          ))
+            seen.push(engineEventSchema.parse(event).payload.type);
+        }, /pi_unconfirmed/);
+        assert.deepEqual(seen, ['started']);
+      } finally {
+        await session.close();
+      }
+    }
+  },
+);
