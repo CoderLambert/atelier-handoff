@@ -1,7 +1,7 @@
 /**
  * @file 按父运行、项目和双方会话代次管理持久委派。
- * @implementation 用事务保护任务所有者和代次，按项目及来源会话分批读取最近显式信封供用户回看。
- * @updated 2027-01-01T03:22:44+08:00
+ * @implementation 用事务保护任务所有者和代次，按来源回看显式信封，恢复时区分未认领和可能已执行的委派。
+ * @updated 2027-01-01T09:54:45+08:00
  */
 import { z } from 'zod';
 import { and, asc, desc, gt, eq, inArray } from 'drizzle-orm';
@@ -243,12 +243,20 @@ export function delegationRepository(
   }
 
   function recoverInterrupted() {
-    // A claim may already have triggered a write or a paid request, even without a start receipt.
-    return db
+    // The in-memory scheduler is gone. Only an unclaimed job is safe to cancel.
+    const updatedAt = now();
+    const cancelled = db
       .update(tasks)
-      .set({ status: 'uncertain', updatedAt: now() })
+      .set({ status: 'cancelled', cancelReason: 'interrupted', updatedAt })
+      .where(eq(tasks.status, 'queued'))
+      .run().changes;
+    // A claim may already have triggered a write or a paid request, even without a start receipt.
+    const uncertain = db
+      .update(tasks)
+      .set({ status: 'uncertain', updatedAt })
       .where(inArray(tasks.status, ['accepted', 'running']))
       .run().changes;
+    return cancelled + uncertain;
   }
   return {
     createDelegation,
