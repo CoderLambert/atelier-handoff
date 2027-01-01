@@ -1,7 +1,7 @@
 /**
  * @file 提供 Monaco LSP 诊断标记双向映射、QuickFix 直接发给 AI 修复与 CodeAction Provider。
  * @implementation 负责 LSP 诊断与 Monaco Marker 转换、仅 QuickFix 本地短路优化、工作区编辑与命令动作封装，并在存在诊断标记时按当前模型和版本注入「✨ 直接发给 AI 修复此错误」快捷动作。
- * @updated 2027-01-01T09:43:00+08:00
+ * @updated 2027-01-01T09:51:05+08:00
  */
 import type * as Monaco from 'monaco-editor';
 import type { PrunedMonaco } from '../monaco/monaco-runtime';
@@ -18,7 +18,7 @@ import {
 
 export const SEND_DIAGNOSTIC_TO_AI_COMMAND_ID = 'atelier.lsp.sendDiagnosticToAi';
 
-export interface SendDiagnosticToAiPayload {
+interface SendDiagnosticToAiPayload {
   readonly projectId: string;
   readonly filePath: string;
   readonly modelUri: string;
