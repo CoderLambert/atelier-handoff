@@ -1,14 +1,18 @@
 /**
  * @file 在智能体面板摘要展示当前项目可见的原生文件角色。
  * @implementation 按文件来源展示目录，提供项目文件的管理入口及扫描提示。
- * @updated 2027-01-02T01:20:33+08:00
+ * @updated 2027-01-02T02:12:00+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useRef, useState } from 'react';
-import type { useProjectSubagents } from '@/use-query/subagents/use-project-subagents';
+import {
+  type useProjectSubagents,
+  useRoleDelegation,
+} from '@/use-query/subagents/use-project-subagents';
 import { Button } from '@components/ui/button';
 import { FieldDescription, FieldError } from '@components/ui/field';
 import type { SubagentCatalogItem } from '@shared/subagents/schema';
+import { AgentDialog } from './components';
 import { NativeManageDialog } from './native-manage-dialog';
 
 export function NativeCatalog({
@@ -28,6 +32,8 @@ export function NativeCatalog({
     action: 'update' | 'withdraw';
     trigger: HTMLButtonElement;
   }>();
+  const delegation = useRoleDelegation(projectId);
+  const [selected, setSelected] = useState<SubagentCatalogItem>();
   const summary = useRef<HTMLElement>(null);
   const items =
     query.data?.items.filter(
@@ -41,7 +47,7 @@ export function NativeCatalog({
       query.data.issues.some(
         (issue) => issue.source === 'project_file' || issue.source === 'user_file',
       ));
-  if (!items.length && !incomplete && !query.isError && !management) return null;
+  if (!items.length && !incomplete && !query.isError && !management && !selected) return null;
   return (
     <details className="mb-4 rounded-lg border border-border p-3 text-sm">
       <summary ref={summary} className="cursor-pointer font-medium">
@@ -87,11 +93,67 @@ export function NativeCatalog({
                 >
                   {t('agents.nativeWithdraw')}
                 </Button>
+                {item.autoEligible && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={query.isError || delegation.isPending}
+                    onClick={() => {
+                      delegation.reset();
+                      setSelected(item);
+                    }}
+                  >
+                    {t(item.invocation === 'auto' ? 'agents.disableAuto' : 'agents.enableAuto')}
+                  </Button>
+                )}
               </div>
             ) : null}
           </li>
         ))}
       </ul>
+      {selected && (
+        <AgentDialog
+          title={t(selected.invocation === 'auto' ? 'agents.disableAuto' : 'agents.enableAuto')}
+          description={selected.location}
+          busy={delegation.isPending}
+          onClose={() => {
+            if (!delegation.isPending) setSelected(undefined);
+          }}
+        >
+          <p>{selected.description}</p>
+          <FieldDescription>
+            {t('agents.autoScope', { tools: selected.tools.join(', ') })}
+          </FieldDescription>
+          {delegation.isError && <FieldError>{t('agents.nativeReadFailed')}</FieldError>}
+          <footer className="agent-dialog-actions">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={delegation.isPending}
+              onClick={() => setSelected(undefined)}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="button"
+              disabled={delegation.isPending}
+              onClick={() =>
+                delegation.mutate(
+                  {
+                    id: selected.id,
+                    version: selected.version,
+                    enabled: selected.invocation !== 'auto',
+                  },
+                  { onSuccess: () => setSelected(undefined) },
+                )
+              }
+            >
+              {t(selected.invocation === 'auto' ? 'agents.disableAuto' : 'agents.enableAuto')}
+            </Button>
+          </footer>
+        </AgentDialog>
+      )}
       {management ? (
         <NativeManageDialog
           projectId={projectId}

@@ -1,7 +1,7 @@
 /**
  * @file 验证 Codex 宿主的会话授权、单次调用与真实 CLI 受控工具。
- * @implementation 使用临时数据、独立引擎配置与回环模型，验证身份关联、拒绝、实际终端、重启、协作模式和原生权限切换。
- * @updated 2027-01-01T20:10:30+08:00
+ * @implementation 使用临时数据、独立引擎配置与回环模型验证真实 CLI；PTY 的隔离 HOME 预置 zsh 配置以跳过首启向导。
+ * @updated 2027-01-02T15:30:00+08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -309,6 +309,7 @@ test(
       const profile = join(root, 'codex');
       const project = join(root, 'project');
       await Promise.all([home, profile, project].map((path) => mkdir(path)));
+      await writeFile(join(home, '.zshrc'), '# isolated test home\n', 'utf8');
       process.env = {
         HOME: home,
         SHELL: '/bin/bash',

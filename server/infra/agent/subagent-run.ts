@@ -1,7 +1,7 @@
 /**
  * @file 管理父运行内的原生子代理派发、分支中止信号与工具归属。
  * @implementation 逐实例绑定工具与 Profile 守卫，预留和工具归属时复核；独立管理启动、后台交接、终态及点名结果。
- * @updated 2027-01-01T00:34:00+08:00
+ * @updated 2027-01-02T02:12:00+08:00
  */
 import type { AgentDefinition, Query } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
@@ -40,6 +40,7 @@ interface ProfileGuard {
 }
 interface DynamicRole {
   tools: readonly string[];
+  verify?: () => void;
   profile?: ProfileGuard;
 }
 interface Task {
@@ -71,15 +72,18 @@ export class SubagentRun {
 
   bindDelegation(input: {
     agents: Record<string, AgentDefinition>;
+    automatic?: readonly string[];
+    guards?: ReadonlyMap<string, () => void>;
     requested: readonly string[];
     unavailable: readonly string[];
     identities?: ReadonlyMap<string, Pick<Subagent, 'displayName' | 'roleVersion' | 'roleSource'>>;
     profileGuards?: ReadonlyMap<string, ProfileGuard>;
   }) {
-    if (this.targets.size || this.reserved.size) throw new Error('本轮委派已装配。');
+    if (this.roles.size || this.targets.size || this.reserved.size)
+      throw new Error('本轮委派已装配。');
     const dynamicAgents: Record<string, AgentDefinition> = {};
     for (const name of input.unavailable) this.targets.set(name, 'unavailable');
-    for (const name of input.requested) {
+    for (const name of [...input.requested, ...(input.automatic ?? [])]) {
       if (this.targets.has(name)) continue;
       if (!isBuiltin(name)) {
         const definition = Object.hasOwn(input.agents, name) ? input.agents[name] : undefined;
@@ -96,14 +100,16 @@ export class SubagentRun {
         if (identity) this.identities.set(name, { ...identity });
         this.roles.set(name, {
           tools: Object.freeze([...definition.tools]),
+          verify: input.guards?.get(name),
           profile: profile && { ...profile },
         });
         dynamicAgents[name] = { ...definition, tools: [...definition.tools] };
       }
-      this.targets.set(name, 'pending');
+      if (input.requested.includes(name)) this.targets.set(name, 'pending');
     }
     return {
       dynamicAgents,
+      automatic: input.automatic ?? [],
       requested: this.namesFor('pending'),
       unavailable: this.namesFor('unavailable'),
     };
@@ -205,6 +211,7 @@ export class SubagentRun {
     if (!isBuiltin(agentType) && !role) throw new Error('此子代理不在本轮可委派名单中。');
     if (!toolUseId || id !== `${this.run.id}:${toolUseId}` || this.reserved.has(id))
       throw new Error('子任务标识无效或已分配。');
+    role?.verify?.();
     role?.profile?.verify();
     this.reserved.add(id);
     this.tasks.set(id, {
@@ -263,6 +270,7 @@ export class SubagentRun {
     if (!id || !task || (agentType !== undefined && agentType !== task.agentType))
       throw new Error('当前子任务身份无效或已结束。');
     const { role } = task;
+    role?.verify?.();
     role?.profile?.verify();
     return {
       id,

@@ -1,30 +1,37 @@
 /**
  * @file 固定显式点名的角色身份，防止队列等待或 SDK 启动期间同名换源。
- * @implementation 普通点名与开关允许的只读提案在接收时固定引用；按整轮或单角色复核有效 Profile 身份。
- * @updated 2027-01-01T00:34:00+08:00
+ * @implementation 固定点名和可选候选的身份；队列重放重新核对点名，沿用已接收的可选快照。
+ * @updated 2027-01-02T14:00:00+08:00
  */
 import { isDeepStrictEqual } from 'node:util';
 import { AppError } from '#shared/errors.js';
 import { agentMentions } from '#shared/subagents/mentions.js';
 import type { SubagentBindings } from '#shared/subagents/schema.js';
 import { listSubagents, profileReference } from './registry.js';
-import type { AgentCard } from '#shared/agents.js';
+import { canAutoDelegate, type AgentCard } from '#shared/agents.js';
 import type { Run, Session } from '#shared/types.js';
 
 type Catalog = Awaited<ReturnType<typeof listSubagents>>;
 
 export function selectBindings(catalog: Catalog, requested: readonly string[]): SubagentBindings {
   const names = new Set(requested);
-  if (!catalog.complete) return [];
+
   return catalog.items
-    .filter((item) => names.has(item.slug))
+    .filter(
+      (item) =>
+        names.has(item.slug) &&
+        (catalog.complete || (catalog.projectFilesComplete && item.source === 'project_file')),
+    )
     .map(({ slug, id, source, version }) => ({ slug, id, source, version }));
 }
 
 // Only compare the requested names. Publishing an unrelated role must not interrupt a run.
-export function pinProfiles(names: readonly string[], list: () => readonly AgentCard[]) {
+export function pinProfiles(
+  names: readonly string[],
+  list: () => readonly AgentCard[],
+  profiles = list(),
+) {
   const requested = new Set(names);
-  const profiles = list();
   const refs = (cards: readonly AgentCard[]) =>
     cards
       .filter((card) => !card.archived && !card.issues.length)
@@ -48,6 +55,7 @@ export function prepareSubagentBindings(
   session: Pick<Session, 'agentRevisionId' | 'origin'>,
   executor: Run['executor'],
   list: () => readonly AgentCard[],
+  grants: SubagentBindings = [],
 ) {
   const investigation =
     request.purpose === 'plan-proposal' &&
@@ -61,18 +69,65 @@ export function prepareSubagentBindings(
     request.advisorId ||
     session.agentRevisionId ||
     session.origin === 'schedule' ||
-    (request.mode !== 'readonly' && executor !== 'native-v1')
+    (request.mode !== 'readonly' && executor !== 'native-v1' && executor !== 'project-v1')
   )
     return undefined;
   const names = agentMentions(request.text).map((m) => m.slug);
-  if (!names.length) return undefined;
-  const pinned = pinProfiles(names, list);
+  const automatic = !names.length;
+  const canSelectCandidates =
+    !investigation &&
+    (executor === 'project-v1' || executor === 'native-v1') &&
+    process.env.ATELIER_DISABLE_SUBAGENTS !== '1';
+  if (automatic && !canSelectCandidates) return undefined;
+  const initial = list();
+  const candidates = canSelectCandidates
+    ? [
+        ...grants.filter((g) => g.source === 'project_file'),
+        ...initial
+          .filter(
+            (c) =>
+              !c.archived &&
+              !c.issues.length &&
+              c.config.allowAutoDelegate &&
+              canAutoDelegate(c.config),
+          )
+          .map((c) => ({ ...profileReference(c), source: 'project_profile' })),
+      ]
+    : [];
+  const requested = new Set(names);
+  const pinned = pinProfiles(names, list, initial);
   return {
-    verify: pinned.verify,
-    async resolve(input: Omit<Parameters<typeof listSubagents>[0], 'profiles'>) {
+    automatic,
+    verify: () => {
+      if (!automatic) pinned.verify();
+    },
+    async resolve(
+      input: Omit<Parameters<typeof listSubagents>[0], 'profiles'>,
+      queued?: { subagentBindings?: SubagentBindings },
+    ) {
+      if (!names.length && !candidates.length) return undefined;
       const catalog = await listSubagents({ ...input, profiles: pinned.profiles });
-      pinned.verify();
-      return selectBindings(catalog, names);
+      if (!automatic) pinned.verify();
+      const selected = selectBindings(catalog, names);
+      const optional = queued
+        ? (queued.subagentBindings ?? []).filter((item) => !requested.has(item.slug))
+        : selectBindings(
+            catalog,
+            candidates.map((item) => item.slug),
+          ).filter(
+            (item) =>
+              !requested.has(item.slug) &&
+              candidates.some(
+                (candidate) =>
+                  candidate.source === item.source &&
+                  candidate.id === item.id &&
+                  candidate.version === item.version &&
+                  candidate.slug === item.slug,
+              ),
+          );
+      return [...selected, ...optional].sort((a, b) =>
+        a.slug < b.slug ? -1 : Number(a.slug > b.slug),
+      );
     },
   };
 }

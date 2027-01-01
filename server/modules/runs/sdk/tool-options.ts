@@ -1,7 +1,7 @@
 /**
  * @file 装配 SDK 工具、委派和权限策略。
- * @implementation 普通只读与原生运行支持点名；受控编辑保留双内置，提案只从独立调查快照装配角色。
- * @updated 2027-01-01T00:03:00+08:00
+ * @implementation 普通只读与原生运行支持点名；受控编辑可派发只读角色，提案只从独立调查快照装配角色。
+ * @updated 2027-01-02T02:12:00+08:00
  */
 import type { CanUseTool, Options } from '@anthropic-ai/claude-agent-sdk';
 import type { Run, Session } from '#shared/types.js';
@@ -21,7 +21,7 @@ export function canResolveDelegation(
 ) {
   return (
     run.projectId === projectId &&
-    (run.mode === 'readonly' || run.executor === 'native-v1') &&
+    (run.mode === 'readonly' || run.executor === 'project-v1' || run.executor === 'native-v1') &&
     session.origin !== 'schedule' &&
     !session.agentRevisionId &&
     !run.purpose &&

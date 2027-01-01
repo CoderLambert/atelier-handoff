@@ -1,7 +1,7 @@
 /**
  * @file 定义 Atelier MCP 工具的渐进式延迟加载、跨协议能力门控与外部工具检索提示策略。
  * @implementation 按常驻核心集与域关键词映射派生单工具 alwaysLoad/searchHint，为外部 MCP 生成 <=64 字符语义工具名、清洗后检索提示、限额目录、跨语言重试及多服务分搜指引，为子代理预览提供双语检索提示，并统一放行内置协议桥、官方 Anthropic 与验明身份的托管 Shunt。
- * @updated 2027-01-02T00:57:40+08:00
+ * @updated 2027-01-02T14:00:00+08:00
  */
 import { isVerifiedManagedShuntGateway } from '#server/modules/providers/index.js';
 import type { CustomToolExtras, McpTools } from './types.js';
@@ -67,6 +67,15 @@ const EXACT_SEARCH_HINTS: Readonly<Record<string, string>> = {
   open_snippet_studio: 'snippet studio editor open 代码片段 工作室',
   preview_subagent:
     'create draft preview subagent Claude Code agent 创建 子智能体 子代理 草稿 预览',
+  spawn_agent: 'spawn team child subagent delegate parallel 分工 委派 并行 子任务',
+  list_agents: 'list team agents status threads 查看 团队 子任务 状态',
+  wait_agent: 'wait team task result collect receipt 等待 团队 结果 回执',
+  send_message: 'send team task message steer follow up 纠偏 追问 子任务',
+  interrupt_agent: 'interrupt stop team agent cancel 停止 子任务',
+  resume_agent: 'resume retry team agent 恢复 子任务',
+  close_agent: 'close team agent thread 关闭 子任务',
+  manage_agent:
+    'list create update grant revoke persistent agent role 创建 更新 授权 撤销 持久角色',
 };
 
 const PREFIX_SEARCH_HINTS: readonly (readonly [prefix: string, hint: string])[] = [

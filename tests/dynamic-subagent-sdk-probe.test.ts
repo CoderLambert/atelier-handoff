@@ -1,7 +1,7 @@
 /**
  * @file 验证点名派发的真实 SDK 请求、任务归属和父运行回执。
  * @implementation 使用临时项目、隔离用户目录和固定 SSE 回环，区分本轮点名、附加资料、漏派与不可用。
- * @updated 2026-12-31T22:20:00+08:00
+ * @updated 2027-01-02T02:12:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -13,6 +13,7 @@ import test from 'node:test';
 import { z } from 'zod';
 import { PermissionService } from '#server/infra/agent/permissions.js';
 import { FileRecords } from '#server/infra/attachments/artifacts.js';
+import { listSubagents } from '#server/modules/subagents/index.js';
 import { AgentRunner } from '#server/modules/runs/runner/agent-runner.js';
 import {
   ClaudeAgentSdkAdapter,
@@ -32,6 +33,7 @@ const requestSchema = z.object({
 
 for (const scenario of [
   'dispatch',
+  'auto',
   'native',
   'partial',
   'skip',
@@ -66,6 +68,7 @@ for (const scenario of [
       );
     }
     const prompt = {
+      auto: '把读取文件首行的任务分配给合适的子代理',
       dispatch: '@agent-audit-api 检查接口',
       native: '@agent-audit-api 检查接口',
       partial: '@agent-audit-api 和 @agent-audit-ui 分别检查',
@@ -73,7 +76,7 @@ for (const scenario of [
       unavailable: '@agent-missing-role 检查接口',
       context: '检查接口',
     }[scenario];
-    const dispatch = scenario === 'partial' || scenario === 'dispatch';
+    const dispatch = scenario === 'auto' || scenario === 'partial' || scenario === 'dispatch';
     const errors: unknown[] = [];
     let parentSystem = '';
     let childRead = false;
@@ -201,12 +204,26 @@ for (const scenario of [
       createdAt: now(),
       updatedAt: now(),
     });
+    const picked = (
+      await listSubagents({
+        projectId: project.id,
+        projectRoot: projectPath,
+        profiles: [],
+        mode: 'edit',
+      })
+    ).items.find((i) => i.slug === 'audit-api');
+    assert.ok(picked);
+    const grants = [
+      { id: picked.id, slug: picked.slug, source: picked.source, version: picked.version },
+    ];
+    if (scenario === 'auto') store.update('projects', project.id, { autoSubagents: grants });
     const run: Run = store.put('runs', {
       id: randomUUID(),
       projectId: project.id,
       sessionId: session.id,
       prompt,
-      mode: scenario === 'native' ? 'edit' : 'readonly',
+      ...(scenario === 'auto' ? { subagentBindings: grants } : {}),
+      mode: scenario === 'native' || scenario === 'auto' ? 'edit' : 'readonly',
       executor: scenario === 'native' ? 'native-v1' : 'project-v1',
       status: 'queued',
       createdAt: now(),
@@ -254,7 +271,7 @@ for (const scenario of [
       assert.equal(child?.summary, 'CHILD_REPORT');
       assert.equal(snapshot.tools.find((tool) => tool.name === 'Read')?.subagentId, child?.id);
     }
-    if (scenario === 'dispatch' || scenario === 'context') {
+    if (scenario === 'auto' || scenario === 'dispatch' || scenario === 'context') {
       assert.equal(final.status, 'completed', final.error ?? '');
     } else {
       assert.equal(final.status, 'failed');

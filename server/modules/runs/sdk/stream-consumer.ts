@@ -1,7 +1,7 @@
 /**
  * @file 消费 Claude SDK 运行消息流并推进回合、任务与用量状态。
- * @implementation 处理初始化、压缩边界、任务通知、增量流、助手回复、工具结果与终态汇总，在中断前按唯一消息累计部分用量，将状态变化同步到存储和事件流。
- * @updated 2026-12-29T00:58:00-08:00
+ * @implementation 处理 SDK 消息与终态，并在同一工作台入口按归属停止团队或原生子任务。
+ * @updated 2027-01-02T14:30:00+08:00
  */
 import type { query, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
 import { draftTools, exitPlanTool } from '../plan/proposal-sdk.js';
@@ -52,6 +52,7 @@ export interface SdkStreamConsumerDeps {
   turn: LiveTurnCoordinator;
   ledger: RunTranscriptLedger;
   tasks: SdkTaskCoordinator;
+  teamStop?: (subagentId: string) => boolean;
   subagents: SubagentRun;
   bash?: NativeBashTasks;
   requestTiming: RequestTiming;
@@ -91,6 +92,7 @@ export async function consumeSdkStream(
     turn,
     ledger,
     tasks,
+    teamStop,
     subagents,
     bash,
     requestTiming,
@@ -155,7 +157,7 @@ export async function consumeSdkStream(
         live.stopSubagent = async (id) => {
           if (!live.stopSubagent)
             throw new AppError('SUBAGENT_NOT_ACTIVE', '子任务已结束或尚未就绪。', 409);
-          await subagents.stop(connection, id);
+          if (!teamStop?.(id)) await subagents.stop(connection, id);
         };
         if (bash && !turn.isDrainingInput) {
           live.controlBash = async (id, action) => {

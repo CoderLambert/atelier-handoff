@@ -1,7 +1,7 @@
 /**
  * @file 接收消息并创建会话运行。
- * @implementation 受理普通点名和显式规划时固定身份，消费队列前复核；保持幂等回执与实际挂载分离。
- * @updated 2027-01-02T00:57:40+08:00
+ * @implementation 固定点名与可选角色身份，消费队列前复核点名；保持幂等回执与实际挂载分离。
+ * @updated 2027-01-02T14:00:00+08:00
  */
 import {
   prepareSubagentBindings,
@@ -212,6 +212,7 @@ export function createRunStarter({
     const isLeaseBusy = (error: unknown) =>
       error instanceof AppError && error.code === 'GIT_DIRECTORY_BUSY';
     const engine = store.repos.interop.binding(sessionId)?.engine;
+    const listRoles = () => (project ? (agents.list?.(project.id) ?? []) : []);
     const targets =
       (!engine || engine === 'claude') &&
       !delegation &&
@@ -221,7 +222,7 @@ export function createRunStarter({
       !channelRoute &&
       !sideChat &&
       !retryOf
-        ? prepareSubagentBindings(request, session, executor, () => agents.list?.(project.id) ?? [])
+        ? prepareSubagentBindings(request, session, executor, listRoles, project.autoSubagents)
         : undefined;
     const { workspacePath, leaseBusy } = await resolveRunWorkspacePath({
       project,
@@ -305,17 +306,18 @@ export function createRunStarter({
       resolveModelCapabilities,
     });
     const planned = initialScope();
-    const resolveBindings =
-      targets && project && workspacePath && !resolvedAdvisor && !side && !external
-        ? () =>
-            targets.resolve({
-              projectId: project.id,
-              projectRoot: project.path,
-              workingDirectory: workspacePath,
-              mode: request.mode,
-            })
-        : undefined;
-    const subagentBindings = resolveBindings ? await resolveBindings() : undefined;
+    const resolveBindings = () => {
+      if (!targets || !project || !workspacePath || resolvedAdvisor || side || external) return;
+      const input = {
+        projectId: project.id,
+        projectRoot: project.path,
+        workingDirectory: workspacePath,
+        mode: request.mode,
+      };
+      return targets.resolve(input, intent);
+    };
+    const subagentBindings =
+      intent && targets?.automatic ? intent.subagentBindings : await resolveBindings();
     assertSubagentSelections(subagentSelections, subagentBindings);
     if (intent) assertSubagentBindings(intent.subagentBindings, subagentBindings);
     // Automatic MCP mounts belong to the execution scope, not the user's message references.
@@ -476,7 +478,7 @@ export function createRunStarter({
       revision,
       capabilities,
     });
-    if (resolveBindings && pending)
+    if (pending && targets && !targets.automatic)
       assertSubagentBindings(subagentBindings, await resolveBindings());
     targets?.verify();
     if (subagentBindings !== undefined) run.subagentBindings = subagentBindings;

@@ -1,7 +1,7 @@
 /**
  * @file 验证 @ 文件、子代理与 /agents 候选的选中项和编辑器光标（Playwright L2 组件层）。
  * @implementation 复用 Playwright component fixture，验证异步候选、历史草稿、版本变化、双主题对比度、键盘与光标恢复。
- * @updated 2027-01-01T00:49:23+08:00
+ * @updated 2027-01-02T02:12:00+08:00
  */
 import { readFileSync } from 'node:fs';
 import { FRONTEND_ROOT, sendJsonResponse } from '#e2e/drivers/component-bundle.js';
@@ -302,10 +302,11 @@ for (const [locale, theme, width, height] of [
     await expect(input).toHaveText('@agent-api review existing draft');
     await page.evaluate('window.fixture.edit()');
     await input.fill('@agent-api');
-    await expect(page.getByRole('option', { name: /@agent-api/ })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
+    const editableRole = page.getByRole('option', { name: /@agent-api/ });
+    await expect(editableRole).toHaveAttribute('aria-disabled', 'false');
+    await editableRole.click();
+    await expect(input).toHaveText('@agent-api ');
+    expect(await page.evaluate('window.fixture.references()[0].binding.slug')).toEqual('api');
     await expect(page.locator('#submissions')).toHaveText('[]');
     expect(errors).toEqual([]);
   });

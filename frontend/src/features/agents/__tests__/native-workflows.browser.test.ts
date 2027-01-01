@@ -1,7 +1,7 @@
 /**
  * @file 在真实 Chromium 中验证原生角色创建、Diff 审查与片段草稿回填。
  * @implementation 真实组件和 QueryClient 配合本地 HTTP 夹具，检查双主题与中英文、确认前不提交、并发编辑及迟到结果。
- * @updated 2027-01-02T01:22:00+08:00
+ * @updated 2027-01-02T02:12:00+08:00
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -35,7 +35,7 @@ function App(){
   return <main style={{maxWidth:720,margin:'40px auto'}}>
     {open && <NativeDraftDialog projectId="p" projectName="Demo" onClose={()=>setOpen(false)} onSaved={()=>{}}/>}
     <NativeCatalog projectId="p" onSaved={()=>{}} search="" query={{data:{complete:true,issues:[],items:[{
-      id:'a'.repeat(64),version:'b'.repeat(64),source:'project_file',name:'reviewer',description:'Audit',location:'.claude/agents/reviewer.md',tools:['Read']
+      id:'a'.repeat(64),version:'b'.repeat(64),source:'project_file',autoEligible:true,invocation:'manual',name:'reviewer',description:'Audit',location:'.claude/agents/reviewer.md',tools:['Read']
     }]}}}/>
     <DiffReview projectId="p" diff={diff} refreshing={false}/>
     <button type="button" onClick={()=>setDiff('changed')}>Change diff</button>
@@ -97,6 +97,11 @@ for (const [locale, theme, width, height] of [
         }
         const body = await readJsonBody(req);
         requests.push(url.pathname);
+        if (url.pathname.endsWith('/auto')) {
+          if (body.confirmed !== true || body.enabled !== true || body.version !== 'b'.repeat(64))
+            return sendJsonResponse(res, 409, {});
+          return sendJsonResponse(res, 200, { enabled: true });
+        }
         if (url.pathname.endsWith('/manage')) {
           managed.push(body.action);
           if (body.action === 'read')
@@ -167,6 +172,13 @@ for (const [locale, theme, width, height] of [
     await expect(dialog).toHaveCount(0);
     expect(requests.filter((s) => s.endsWith('/apply'))).toHaveLength(1);
     await page.locator('summary').click();
+    const autoName = /Allow automatic delegation|允许自动委派/;
+    await button(autoName).click();
+    await expect(dialog).toContainText('Read');
+    expect(requests.filter((p) => p.endsWith('/auto'))).toHaveLength(0);
+    await dialog.getByRole('button', { name: autoName }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(requests.filter((p) => p.endsWith('/auto'))).toHaveLength(1);
     await button(/^(Edit description|编辑描述)$/).click();
     await dialog.getByRole('textbox').fill('Updated');
     expect(managed).toEqual(['read']);

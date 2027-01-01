@@ -1,8 +1,9 @@
 /**
  * @file 提供项目智能体的配置和版本操作及 GitHub 公开智能体检索预览 HTTP 接口。
- * @implementation 宿主解析项目根；已认证 HTTP 入口支持子代理预览、确认新建和项目原生定义管理，保留智能体 CRUD、版本与 GitHub 检索。
- * @updated 2027-01-02T13:00:00+08:00
+ * @implementation HTTP 认证后调用共用的项目角色发布及授权服务，保留智能体 CRUD、版本与 GitHub 检索。
+ * @updated 2027-01-02T14:00:00+08:00
  */
+import type { Store } from '#server/store.js';
 import { z } from 'zod';
 import { githubAgentPreviewInputSchema } from '#shared/agents/github-import.js';
 import { AppError } from '#shared/errors.js';
@@ -12,6 +13,8 @@ import {
   createSubagentCreationService,
   listSubagents,
   invokeSubagentOperation,
+  projectRoleCreation,
+  setAutoSubagentGrant,
 } from '#server/modules/subagents/index.js';
 import type { GatewayService } from '#server/modules/gateway/index.js';
 import { resolveEffectiveModelRoute } from '#server/modules/providers/index.js';
@@ -27,12 +30,16 @@ export function createAgentRoutes(
   agents: Pick<AgentProfiles, 'list' | 'create' | 'card' | 'update' | 'archive' | 'duplicate'>,
   resolveProjectRoot: (projectId: string) => string | null,
   gateway?: GatewayService,
+  store?: Store,
 ): RouteHandler {
   // Only mounted behind request-handler's origin, CSRF and desktop pairing guards.
-  const creation = createSubagentCreationService({
+  const host = {
     resolveProjectRoot,
     listProfiles: (id: string) => agents.list(id),
-  });
+  };
+  const creation = store
+    ? projectRoleCreation({ ...host, store })
+    : createSubagentCreationService(host);
   return async ({ req, res, parts, method, url }) => {
     if (method === 'GET' && url.pathname === '/api/agents/github/search') {
       const repoId = url.searchParams.get('repo')?.trim() || undefined;
@@ -102,7 +109,7 @@ export function createAgentRoutes(
       resource === 'subagents' &&
       ((parts.length === 4 && method === 'GET') ||
         (parts.length === 5 &&
-          (id === 'preview' || id === 'apply' || id === 'manage') &&
+          (id === 'preview' || id === 'apply' || id === 'manage' || id === 'auto') &&
           method === 'POST'))
     ) {
       if (url.searchParams.size > 1 || (url.searchParams.size && !url.searchParams.has('mode')))
@@ -110,11 +117,41 @@ export function createAgentRoutes(
       const mode = modeSchema.parse(url.searchParams.get('mode') ?? 'readonly');
       const projectRoot = resolveProjectRoot(projectId);
       if (!projectRoot) throw new AppError('NOT_FOUND', '项目不存在。', 404);
-      if (method === 'GET')
-        return json(
-          res,
-          await listSubagents({ projectId, projectRoot, mode, profiles: agents.list(projectId) }),
-        );
+      const load = () =>
+        listSubagents({
+          projectId,
+          projectRoot,
+          mode,
+          profiles: agents.list(projectId),
+          grants: store?.get('projects', projectId).autoSubagents,
+        });
+      if (method === 'GET') return json(res, await load());
+      if (id === 'auto') {
+        if (!store || mode !== 'edit')
+          throw new AppError('FORBIDDEN', '仅允许在项目管理页修改授权。', 403);
+        const input = z
+          .strictObject({
+            id: z.string(),
+            version: z.string(),
+            enabled: z.boolean(),
+            confirmed: z.literal(true),
+          })
+          .parse(await body(req));
+        const controller = new AbortController();
+        const cancel = () => controller.abort();
+        res.once('close', cancel);
+        try {
+          const result = await setAutoSubagentGrant(
+            store,
+            { projectId, projectRoot, signal: controller.signal },
+            input,
+            load,
+          );
+          return controller.signal.aborted || json(res, result);
+        } finally {
+          res.off('close', cancel);
+        }
+      }
       const controller = new AbortController();
       const cancel = () => controller.abort();
       res.once('close', cancel);

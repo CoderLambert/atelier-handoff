@@ -1,9 +1,9 @@
 /**
  * @file 提供原生子代理目录、预览和项目文件管理的类型化客户端。
  * @implementation 统一经 api 传输并按操作校验响应内容及项目预览边界。
- * @updated 2027-01-02T01:20:33+08:00
+ * @updated 2027-01-02T02:12:00+08:00
  */
-import type { z } from 'zod';
+import { z } from 'zod';
 import { draftRequestSchema } from '@shared/subagents/draft';
 import {
   subagentCreationPreviewSchema,
@@ -78,5 +78,17 @@ export function manageSubagent(id: string, input: SubagentManageRequest, signal:
       if (input.action === 'update') return value.markdown === input.markdown;
       return true;
     }),
+  });
+}
+
+export function setRoleDelegation(
+  projectId: string,
+  item: { id: string; version: string },
+  enabled: boolean,
+) {
+  return api(endpoint(projectId) + '/auto?mode=edit', {
+    method: 'POST',
+    body: { id: item.id, version: item.version, enabled, confirmed: true },
+    schema: z.object({ enabled: z.literal(enabled) }),
   });
 }

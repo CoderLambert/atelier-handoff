@@ -1,9 +1,10 @@
 /**
  * @file 定义运行 MCP 工具宿主与注册器共享契约。
- * @implementation 运行器按会话绑定协作端口，将可信执行上下文、中立描述与外部 MCP 成功注册记录共享给注册与发现模块。
- * @updated 2027-01-01T19:42:00+08:00
+ * @implementation 运行器绑定团队、等待协调及协作端口，向注册和发现模块提供可信执行上下文。
+ * @updated 2027-01-02T16:10:00+08:00
  */
 import type { CollaborationTools, BindCollaboration } from '../collaboration/types.js';
+import type { TeamToolHost } from './team-types.js';
 import type { ToolExecutionContext } from '../capabilities/contract/types.js';
 import type { SnippetService } from '#server/modules/editor-extensions/index.js';
 import type { LspManager } from '#server/modules/lsp/index.js';
@@ -207,6 +208,11 @@ export type CustomToolRegistrar = <S extends z.ZodRawShape>(
 
 export interface RunMcpToolHost {
   collaboration?: CollaborationTools;
+  team?: TeamToolHost;
+  teamWaits?: Pick<
+    import('../sdk/task-coordinator.js').SdkTaskCoordinator,
+    'trackTeamWait' | 'teamWaitSignal'
+  >;
   run: Run;
   projectId: string | null;
   runScope?: RunScope;

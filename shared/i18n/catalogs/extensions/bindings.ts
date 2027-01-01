@@ -1,7 +1,7 @@
 /**
  * @file 定义扩展绑定与选择器双语词条。
  * @implementation 维护绑定、文件补全、角色目录与点名诊断词条。
- * @updated 2026-12-31T22:49:00+08:00
+ * @updated 2027-01-02T02:12:00+08:00
  */
 export const extensionsBindings = {
   'picker.selectedLabel': ['已选择的扩展', 'Selected extensions'],
@@ -25,7 +25,7 @@ export const extensionsBindings = {
   'picker.agentBuiltin': ['内置专员 · 仅展示', 'Built-in specialist · View only'],
   'picker.agentMention': ['@agent-{slug}', '@agent-{slug}'],
   'picker.agentUnavailable': ['未启用', 'Unavailable'],
-  'picker.agentRestricted': ['仅在受控只读模式下可点名', 'Requires controlled read-only mode'],
+  'picker.agentRestricted': ['仅在受控项目会话中可点名', 'Requires a controlled project session'],
   'picker.agentTools': ['缺少可用的只读工具', 'Required read-only tools unavailable'],
   'picker.agentFields': ['包含暂不支持的配置', 'Includes unsupported settings'],
   'picker.agentIncomplete': [

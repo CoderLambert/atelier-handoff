@@ -1,7 +1,7 @@
 /**
  * @file 编排智能体运行生命周期、实时输入插入与取消控制。
  * @implementation 为执行上下文传递项目角色快照读取端口，单次运行委托给 execute-run.ts。
- * @updated 2027-01-02T00:57:40+08:00
+ * @updated 2027-01-02T14:30:00+08:00
  */
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { BashControl } from '#shared/run/bash-execution.js';
@@ -38,6 +38,7 @@ export class AgentRunner implements Runner {
   terminals?: RunMcpToolHost['terminals'];
   quickCommands?: RunMcpToolHost['quickCommands'];
   resolveModelPricing?: Runner['resolveModelPricing'];
+  teamModelCatalog?: Runner['teamModelCatalog'];
   listProfiles?: import('./types.js').AgentRunContext['listProfiles'];
   private readonly active = new Map<string, LiveRun>();
   private readonly writes = new ProjectWrites();
@@ -94,6 +95,7 @@ export class AgentRunner implements Runner {
         terminals: this.terminals,
         quickCommands: this.quickCommands,
         resolveModelPricing: this.resolveModelPricing,
+        teamModelCatalog: this.teamModelCatalog,
         cancel: (id, reason) => this.cancel(id, reason),
         cleanError: (error, maxChars) => this.clean(error, maxChars),
       },

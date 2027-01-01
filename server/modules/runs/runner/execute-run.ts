@@ -1,7 +1,7 @@
 /**
  * @file 执行单次智能体运行的 SDK 会话装配、工具钩子与流消费。
- * @implementation 普通动态委派装配时复核点名快照，提案调查单独装配；分别核验角色回执，清理由 finalize-run.ts 负责。
- * @updated 2027-01-02T00:57:40+08:00
+ * @implementation 装配具名团队、原生角色及可释放的父等待，在主运行结束前核对回执并回收团队。
+ * @updated 2027-01-02T16:10:00+08:00
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { join } from 'node:path';
@@ -18,9 +18,7 @@ import { SubagentRun } from '#server/infra/agent/subagent-run.js';
 import { resolveProjectPath } from '#server/infra/attachments/files.js';
 import { getPlatformCapabilities } from '#server/infra/platform/capabilities.js';
 import type { EnabledMcp } from '#server/infra/skills/extensions.js';
-import { executeSkillPackage } from '#server/infra/skills/package-runtime.js';
 import type { RunSkill } from '#server/infra/skills/run-skills.js';
-import { readSkillToolBindings } from '#server/infra/skills/tool-bindings.js';
 import { createPluginRunHooks } from '#server/modules/plugins/index.js';
 import { resolveModelTarget } from '#server/modules/providers/index.js';
 import { selectEngine } from '../engines/router/selection.js';
@@ -40,10 +38,11 @@ import type { AgentRuntimeConnection } from '../sdk/runtime-adapter.js';
 import { SdkTaskCoordinator } from '../sdk/task-coordinator.js';
 import { buildSubagentToolLists, canResolveDelegation } from '../sdk/tool-options.js';
 import type { AttachmentImages } from '../sdk/turn-coordinator.js';
+import { createParentTeam } from '../team/host.js';
+import { parentMcpServices } from '../team/host-run-mcp.js';
 import { createToolCallRecorder } from '../tools/call-recorder.js';
 import { createRunToolHooks } from '../tools/hooks.js';
 import { ToolInvocationGate } from '../tools/invocation-gate.js';
-import { pluginServices } from './plugin-services.js';
 import { recordTurnAnchor, resolveRunSdkResume } from './compact-resume.js';
 import { finalizeAgentRun } from './finalize-run.js';
 import { bindRunMemory, createRunTurnState, startRunRuntimeSession } from './start-connection.js';
@@ -84,7 +83,7 @@ export async function executeAgentRun(
   )
     throw new AppError('NATIVE_EXECUTION_UNAVAILABLE', '此运行不支持本机执行。', 409);
   const execCtx = resolveRunExecutionContext({ store: ctx.store, run, skills, native });
-  const { runScope, workspaceFree, projectId, assistant, workingDirectory } = execCtx;
+  const { workspaceFree, projectId, assistant, workingDirectory } = execCtx;
   if (workspaceFree && (native || run.mode !== 'readonly'))
     throw new AppError('WORKSPACE_FREE_READONLY', '无项目会话仅支持只读运行。', 403);
   const proposal = workspaceFree
@@ -115,7 +114,7 @@ export async function executeAgentRun(
     if (run.workspacePath) await ctx.verifyWorkspace?.(run);
     verifyCurrent();
   };
-  const { automaticSkills, skillBindings, weatherEnabled, candidates, packages } = execCtx;
+  const { automaticSkills, weatherEnabled, candidates, packages } = execCtx;
   const skillCalls = new Map<string, RunSkill>();
   const sdkDirectory = join(ctx.store.directory, 'sdk', session.id);
   const environment = new RunEnvironment({
@@ -227,17 +226,27 @@ export async function executeAgentRun(
   });
   const { appToolId, finishTool, finishBashTask, pagedOutputIds, capturing } = recorder;
   const deferredMcpSupported = supportsDeferredMcpToolLoading(resolveModelTarget(run.config));
+  let teamEnv: NodeJS.ProcessEnv | undefined;
+  const team =
+    delegate && projectId
+      ? createParentTeam({
+          ctx,
+          run,
+          projectId,
+          workingDirectory,
+          sdkSessionId,
+          signal,
+          toolSignal,
+          verifyTool: verifyCurrent,
+          getEnv: () => teamEnv,
+          allowed,
+        })
+      : undefined;
   const { mcpServers, bindingGuidance, mcpInputs, deferredMcpTools, livePlan } = assembleRunTools(
     {
-      run,
-      projectId,
-      runScope,
-      listProjectNames: () => new Map(ctx.store.list('projects').map((p) => [p.id, p.name])),
-      workingDirectory,
+      ...parentMcpServices(ctx, run, execCtx, mcp, runFiles),
       native,
       deferredToolLoading: deferredMcpSupported,
-      automaticApproval: () => ctx.store.get('runs', run.id).approvalMode === 'automatic',
-      getCurrentRun: () => ctx.store.get('runs', run.id),
       allowed,
       verifyCurrent,
       verifyDispatch,
@@ -246,6 +255,8 @@ export async function executeAgentRun(
       branchSignal: (id) => subagents.branchSignal(id),
       toolContext,
       toolWork,
+      team: team?.tools,
+      teamWaits: team && tasks,
       sendInsertion: () => turn.sendInsertion(),
       claimTool: (ticket, name, args) => toolGate.claim(ticket, name, args),
       finishTool,
@@ -254,35 +265,7 @@ export async function executeAgentRun(
       updatePlan: planning.updatePlan,
       requestClarification: (question, sdkPromptId) =>
         acceptance.requestClarification(question, sdkPromptId, presentQuestion),
-      getTool: (id) => ctx.store.get('tools', id),
-      listSessionUiTools: () => ctx.store.list('tools').filter((t) => t.sessionId === session.id),
-      getExtension: (id) => ctx.store.get('extensions', id),
-      event: (type, payload) => ctx.store.event(run.id, session.id, type, payload),
-      hasActiveUiClient: () => ctx.store.events.listenerCount('sse.client') > 0,
-      ...pluginServices(ctx, projectId),
-      lsp: ctx.lsp,
-      collaboration: ctx.collaboration?.(run, 'claude', (operation, scope) =>
-        ctx.permissions.request(run, workingDirectory, operation, scope),
-      ),
-      terminals: ctx.terminals,
-      quickCommands: ctx.quickCommands,
-      approve: (operation, scope) =>
-        ctx.permissions.request(run, workingDirectory, operation, scope),
       writeProject,
-      artifacts: runFiles,
-      browserAccess: ctx.browserAccess,
-      mcp,
-      mcpSessions: ctx.mcpSessions,
-      skillBindings,
-      readSkillBindings: (id) => (projectId ? readSkillToolBindings(ctx.store, projectId, id) : []),
-      weatherEnabled,
-      packages,
-      storage: ctx.store.directory,
-      executePackage: (options) =>
-        executeSkillPackage({ ...options, run, storage: ctx.store.directory, files: runFiles }),
-      schedules: ctx.schedules,
-      tickets: ctx.tickets,
-      branchOrchestration: ctx.branchOrchestration,
     },
     proposal &&
       run.livePlan && {
@@ -332,6 +315,7 @@ export async function executeAgentRun(
               mode: run.mode,
               parentTools: toolLists.workerTools,
               listProfiles: ctx.listProfiles,
+              grants: () => ctx.store.get('projects', projectId).autoSubagents ?? [],
             }),
           )
         : undefined;
@@ -358,6 +342,7 @@ export async function executeAgentRun(
     });
     const finishBashTaskForRun = (task: Parameters<typeof finishBashTask>[0]) =>
       finishBashTask(task, sdkTemp);
+    teamEnv = env;
     const hooks = createRunToolHooks({
       pluginAgentHooks: pluginHooks?.dispatcher,
       pluginHookContext: pluginHooks?.context,
@@ -445,6 +430,7 @@ export async function executeAgentRun(
       env,
       assistant,
       hooks,
+      teamStopHook: team?.stopHook,
       acceptanceHooks: acceptance.hooks,
       spawnClaudeCodeProcess: processOwner.spawnClaudeCodeProcess,
       turn,
@@ -481,6 +467,7 @@ export async function executeAgentRun(
       live,
       store: ctx.store,
       turn,
+      teamStop: team?.stopFromWorkbench,
       ledger,
       tasks,
       subagents,
@@ -501,6 +488,7 @@ export async function executeAgentRun(
     if (result?.subtype === 'success' && !result.is_error) {
       const missing = (delegation || proposal?.investigation) && subagents.delegationFailure();
       if (missing) failure = failure ? `${failure} ${missing}` : missing;
+      failure ??= team?.incomplete() ?? null;
       if (!run.purpose && !failure && !signal.aborted)
         failure = await acceptance.finalFailure(result.result);
     }
@@ -519,6 +507,9 @@ export async function executeAgentRun(
       });
     }
   } finally {
+    await team?.close().catch((error: unknown) => {
+      failure ??= ctx.cleanError(error);
+    });
     await finalizeAgentRun({
       ctx,
       run,

@@ -1,7 +1,7 @@
 /**
  * @file 管理当前项目已登记的原生角色定义。
- * @implementation 编辑版本绑定目录、文件和字节；仅修改描述，可撤回服务本次写入。
- * @updated 2027-01-02T13:00:00+08:00
+ * @implementation 编辑版本绑定目录、文件和字节；HTTP 与宿主审批共用原子描述更新。
+ * @updated 2027-01-02T14:00:00+08:00
  */
 import { unlinkSync, type BigIntStats } from 'node:fs';
 import { join } from 'node:path';
@@ -12,7 +12,11 @@ import {
   readSubagentDescription,
   replaceSubagentDescription,
 } from '#shared/subagents/description.js';
-import { subagentManageRequestSchema } from '#shared/subagents/manage.js';
+import {
+  subagentManageRequestSchema,
+  subagentMarkdownLimit,
+  type SubagentManageRequest,
+} from '#shared/subagents/manage.js';
 import { assertSafeRoleText } from '../draft.js';
 import { withDirectory, type Directory } from '../file-loader.js';
 import { parseNativeAgent } from '../native.js';
@@ -33,6 +37,11 @@ type Host = {
 type Context = { projectId: string; mode: Mode; signal?: AbortSignal };
 type Revision = { version: string; previous: string | null };
 type Result = { markdown: string; version?: string; withdrawal?: 'restore' | 'remove' | 'none' };
+type Operation = SubagentManageRequest extends infer Request
+  ? Request extends SubagentManageRequest
+    ? Omit<Request, 'confirmed'>
+    : never
+  : never;
 const capacity = 128;
 
 function verifyDescriptionUpdate(original: string, markdown: string) {
@@ -70,10 +79,9 @@ export function createSubagentManager(host: Host, busy: Set<string>) {
     revisions.set(binding, { version, previous });
   }
 
-  async function manage(raw: unknown, request: Context): Promise<Result> {
+  async function perform(input: Operation, request: Context): Promise<Result> {
     const { projectId, mode } = request;
     if (mode !== 'edit') throw new AppError('FORBIDDEN', '仅可在编辑模式管理项目原生角色。', 403);
-    const input = subagentManageRequestSchema.parse(raw);
     const root = host.resolveProjectRoot(projectId);
     if (!root) throw new AppError('NOT_FOUND', '项目不存在。', 404);
     if (busy.has(root)) throw conflict();
@@ -184,5 +192,35 @@ export function createSubagentManager(host: Host, busy: Set<string>) {
     }
   }
 
-  return { manage, remember };
+  async function updateDescription(
+    { id, version, description }: { id: string; version: string; description: string },
+    request: Context,
+    approve: (metadata: { version: string; before: string; after: string }) => Promise<boolean>,
+  ) {
+    assertSafeRoleText(description);
+    const current = await perform({ id, version, action: 'read' }, request);
+    if (!current.version) throw conflict();
+    const markdown = replaceSubagentDescription(current.markdown, description);
+    verifyDescriptionUpdate(current.markdown, markdown);
+    if (Buffer.byteLength(markdown) > subagentMarkdownLimit) throw conflict();
+    if (markdown === current.markdown) return { version };
+    const nextVersion = fingerprint(markdown);
+    if (
+      !(await approve({
+        version: nextVersion,
+        before: readSubagentDescription(current.markdown),
+        after: description,
+      }))
+    )
+      throw new AppError('FORBIDDEN', '用户未授权更新项目角色。', 403);
+    await perform({ id, version: current.version, action: 'update', markdown }, request);
+    return { version: nextVersion };
+  }
+
+  return {
+    manage: (raw: unknown, request: Context) =>
+      perform(subagentManageRequestSchema.parse(raw), request),
+    remember,
+    updateDescription,
+  };
 }
