@@ -24,7 +24,7 @@ import {
 import {
   buildMergedProjectDiagnostics,
   mergeFileDiagnostics,
-} from '../examples/plugins/code-explorer-ide/src/client/diagnostics-tree-counts.js';
+} from '../../examples/plugins/code-explorer-ide/src/client/diagnostics-tree-counts.js';
 
 function createMockClient(
   serverId: string,

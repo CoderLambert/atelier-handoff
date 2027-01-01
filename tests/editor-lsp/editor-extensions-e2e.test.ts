@@ -11,10 +11,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { createApp } from '../server/app.js';
+import { createApp } from '../../server/app.js';
 
 const execFileAsync = promisify(execFile);
-const repoRoot = fileURLToPath(new URL('../', import.meta.url));
+const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 
 test('E2E acceptance: M1-M4 editor extensions catalog, settings, Prettier format, cross-file edit, and Git blame over live HTTP', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'atelier-ext-e2e-data-'));

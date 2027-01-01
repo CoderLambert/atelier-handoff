@@ -15,16 +15,16 @@ import {
   assertLinuxBundledAstRulesIntegrity,
   selectLinuxRuntimeAstRulesFiles,
   stageLinuxRuntimeAstRules,
-} from '../scripts/linux/package.mjs';
+} from '../../scripts/linux/package.mjs';
 import {
   WINDOWS_AST_RULES_ASSET_DIR,
   WINDOWS_RUNTIME_ASSET_DIRS,
   assertWindowsBundledAstRulesIntegrity,
   selectWindowsRuntimeAstRulesFiles,
   stageWindowsRuntimeAstRules,
-} from '../scripts/windows/package-helpers.mjs';
+} from '../../scripts/windows/package-helpers.mjs';
 
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 test('Linux and Windows packaging configs both cover server/assets/ast-rules/ with complete sgconfig, rules, and rule-tests', async () => {
   assert.equal(LINUX_AST_RULES_ASSET_DIR, 'server/assets/ast-rules');

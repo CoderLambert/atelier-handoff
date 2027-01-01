@@ -8,9 +8,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import type { LspLocation, LspProgressEvent } from '../shared/lsp/index.js';
-import { createLspManager } from '../server/modules/lsp/manager.js';
-import type { LspBackendClient, LspServerAdapter } from '../server/modules/lsp/types.js';
+import type { LspLocation, LspProgressEvent } from '../../shared/lsp/index.js';
+import { createLspManager } from '../../server/modules/lsp/manager.js';
+import type { LspBackendClient, LspServerAdapter } from '../../server/modules/lsp/types.js';
 
 function createTempProject(): { root: string; cleanup: () => void } {
   const root = mkdtempSync(join(tmpdir(), 'atelier-lsp-progress-'));
