@@ -1,7 +1,7 @@
 /**
  * @file 管理文件和工具操作的审批。
- * @implementation 按运行策略裁决并记录审批，在允许和执行前核验所选工作树、文件基线和取消状态。
- * @updated 2026-12-15T00:55:00-08:00
+ * @implementation 按运行策略裁决并记录审批，在允许和执行前核验所选工作树、文件基线、调用方授权和取消状态。
+ * @updated 2027-01-01T13:08:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError, activeStatuses, now, type Permission, type Run } from '#shared/types.js';
@@ -200,11 +200,12 @@ export class PermissionService {
     id: string,
     decision: 'allow' | 'deny',
     version: string,
-    telegram?: { authorize: () => void },
+    guard?: { authorize: () => void; source?: 'transcript' },
   ): Promise<Permission> {
     const permission = this.store.get('permissions', id);
     if (permission.version !== version)
       throw new AppError('PERMISSION_CHANGED', '审批版本不匹配，请刷新。', 409);
+    const telegram = guard && guard.source !== 'transcript';
     const desired = decision === 'allow' ? 'allowed' : 'denied';
     if (permission.status === desired) return permission;
     if (permission.status !== 'pending')
@@ -248,7 +249,7 @@ export class PermissionService {
       this.finish(id, 'expired', '审批已超时，请重新发起操作。');
       throw new AppError('PERMISSION_EXPIRED', '审批已过期。', 409);
     }
-    telegram?.authorize();
+    guard?.authorize();
     if (staleReason) {
       this.finish(id, 'denied', staleReason, telegram ? 'telegram' : undefined);
       throw new AppError('OPERATION_CHANGED', staleReason, 409);

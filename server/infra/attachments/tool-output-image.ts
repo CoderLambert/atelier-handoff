@@ -1,7 +1,7 @@
 /**
  * @file 把已记录的 Read 回执解码为可展示的图片。
  * @implementation 限定图片格式和体积，核对 base64 与签名，仅返回校验后的原图片字节。
- * @updated 2026-11-29T04:17:00+08:00
+ * @updated 2027-01-01T13:00:00+08:00
  */
 import { z } from 'zod';
 import { AppError, maxImageAttachmentBytes } from '#shared/types.js';

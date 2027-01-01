@@ -1,7 +1,7 @@
 /**
  * @file 验证原生会话与委派迁移的隔离、回滚、备份恢复和重开行为。
- * @implementation 覆盖 v39 和 v40 升级、失败回滚、线程唯一性、并发认领和中断恢复。
- * @updated 2027-01-01T16:34:00+08:00
+ * @implementation 在临时数据根验证 v39/v40 升级至当前版本与预升级备份、失败回滚、线程唯一性、双连接认领、消息归属及凭据隔离，并用 SIGKILL 验证在途委派重启后不重派。
+ * @updated 2027-01-01T17:15:00+08:00
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -189,7 +189,7 @@ test('runtime opening a v39 database preserves a private restorable snapshot exa
   }
   (await Store.openRuntime(root)).close();
   const backups = readdirSync(root).filter((f) =>
-    f.startsWith('before-v' + LATEST_SCHEMA_VERSION + '-'),
+    f.startsWith(`before-v${LATEST_SCHEMA_VERSION}-`),
   );
   assert.equal(backups.length, 1);
   const backup = join(root, backups[0] ?? '');

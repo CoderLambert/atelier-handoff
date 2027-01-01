@@ -1,7 +1,7 @@
 /**
  * @file 管理单轮运行的转录顺位、工具公告与通知。
- * @implementation 批量保存 SDK 转录与澄清、协调工具顺位，并在终态保存首条 Telegram 输入独占的公开正文。
- * @updated 2026-12-26T01:24:00-06:00
+ * @implementation 按 80ms 或 64 KiB 阈值批量保存 SDK 转录与澄清、协调工具顺位，并在终态保存首条 Telegram 输入独占的公开正文。
+ * @updated 2027-01-01T13:11:00+08:00
  */
 import type {
   SDKAssistantMessage,
@@ -147,6 +147,7 @@ export class RunTranscriptLedger {
   >();
   private readonly seenTools = new Set<string>();
   private readonly unpositionedTools = new Map<string, number>();
+  private pendingStreamBytes = 0;
   private flushTimer?: FlushTimer;
   private disposed = false;
   private telegramReply?: TelegramReplyCapture;
@@ -180,6 +181,7 @@ export class RunTranscriptLedger {
   }
 
   flush(): void {
+    this.pendingStreamBytes = 0;
     const changes = this.transcript.takeChanges();
     const toolPreviews = this.transcript.takeToolInputPreviews();
     if (!changes.length && !toolPreviews.length) return;
@@ -221,6 +223,16 @@ export class RunTranscriptLedger {
     this.transcript.acceptStream(message, assistantId, appToolId);
     this.telegramReply?.acceptStream(message, appToolId);
     this.publishToolPositions();
+    const { event } = message;
+    if (event.type === 'content_block_delta') {
+      const { delta } = event;
+      if (delta.type === 'text_delta') this.pendingStreamBytes += Buffer.byteLength(delta.text);
+      if (delta.type === 'thinking_delta')
+        this.pendingStreamBytes += Buffer.byteLength(delta.thinking);
+      if (delta.type === 'input_json_delta')
+        this.pendingStreamBytes += Buffer.byteLength(delta.partial_json);
+      if (this.pendingStreamBytes >= 64 * 1024) this.flush();
+    }
   }
 
   acceptAssistant(

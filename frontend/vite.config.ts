@@ -1,7 +1,7 @@
 /**
  * @file 配置工作台前端开发服务器与构建。
- * @implementation 配置 React、Tailwind、模块别名和访问范围，编译期注入版本/分支/提交元数据，并将本机 API（含 WebSocket）与外部插件静态资源代理到运行时。
- * @updated 2026-12-29T21:24:00-08:00
+ * @implementation 配置 React、Tailwind、模块别名、包体门禁和运行时代理，并注入当前构建元数据。分别约束动态虚拟列表和会话窗口分包。
+ * @updated 2027-01-01T13:42:28+08:00
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -82,6 +82,8 @@ export default defineConfig(({ mode }) => {
             chat: 520 * 1024, // Includes React Compiler auto-memoization overhead (~85 kB raw)
             terminal: 250 * 1024,
             'code-editor-monaco': 350 * 1024,
+            'session-transcript': 56 * 1024,
+            'vendor-tanstack-virtual': 64 * 1024,
           };
           const cssLimits: Record<string, number> = {
             index: 160 * 1024,
@@ -233,6 +235,17 @@ export default defineConfig(({ mode }) => {
               {
                 name: 'vendor-react',
                 test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              },
+              {
+                name: 'session-transcript',
+                includeDependenciesRecursively: false,
+                test: /(?:shared[\\/]sessions[\\/]performance[\\/]|use-query[\\/]sessions[\\/](?:use-workspace-transcript|transcript-adapter|transcript-window|transcript-bodies|transcript-body-context)\.ts)/,
+                priority: 10,
+              },
+              {
+                name: 'vendor-tanstack-virtual',
+                test: /node_modules[\\/]@tanstack[\\/](react-virtual|virtual-core)[\\/]/,
+                priority: 10,
               },
               {
                 name: 'vendor-tanstack',

@@ -1,7 +1,7 @@
 /**
  * @file 验证对话轮次归并和历史渲染隔离。
- * @implementation 使用纯内存合成快照覆盖混排、占位、运行数据归属和流式更新。
- * @updated 2026-11-27T19:30:00+08:00
+ * @implementation 使用纯内存合成快照覆盖混排、占位、运行数据归属、流式更新和历史窗口标记。
+ * @updated 2027-01-01T13:40:00+08:00
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -355,5 +355,41 @@ test('appending a run changes only the former head markers or other props used b
       { ...state, turn: before, actions: { ...state.actions, onTrace: () => {} } },
     ),
     false,
+  );
+});
+
+test('a historical window never marks its last row as the session head', () => {
+  const ordered = run('historical', true);
+  const legacy = run('legacy');
+  const [orderedTurn] = buildConversationTurns(
+    { ...empty, runs: [ordered], messages: [message(ordered.id, 'partial', 'assistant')] },
+    true,
+  );
+  assert.ok(orderedTurn?.kind === 'ordered');
+  assert.equal(orderedTurn.hasGlobalLastMessage, false);
+  assert.equal(orderedTurn.lastRealMessageId, undefined);
+
+  const [legacyTurn] = buildConversationTurns(
+    { ...empty, runs: [legacy], messages: [message(legacy.id, 'partial', 'assistant')] },
+    true,
+  );
+  assert.ok(legacyTurn?.kind === 'legacy');
+  assert.equal(legacyTurn.isLastMessage, false);
+  assert.equal(legacyTurn.hasSubsequent, true);
+});
+
+test('a tool-only leading fragment precedes a later complete turn in the same window', () => {
+  const turns = buildConversationTurns(
+    {
+      ...empty,
+      runs: [run('fragment', true), run('later', true)],
+      messages: [message('later', 'id', 'assistant')],
+    },
+    false,
+    true,
+  );
+  assert.deepEqual(
+    turns.map((turn) => turn.slice.run?.id),
+    ['fragment', 'later'],
   );
 });

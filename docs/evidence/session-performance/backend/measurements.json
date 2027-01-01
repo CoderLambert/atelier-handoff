@@ -1,0 +1,120 @@
+{
+  "base": "797db7f181a97708e4d60a3916129defbaecc4cc",
+  "http": [
+    {
+      "profile": "tiny",
+      "firstMs": 32.96770400000014,
+      "warmMedian": 3.1492910000001757,
+      "warmMax": 5.271523999999772,
+      "detailBytes": 382,
+      "plan": [
+        {
+          "id": 7,
+          "parent": 0,
+          "notused": 61,
+          "detail": "SEARCH transcript_entries USING INDEX transcript_entry_position (session_id=?)"
+        }
+      ],
+      "readRows": 96,
+      "readBytes": 29249,
+      "seedMs": 66.68972399999984,
+      "cpuMsPerAppend": 4.456933333333334,
+      "pageBytes": 29622,
+      "entries": 96,
+      "deltaMaxBytes": 368,
+      "p50": 3.3763450000001285,
+      "p95": 5.269544999999653,
+      "max": 6.9696969999999965
+    },
+    {
+      "profile": "legacy",
+      "firstMs": 8.949389000000338,
+      "warmMedian": 1.944575000000441,
+      "warmMax": 2.494966999999633,
+      "detailBytes": 386,
+      "plan": [
+        {
+          "id": 7,
+          "parent": 0,
+          "notused": 61,
+          "detail": "SEARCH transcript_entries USING INDEX transcript_entry_position (session_id=?)"
+        }
+      ],
+      "readRows": 96,
+      "readBytes": 29740,
+      "seedMs": 2580.055808,
+      "cpuMsPerAppend": 3.3947,
+      "pageBytes": 30118,
+      "entries": 96,
+      "deltaMaxBytes": 377,
+      "p50": 2.6503300000003946,
+      "p95": 4.42157700000007,
+      "max": 4.733025000000453
+    },
+    {
+      "profile": "large",
+      "firstMs": 45.73707400000421,
+      "warmMedian": 1.8033469999791123,
+      "warmMax": 2.6072020000137854,
+      "detailBytes": 386,
+      "plan": [
+        {
+          "id": 7,
+          "parent": 0,
+          "notused": 61,
+          "detail": "SEARCH transcript_entries USING INDEX transcript_entry_position (session_id=?)"
+        }
+      ],
+      "readRows": 96,
+      "readBytes": 29836,
+      "seedMs": 139263.862531,
+      "cpuMsPerAppend": 5.320333333333333,
+      "pageBytes": 30215,
+      "entries": 96,
+      "deltaMaxBytes": 381,
+      "p50": 4.541590000008,
+      "p95": 7.123418000002857,
+      "max": 7.856921999977203
+    }
+  ],
+  "desktop": [
+    {
+      "readyMs": 13190.215877000002,
+      "sixPagesMedian": 23.137252000000444,
+      "sixPagesMax": 265.2511669999949
+    },
+    {
+      "readyMs": 14260.195715000002,
+      "sixPagesMedian": 23.848157000000356,
+      "sixPagesMax": 328.3276259999984
+    }
+  ],
+  "history": [
+    "First page 32 rows / 256937 UTF-8 bytes / 6.57 ms",
+    "tail: SEARCH transcript_entries USING INDEX transcript_entry_position (session_id=?)",
+    "run: SEARCH transcript_entries USING INDEX transcript_entry_run (session_id=? AND run_id=? AND position>?)",
+    "controls: SEARCH transcript_entries USING INDEX transcript_entry_control (session_id=? AND active_control=? AND position<?)",
+    "run-controls: SEARCH transcript_entries USING INDEX transcript_entry_run_control (session_id=? AND run_id=? AND active_control=? AND position>?)",
+    "anchor: SEARCH transcript_entries USING INDEX transcript_entry_message (session_id=? AND message_id=?)",
+    "v40 migration 1196.93 ms; tail 2.74 ms for 96 rows / 26567 UTF-8 bytes; deep raw page 0.18 ms",
+    "SEARCH transcript_entries USING INDEX transcript_entry_run (session_id=? AND run_id=? AND position>?)",
+    "SEARCH transcript_entries USING INDEX transcript_entry_run_control (session_id=? AND run_id=? AND active_control=? AND position<?)",
+    "{\"profile\":\"tiny\",\"firstMs\":27.21091699999988,\"warmMedian\":2.287307999999939,\"warmMax\":4.3054360000001,\"detailBytes\":382,\"plan\":[{\"id\":7,\"parent\":0,\"notused\":61,\"detail\":\"SEARCH transcript_entries USING INDEX transcript_entry_position (session_id=?)\"}],\"readRows\":96,\"readBytes\":29249,\"seedMs\":50.677954,\"cpuMsPerAppend\":2.7927666666666666,\"pageBytes\":29622,\"entries\":96,\"deltaMaxBytes\":368,\"p50\":2.1143449999999575,\"p95\":3.2152810000000045,\"max\":3.8649520000001303}",
+    "{\"profile\":\"legacy\",\"firstMs\":20.589500000000044,\"warmMedian\":1.9323599999997896,\"warmMax\":2.4719499999991967,\"detailBytes\":386,\"plan\":[{\"id\":7,\"parent\":0,\"notused\":61,\"detail\":\"SEARCH transcript_entries USING INDEX transcript_entry_position (session_id=?)\"}],\"readRows\":96,\"readBytes\":29740,\"seedMs\":2370.469677,\"cpuMsPerAppend\":3.3067333333333333,\"pageBytes\":30118,\"entries\":96,\"deltaMaxBytes\":377,\"p50\":2.358698000000004,\"p95\":4.142847000000074,\"max\":4.285589999999502}"
+  ],
+  "reproducedOnBase": [
+    "DocView and TryItDrawer render OpenAPI docMeta (auth, grouped params, multi-status responses, schema, live response) cleanly via SSR",
+    "FileTreeSidebar mounts TimelinePanel alongside OutlinePanel",
+    "P0-3 static contract: manifest, CSS tokens, zero native dialogs, and Monaco editorActionRequest wiring",
+    "P5-02, P5-03 & P5-05: Client store schema lifecycle & SSR rendering of SchemaEditorView, Sidebar schemas mode & DocView $ref chips",
+    "P6 Static Contracts & UI: i18n zh/en symmetry, ScopeDefaults secret rollback & SSR render",
+    "P7 UI smoke render: MockExpectationsPanel & DatasetRunModal render cleanly with host UI kit",
+    "Step 3.5: OpenAPI version/servers extraction, multi-server URL swap, redacted multi-lang code samples, request cookies, and SSR UI",
+    "WorkspaceSearchSurface uses textarea for search and replace inputs so multiline paste is preserved",
+    "chat markdown code blocks and tables enforce single-frame tokens, layout, overlay clearance, and responsive rules",
+    "createPluginHostTerminalAdapter spawns plugin PTY without leaking host secrets from process.env",
+    "paired HTTP plus WebSocket starts one real shell and reconnects without replaying input",
+    "real project E2E: atelier-handoff repository loads real unconditional rules on turn 1 and dynamically injects frontend/api/component-ui then desktop rules via real SDK",
+    "shared SourceSnapshot caches AST parses and reports single-file syntax errors without swallowing other checks"
+  ]
+}

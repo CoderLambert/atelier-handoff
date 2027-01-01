@@ -1,0 +1,2722 @@
+{
+  "seed": 1096043602,
+  "environment": {
+    "electron": "45.4.1",
+    "chromium": "156.0.8078.100",
+    "node": "26.13.1",
+    "platform": "linux",
+    "arch": "x64",
+    "availableParallelism": 20
+  },
+  "launchToEmptyConversationMs": 23928.952934999998,
+  "database": {
+    "schemaBefore": 40,
+    "schemaAfter": 41,
+    "preUpgradeBackupCount": 1,
+    "databaseBytes": 1643790336,
+    "counts": [
+      {
+        "slot": 1,
+        "source": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000
+        },
+        "projected": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000,
+          "entries": 70675
+        }
+      },
+      {
+        "slot": 2,
+        "source": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000
+        },
+        "projected": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000,
+          "entries": 70675
+        }
+      },
+      {
+        "slot": 3,
+        "source": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000
+        },
+        "projected": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000,
+          "entries": 70675
+        }
+      },
+      {
+        "slot": 4,
+        "source": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000
+        },
+        "projected": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000,
+          "entries": 70675
+        }
+      },
+      {
+        "slot": 5,
+        "source": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000
+        },
+        "projected": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000,
+          "entries": 70675
+        }
+      },
+      {
+        "slot": 6,
+        "source": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000
+        },
+        "projected": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000,
+          "entries": 70675
+        }
+      },
+      {
+        "slot": 7,
+        "source": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000
+        },
+        "projected": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000,
+          "entries": 70675
+        }
+      },
+      {
+        "slot": 8,
+        "source": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000
+        },
+        "projected": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000,
+          "entries": 70675
+        }
+      },
+      {
+        "slot": 9,
+        "source": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000
+        },
+        "projected": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000,
+          "entries": 70675
+        }
+      },
+      {
+        "slot": 10,
+        "source": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000
+        },
+        "projected": {
+          "runs": 5000,
+          "messages": 10000,
+          "tools": 50000,
+          "entries": 70675
+        }
+      }
+    ]
+  },
+  "gatewayWrites": 0,
+  "viewport": {
+    "width": 1366,
+    "height": 768
+  },
+  "singleViewport": true,
+  "memory": [
+    {
+      "phase": "before-cold",
+      "elapsedMs": 0.08913899999606656,
+      "heapBytes": {
+        "usedSize": 33609716,
+        "totalSize": 55218176,
+        "embedderHeapUsedSize": 6004464,
+        "backingStorageSize": 4953381
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 1229,
+        "jsEventListeners": 1387
+      },
+      "electronKiB": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 202696,
+            "peakWorkingSetSize": 203068
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 75880,
+            "peakWorkingSetSize": 91988
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 98912,
+            "peakWorkingSetSize": 99892
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 222304,
+            "peakWorkingSetSize": 222304
+          }
+        }
+      ],
+      "runtimeKiB": {
+        "rssKiB": 1032088,
+        "peakRssKiB": 1032088
+      }
+    },
+    {
+      "phase": "after-cold",
+      "elapsedMs": 1772.5419919999986,
+      "heapBytes": {
+        "usedSize": 70231788,
+        "totalSize": 116846592,
+        "embedderHeapUsedSize": 45610864,
+        "backingStorageSize": 6208499
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 29341,
+        "jsEventListeners": 8049
+      },
+      "electronKiB": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 202684,
+            "peakWorkingSetSize": 204336
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 86364,
+            "peakWorkingSetSize": 91988
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 99556,
+            "peakWorkingSetSize": 99892
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 352608,
+            "peakWorkingSetSize": 352608
+          }
+        }
+      ],
+      "runtimeKiB": {
+        "rssKiB": 766084,
+        "peakRssKiB": 1044076
+      }
+    },
+    {
+      "phase": "after-warm-20",
+      "elapsedMs": 4472.3702369999955,
+      "heapBytes": {
+        "usedSize": 54899168,
+        "totalSize": 138342400,
+        "embedderHeapUsedSize": 41271752,
+        "backingStorageSize": 5361317
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 24248,
+        "jsEventListeners": 6654
+      },
+      "electronKiB": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 202992,
+            "peakWorkingSetSize": 204336
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 91504,
+            "peakWorkingSetSize": 91988
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 99600,
+            "peakWorkingSetSize": 99892
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 483088,
+            "peakWorkingSetSize": 491352
+          }
+        }
+      ],
+      "runtimeKiB": {
+        "rssKiB": 764436,
+        "peakRssKiB": 1044076
+      }
+    },
+    {
+      "phase": "after-warm-40",
+      "elapsedMs": 7198.6909099999975,
+      "heapBytes": {
+        "usedSize": 95853544,
+        "totalSize": 145420288,
+        "embedderHeapUsedSize": 164394512,
+        "backingStorageSize": 5663428
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 92390,
+        "jsEventListeners": 29397
+      },
+      "electronKiB": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 192940,
+            "peakWorkingSetSize": 204336
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 91792,
+            "peakWorkingSetSize": 91988
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 99616,
+            "peakWorkingSetSize": 99892
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 529260,
+            "peakWorkingSetSize": 529260
+          }
+        }
+      ],
+      "runtimeKiB": {
+        "rssKiB": 764500,
+        "peakRssKiB": 1044076
+      }
+    },
+    {
+      "phase": "after-warm-60",
+      "elapsedMs": 9759.203030999997,
+      "heapBytes": {
+        "usedSize": 83182392,
+        "totalSize": 145944576,
+        "embedderHeapUsedSize": 134799984,
+        "backingStorageSize": 5672361
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 71731,
+        "jsEventListeners": 24147
+      },
+      "electronKiB": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 193852,
+            "peakWorkingSetSize": 204336
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 91412,
+            "peakWorkingSetSize": 91988
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 99808,
+            "peakWorkingSetSize": 99892
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 529792,
+            "peakWorkingSetSize": 532140
+          }
+        }
+      ],
+      "runtimeKiB": {
+        "rssKiB": 764564,
+        "peakRssKiB": 1044076
+      }
+    },
+    {
+      "phase": "after-warm-80",
+      "elapsedMs": 12352.101015999993,
+      "heapBytes": {
+        "usedSize": 91401036,
+        "totalSize": 146468864,
+        "embedderHeapUsedSize": 114105216,
+        "backingStorageSize": 5400206
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 64503,
+        "jsEventListeners": 20057
+      },
+      "electronKiB": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 194160,
+            "peakWorkingSetSize": 204336
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 91444,
+            "peakWorkingSetSize": 91988
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 99800,
+            "peakWorkingSetSize": 99892
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 528124,
+            "peakWorkingSetSize": 533908
+          }
+        }
+      ],
+      "runtimeKiB": {
+        "rssKiB": 764648,
+        "peakRssKiB": 1044076
+      }
+    },
+    {
+      "phase": "after-warm-100",
+      "elapsedMs": 14960.158686999996,
+      "heapBytes": {
+        "usedSize": 69607268,
+        "totalSize": 148336640,
+        "embedderHeapUsedSize": 79020568,
+        "backingStorageSize": 5404357
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 40753,
+        "jsEventListeners": 13741
+      },
+      "electronKiB": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 194684,
+            "peakWorkingSetSize": 204336
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 91684,
+            "peakWorkingSetSize": 91988
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 99800,
+            "peakWorkingSetSize": 99892
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 541164,
+            "peakWorkingSetSize": 575896
+          }
+        }
+      ],
+      "runtimeKiB": {
+        "rssKiB": 597212,
+        "peakRssKiB": 1044076
+      }
+    },
+    {
+      "phase": "after-access-pressure",
+      "elapsedMs": 17477.722226000005,
+      "heapBytes": {
+        "usedSize": 88714640,
+        "totalSize": 150695936,
+        "embedderHeapUsedSize": 45643456,
+        "backingStorageSize": 6208118
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 22195,
+        "jsEventListeners": 7782
+      },
+      "electronKiB": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 195156,
+            "peakWorkingSetSize": 204336
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 91748,
+            "peakWorkingSetSize": 91988
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 99812,
+            "peakWorkingSetSize": 99892
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 543228,
+            "peakWorkingSetSize": 578292
+          }
+        }
+      ],
+      "runtimeKiB": {
+        "rssKiB": 597392,
+        "peakRssKiB": 1044076
+      }
+    },
+    {
+      "phase": "after-natural-idle",
+      "elapsedMs": 22488.343298999993,
+      "heapBytes": {
+        "usedSize": 62311192,
+        "totalSize": 150695936,
+        "embedderHeapUsedSize": 45863696,
+        "backingStorageSize": 6208118
+      },
+      "dom": {
+        "documents": 1,
+        "nodes": 22195,
+        "jsEventListeners": 7783
+      },
+      "electronKiB": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 195076,
+            "peakWorkingSetSize": 204336
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 86640,
+            "peakWorkingSetSize": 91988
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 99812,
+            "peakWorkingSetSize": 99892
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 535056,
+            "peakWorkingSetSize": 578292
+          }
+        }
+      ],
+      "runtimeKiB": {
+        "rssKiB": 597572,
+        "peakRssKiB": 1044076
+      }
+    }
+  ],
+  "idleMs": 5000,
+  "pressureDurationMs": 2515.184422999999,
+  "fullSnapshotRequests": 0,
+  "pageErrors": [],
+  "traffic": [
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "POST",
+      "path": "/transcript/context",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 1,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 2,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 3,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 4,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 5,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 6,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 7,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 8,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 9,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript",
+      "status": 200
+    },
+    {
+      "slot": 10,
+      "method": "GET",
+      "path": "/transcript/changes",
+      "status": 200
+    }
+  ],
+  "timingMs": {
+    "cold": {
+      "samples": 10,
+      "p50": 74.3999999910593,
+      "p95": 234.5,
+      "p99": 234.5,
+      "max": 234.5
+    },
+    "warmSwitch": {
+      "samples": 100,
+      "p50": 46.3999999910593,
+      "p95": 59.19999998807907,
+      "p99": 63.5,
+      "max": 69.90000000596046
+    },
+    "pressureReopen": {
+      "samples": 10,
+      "p50": 55.6000000089407,
+      "p95": 66,
+      "p99": 66,
+      "max": 66
+    }
+  },
+  "samples": {
+    "cold": [
+      {
+        "slot": 1,
+        "ms": 234.5,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43716
+        }
+      },
+      {
+        "slot": 2,
+        "ms": 94.1000000089407,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 3,
+        "ms": 74.3999999910593,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 4,
+        "ms": 71.20000000298023,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43810
+        }
+      },
+      {
+        "slot": 5,
+        "ms": 80.5,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      },
+      {
+        "slot": 6,
+        "ms": 68.90000000596046,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 7,
+        "ms": 69.59999999403954,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 8,
+        "ms": 74.3999999910593,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      },
+      {
+        "slot": 9,
+        "ms": 74.90000000596046,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      },
+      {
+        "slot": 10,
+        "ms": 69.19999998807907,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      }
+    ],
+    "warmPriming": [
+      {
+        "slot": 1,
+        "ms": 59.19999998807907,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43716
+        }
+      },
+      {
+        "slot": 2,
+        "ms": 58.19999998807907,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 3,
+        "ms": 56.69999998807907,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 4,
+        "ms": 79.59999999403954,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43810
+        }
+      },
+      {
+        "slot": 5,
+        "ms": 75.6000000089407,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      },
+      {
+        "slot": 6,
+        "ms": 68.3999999910593,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 7,
+        "ms": 72.29999999701977,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 8,
+        "ms": 70.29999999701977,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      },
+      {
+        "slot": 9,
+        "ms": 66.5,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      },
+      {
+        "slot": 10,
+        "ms": 69.30000001192093,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      }
+    ],
+    "switchDuration": [
+      {
+        "slot": 1,
+        "ms": 69.90000000596046,
+        "route": "changes"
+      },
+      {
+        "slot": 2,
+        "ms": 63.5,
+        "route": "changes"
+      },
+      {
+        "slot": 1,
+        "ms": 51.20000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 2,
+        "ms": 49.6000000089407,
+        "route": "changes"
+      },
+      {
+        "slot": 1,
+        "ms": 53.29999999701977,
+        "route": "changes"
+      },
+      {
+        "slot": 2,
+        "ms": 51.70000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 1,
+        "ms": 50.20000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 2,
+        "ms": 51.599999994039536,
+        "route": "changes"
+      },
+      {
+        "slot": 1,
+        "ms": 45.900000005960464,
+        "route": "changes"
+      },
+      {
+        "slot": 2,
+        "ms": 49.20000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 1,
+        "ms": 50.599999994039536,
+        "route": "changes"
+      },
+      {
+        "slot": 2,
+        "ms": 46.3999999910593,
+        "route": "changes"
+      },
+      {
+        "slot": 1,
+        "ms": 48,
+        "route": "changes"
+      },
+      {
+        "slot": 2,
+        "ms": 45.8999999910593,
+        "route": "changes"
+      },
+      {
+        "slot": 1,
+        "ms": 46.400000005960464,
+        "route": "changes"
+      },
+      {
+        "slot": 2,
+        "ms": 50.20000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 1,
+        "ms": 44.900000005960464,
+        "route": "changes"
+      },
+      {
+        "slot": 2,
+        "ms": 45.5,
+        "route": "changes"
+      },
+      {
+        "slot": 1,
+        "ms": 46.20000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 2,
+        "ms": 44.20000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 3,
+        "ms": 48.400000005960464,
+        "route": "changes"
+      },
+      {
+        "slot": 4,
+        "ms": 59.19999998807907,
+        "route": "changes"
+      },
+      {
+        "slot": 3,
+        "ms": 52.599999994039536,
+        "route": "changes"
+      },
+      {
+        "slot": 4,
+        "ms": 57.099999994039536,
+        "route": "changes"
+      },
+      {
+        "slot": 3,
+        "ms": 49.3999999910593,
+        "route": "changes"
+      },
+      {
+        "slot": 4,
+        "ms": 52.80000001192093,
+        "route": "changes"
+      },
+      {
+        "slot": 3,
+        "ms": 50.599999994039536,
+        "route": "changes"
+      },
+      {
+        "slot": 4,
+        "ms": 52.6000000089407,
+        "route": "changes"
+      },
+      {
+        "slot": 3,
+        "ms": 51.400000005960464,
+        "route": "changes"
+      },
+      {
+        "slot": 4,
+        "ms": 47.29999999701977,
+        "route": "changes"
+      },
+      {
+        "slot": 3,
+        "ms": 50,
+        "route": "changes"
+      },
+      {
+        "slot": 4,
+        "ms": 43.80000001192093,
+        "route": "changes"
+      },
+      {
+        "slot": 3,
+        "ms": 46.20000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 4,
+        "ms": 43.70000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 3,
+        "ms": 49.3999999910593,
+        "route": "changes"
+      },
+      {
+        "slot": 4,
+        "ms": 51.6000000089407,
+        "route": "changes"
+      },
+      {
+        "slot": 3,
+        "ms": 51.79999999701977,
+        "route": "changes"
+      },
+      {
+        "slot": 4,
+        "ms": 50.30000001192093,
+        "route": "changes"
+      },
+      {
+        "slot": 3,
+        "ms": 53.6000000089407,
+        "route": "changes"
+      },
+      {
+        "slot": 4,
+        "ms": 61.5,
+        "route": "changes"
+      },
+      {
+        "slot": 5,
+        "ms": 43,
+        "route": "changes"
+      },
+      {
+        "slot": 6,
+        "ms": 44.29999999701977,
+        "route": "changes"
+      },
+      {
+        "slot": 5,
+        "ms": 44.099999994039536,
+        "route": "changes"
+      },
+      {
+        "slot": 6,
+        "ms": 42.5,
+        "route": "changes"
+      },
+      {
+        "slot": 5,
+        "ms": 44.6000000089407,
+        "route": "changes"
+      },
+      {
+        "slot": 6,
+        "ms": 45.1000000089407,
+        "route": "changes"
+      },
+      {
+        "slot": 5,
+        "ms": 44.29999999701977,
+        "route": "changes"
+      },
+      {
+        "slot": 6,
+        "ms": 44.19999998807907,
+        "route": "changes"
+      },
+      {
+        "slot": 5,
+        "ms": 44,
+        "route": "changes"
+      },
+      {
+        "slot": 6,
+        "ms": 47.1000000089407,
+        "route": "changes"
+      },
+      {
+        "slot": 5,
+        "ms": 43.5,
+        "route": "changes"
+      },
+      {
+        "slot": 6,
+        "ms": 45.3999999910593,
+        "route": "changes"
+      },
+      {
+        "slot": 5,
+        "ms": 43.400000005960464,
+        "route": "changes"
+      },
+      {
+        "slot": 6,
+        "ms": 44.19999998807907,
+        "route": "changes"
+      },
+      {
+        "slot": 5,
+        "ms": 44.8999999910593,
+        "route": "changes"
+      },
+      {
+        "slot": 6,
+        "ms": 43.900000005960464,
+        "route": "changes"
+      },
+      {
+        "slot": 5,
+        "ms": 44.70000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 6,
+        "ms": 45.29999999701977,
+        "route": "changes"
+      },
+      {
+        "slot": 5,
+        "ms": 42.599999994039536,
+        "route": "changes"
+      },
+      {
+        "slot": 6,
+        "ms": 47,
+        "route": "changes"
+      },
+      {
+        "slot": 7,
+        "ms": 50.5,
+        "route": "changes"
+      },
+      {
+        "slot": 8,
+        "ms": 45.099999994039536,
+        "route": "changes"
+      },
+      {
+        "slot": 7,
+        "ms": 49,
+        "route": "changes"
+      },
+      {
+        "slot": 8,
+        "ms": 48.29999999701977,
+        "route": "changes"
+      },
+      {
+        "slot": 7,
+        "ms": 45,
+        "route": "changes"
+      },
+      {
+        "slot": 8,
+        "ms": 45.70000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 7,
+        "ms": 47.69999998807907,
+        "route": "changes"
+      },
+      {
+        "slot": 8,
+        "ms": 45.8999999910593,
+        "route": "changes"
+      },
+      {
+        "slot": 7,
+        "ms": 44.29999999701977,
+        "route": "changes"
+      },
+      {
+        "slot": 8,
+        "ms": 42.79999999701977,
+        "route": "changes"
+      },
+      {
+        "slot": 7,
+        "ms": 45.70000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 8,
+        "ms": 43,
+        "route": "changes"
+      },
+      {
+        "slot": 7,
+        "ms": 44.400000005960464,
+        "route": "changes"
+      },
+      {
+        "slot": 8,
+        "ms": 43.79999999701977,
+        "route": "changes"
+      },
+      {
+        "slot": 7,
+        "ms": 62.1000000089407,
+        "route": "changes"
+      },
+      {
+        "slot": 8,
+        "ms": 49.70000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 7,
+        "ms": 50.400000005960464,
+        "route": "changes"
+      },
+      {
+        "slot": 8,
+        "ms": 46.6000000089407,
+        "route": "changes"
+      },
+      {
+        "slot": 7,
+        "ms": 43.20000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 8,
+        "ms": 43.599999994039536,
+        "route": "changes"
+      },
+      {
+        "slot": 9,
+        "ms": 43.400000005960464,
+        "route": "changes"
+      },
+      {
+        "slot": 10,
+        "ms": 45.5,
+        "route": "changes"
+      },
+      {
+        "slot": 9,
+        "ms": 59,
+        "route": "changes"
+      },
+      {
+        "slot": 10,
+        "ms": 47.19999998807907,
+        "route": "changes"
+      },
+      {
+        "slot": 9,
+        "ms": 47.70000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 10,
+        "ms": 43.099999994039536,
+        "route": "changes"
+      },
+      {
+        "slot": 9,
+        "ms": 47.900000005960464,
+        "route": "changes"
+      },
+      {
+        "slot": 10,
+        "ms": 45.20000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 9,
+        "ms": 46.29999999701977,
+        "route": "changes"
+      },
+      {
+        "slot": 10,
+        "ms": 45.1000000089407,
+        "route": "changes"
+      },
+      {
+        "slot": 9,
+        "ms": 46.099999994039536,
+        "route": "changes"
+      },
+      {
+        "slot": 10,
+        "ms": 47.3999999910593,
+        "route": "changes"
+      },
+      {
+        "slot": 9,
+        "ms": 43.20000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 10,
+        "ms": 53.599999994039536,
+        "route": "changes"
+      },
+      {
+        "slot": 9,
+        "ms": 45.20000000298023,
+        "route": "changes"
+      },
+      {
+        "slot": 10,
+        "ms": 43.5,
+        "route": "changes"
+      },
+      {
+        "slot": 9,
+        "ms": 62,
+        "route": "changes"
+      },
+      {
+        "slot": 10,
+        "ms": 46.79999999701977,
+        "route": "changes"
+      },
+      {
+        "slot": 9,
+        "ms": 48,
+        "route": "changes"
+      },
+      {
+        "slot": 10,
+        "ms": 46.80000001192093,
+        "route": "changes"
+      }
+    ],
+    "pressureFill": [
+      {
+        "slot": 1,
+        "ms": 69.70000000298023,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43716
+        }
+      },
+      {
+        "slot": 2,
+        "ms": 72.69999998807907,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 3,
+        "ms": 69.70000000298023,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 4,
+        "ms": 65,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43810
+        }
+      },
+      {
+        "slot": 5,
+        "ms": 71.1000000089407,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      },
+      {
+        "slot": 6,
+        "ms": 66.19999998807907,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 7,
+        "ms": 53.70000000298023,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 8,
+        "ms": 56.5,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      },
+      {
+        "slot": 9,
+        "ms": 55.29999999701977,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      },
+      {
+        "slot": 10,
+        "ms": 53.1000000089407,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      }
+    ],
+    "pressureReopen": [
+      {
+        "slot": 1,
+        "ms": 54,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43716
+        }
+      },
+      {
+        "slot": 2,
+        "ms": 64.90000000596046,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 3,
+        "ms": 53.79999999701977,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 4,
+        "ms": 54.79999999701977,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43810
+        }
+      },
+      {
+        "slot": 5,
+        "ms": 66,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      },
+      {
+        "slot": 6,
+        "ms": 60.20000000298023,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 7,
+        "ms": 65.09999999403954,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43812
+        }
+      },
+      {
+        "slot": 8,
+        "ms": 53.5,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      },
+      {
+        "slot": 9,
+        "ms": 55.6000000089407,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      },
+      {
+        "slot": 10,
+        "ms": 59.70000000298023,
+        "route": "page",
+        "tailPage": {
+          "entries": 96,
+          "bytes": 43813
+        }
+      }
+    ]
+  }
+}

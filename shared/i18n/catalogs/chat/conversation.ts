@@ -1,9 +1,10 @@
 /**
  * @file 定义对话流、消息、回溯与会话窗口双语词条。
- * @implementation 维护会话、记忆依据、知识整理、历史回忆、任务经验、Skill 提炼、项目学习、规则复核与消息操作双语词条。
- * @updated 2027-01-01T02:25:00+08:00
+ * @implementation 维护会话、分屏待审批提示、记忆依据、知识整理、历史回忆、任务经验、Skill 提炼、项目学习、规则复核与消息操作双语词条。
+ * @updated 2027-01-01T16:57:00+08:00
  */
 export const chatConversation = {
+  'preview.approval': ['等待审批，切换到此栏处理', 'Approval pending. Focus this pane to review.'],
   'history.title': ['历史回忆', 'Recall history'],
   'history.loading': ['正在搜索历史…', 'Searching history…'],
   'history.description': [
@@ -680,6 +681,8 @@ export const chatConversation = {
   'conversation.emptyPromptPreview': ['（仅附件或空消息）', '(Attachment or empty message)'],
   'conversation.newMessages': ['查看新消息 ↓', 'View new messages ↓'],
   'conversation.nextPrompt': ['下一条提问 (Alt+↓)', 'Next prompt (Alt+↓)'],
+  'conversation.loadOlderPrompts': ['加载更早提问', 'Load earlier prompts'],
+  'conversation.promptUnavailable': ['这条提问当前不可用。', 'This prompt is unavailable.'],
   'conversation.prevPrompt': ['上一条提问 (Alt+↑)', 'Previous prompt (Alt+↑)'],
   'conversation.promptOutline': ['提问目录', 'Prompt outline'],
   'conversation.scrollToBottom': ['回到底部', 'Scroll to bottom'],
@@ -783,6 +786,21 @@ export const chatConversation = {
   'plan.blockedBy': ['依赖 {{ids}}', 'Blocked by {{ids}}'],
   'plan.owner': ['负责人 {{owner}}', 'Owner {{owner}}'],
   'plan.pending': ['待执行', 'Pending'],
+  'transcript.body.open': ['阅读完整内容', 'Read full text'],
+  'transcript.body.title': ['长正文', 'Full text'],
+  'transcript.body.preview': ['正在显示预览。', 'Showing a preview.'],
+  'transcript.body.progress': [
+    '当前范围 {{start}}–{{end}}，总长 {{total}}',
+    'Showing {{start}}–{{end}} of {{total}}',
+  ],
+  'transcript.body.unavailable': [
+    '暂时无法读取后续内容。',
+    'The remaining text could not be loaded.',
+  ],
+  'transcript.body.loading': ['正在读取…', 'Loading…'],
+  'transcript.body.loadMore': ['继续读取', 'Read more'],
+  'transcript.body.retry': ['重试读取', 'Retry'],
+  'transcript.body.restart': ['从头读取', 'Start over'],
   'transcript.thinkingLive': ['正在思考…', 'Thinking…'],
   'transcript.thinkingDone': ['思考过程', 'Thought process'],
   'transcript.apiError': ['模型请求失败：{{code}}', 'Model request failed: {{code}}'],

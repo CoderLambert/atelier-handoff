@@ -1,7 +1,7 @@
 /**
  * @file 提供将待处理消息插入当前会话运行的操作。
- * @implementation 提交目标运行与插入模式，校验确认响应；不自动重试，并在成功或失败后只刷新发起会话的权威快照。
- * @updated 2026-11-21T00:15:48+08:00
+ * @implementation 提交目标运行与插入模式，校验确认响应；不自动重试，并在成功或失败后只刷新发起会话的权威快照。写后同步失效完整快照及当前会话的窗口资料。
+ * @updated 2027-01-01T13:42:28+08:00
  */
 import {
   mutationOptions,
@@ -41,8 +41,7 @@ export function insertQueuedMessageOptions(client: QueryClient, sessionId: strin
     mutationFn: (variables: InsertQueuedMessageVariables) =>
       insertQueuedMessage({ ...variables, sessionId }),
     retry: false,
-    onSettled: () =>
-      client.invalidateQueries({ queryKey: sessionKeys.snapshot(sessionId), exact: true }),
+    onSettled: () => client.invalidateQueries({ queryKey: sessionKeys.snapshot(sessionId) }),
   });
 }
 

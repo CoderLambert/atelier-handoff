@@ -1,7 +1,7 @@
 /**
  * @file 提供独立于会话的 Git 工作区外壳。
- * @implementation 保留可访问标题、切仓与布局控件，在标题行预留工作树和同步入口，懒加载主体及切仓弹窗独立重试。
- * @updated 2027-01-01T02:14:35+08:00
+ * @implementation 保留切仓与布局控件，将锁定的工作树和显式重选传给惰性加载的主体。
+ * @updated 2027-01-01T16:50:00+08:00
  */
 import {
   Component,
@@ -58,6 +58,8 @@ export default function GitWorkspace({
   projects,
   selectionId,
   initialTree,
+  lockTree,
+  onTreeSelection,
   initialTab,
   tabRequestSeq,
   fileRequest,
@@ -74,6 +76,8 @@ export default function GitWorkspace({
   projects: readonly Project[];
   selectionId: string;
   initialTree?: string;
+  lockTree?: boolean;
+  onTreeSelection?: (tree: string) => void;
   initialTab?: 'files' | 'history' | 'worktrees';
   tabRequestSeq?: number;
   fileRequest?: {
@@ -272,6 +276,8 @@ export default function GitWorkspace({
               toolbarHost,
               projectId: project.id,
               initialTree,
+              lockTree,
+              onTreeSelection,
               initialTab,
               tabRequestSeq,
               fileRequest,

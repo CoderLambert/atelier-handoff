@@ -1,0 +1,442 @@
+{
+  "profile": "large",
+  "heap": {
+    "high": {
+      "dom": {
+        "documents": 1,
+        "nodes": 77697,
+        "jsEventListeners": 31954
+      },
+      "heap": {
+        "usedSize": 106533136,
+        "totalSize": 158560256,
+        "embedderHeapUsedSize": 138395296,
+        "backingStorageSize": 5343660
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 207436,
+            "peakWorkingSetSize": 208192
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 88720,
+            "peakWorkingSetSize": 92828
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 100468,
+            "peakWorkingSetSize": 100468
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 547028,
+            "peakWorkingSetSize": 580984
+          }
+        }
+      ]
+    },
+    "retained": {
+      "dom": {
+        "documents": 1,
+        "nodes": 3235,
+        "jsEventListeners": 1291
+      },
+      "heap": {
+        "usedSize": 48216472,
+        "totalSize": 53964800,
+        "embedderHeapUsedSize": 7506424,
+        "backingStorageSize": 5316825
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 207396,
+            "peakWorkingSetSize": 208192
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 88720,
+            "peakWorkingSetSize": 92828
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 100468,
+            "peakWorkingSetSize": 100468
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 277196,
+            "peakWorkingSetSize": 580984
+          }
+        }
+      ]
+    },
+    "pressure": {
+      "dom": {
+        "documents": 1,
+        "nodes": 3235,
+        "jsEventListeners": 1291
+      },
+      "heap": {
+        "usedSize": 48213584,
+        "totalSize": 50819072,
+        "embedderHeapUsedSize": 7135440,
+        "backingStorageSize": 5316825
+      },
+      "processes": [
+        {
+          "type": "Browser",
+          "memory": {
+            "workingSetSize": 207548,
+            "peakWorkingSetSize": 208192
+          }
+        },
+        {
+          "type": "GPU",
+          "memory": {
+            "workingSetSize": 89040,
+            "peakWorkingSetSize": 92828
+          }
+        },
+        {
+          "type": "Utility",
+          "memory": {
+            "workingSetSize": 98860,
+            "peakWorkingSetSize": 99692
+          }
+        },
+        {
+          "type": "Tab",
+          "memory": {
+            "workingSetSize": 276260,
+            "peakWorkingSetSize": 580984
+          }
+        }
+      ]
+    }
+  },
+  "traffic": [
+    "/transcript",
+    "/transcript/changes",
+    "/transcript/context",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes",
+    "/transcript/changes"
+  ],
+  "switchTimes": [
+    30.399999998509884, 55.399999998509884, 24.399999998509884, 46, 24.400000005960464,
+    45.70000000298023, 23.399999998509884, 45.399999998509884, 29.399999998509884,
+    43.30000000447035, 24.100000001490116, 45.30000000447035, 20, 43.70000000298023,
+    21.899999998509884, 43.599999994039536, 24.200000002980232, 42.900000005960464, 20.5,
+    52.100000001490116, 21, 39.899999998509884, 20.700000002980232, 39.20000000298023,
+    20.30000000447035, 39.20000000298023, 21.299999997019768, 46, 21.200000002980232, 47.5,
+    19.700000002980232, 39.30000000447035, 21.799999997019768, 41.5, 20.69999999552965,
+    42.100000001490116, 24, 41.30000000447035, 20.799999997019768, 42.100000001490116,
+    23.69999999552965, 45.100000001490116, 21.899999998509884, 43.80000000447035,
+    19.700000002980232, 42.5, 20.899999998509884, 40.100000001490116, 22.899999998509884,
+    44.099999994039536, 20.5, 42.5, 20.100000001490116, 36, 18.399999998509884, 36.29999999701977,
+    19.200000002980232, 36, 19.599999994039536, 41.20000000298023, 27.19999999552965,
+    49.30000000447035, 21.80000000447035, 36.600000001490116, 19.5, 36.399999998509884,
+    17.899999998509884, 34.399999998509884, 18.400000005960464, 34.80000000447035, 18,
+    37.79999999701977, 17.299999997019768, 35.70000000298023, 19.100000001490116, 34, 18,
+    34.100000001490116, 17.799999997019768, 38.100000001490116, 17.599999994039536, 35, 20,
+    34.30000000447035, 18.100000001490116, 36.30000000447035, 18, 35.80000000447035,
+    17.799999997019768, 35.100000001490116, 17.899999998509884, 34.600000001490116,
+    18.69999999552965, 34.70000000298023, 18.100000001490116, 36.600000001490116, 19.80000000447035,
+    37.19999999552965, 18.899999998509884, 34.69999999552965, 18, 35.100000001490116,
+    17.600000001490116, 37.100000001490116, 18.600000001490116, 34.70000000298023,
+    26.100000001490116, 39.69999999552965, 18.399999998509884, 35.600000001490116,
+    18.399999998509884, 34.399999998509884, 19.69999999552965, 34.5, 18.69999999552965,
+    35.900000005960464, 17.399999998509884, 34.899999998509884, 17.799999997019768,
+    34.29999999701977, 17.5, 34.899999998509884, 18.600000001490116, 36.79999999701977,
+    19.399999998509884, 38.79999999701977, 22, 34.19999999552965, 17.600000001490116,
+    35.399999998509884, 16.80000000447035, 37.20000000298023, 20.700000002980232,
+    45.399999998509884, 18.5, 35.5, 18.600000001490116, 33.600000001490116, 17.100000001490116,
+    33.30000000447035, 17.5, 34.70000000298023, 17.69999999552965, 36.30000000447035,
+    18.30000000447035, 34.30000000447035, 18.100000001490116, 32.70000000298023, 17.799999997019768,
+    32.900000005960464, 17.900000005960464, 34.600000001490116, 17, 34.5, 25.30000000447035, 40.5,
+    17.700000002980232, 33.900000005960464, 17.600000001490116, 34.20000000298023,
+    18.69999999552965, 34.5, 17, 36.899999998509884, 18.30000000447035, 38.70000000298023,
+    18.399999998509884, 38, 16.600000001490116, 34.5, 18, 34.899999998509884, 17.799999997019768,
+    33.399999998509884, 17, 32.70000000298023, 16.5, 32.899999998509884, 17.299999997019768, 34,
+    16.5, 32.80000000447035, 17.399999998509884, 33.400000005960464, 18.899999998509884, 35,
+    18.599999994039536, 34, 17.200000002980232, 32.600000001490116, 18, 33.20000000298023,
+    17.200000002980232, 33.399999998509884, 17.399999998509884, 33.80000000447035, 17, 33, 17.5,
+    32.30000000447035, 17.299999997019768, 33.099999994039536, 20.5, 36.399999998509884,
+    26.099999994039536, 49.80000000447035, 20.899999998509884, 34.29999999701977, 17,
+    35.20000000298023, 18.399999998509884, 35.29999999701977, 17, 36.100000001490116,
+    16.900000005960464, 32.600000001490116, 18, 32, 17.69999999552965, 32.80000000447035,
+    17.399999998509884, 34.899999998509884, 17.700000002980232, 32.399999998509884,
+    18.299999997019768, 32.5, 17.799999997019768, 32.600000001490116, 16.69999999552965, 35.5,
+    17.100000001490116, 32.19999999552965, 17.600000001490116, 34, 17.5, 34.399999998509884,
+    16.69999999552965, 35.19999999552965, 18.900000005960464, 33.20000000298023, 18.5,
+    32.69999999552965, 18, 33.20000000298023, 17.399999998509884, 32.899999998509884,
+    17.30000000447035, 32.5, 17.80000000447035, 35.80000000447035, 17.100000001490116,
+    34.29999999701977, 17.299999997019768, 35.899999998509884, 18.100000001490116, 33.5,
+    24.600000001490116, 39.30000000447035, 17.899999998509884, 33.70000000298023, 17.19999999552965,
+    35, 16.599999994039536, 34.899999998509884, 16.5, 36.29999999701977, 16.200000002980232,
+    33.899999998509884, 17.299999997019768, 33.099999994039536, 16.899999998509884,
+    33.20000000298023, 16.600000001490116, 35.5, 17.399999998509884, 33.399999998509884,
+    16.799999997019768, 36.30000000447035, 17.600000001490116, 34.399999998509884,
+    17.799999997019768, 35.29999999701977, 17.900000005960464, 32.600000001490116,
+    17.399999998509884, 33.399999998509884, 16.899999998509884, 32.899999998509884, 17.5,
+    32.600000001490116, 16.900000005960464, 32.100000001490116, 17.799999997019768,
+    32.600000001490116, 17.5, 33.20000000298023, 17, 33.600000001490116, 16.799999997019768,
+    32.899999998509884
+  ],
+  "coldTimes": [184.9556509999984],
+  "coldP95": 184.9556509999984,
+  "switchP95": 43.599999994039536,
+  "seed": 1096043602,
+  "schemaVersion": 41,
+  "versions": {
+    "electron": "45.4.1",
+    "chromium": "156.0.8078.100"
+  },
+  "syntheticRecordCounts": {
+    "runs": 5000,
+    "messages": 10000,
+    "tools": 50000,
+    "permissions": 295,
+    "attachments": 162,
+    "subagents": 218,
+    "events": 500
+  },
+  "emptySessionVerified": true,
+  "targetFetchedBeforeClick": false,
+  "snapshotStatus": 200,
+  "mockGatewayReads": 308,
+  "mockGatewayWrites": 0,
+  "visibleMarker": "SP01 transcript ready",
+  "clickToTailMs": 184.9556509999984,
+  "ui": {
+    "elementCount": 1069,
+    "width": 1366,
+    "height": 768
+  },
+  "appMetrics": {
+    "before": [
+      {
+        "type": "Browser",
+        "memory": {
+          "workingSetSize": 201976,
+          "peakWorkingSetSize": 208192
+        }
+      },
+      {
+        "type": "GPU",
+        "memory": {
+          "workingSetSize": 76296,
+          "peakWorkingSetSize": 92828
+        }
+      },
+      {
+        "type": "Utility",
+        "memory": {
+          "workingSetSize": 98352,
+          "peakWorkingSetSize": 99692
+        }
+      },
+      {
+        "type": "Tab",
+        "memory": {
+          "workingSetSize": 223476,
+          "peakWorkingSetSize": 223476
+        }
+      }
+    ],
+    "after": [
+      {
+        "type": "Browser",
+        "memory": {
+          "workingSetSize": 207308,
+          "peakWorkingSetSize": 208192
+        }
+      },
+      {
+        "type": "GPU",
+        "memory": {
+          "workingSetSize": 88720,
+          "peakWorkingSetSize": 92828
+        }
+      },
+      {
+        "type": "Utility",
+        "memory": {
+          "workingSetSize": 100468,
+          "peakWorkingSetSize": 100468
+        }
+      },
+      {
+        "type": "Tab",
+        "memory": {
+          "workingSetSize": 546480,
+          "peakWorkingSetSize": 580984
+        }
+      }
+    ]
+  }
+}

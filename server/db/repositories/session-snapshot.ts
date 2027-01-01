@@ -1,8 +1,9 @@
 /**
  * @file 使用 Drizzle 按会话读取完整快照所需的数据库记录。
- * @implementation 按会话索引实现恢复读取并在完整快照中复用，另处理可见附件、审批、最近事件和游标。
- * @updated 2026-11-30T14:20:00+08:00
+ * @implementation 按会话索引实现恢复读取并在完整快照中复用，另处理可见附件、审批、最近事件和游标。可选的窗口选择器限制运行与关联实体。
+ * @updated 2027-01-01T13:42:28+08:00
  */
+import { readWindowRecords } from './transcript-context.js';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { AppError } from '#shared/errors.js';
@@ -44,10 +45,14 @@ export function sessionSnapshotRepository(db: BetterSQLite3Database): SessionSna
   };
   return {
     readRecovery,
-    read(id) {
+    read(id, selection) {
       const sessionRow = db.select().from(schema.sessions).where(eq(schema.sessions.id, id)).get();
       if (!sessionRow) throw new AppError('NOT_FOUND', '记录不存在或已删除。', 404);
       const session = decodeRecord(records.sessions, sessionRow);
+      if (selection) {
+        assertReadable(id);
+        return readWindowRecords(db, session, selection);
+      }
       const projectRow = session.projectId
         ? db.select().from(schema.projects).where(eq(schema.projects.id, session.projectId)).get()
         : undefined;

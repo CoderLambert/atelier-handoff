@@ -1,7 +1,7 @@
 /**
  * @file 安全读取和保存 SDK 的 Bash 回执日志与任务日志。
  * @implementation 按项目、会话和任务身份校验来源，以文件描述符拒绝链接、特殊文件及竞态，限幅 UTF-8 后原子发布。
- * @updated 2026-11-25T22:48:09+08:00
+ * @updated 2027-01-01T13:00:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { constants, type BigIntStats } from 'node:fs';
@@ -315,7 +315,9 @@ export async function readCapturedBashLog(
   dataRoot: string,
   key: string,
   log: BashLog,
+  signal?: AbortSignal,
 ): Promise<string> {
+  signal?.throwIfAborted();
   if (
     (log.status !== 'complete' && log.status !== 'partial') ||
     log.bytes === undefined ||
@@ -342,18 +344,21 @@ export async function readCapturedBashLog(
       const bytes = Buffer.alloc(log.bytes);
       let count = 0;
       while (count < bytes.length) {
+        signal?.throwIfAborted();
         const { bytesRead } = await input.read(bytes, count, bytes.length - count, count);
         if (!bytesRead) throw new Error('Incomplete retained log');
         count += bytesRead;
       }
       unchanged(before, await input.stat({ bigint: true }));
       unchanged(before, await lstat(await retainedPath(dataRoot, key), { bigint: true }));
+      signal?.throwIfAborted();
       return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
     } finally {
       await input.close();
     }
   }
-  const result = await readSnapshot(dataRoot, ['tool-output', `${key}.log`]);
+  const result = await readSnapshot(dataRoot, ['tool-output', `${key}.log`], signal);
+  signal?.throwIfAborted();
   if (result.sourceBytes !== log.bytes || result.bytes.length !== log.bytes)
     throw new Error('Retained log size mismatch');
   return result.bytes.toString('utf8');

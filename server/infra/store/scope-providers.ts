@@ -1,11 +1,13 @@
 /**
  * @file 提供会话工作区授权与列表可见性的可插拔消费方注册机制。
- * @implementation 将项目引用与侧聊收口为默认 Provider，允许工单等新消费方独立声明工作区授权与默认隐藏会话，避免侵入核心运行与路由逻辑。
- * @updated 2026-12-07T07:05:00-06:00
+ * @implementation 将项目引用与侧聊收口为默认 Provider，允许工单等新消费方独立声明工作区授权与默认隐藏会话，避免侵入核心运行与路由逻辑。授权读取可使用不含继承正文的会话投影。
+ * @updated 2027-01-01T13:07:00+08:00
  */
 import type { Store } from '#server/store.js';
 
-export type ConsumerScopeStore = Pick<Store, 'get' | 'repos' | 'sideChats' | 'gitWorktrees'>;
+export type ConsumerScopeStore = Pick<Store, 'get' | 'repos' | 'sideChats' | 'gitWorktrees'> & {
+  scopeSession?: (id: string) => { id: string; projectId: string | null; creatingFork?: boolean };
+};
 export type SessionVisibilityStore = Pick<Store, 'sideChats' | 'repos'>;
 
 export interface SessionScopeProvider {
@@ -21,7 +23,8 @@ export const sideChatScopeProvider: SessionScopeProvider = {
   listAuthorizedProjects(store, sessionId) {
     const side = store.sideChats.get(sessionId);
     if (!side || side.promoted) return [];
-    const parent = store.get('sessions', side.parentSessionId);
+    const parent =
+      store.scopeSession?.(side.parentSessionId) ?? store.get('sessions', side.parentSessionId);
     if (
       parent.creatingFork ||
       store.sideChats.get(parent.id)?.promoted === false ||

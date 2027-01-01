@@ -113,6 +113,7 @@ export {
   statusVariant,
 } from './shared';
 export { ToolDetail } from './tools/detail';
+export { TranscriptReceiptError } from './tools/transcript-receipt-content';
 export {
   formatWebSearchBadge,
   splitCommandForDisplay,

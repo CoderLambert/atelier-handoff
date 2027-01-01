@@ -1,7 +1,7 @@
 /**
  * @file 提供继续会话消息队列的操作。
- * @implementation 向指定会话提交可选的待复核消息 ID，并在成功或失败后重新同步该会话快照，不携带草稿或单次搜索授权。
- * @updated 2026-11-27T02:25:28+08:00
+ * @implementation 向指定会话提交可选的待复核消息 ID，并在成功或失败后重新同步该会话快照，不携带草稿或单次搜索授权。写后同步失效完整快照及当前会话的窗口资料。
+ * @updated 2027-01-01T13:42:28+08:00
  */
 import {
   mutationOptions,
@@ -33,8 +33,7 @@ export function resumeMessageQueueOptions(client: QueryClient, sessionId: string
     mutationKey: sessionKeys.resumeQueue(sessionId),
     mutationFn: (reviewItemId?: string) => resumeMessageQueue({ sessionId, reviewItemId }),
     retry: false,
-    onSettled: () =>
-      client.invalidateQueries({ queryKey: sessionKeys.snapshot(sessionId), exact: true }),
+    onSettled: () => client.invalidateQueries({ queryKey: sessionKeys.snapshot(sessionId) }),
   });
 }
 

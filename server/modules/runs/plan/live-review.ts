@@ -1,7 +1,7 @@
 /**
  * @file 管理同轮规划评审的持久记录与有界等待。
- * @implementation 事务提交后唤醒本进程中的原生调用；批准仅在运行时核对成功批次后兑现。
- * @updated 2026-11-30T14:30:00+08:00
+ * @implementation 复用计划标题解析器，事务提交后唤醒本进程调用，运行时核对成功批次后兑现批准。
+ * @updated 2027-01-01T12:00:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -14,6 +14,9 @@ import {
 import { AppError, now, type Run, type Session } from '#shared/types.js';
 import type { StoreContract as Store } from '#server/infra/store/store-types.js';
 import { planChanged, requireSessionPlan, storePlanMode } from './session-mode.js';
+import { livePlanTitle } from '#shared/run/live-plan-title.js';
+
+export { livePlanTitle } from '#shared/run/live-plan-title.js';
 
 type LivePlanStateStore = Pick<Store, 'get' | 'update' | 'event' | 'transaction'>;
 type ReviewStore = LivePlanStateStore & Pick<Store, 'repos' | 'sideChats' | 'gitWorktrees'>;
@@ -34,29 +37,6 @@ export function stalePlan(): AppError {
 
 function missing(): AppError {
   return new AppError('NOT_FOUND', '方案不存在。', 404);
-}
-
-/** Recognize an ATX H1, not an example contained in a fenced code block. */
-export function livePlanTitle(text: string): string | undefined {
-  let fence: string | undefined;
-  for (const line of text.split(/\r?\n/u)) {
-    const opening = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
-    const marker = opening?.[1];
-    if (marker) {
-      if (!fence) fence = marker;
-      else if (marker[0] === fence[0] && marker.length >= fence.length && !opening[2]?.trim())
-        fence = undefined;
-      continue;
-    }
-    if (fence) continue;
-    const title = /^ {0,3}#[\t ]+(.+)$/u
-      .exec(line)?.[1]
-      ?.trim()
-      .replace(/(?:^|[ \t])#+$/u, '')
-      .trim();
-    if (title) return title;
-  }
-  return undefined;
 }
 
 function workspaceBinding(store: ReviewStore, session: Session): string {

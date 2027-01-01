@@ -1,7 +1,7 @@
 /**
  * @file 组装 Atelier 运行时并注册 HTTP 领域路由。
- * @implementation 将唯一消息启动器交给已配对的协作服务，关停时同步撤销运行和引擎连接。
- * @updated 2027-01-01T03:22:44+08:00
+ * @implementation 透传启动迁移进度回调。将唯一消息启动器交给已配对的协作服务，关停时同步撤销运行和引擎连接。
+ * @updated 2027-01-01T13:14:00+08:00
  */
 import { bindRunMemory } from '#server/modules/memory/index.js';
 import { randomBytes } from 'node:crypto';
@@ -41,7 +41,7 @@ export async function createApp(options: CreateAppOptions) {
   const nativeExecution = !!options.nativeExecution && desktopPaired && platformCaps.os !== 'other';
   let shuttingDown = false;
   const isShuttingDown = () => shuttingDown;
-  const store = await Store.openRuntime(options.data);
+  const store = await Store.openRuntime(options.data, options.onMigration);
   store.recover();
   let scheduler: { wake(): void } | undefined;
   const {

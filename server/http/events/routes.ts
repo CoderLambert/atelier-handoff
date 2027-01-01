@@ -1,7 +1,7 @@
 /**
  * @file 为工作台提供可重连的运行事件流。
- * @implementation 先验证或重置游标，再按事件 ID 回放和订阅，同时透传不落库的瞬态实时事件（如 lsp.diagnostics），断连后释放监听与心跳。
- * @updated 2026-12-26T01:24:00-06:00
+ * @implementation 按写缓冲水位暂停持久事件发送，drain 后从数据库续读；瞬态积压超限断开并由客户端续订。
+ * @updated 2027-01-01T13:03:00+08:00
  */
 import type { ServerResponse } from 'node:http';
 import type { RunEvent } from '#shared/types.js';
@@ -34,34 +34,54 @@ export function createEventRoutes(
     if (reset)
       res.write(`id: ${cursor}\nevent: cursor-reset\ndata: ${JSON.stringify({ cursor })}\n\n`);
     streams.add(res);
+    let paused = false;
     const send = (event: RunEvent) => {
-      if (event.id <= cursor) return;
+      if (paused || event.id <= cursor || res.destroyed) return;
       cursor = event.id;
-      res.write(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`);
+      paused = !res.write(`id: ${event.id}\ndata: ${JSON.stringify(event)}\n\n`);
+    };
+    const resume = () => {
+      paused = false;
+      while (!paused && !res.destroyed) {
+        const events = store.since(cursor, 64);
+        for (const event of events) {
+          send(event);
+          if (paused) return;
+        }
+        if (events.length < 64) return;
+      }
     };
     const sendEphemeral = (event: EphemeralSseEvent) => {
-      res.write(
-        `event: ${event.type}\ndata: ${JSON.stringify({ type: event.type, payload: event.payload })}\n\n`,
-      );
+      if (res.destroyed) return;
+      if (res.writableLength > 256 * 1024) {
+        res.destroy();
+        return;
+      }
+      if (
+        !res.write(
+          `event: ${event.type}\ndata: ${JSON.stringify({ type: event.type, payload: event.payload })}\n\n`,
+        )
+      )
+        paused = true;
     };
     const markClientOnline = () => {};
     store.events.on('sse.client', markClientOnline);
     store.events.on('event', send);
     store.events.on('ephemeral', sendEphemeral);
-    while (true) {
-      const events = store.since(cursor);
-      events.forEach(send);
-      if (events.length < 1000) break;
-    }
+    res.on('drain', resume);
     const scope = new ResourceScope();
-    scope.setInterval(() => res.write(': heartbeat\n\n'), 15000);
+    scope.setInterval(() => {
+      if (!paused) res.write(': heartbeat\n\n');
+    }, 15000);
     scope.add(() => {
       store.events.off('sse.client', markClientOnline);
       store.events.off('event', send);
       store.events.off('ephemeral', sendEphemeral);
+      res.off('drain', resume);
       streams.delete(res);
     });
     res.once('close', () => scope.dispose());
+    resume();
     return true;
   };
 }

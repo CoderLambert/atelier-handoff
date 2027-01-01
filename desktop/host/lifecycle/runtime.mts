@@ -1,7 +1,7 @@
 /**
  * @file 监督独立的 Node 工作台运行时。
- * @implementation 校验私有握手，传递内置网关，剥离父进程泄漏的 npm_config_* 环境变量，按连接代次清理子进程并向当前运行时发起开发重启探测。
- * @updated 2026-12-29T12:15:00+08:00
+ * @implementation 仅同代次迁移条数递增时刷新启动时限。校验私有握手，传递内置网关，剥离父进程泄漏的 npm_config_* 环境变量，按连接代次清理子进程并向当前运行时发起开发重启探测。
+ * @updated 2027-01-01T13:14:00+08:00
  */
 import { fork, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -225,6 +225,7 @@ export class RuntimeSupervisor {
     try {
       const port = await new Promise<number>((resolve, reject) => {
         let failed = false;
+        let migrated = 0;
         const lost = (key: DesktopFailureKey, diagnostic?: unknown) => {
           clearTimeout(timeout);
           if (this.current !== launch || failed) return;
@@ -260,6 +261,13 @@ export class RuntimeSupervisor {
           const reply = desktopHostReplySchema.safeParse(message);
           if (!reply.success || reply.data.generation !== hello.generation) {
             lost('host.failure.protocolMismatch');
+            return;
+          }
+          if (reply.data.type === 'atelier-host:migration-progress') {
+            if (reply.data.records > migrated) {
+              migrated = reply.data.records;
+              timeout.refresh();
+            }
             return;
           }
           if (reply.data.type === 'atelier-host:failed') {

@@ -1,8 +1,10 @@
 /**
  * @file 渲染工作区中心区域的主视图切换（设置、代理、定时任务、扩展、运行/产物与会话区）。
- * @implementation 会话元信息随当前会话投射进顶栏操作区，工作树异常仍在正文前展示；其他页面保持原分派与懒加载。
- * @updated 2027-01-01T03:16:59+08:00
+ * @implementation 分屏复用唯一焦点内容，会话元信息随当前会话投射进顶栏操作区，工作树异常仍在正文前展示；其他页面保持原分派与懒加载。
+ * @updated 2027-01-01T16:48:00+08:00
  */
+import type { useSessionGrid } from './session-grid/use-session-grid';
+import { SessionGridHost } from './session-grid/session-grid-host';
 import { SettingsDraftProvider } from './settings-draft-provider';
 import { SessionControlSlot } from '@components/session-controls/session-control-slot';
 import { lazy, Suspense, type ReactNode } from 'react';
@@ -40,6 +42,7 @@ export const workspaceSectionNames = {
 } as const;
 
 export interface WorkspaceCenterContentProps {
+  grid?: ReturnType<typeof useSessionGrid>;
   readyError: unknown;
   isReadyError: boolean;
   onRetryReady: () => void;
@@ -79,6 +82,7 @@ export interface WorkspaceCenterContentProps {
 }
 
 export function WorkspaceCenterContent({
+  grid,
   readyError,
   isReadyError,
   onRetryReady,
@@ -213,9 +217,20 @@ export function WorkspaceCenterContent({
                 </SessionControlSlot>
               ) : null}
               <Suspense fallback={loading}>
-                {!isWorkbenchAgentDocked && ((snapshot && tab === 'conversation') || !snapshot)
-                  ? renderAgentConversation()
-                  : null}
+                {!isWorkbenchAgentDocked && ((snapshot && tab === 'conversation') || !snapshot) ? (
+                  grid ? (
+                    <SessionGridHost
+                      key={grid.layout.projectId}
+                      grid={grid}
+                      loading={loading}
+                      snapshot={snapshot}
+                    >
+                      {renderAgentConversation()}
+                    </SessionGridHost>
+                  ) : (
+                    renderAgentConversation()
+                  )
+                ) : null}
                 {snapshot && tab === 'trace' ? (
                   <div className="react-scroll-view">
                     <RunTrace snapshot={snapshot} runId={selectedRunId} onSelect={onOpenTrace} />

@@ -1,7 +1,7 @@
 /**
  * @file 验证 v25 会话使用方迁移。
  * @implementation 用真实 SQLite 副本校验助手转换、路由轮换、精准撤销及中断后的回滚和重开。
- * @updated 2026-12-04T06:08:00-06:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -13,6 +13,8 @@ import SQLite from 'better-sqlite3';
 import { z } from 'zod';
 import { LATEST_SCHEMA_VERSION } from '../server/db/connection.js';
 import { Store } from '../server/store.js';
+import { applySessionConsumerCutover } from '#server/db/migrations/apply-session-consumer-cutover.js';
+import { openLegacyWorkbenchDatabase } from './fixtures/legacy-workbench-database.js';
 
 const timestamp = '2026-11-30T00:00:00.000Z';
 const assistantProject = 'channel-assistant';
@@ -24,12 +26,9 @@ function legacyDatabase(t: TestContext) {
   const projectPath = join(directory, assistantProject);
   mkdirSync(projectPath);
   writeFileSync(join(projectPath, 'old-history.txt'), 'keep the directory');
-  const store = new Store(directory);
-  store.close();
+  openLegacyWorkbenchDatabase(directory, 24).db.close();
   const path = join(directory, 'atelier.sqlite');
   const db = new SQLite(path);
-  // On an empty database undo the sole v25 schema change before writing any fixture rows.
-  db.exec('ALTER TABLE channel_sessions DROP COLUMN target_kind; PRAGMA user_version=24;');
   return { db, directory, path, projectPath };
 }
 
@@ -456,8 +455,14 @@ test('v25 upgrades only proven assistant history and rotates only confirmed live
     for (const replay of [false, true]) {
       if (replay) {
         const disk = new SQLite(path);
-        disk.pragma('user_version = 24');
-        disk.close();
+        try {
+          disk.transaction(() => {
+            applySessionConsumerCutover(disk);
+            disk.pragma('user_version = ' + LATEST_SCHEMA_VERSION);
+          })();
+        } finally {
+          disk.close();
+        }
       }
       const reopened = new Store(directory);
       try {

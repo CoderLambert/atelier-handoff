@@ -1,7 +1,7 @@
 /**
  * @file 展示工具回执、Read 图片或已保存的 Bash 日志。
  * @implementation 按需加载分页文本或已保存的图片，支持切换原文、错误重试、键盘阅读和下载。
- * @updated 2026-11-29T04:23:26+08:00
+ * @updated 2027-01-01T14:00:00+08:00
  */
 import { useUiTranslation } from '@/i18n';
 import { useId, useMemo, useRef, useState } from 'react';
@@ -26,14 +26,27 @@ import {
 import { toolOutputPresentation } from './detail-format';
 import { formatToolOutputJson } from './output-format';
 import { ToolOutputImage } from './output-image';
+import { transcriptToolBinding } from '@/use-query/sessions/transcript-receipt';
+import { ScopedToolOutputDialog } from './transcript-tool-detail';
 
-export default function ToolOutputDialog({
-  tool,
-  onOpenChange,
-}: {
+type OutputDialogProps = {
   tool: ToolCall;
   onOpenChange: (open: boolean) => void;
-}) {
+};
+
+export default function ToolOutputDialog(props: OutputDialogProps) {
+  const binding = transcriptToolBinding(props.tool);
+  if (!binding) return <LegacyToolOutputDialog {...props} />;
+  return (
+    <ScopedToolOutputDialog
+      key={`${binding.scope.generation}:${binding.epoch}:${binding.entry.revision}`}
+      {...props}
+      binding={binding}
+    />
+  );
+}
+
+function LegacyToolOutputDialog({ tool, onOpenChange }: OutputDialogProps) {
   const { t, locale } = useUiTranslation('inspector');
   const [offset, setOffset] = useState(0);
   const [showRaw, setShowRaw] = useState(false);

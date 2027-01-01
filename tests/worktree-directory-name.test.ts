@@ -1,8 +1,9 @@
 /**
  * @file 验证 v28 工作树可读目录名迁移、安全路径清洗及多会话共享绑定。
  * @implementation 覆盖旧表升级幂等性、非法路径字符过滤、历史 UUID 回退以及同一工作树绑定多个原子会话。
- * @updated 2026-12-07T06:13:00-06:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
+import { removeTranscriptSchema } from './fixtures/legacy-workbench-database.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -127,6 +128,7 @@ test('v28 migration persists directoryName, preserves legacy UUID fallback, and 
       );
 
       // Idempotent v28 re-migration check: reset user_version to 27 and reopen
+      removeTranscriptSchema(store.db);
       store.db.exec('PRAGMA user_version = 27');
     } finally {
       store.close();

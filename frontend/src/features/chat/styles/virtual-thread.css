@@ -1,0 +1,41 @@
+/**
+ * @file 会话时间线虚拟行的容器与间距。
+ * @implementation 独立行测量包含消息间距，正文宽度继承现有会话布局。
+ * @updated 2027-01-01T12:00:00+08:00
+ */
+.chat-conversation .windowed-message-thread {
+  padding-block-start: 32px;
+}
+
+.virtual-thread {
+  position: relative;
+}
+
+.virtual-thread-row {
+  position: absolute;
+  inset: 0 0 auto;
+  min-width: 0;
+  display: flow-root;
+}
+
+.virtual-thread-row > .message,
+.virtual-thread-inherited > .inherited-message {
+  margin-block-end: 16px;
+}
+
+.virtual-thread-run-first {
+  padding-block-start: 14px;
+}
+
+.virtual-thread-run-row {
+  padding-block-end: 10px;
+}
+
+.virtual-thread-inherited {
+  padding-block-end: 16px;
+}
+
+.virtual-thread-inherited-end {
+  margin-block-end: 10px;
+  border-block-end: 1px solid var(--ui-border);
+}

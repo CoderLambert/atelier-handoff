@@ -1,9 +1,10 @@
 /**
  * @file 验证 v23 项目会话引用表迁移幂等性、双写兼容、级联清理与列表读取切流。
  * @implementation 在临时 SQLite 副本上构造全量边界样本并重复触发 v22→v23 迁移，同时通过真实 HTTP 接口验证读取已切至 project_session_refs。
- * @updated 2026-11-30T13:25:00+08:00
+ * @updated 2027-01-01T15:00:00+08:00
  */
 import assert from 'node:assert/strict';
+import { removeTranscriptSchema } from './fixtures/legacy-workbench-database.js';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -100,6 +101,7 @@ test('v23 migration backfills valid project refs, excludes special/orphan rows, 
       ]) {
         first.put('sessions', session);
       }
+      removeTranscriptSchema(first.db);
       // Insert a raw legacy session JSON whose createdAt is non-text to verify STRICT fallback.
       first.db.prepare('INSERT INTO sessions (id, data) VALUES (?, ?)').run(
         nonTextCreatedAtId,
@@ -190,6 +192,7 @@ test('v23 migration backfills valid project refs, excludes special/orphan rows, 
       assert.equal(malformedRow?.created_at, '');
 
       // Re-run v23 migration without dropping the table to verify idempotency.
+      removeTranscriptSchema(upgraded.db);
       upgraded.db.exec('PRAGMA user_version = 22;');
     } finally {
       upgraded.close();

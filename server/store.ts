@@ -1,7 +1,7 @@
 /**
  * @file 管理工作台 SQLite 数据和运行事件。
- * @implementation 启动升级前备份旧库，持有 Drizzle 仓储共享的连接及事件事务，按注册表升级架构并提供原生会话绑定与委派仓储；文档表、事件与配置读写全部委托 Drizzle 仓储，运行中断恢复和未确认委派在单事务内完成。
- * @updated 2027-01-01T02:26:44+08:00
+ * @implementation 授权变化仅在事务提交后通知。启动升级前备份旧库，持有 Drizzle 仓储共享的连接及事件事务，外层提交前同步时间线变化，提交后通知，按注册表升级架构并提供原生会话绑定与委派仓储；文档表、事件与配置读写全部委托 Drizzle 仓储，运行中断恢复和未确认委派在单事务内完成。
+ * @updated 2027-01-01T13:14:00+08:00
  */
 import { mkdirSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,12 +28,15 @@ import {
 export { LATEST_SCHEMA_VERSION, type WorkbenchRepositories };
 export class Store {
   /** The app holds the data-owner lease before opening its runtime store. */
-  static async openRuntime(directory: string) {
+  static async openRuntime(directory: string, onMigration?: (records: number) => void) {
     await preservePreUpgradeDatabase(directory);
-    return new Store(directory);
+    return new Store(directory, onMigration);
   }
   readonly db: LegacyDatabase;
   readonly readTransaction: <T>(work: () => T) => T;
+  private readonly flushTranscriptChanges: ReturnType<
+    typeof openWorkbenchDatabase
+  >['flushTranscriptChanges'];
   private readonly writeTransaction: <T>(work: () => T) => T;
   readonly assertForeignKeyIntegrity: () => void;
   readonly repos: WorkbenchRepositories;
@@ -96,13 +99,17 @@ export class Store {
   }
   readonly events = new EventEmitter();
   private pendingEvents: RunEvent[] | undefined;
-  constructor(readonly directory: string) {
+  constructor(
+    readonly directory: string,
+    onMigration?: (records: number) => void,
+  ) {
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     chmodSync(directory, 0o700);
-    const connection = openWorkbenchDatabase(join(directory, 'atelier.sqlite'));
+    const connection = openWorkbenchDatabase(join(directory, 'atelier.sqlite'), onMigration);
     this.db = connection.db;
     this.readTransaction = connection.readTransaction;
     this.writeTransaction = connection.writeTransaction;
+    this.flushTranscriptChanges = connection.flushTranscriptChanges;
     this.assertForeignKeyIntegrity = connection.assertForeignKeyIntegrity;
     this.repos = connection.repos;
     try {
@@ -152,15 +159,35 @@ export class Store {
     const pending: RunEvent[] = [];
     this.pendingEvents = pending;
     let result: T;
+    let changed: readonly string[] = [];
+    let revoked: readonly string[] = [];
     try {
-      result = this.writeTransaction(work);
+      result = this.writeTransaction(() => {
+        const value = work();
+        if (!previous) ({ changed, revoked } = this.flushTranscriptChanges());
+        return value;
+      });
     } catch (error) {
       this.pendingEvents = previous;
       throw error;
     }
     this.pendingEvents = previous;
     if (previous) for (const event of pending) previous.push(event);
-    else for (const event of pending) this.events.emit('event', event);
+    else {
+      for (const sessionId of revoked)
+        this.events.emit('ephemeral', {
+          type: 'transcript.authorization-changed',
+          payload: { sessionId },
+        });
+      for (const event of pending) this.events.emit('event', event);
+      if (changed.length) {
+        const notified = new Set(pending.map((event) => event.sessionId));
+        for (const sessionId of changed) {
+          if (!notified.has(sessionId))
+            this.events.emit('ephemeral', { type: 'transcript.changed', payload: { sessionId } });
+        }
+      }
+    }
     return result;
   }
   get<K extends Table>(table: K, id: string): Tables[K] {
@@ -194,13 +221,16 @@ export class Store {
     const id = table === 'sessions' ? value.id : 'sessionId' in value ? value.sessionId : undefined;
     if (typeof id === 'string' && this.repos.sessionDeletion.contains(id))
       throw new AppError('SESSION_DELETING', '会话正在删除或已删除。', 409);
-    return this.repos.documents.put(table, value);
+    const write = () => this.repos.documents.put(table, value);
+    return this.pendingEvents ? write() : this.transaction(write);
   }
   update<K extends Table>(table: K, id: string, changes: Partial<Tables[K]>): Tables[K] {
     return this.put(table, { ...this.get(table, id), ...changes, id });
   }
   delete(table: Table, id: string): void {
-    this.repos.documents.delete(table, id);
+    const remove = () => this.repos.documents.delete(table, id);
+    if (this.pendingEvents) remove();
+    else this.transaction(remove);
   }
   cursor(): number {
     return this.repos.sessionEvents.cursor();

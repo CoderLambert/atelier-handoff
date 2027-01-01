@@ -1,7 +1,7 @@
 /**
  * @file 编排工作区功能面板的身份、导航、表驱动打开路由与焦点。
- * @implementation 统一管理右栏布局与焦点，同仓库切换 Git 子视图时复用 selectionId 防重挂载，并收口表驱动 openPanel 入口。
- * @updated 2026-12-22T13:12:00-08:00
+ * @implementation 统一管理右栏布局与焦点，复用同仓库 Git 面板身份并记录显式选中的工作树。
+ * @updated 2027-01-01T16:50:00+08:00
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from '@tanstack/react-router';
@@ -148,6 +148,7 @@ export function useWorkspacePanel({
     tab?: GitPanelTab,
     fileTarget?: GitPanelFileTarget,
     commitOid?: string,
+    worktreeId?: string,
   ) {
     if (!pluginEnabled(HOST_PLUGIN_IDS.git, target?.id) || busyRef.current) return;
     clearPlan();
@@ -162,7 +163,7 @@ export function useWorkspacePanel({
       gitBoard,
       target,
       tab,
-      linkedTree,
+      worktreeId ?? linkedTree,
       undefined,
       fileTarget,
       commitOid,
@@ -172,6 +173,12 @@ export function useWorkspacePanel({
     gitSelection.current = next.selectionId;
     setGitBoard(next);
   }
+  const selectGitTree = useCallback((selectionId: string, tree: string) => {
+    if (gitSelection.current !== selectionId || busyRef.current) return;
+    setGitBoard((board) =>
+      board?.selectionId === selectionId && board.tree !== tree ? { ...board, tree } : board,
+    );
+  }, []);
   function showGit(
     fallback?: Project,
     projects: readonly Project[] = [],
@@ -476,6 +483,7 @@ export function useWorkspacePanel({
     openGit,
     showGit,
     selectGit,
+    selectGitTree,
     clearGit,
     reportGitBusy,
     schedulePanel,
