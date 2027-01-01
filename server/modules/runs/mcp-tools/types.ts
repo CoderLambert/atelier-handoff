@@ -1,7 +1,7 @@
 /**
  * @file 定义运行 MCP 工具宿主与注册器共享契约。
- * @implementation 运行器按会话绑定协作端口，将可信执行上下文和中立描述传给两种传输。
- * @updated 2027-01-01T03:22:44+08:00
+ * @implementation 运行器按会话绑定协作端口，将可信执行上下文、中立描述与外部 MCP 成功注册记录共享给注册与发现模块。
+ * @updated 2027-01-01T19:42:00+08:00
  */
 import type { CollaborationTools, BindCollaboration } from '../collaboration/types.js';
 import type { ToolExecutionContext } from '../capabilities/contract/types.js';
@@ -269,6 +269,16 @@ export interface RunMcpToolHost {
   terminals?: TerminalToolService;
   quickCommands?: QuickCommandToolService;
   snippets?: SnippetService;
+}
+
+export interface ExternalMcpRegistration {
+  server: EnabledMcp;
+  entries: {
+    selected: EnabledMcp['allowedTools'][number];
+    definition: EnabledMcp['tools'][number];
+    local: string;
+    registered: McpTools[number];
+  }[];
 }
 
 export interface ToolRegistration {

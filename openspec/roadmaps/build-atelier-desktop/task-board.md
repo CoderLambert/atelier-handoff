@@ -25,10 +25,11 @@
 
 - **Git 工作区与图片预览**（PR #279、#284）、**会话页小屏改造**（ATELIER-112，PR #297）、**MCP 命名空间发现与三态选择**（ATELIER-2，PR #275、#277、#278、#318）、**验证复用规范**（PR #282）。
 - **ATELIER-145 工程收口（本轮）**：清零主线 28 项常红单测（后端 19 + 前端 9），修复 Linux 沙盒 HTML Chromium `prlimit` 数据上限与 POSIX zsh 隔离 HOME，瘦身 `AGENTS.md` 消除 24 KB 截断，并清理 39 个历史工作树与旧安装快照。
+- **ATELIER-57 架构健康首批（A01–A04、A06–A07）**：将旧工作树 `atelier-wt-architecture-first`（`eng/architecture-health/fix/first-wave`）中已验有效的 6 项修复与集成测试移植合入 main——含编辑器动作单次消费与异步保存模型锁隔离（ATELIER-58）、工作台布局保存失败定向释放乐观覆盖（ATELIER-59）、启动路由服务端失效后回退本地有效会话（ATELIER-60）、Quick Open 真实渲染无障碍验证（ATELIER-61）、外部 MCP 注册到发现目录单源化与读取基线（ATELIER-63，已适配共享工具目录）以及 Agent 停止与迟到回执恢复集成测试（ATELIER-64）；A05（ATELIER-62）与 A08（ATELIER-65）保留 Backlog。
 
 ## 挂起与下一阶段优先项
 
-- **保留未动的旧分支**（滞后主线 105+ 提交，待后续另开窗口基于最新 `main` 评估重建）：`agent/subagent-registry/feat/w2a-draft-preview`（ATELIER-1 动态子代理，需重编迁移号至 `v43+`）、`eng/architecture-health/fix/first-wave`（架构健康首波）。
+- **保留未动的旧分支**（滞后主线 105+ 提交，待后续另开窗口基于最新 `main` 评估重建）：`agent/subagent-registry/feat/w2a-draft-preview`（ATELIER-1 动态子代理，需重编迁移号至 `v43+`）。原 `atelier-wt-atelier1-main-verify`（废弃合并验证树）与 `atelier-wt-architecture-first`（原分支 `eng/architecture-health/fix/first-wave` 完整快照保留、有效改动已移植合入）均已清理收口。
 - **下一批优先推进**：外部智能体原生体验对齐（Codex/OpenCode/Pi 三档原生权限、斜杠命令、原生 Skills/MCP/Hooks）、真实模型与真实备份数据联合冒烟、SP12 连续切换 detached Document 内存根因排查。
 
 ## 本轮交付 · 已完成

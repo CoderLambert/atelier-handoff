@@ -1,13 +1,16 @@
 /**
- * @file 验证 Code Explorer IDE Batch P0-3 的 Quick Open（⌘P 模糊匹配与 :line[:col] 跳转）、Worker fs.listAllFiles IPC，以及编辑器内查找/替换触发契约。
- * @implementation 覆盖 quick-open-utils 纯函数单测、真实 worker IPC fs.listAllFiles（含 IGNORED_DIRS 过滤与 maxFiles 截断），以及 QuickOpenPalette / CodeViewerSurface / WorkbenchShell 静态护栏。
- * @updated 2026-12-26T11:54:00-06:00
+ * @file 验证 Code Explorer IDE P0-3 的 Quick Open 匹配、无障碍选中与行列跳转、文件索引 IPC 及编辑器查找替换契约。
+ * @implementation 用 happy-dom 挂载 QuickOpenPalette，替身提供工作区文件并记录打开请求；另测匹配纯函数、真实 Worker IPC 与清单、样式、原生弹窗和 Monaco 静态契约。
+ * @updated 2027-01-01T19:42:00+08:00
  */
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { Window } from 'happy-dom';
+import React, { act, createElement, type ComponentType } from 'react';
 import {
   fuzzyMatchPath,
   parseQuickOpenQuery,
@@ -224,6 +227,119 @@ test('worker fs.listAllFiles propagates root readdir failure instead of returnin
   }
 });
 
+test('Quick Open links the combobox to its listbox and opens the keyboard-selected file at :line:col', async (t) => {
+  const dom = new Window();
+  const bindings = {
+    React, // Node 下 tsx 可能使用经典 JSX 转换。
+    window: dom,
+    document: dom.document,
+    requestAnimationFrame: dom.requestAnimationFrame.bind(dom),
+    cancelAnimationFrame: dom.cancelAnimationFrame.bind(dom),
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  const previous = Object.keys(bindings).map(
+    (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
+  );
+  t.after(() => {
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+    dom.close();
+  });
+  Object.assign(globalThis, bindings);
+
+  // React DOM 初始化时检测浏览器环境；插件 TSX 由 tsx 加载，沿用插件自身的模块解析。
+  const { createRoot } = await import('react-dom/client');
+  const paletteUrl = pathToFileURL(join(PLUGIN_ROOT, 'src/client/QuickOpenPalette.tsx')).href;
+  const projectId = 'quick-open-test';
+  const openFileSurface = t.mock.fn();
+  const props = {
+    pluginId: 'community.code-explorer-ide',
+    slotId: 'ide-header-actions',
+    contributionId: 'quick-open',
+    projectId,
+    sdk: {
+      worker: {
+        call: async (method: string) => {
+          if (method === 'git.status') return { files: [] };
+          assert.equal(method, 'fs.listAllFiles');
+          return { files: ['src/AppB.ts', 'README.md', 'src/AppA.ts'], truncated: false };
+        },
+      },
+    },
+    actions: {
+      useEditorTabs: () => ({ state: { tabs: [], activePath: null } }),
+      usePinnedFiles: () => [[], () => {}],
+      subscribeQuickOpen: () => () => {},
+      openFileSurface,
+    },
+  };
+  const { QuickOpenPalette } = (await import(paletteUrl)) as {
+    QuickOpenPalette: ComponentType<typeof props>;
+  };
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(createElement(QuickOpenPalette, props)));
+    const trigger = container.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
+    assert.ok(trigger);
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+    await act(async () => trigger.click());
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+    const dialog = document.body.querySelector('[role="dialog"][aria-modal="true"]');
+    assert.ok(dialog);
+    const input = dialog.querySelector<HTMLInputElement>('input[role="combobox"]');
+    const list = dialog.querySelector('[role="listbox"]');
+    assert.ok(input && list);
+    assert.equal(input.getAttribute('aria-expanded'), 'true');
+    assert.ok(list.id);
+    assert.equal(input.getAttribute('aria-controls'), list.id);
+    assert.equal(list.querySelectorAll('[role="option"]').length, 3);
+
+    // 通过原型 setter 模拟用户输入，避免同步更新 React 内部的 value tracker。
+    const setValue = Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')?.set;
+    assert.ok(setValue);
+    await act(async () => {
+      setValue.call(input, 'app:42:7');
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+    const assertSelection = (index: number) => {
+      const options = Array.from(list.querySelectorAll('[role="option"]'));
+      assert.equal(options.length, 2);
+      assert.match(options[0]?.textContent ?? '', /AppA\.ts/);
+      assert.match(options[1]?.textContent ?? '', /AppB\.ts/);
+      for (const [i, option] of options.entries()) {
+        assert.equal(option.getAttribute('aria-selected'), String(i === index));
+      }
+      const active = input.getAttribute('aria-activedescendant');
+      assert.ok(active);
+      assert.ok(
+        document.getElementById(active) === options[index],
+        'active descendant must be the selected option',
+      );
+    };
+    const press = (key: string) =>
+      act(async () => {
+        input.dispatchEvent(
+          new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+        );
+      });
+    assertSelection(0);
+    await press('ArrowDown');
+    assertSelection(1);
+    await press('Enter');
+    assert.deepEqual(
+      openFileSurface.mock.calls.map((call) => call.arguments),
+      [['src/AppB.ts', 42, 7, projectId]],
+    );
+    assert.equal(document.body.querySelector('[role="dialog"]'), null);
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 test('P0-3 static contract: manifest, CSS tokens, zero native dialogs, and Monaco editorActionRequest wiring', () => {
   const manifest = JSON.parse(readFileSync(join(PLUGIN_ROOT, 'atelier-plugin.json'), 'utf-8')) as {
     activationEvents: string[];
@@ -250,8 +366,6 @@ test('P0-3 static contract: manifest, CSS tokens, zero native dialogs, and Monac
       .map((f) => readFileSync(join(quickOpenDir, f), 'utf-8')),
   ].join('\n');
   assert.equal(/\bwindow\.(prompt|confirm|alert)\b/.test(quickOpenSrc), false);
-  assert.ok(quickOpenSrc.includes('role="dialog"'));
-  assert.ok(quickOpenSrc.includes('role="listbox"'));
 
   const codeViewerDir = join(PLUGIN_ROOT, 'src/client/code-viewer');
   const codeViewerSrc = [

@@ -1,7 +1,7 @@
 /**
  * @file 按既有运行策略装配工具注册族。
- * @implementation 先按范围裁剪各域，再按可信角色注册协作工具并沿用外部服务延期发现。
- * @updated 2027-01-01T03:22:44+08:00
+ * @implementation 先按范围裁剪各域，再按可信角色注册协作工具，并将本轮外部 MCP 成功注册记录直接传入延期发现目录。
+ * @updated 2027-01-01T19:42:00+08:00
  */
 import { workspaceFreeToolPolicy } from '#shared/run/tool-policy.js';
 import { isWorkspaceFreeScope, resolveRunScope } from '#shared/run/scope.js';
@@ -69,7 +69,7 @@ export function collectRunDeclarations(
   registerBrowserTools(host, registration('atelier.browser'), publishScreenshot);
   bindingGuidance = registerSkillBindings(mcpExecution, registration('atelier.skills'));
   registerWeatherAndCommand(host, registration('atelier'));
-  registerExtensionTools(mcpExecution, registration('atelier.skills'));
+  const external = registerExtensionTools(mcpExecution, registration('atelier.skills'));
   registerScheduleTools(host, registration('atelier.schedules'));
   registerTicketTools(host, registration('atelier.tickets'));
   registerBranchOrchestrationTools(host, registration('atelier.branch-orchestration'));
@@ -87,7 +87,7 @@ export function collectRunDeclarations(
   ))
     append(plugin);
   if (host.deferredToolLoading !== false && !shouldAlwaysLoadMcpServer(mcpTools))
-    discovery = registerDiscovery(host, registration('atelier.discovery'));
+    discovery = registerDiscovery(host, registration('atelier.discovery'), external);
   return finish();
 }
 
