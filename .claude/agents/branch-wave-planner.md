@@ -17,7 +17,7 @@ tools: Read, Grep, Glob
 
 ## 波次拆分硬红线
 
-1. **文件所有权完全正交**：同一波次内无依赖关系的任意两个任务，`exclusivePaths` 必须零重叠；仅追加型共享文件（路由注册、barrel `index.ts`、i18n 词典、登记表）显式归入 `sharedAppendPaths`；`*-ratchet.json` 只留到集成/收尾统一处理，禁止并行子任务各自修改。
+1. **文件所有权完全正交（严禁并发编辑同一文件）**：同一波次内无依赖关系的任意两个任务，不仅 `exclusivePaths` 必须零重叠，而且**禁止将带 `@updated` 维护头的 `.ts`/`.mts` 文件或按字母序/原地修改的共享登记表（如 `database-boundaries.mts`、`database-exceptions.json`、`package.json`、barrel `index.ts`）通过 `sharedAppendPaths` 分给多个并发任务同时编辑**（`@updated` 第 4 行与有序映射邻行必然触发三方合并冲突）。凡需改动同一共享文件的任务，必须通过 `dependsOnTaskIds` 显式串行，或收拢到单个独占任务/波次收尾集成任务统一更新；`*-ratchet.json` 同样只留到收尾统一处理。
 2. **契约先行与规模控制**：共享契约（`shared/**`、核心接口）前置为独立前置任务或通过 `dependsOnTaskIds` 显式串行；单波次控制 2–5 路并行（同类 `>=3` 批量重构优先先 1 路样板验证再全量并行）。
 3. **严格分支命名与锚点**：默认按 4 段 `<module>/<feature>/<type>/<slice>`（全小写 kebab-case，映射 Plane `[atelier:<module>-<feature>]`；多波次史诗用 `<module>/<feature>/epic/main` 作 `defaultParentBranch`），禁止出现 `..`、`@{`、`HEAD`、`.lock` 或 `-` 开头。
 4. **草稿安全边界**：输出 JSON 严禁包含 `status` 或自动启动字段，确保工作台导入后严格处于草稿态等待人工确认启动。
