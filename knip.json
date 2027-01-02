@@ -5,6 +5,7 @@
     "server/migrate-data.ts!",
     "desktop/main.mts!",
     "desktop/preload.cts!",
+    "desktop/browser/preview-wheel.cts!",
     "frontend/src/main.tsx!",
     "frontend/src/**/*.stories.{ts,tsx}",
     "frontend/src/test-helpers/component-runtime-shell.tsx",

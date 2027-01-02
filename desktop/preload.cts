@@ -1,7 +1,7 @@
 /**
  * @file 向渲染进程提供受限的桌面能力桥接。
- * @implementation 暴露统一声明式 Typed RPC 与事件订阅桥（atelierRpc），并复用同一事件订阅实现为原生浏览器槽位（atelierDesktop）与快捷键（atelierShortcuts）提供向后兼容委托。为后台页回收传递预期地址。
- * @updated 2027-01-02T13:19:51+08:00
+ * @implementation 暴露工作台受限桥接并将主进程核对的滚轮增量路由到对应分屏容器。
+ * @updated 2027-01-02T13:58:27+08:00
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import {
@@ -79,6 +79,10 @@ const bridge: DesktopBrowserBridge = {
   },
 };
 
+ipcRenderer.on('browser:preview-wheel', (_, id: string, dx: number, dy: number) => {
+  const cell = document.querySelector<HTMLElement>(`[data-live-slot-tab-id="${CSS.escape(id)}"]`);
+  cell?.closest('.desktop-browser-slot[data-grid]')?.scrollBy(dx, dy);
+});
 contextBridge.exposeInMainWorld('atelierDesktop', bridge);
 
 const shortcuts: DesktopShortcutsBridge = {

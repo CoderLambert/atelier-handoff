@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * @file 一键编译、校验、安装并启动 Windows x64 本地桌面应用。
- * @implementation 复用锁定依赖与当前 Node/Electron 组装独立运行目录，停止旧实例并原子切换至用户目录，生成快捷方式后脱离终端启动。
- * @updated 2027-01-01T16:33:08+08:00
+ * @implementation 组装 Windows 桌面、预览滚轮脚本和运行时并原子切换本地安装目录。
+ * @updated 2027-01-02T13:58:27+08:00
  */
 import { spawn, spawnSync, type StdioOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -384,6 +384,11 @@ async function stageWindowsApp(stageDir: string): Promise<void> {
   await mkdir(appDir, { recursive: true });
   await Promise.all([
     compileDesktopEntry('desktop/main.mts', join(appDir, 'main.mjs'), false),
+    compileDesktopEntry(
+      'desktop/browser/preview-wheel.cts',
+      join(appDir, 'preview-wheel.cjs'),
+      true,
+    ),
     compileDesktopEntry('desktop/preload.cts', join(appDir, 'preload.cjs'), true),
   ]);
   await putJson(join(appDir, 'package.json'), {

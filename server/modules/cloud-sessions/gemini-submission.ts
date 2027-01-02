@@ -1,7 +1,7 @@
 /**
  * @file 按已确认的模式和线程提交 Gemini 提示词，并提供只读提交核对。
- * @implementation 在模式、历史和来源校验下识别同波次草稿，分别核对任务正文与 Neon 模型，发送仍要求空草稿。
- * @updated 2027-01-02T13:10:26+08:00
+ * @implementation 确认同波草稿后仅收起 Gemini 提及菜单，重新观测模式、提示词和 Neon。
+ * @updated 2027-01-02T13:38:36+08:00
  */
 import { z } from 'zod';
 import {
@@ -222,6 +222,22 @@ export async function submitGeminiPrompt(
       throw new GeminiTurnError('draft_present');
   }
 
+  const dismissed = new Set<string>();
+  async function dismissMentions(page: GeminiObservation) {
+    if (!wave || !page.mentionsOpen) return false;
+    if (!page.inputReady || !page.inputText || page.generating || page.userCount || page.replyCount)
+      throw new GeminiTurnError('input_unavailable');
+    if (!dismissed.has(page.inputText)) {
+      await checkDraft(page);
+      await driver.invoke(
+        { name: 'browser_press_key', tabId, args: { key: 'Escape', includeSnapshot: false } },
+        signal,
+      );
+      dismissed.add(page.inputText);
+    }
+    return true;
+  }
+
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     if (attempt > 0) {
       const delay = existingThread && attempt >= 6 && options.pollMs === undefined ? 1_250 : pollMs;
@@ -242,6 +258,7 @@ export async function submitGeminiPrompt(
       throw error;
     }
     checkGeminiPage(observed, expectedUrl);
+    if (await dismissMentions(observed)) continue;
     historyLoading =
       existingThread &&
       (!observed.userCount ||
@@ -267,10 +284,19 @@ export async function submitGeminiPrompt(
       await checkDraft(observed);
       switches += 1;
       eligibleSinceSwitch = 0;
-      await driver.invoke(
-        { name: 'browser_click', tabId, args: { target: observed.taskRef } },
-        signal,
-      );
+      try {
+        await driver.invoke(
+          { name: 'browser_click', tabId, args: { target: observed.taskRef } },
+          signal,
+        );
+      } catch (error) {
+        // A restored draft may open the picker between the snapshot and guarded click.
+        if (!wave || signal.aborted) throw error;
+        const latest = await observeGemini(options);
+        checkGeminiPage(latest, expectedUrl);
+        if (latest.mode !== 'chat' || !(await dismissMentions(latest))) throw error;
+        switches--;
+      }
     }
   }
   if (!initial?.inputRef) {
@@ -317,6 +343,7 @@ export async function submitGeminiPrompt(
       // A model failure must not strand the next tab with this restored draft.
       // checkDraft still verifies the live source before every replacement.
       if (wave && current.inputRef) wave.set(promptText, tabId);
+      if (await dismissMentions(current)) continue;
       if (!wave || current.neonSelected) return;
       if (selected) continue;
       const target = current.neonRef ?? (!opened ? current.modelRef : undefined);

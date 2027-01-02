@@ -1,7 +1,7 @@
 /**
  * @file 定义原生浏览器控制器核心的公共契约与内部共享状态类型。
- * @implementation 集中维护 BrowserHost、BrowserDownloadsAdapter、BrowserControllerRuntime 与 BrowserTab/ControllerContext，供 controller 子模块共享而不产生循环依赖。
- * @updated 2027-01-01T21:54:24+08:00
+ * @implementation 定义原生视图、裁剪容器和预览滚轮接管状态。
+ * @updated 2027-01-02T13:58:27+08:00
  */
 import type {
   BrowserWindow,
@@ -12,6 +12,7 @@ import type {
   MouseInputEvent,
   Session,
   WebContents,
+  View,
   WebContentsView,
 } from 'electron';
 import type {
@@ -50,6 +51,7 @@ export interface BrowserControllerRuntime {
   BrowserWindow: {
     fromWebContents(contents: WebContents): BrowserWindow | null;
   };
+  View?: typeof View;
   WebContentsView: new (
     options: ConstructorParameters<typeof WebContentsView>[0],
   ) => WebContentsView;
@@ -87,6 +89,9 @@ export interface BrowserTab {
   projectId: string;
   owner: BrowserWindow;
   view: WebContentsView;
+  clipView?: View;
+  observingWheel?: boolean;
+  geminiScale?: number;
   busy: boolean;
   refs: Map<string, BrowserRefTarget>;
   operation?: BrowserOperationHandle;

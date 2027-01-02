@@ -1,9 +1,9 @@
 /**
  * @file 执行桌面原生浏览器的各类工具调用、CDP 挂载、弹窗竞态与导航稳定等待。
- * @implementation 分派导航、观察及键鼠交互，管理离屏渲染、Gemini 历史预热和弹窗。
- * @updated 2027-01-01T21:19:03+08:00
+ * @implementation 临时挂载裁剪容器，按固定视口比例转换 CDP 鼠标坐标。
+ * @updated 2027-01-02T13:55:57+08:00
  */
-import type { BrowserWindow, WebContents, WebContentsView } from 'electron';
+import type { BrowserWindow, View, WebContents, WebContentsView } from 'electron';
 import { isDesktopBrowserReadOnlyTool, type DesktopBrowserCall } from '#shared/desktop/browser.js';
 import { tryParseUrl } from '#shared/security/url-guard.js';
 import { sleepAbortable } from '#shared/utils/async.js';
@@ -39,7 +39,9 @@ export interface ExecutableBrowserTab extends CdpExpectedInputHooks {
   readonly id: string;
   readonly owner: BrowserWindow;
   readonly view: WebContentsView;
+  readonly clipView?: View;
   readonly refs: Map<string, BrowserRefTarget>;
+  geminiScale?: number;
   cdpBound?: boolean;
   pageEnabled?: boolean;
   pendingDialog?: PendingBrowserDialog;
@@ -176,28 +178,24 @@ async function withAttachedTabView<T>(
   work: () => Promise<T>,
 ): Promise<T> {
   const contentView = tab.owner?.contentView;
+  const root = tab.clipView ?? tab.view;
   const detached =
     Boolean(contentView && Array.isArray(contentView.children)) &&
-    !contentView.children.includes(tab.view);
+    !contentView.children.includes(root);
   signal.throwIfAborted();
   try {
     if (detached) {
       const bounds = tab.view.getBounds();
       if (bounds.width < 1 || bounds.height < 1)
         tab.view.setBounds({ x: 0, y: 0, width: 960, height: 640 });
-      contentView.addChildView(tab.view, 0);
+      contentView.addChildView(root, 0);
       await sleepAbortable(34, signal);
       signal.throwIfAborted();
     }
     return await work();
   } finally {
-    if (
-      detached &&
-      !isVisible() &&
-      !tab.owner.isDestroyed() &&
-      contentView.children.includes(tab.view)
-    )
-      contentView.removeChildView(tab.view);
+    if (detached && !isVisible() && !tab.owner.isDestroyed() && contentView.children.includes(root))
+      contentView.removeChildView(root);
   }
 }
 
@@ -228,6 +226,17 @@ export async function executeBrowserTool(
     signal.throwIfAborted();
     if (!readOnly && (name.startsWith('Input.') || name === 'Page.handleJavaScriptDialog'))
       markInputDispatched();
+    if (
+      name === 'Input.dispatchMouseEvent' &&
+      tab.geminiScale &&
+      params &&
+      'x' in params &&
+      'y' in params &&
+      typeof params.x === 'number' &&
+      typeof params.y === 'number'
+    ) {
+      params = { ...params, x: params.x * tab.geminiScale, y: params.y * tab.geminiScale };
+    }
     const result: unknown = await waitForNative(cdp.sendCommand(name, params));
     signal.throwIfAborted();
     return result;
@@ -442,7 +451,7 @@ export async function executeBrowserTool(
       refs: tab.refs,
       hooks: tab,
       send,
-      zoomFactor: () => wc.getZoomFactor(),
+      zoomFactor: () => wc.getZoomFactor() * (tab.geminiScale ?? 1),
       platform: process.platform,
     },
     () => wc.getURL(),

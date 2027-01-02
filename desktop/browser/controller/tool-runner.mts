@@ -1,7 +1,7 @@
 /**
  * @file 负责 Agent 侧原生浏览器工具调用的标签路由、操作生命周期托管与执行委托。
- * @implementation 协调标签路由、控制权和超时，对 Gemini 恢复接管和导航验证返回固定信号。
- * @updated 2027-01-02T00:13:15+08:00
+ * @implementation 协调工具生命周期、接管与后台 Gemini 任务页的固定视口。
+ * @updated 2027-01-02T13:42:00+08:00
  */
 import {
   desktopBrowserTimeoutMs,
@@ -85,6 +85,15 @@ export async function runControllerTool(
     navigationUrl?.protocol === 'https:' &&
     navigationUrl.origin === geminiWebOrigin &&
     allowedOrigins?.includes(geminiWebOrigin);
+  if (
+    guardedGeminiNavigation &&
+    request.name === 'browser_open_tab' &&
+    request.args.activate === false &&
+    navigationUrl &&
+    /^\/(?:u\/\d+\/)?app(?:\/[\w-]+)?\/?$/u.test(navigationUrl.pathname)
+  ) {
+    tab.geminiScale = 1;
+  }
   let restoreTaken = false;
   let geminiVerificationRequired = false;
 

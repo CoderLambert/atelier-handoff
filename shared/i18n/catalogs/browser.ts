@@ -1,7 +1,7 @@
 /**
  * @file 定义浏览器视图、下载记录和云端任务轮次的双语文案。
- * @implementation 统一浏览器、波次分组、后台预填与任务状态中英文文案。提供任务排队提示。
- * @updated 2027-01-02T13:19:51+08:00
+ * @implementation 浏览器状态、任务队列与分屏布局文案，移除分页动作。
+ * @updated 2027-01-02T13:58:27+08:00
  */
 export const browser = {
   'desktop.label': ['桌面浏览器', 'Desktop browser'],
@@ -130,8 +130,6 @@ export const browser = {
   'desktop.layoutSplit': ['2×1', '2×1'],
   'desktop.layoutQuad': ['2×2', '2×2'],
   'desktop.waveGrid': ['波次', 'Wave'],
-  'desktop.previousWavePage': ['上一组任务', 'Previous task group'],
-  'desktop.nextWavePage': ['下一组任务', 'Next task group'],
   'desktop.prefillingWave': [
     '正在后台预填任务，核对后显示页面…',
     'Preparing tasks in the background. Pages appear after verification…',

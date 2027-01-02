@@ -1,7 +1,7 @@
 /**
  * @file 构建桌面主进程和预加载脚本。
- * @implementation 使用 esbuild 分别输出 ESM 主进程和 CommonJS 预加载包。
- * @updated 2026-11-29T02:06:38+08:00
+ * @implementation 独立构建桌面主进程、工作台桥接与外部预览滚轮监听。
+ * @updated 2027-01-02T13:58:27+08:00
  */
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
@@ -30,5 +30,12 @@ await Promise.all([
     entryPoints: ['desktop/preload.cts'],
     format: 'cjs',
     outfile: 'dist/desktop/preload.cjs',
+  }),
+  build({
+    ...base,
+    external: [...base.external],
+    entryPoints: ['desktop/browser/preview-wheel.cts'],
+    format: 'cjs',
+    outfile: 'dist/desktop/preview-wheel.cjs',
   }),
 ]);
