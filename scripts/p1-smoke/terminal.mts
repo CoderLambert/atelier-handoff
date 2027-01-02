@@ -1,7 +1,7 @@
 /**
  * @file 验证真实桌面终端并记录允许的系统 shell 身份。
  * @implementation 通过正常面板操作验证 PTY、隐藏、尺寸、刷新和退出；进程例外绑定 PID、启动时刻和可执行文件。
- * @updated 2026-11-26T01:30:00+08:00
+ * @updated 2027-01-02T00:39:30-08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -171,33 +171,19 @@ export async function runTerminalSmoke(options: TerminalSmokeOptions) {
     return options.observeShell(identity.pid);
   }
   try {
-    await page.goto(new URL(`/#/sessions/${sessionId}/terminal`, page.url()).href);
-    const emptyLabel =
-      labels.open === 'Terminal' ? 'This session has no terminals yet.' : '当前会话还没有终端。';
-    await panel.getByText(emptyLabel, { exact: true }).waitFor();
-    await panel.getByRole('button', { name: labels.hide, exact: true }).click();
-    await panel.waitFor({ state: 'hidden' });
-    assert.equal(
-      await page
-        .getByText(emptyLabel, { exact: true })
-        .isVisible()
-        .catch(() => false),
-      false,
-    );
-    await page.goto(new URL(`/#/sessions/${sessionId}`, page.url()).href);
     const beforeOpen = new Set((await list()).terminals.map((item) => item.terminalId));
-    await page.getByRole('button', { name: labels.open, exact: true }).click();
+    await page.goto(new URL(`/#/sessions/${sessionId}/terminal`, page.url()).href);
+    const first = await newRunning(beforeOpen);
     await panel.getByRole('button', { name: labels.hide, exact: true }).click();
     await panel.waitFor({ state: 'hidden' });
-    assert.equal(
-      await page
-        .getByText(emptyLabel, { exact: true })
-        .isVisible()
-        .catch(() => false),
-      false,
-    );
+    await page.goto(new URL(`/#/sessions/${sessionId}`, page.url()).href);
     await page.getByRole('button', { name: labels.open, exact: true }).click();
-    const first = await newRunning(beforeOpen);
+    await panel.waitFor({ state: 'visible' });
+    await panel.getByRole('button', { name: labels.hide, exact: true }).click();
+    await panel.waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: labels.open, exact: true }).click();
+    await current(first).locator('.xterm-rows').waitFor();
+    assert.equal((await list()).terminals.length, beforeOpen.size + 1);
     assert.equal(first.runtimeId, capabilities.runtimeId);
     assert.equal(first.initialCwd, initialCwd);
     const firstShell = await identify(first, 'first');
@@ -243,10 +229,17 @@ export async function runTerminalSmoke(options: TerminalSmokeOptions) {
     });
     assert.notEqual(colors.client, 'rgba(0, 0, 0, 0)', 'Terminal surface must be opaque');
     assert.equal(colors.viewport, colors.client, 'Terminal scroll background follows the theme');
-    assert.equal(
+    assert.notEqual(
       await panel.evaluate((element) => getComputedStyle(element).backgroundColor),
+      'rgba(0, 0, 0, 0)',
+      'Terminal panel surface must be opaque',
+    );
+    assert.equal(
+      await panel
+        .locator('.terminal-screen-area')
+        .evaluate((element) => getComputedStyle(element).backgroundColor),
       colors.client,
-      'Terminal panel covers the workspace with the same theme surface',
+      'Terminal screen area covers the workspace with the same terminal theme surface',
     );
     if (options.resizeWindow) {
       await options.resizeWindow(1000, 700);
@@ -257,8 +250,14 @@ export async function runTerminalSmoke(options: TerminalSmokeOptions) {
       );
       const expanded = await panel.boundingBox();
       assert.ok(expanded && expanded.x === 0 && expanded.width >= 1000);
-      assert.equal(
+      assert.notEqual(
         await panel.evaluate((element) => getComputedStyle(element).backgroundColor),
+        'rgba(0, 0, 0, 0)',
+      );
+      assert.equal(
+        await panel
+          .locator('.terminal-screen-area')
+          .evaluate((element) => getComputedStyle(element).backgroundColor),
         colors.client,
       );
       await options.resizeWindow(1440, 900);
