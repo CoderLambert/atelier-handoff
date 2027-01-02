@@ -1,7 +1,7 @@
 /**
  * @file 提供多宫格分支任务控制栏的状态推导、按项目隔离布局与未处理计数点格式化纯函数。
- * @implementation 按可用空间和活动标签划分波次任务页，保留手动网格、项目偏好与任务状态映射。
- * @updated 2027-01-02T13:10:26+08:00
+ * @implementation 按布局选取预览标签，全部和波次保留完整有序列表。
+ * @updated 2027-01-02T13:55:57+08:00
  */
 import type { ActiveWaveTaskSummary, BranchTaskStatus } from '@shared/branch-orchestration';
 import {
@@ -34,10 +34,6 @@ export function resolveLiveGridDimensions(
 }
 
 export interface LiveGridPresentation<T extends { readonly id: string }> {
-  readonly previousTabId?: string;
-  readonly nextTabId?: string;
-  readonly page?: number;
-  readonly pages?: number;
   readonly isMaximized: boolean;
   readonly maximizedTabId: string | null;
   readonly liveGridTabs: readonly T[];
@@ -50,7 +46,6 @@ export function resolveLiveGridPresentation<T extends { readonly id: string }>(
   activeTabId: string | undefined,
   effectiveGridLayout: GridLayoutMode,
   maximizedTabId: string | null,
-  viewport?: { width: number; height: number },
 ): LiveGridPresentation<T> {
   if (maximizedTabId && tabs.length >= 2) {
     const target = tabs.find((tab) => tab.id === maximizedTabId);
@@ -63,30 +58,6 @@ export function resolveLiveGridPresentation<T extends { readonly id: string }>(
         rows: 1,
       };
     }
-  }
-  if (effectiveGridLayout === 'wave') {
-    // Allow 700×520 per page, plus 2px border, 28px toolbar and 6px gutters.
-    const columns = Math.max(1, Math.min(3, Math.floor(((viewport?.width ?? 0) - 6) / 708)));
-    const rows = Math.max(1, Math.min(2, Math.floor(((viewport?.height ?? 0) - 6) / 556)));
-    const capacity = columns * rows;
-    const index = Math.max(
-      0,
-      tabs.findIndex((tab) => tab.id === activeTabId),
-    );
-    const start = Math.floor(index / capacity) * capacity;
-    const liveGridTabs = tabs.slice(start, start + capacity);
-    const cols = Math.min(columns, liveGridTabs.length);
-    return {
-      isMaximized: false,
-      maximizedTabId: null,
-      liveGridTabs,
-      cols: cols === 3 ? 3 : cols === 2 ? 2 : 1,
-      rows: liveGridTabs.length > columns ? 2 : 1,
-      page: start / capacity + 1,
-      pages: Math.ceil(tabs.length / capacity),
-      previousTabId: tabs[start - capacity]?.id,
-      nextTabId: tabs[start + capacity]?.id,
-    };
   }
   const dims = resolveLiveGridDimensions(effectiveGridLayout, tabs.length);
   return {

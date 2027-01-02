@@ -1,7 +1,7 @@
 /**
  * @file 桌面浏览器多宫格实时槽位渲染组件。
- * @implementation 按分页结果渲染原生槽位、预填等待提示、任务状态和单标签控制栏。
- * @updated 2027-01-02T13:10:26+08:00
+ * @implementation 由网格自动换行展示固定尺寸的预览，保留单格放大和接管。
+ * @updated 2027-01-02T13:58:27+08:00
  */
 import { useState, type RefObject } from 'react';
 import {
@@ -28,8 +28,6 @@ export interface DesktopBrowserLiveGridProps {
   readonly slotRef: RefObject<HTMLDivElement | null>;
   readonly effectiveGridLayout: GridLayoutMode;
   readonly staging: boolean;
-  readonly gridCols?: 1 | 2 | 3;
-  readonly gridRows?: 1 | 2 | 3;
   readonly ariaLabel: string;
   readonly liveGridTabs: readonly DesktopBrowserTab[];
   readonly activeTabId?: string;
@@ -51,8 +49,6 @@ export function DesktopBrowserLiveGrid({
   slotRef,
   effectiveGridLayout,
   staging,
-  gridCols,
-  gridRows,
   ariaLabel,
   liveGridTabs,
   activeTabId,
@@ -77,8 +73,6 @@ export function DesktopBrowserLiveGrid({
       className="desktop-browser-slot"
       data-maximized={maximizedTabId ? 'true' : undefined}
       data-grid={maximizedTabId || effectiveGridLayout === '1x1' ? undefined : effectiveGridLayout}
-      data-grid-cols={maximizedTabId || effectiveGridLayout === '1x1' ? undefined : gridCols}
-      data-grid-rows={maximizedTabId || effectiveGridLayout === '1x1' ? undefined : gridRows}
       ref={slotRef}
       aria-label={ariaLabel}
     >

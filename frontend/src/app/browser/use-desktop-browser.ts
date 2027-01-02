@@ -1,7 +1,7 @@
 /**
  * @file 封装桌面浏览器的状态订阅与统一面板动作绑定。
- * @implementation 订阅桌面状态，按项目选择布局，观察浏览器尺寸以维护波次分页和放大状态。
- * @updated 2027-01-02T13:10:26+08:00
+ * @implementation 管理分屏模式与放大状态，切换标签时滚到对应预览。
+ * @updated 2027-01-02T13:55:57+08:00
  */
 import { useEffect, useState, type RefObject } from 'react';
 import type { ActiveWaveTaskSummary } from '@shared/branch-orchestration';
@@ -72,7 +72,7 @@ export function useDesktopBrowserGridLayout(
     {},
   );
   const [maximizedTabId, setMaximizedTabId] = useState<string | null>(null);
-  const [viewport, setViewport] = useState({ width: 0, height: 0 });
+
   const launches = useWavePrefillTabs(projectId);
   const { tabs, waveTabs, staging, hasWave, layoutKey } = resolveWaveGridTabs(
     projectId,
@@ -89,18 +89,15 @@ export function useDesktopBrowserGridLayout(
     activeTabId,
     effectiveGridLayout,
     maximizedTabId === activeTabId ? maximizedTabId : null,
-    viewport,
   );
 
   useEffect(() => {
     const element = slot.current;
-    if (!element || effectiveGridLayout !== 'wave') return;
-    const observer = new ResizeObserver(() => {
-      setViewport({ width: element.clientWidth, height: element.clientHeight });
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [slot, effectiveGridLayout]);
+    if (!element || presentation.maximizedTabId || effectiveGridLayout === '1x1') return;
+    element
+      .querySelector('[data-active="true"].desktop-browser-live-cell')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [slot, activeTabId, effectiveGridLayout, presentation.maximizedTabId, staging]);
 
   useEffect(() => {
     if (!presentation.maximizedTabId) return;

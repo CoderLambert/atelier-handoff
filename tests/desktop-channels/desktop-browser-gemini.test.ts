@@ -1,7 +1,7 @@
 /**
  * @file 验证桌面 Gemini 固定字段观察和临时控件引用。
- * @implementation 验证临时引用、草稿保护、任务模式及顶部与输入区两种模型菜单。
- * @updated 2027-01-02T13:10:26+08:00
+ * @implementation 验证临时引用、草稿保护、任务模式及顶部与输入区两种模型菜单。覆盖提及菜单。
+ * @updated 2027-01-02T13:39:27+08:00
  */
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -1021,4 +1021,21 @@ test('Gemini wave prefill recognizes the header switcher and scopes Neon to that
   assert.equal(duplicate.neonSelected, false);
   assert.equal(duplicate.modelRef, undefined);
   assert.equal(duplicate.neonRef, undefined);
+});
+
+test('a visible Gemini mention picker blocks task targeting, unrelated menus do not', async (t) => {
+  const page = fixture(
+    home,
+    toggle(false) +
+      editor('T09 @') +
+      '<div class="cdk-overlay-pane at-mentions-menu-redesign-panel"><div role="menu" class="at-mentions-v2-panel"></div></div>',
+  );
+  t.after(() => page.win.close());
+  const open = await page.observe();
+  assert.equal(open.mentionsOpen, true);
+  assert.equal(open.taskRef, undefined);
+  page.win.document.querySelector('[role=menu]')?.classList.remove('at-mentions-v2-panel');
+  const other = await page.observe();
+  assert.equal(other.mentionsOpen, undefined);
+  assert.ok(other.taskRef);
 });

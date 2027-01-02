@@ -1,7 +1,7 @@
 /**
  * @file 提供桌面浏览器控件与网页显示区域。
- * @implementation 预填时保留新标签后台视口，按活动波次分组显示任务，并协调翻页、接管与原生视图。
- * @updated 2027-01-02T13:10:26+08:00
+ * @implementation 由网格自动换行展示固定尺寸的预览，保留单格放大和接管。
+ * @updated 2027-01-02T13:58:27+08:00
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@components/ui/button';
@@ -374,7 +374,6 @@ export function DesktopBrowser({
         statusTone={derivedStatus.tone}
         statusError={Boolean(statusError)}
         agentTab={derivedStatus.showAgentTarget ? agentTab : undefined}
-        gridPresentation={gridPresentation}
         disabled={disabled}
         onSelect={(id) => {
           if (id) void command('select-tab', id);
@@ -385,8 +384,6 @@ export function DesktopBrowser({
         projectId={projectId}
         slotRef={slot}
         effectiveGridLayout={effectiveGridLayout}
-        gridCols={gridPresentation.cols}
-        gridRows={gridPresentation.rows}
         ariaLabel={state?.title || t('desktop.pageArea')}
         liveGridTabs={liveGridTabs}
         activeTabId={activeTab?.id}

@@ -1,7 +1,7 @@
 /**
  * @file Linux 发布包运行时、桌面壳、前端资源与许可证装配。
- * @implementation 拷贝 Electron 分发文件、编译桌面与服务端 ESM、装配迁移/Node/Shunt/前端/示例资源及依赖许可证证据。
- * @updated 2026-12-29T18:46:00-08:00
+ * @implementation 装配 Linux 桌面、独立预览滚轮脚本与服务端运行时资源。
+ * @updated 2027-01-02T13:58:27+08:00
  */
 import { chmod, lstat, mkdir, readdir } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -59,7 +59,14 @@ export async function stageElectronDesktopAndMigrations(
   await mkdir(app, { recursive: true });
   const desktopInputs = {
     main: await ctx.compileDesktop('desktop/main.mts', join(app, 'main.mjs'), false),
-    preload: await ctx.compileDesktop('desktop/preload.cts', join(app, 'preload.cjs'), true),
+    preload: [
+      ...(await ctx.compileDesktop('desktop/preload.cts', join(app, 'preload.cjs'), true)),
+      ...(await ctx.compileDesktop(
+        'desktop/browser/preview-wheel.cts',
+        join(app, 'preview-wheel.cjs'),
+        true,
+      )),
+    ],
   };
   await putJson(join(app, 'package.json'), {
     name: project.name,

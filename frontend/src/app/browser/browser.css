@@ -1,7 +1,7 @@
 /**
  * @file 定义网页面板、工具栏和下载界面。
- * @implementation 组织浏览器工具栏和原生网页槽位，统一手动布局与波次分组的行列尺寸。
- * @updated 2027-01-02T13:10:26+08:00
+ * @implementation 固定分屏卡片及工具栏尺寸，按可用宽度换行并允许双向滚动。
+ * @updated 2027-01-02T13:55:57+08:00
  */
 .workspace-browser-panel {
   display: flex;
@@ -329,17 +329,14 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
-.desktop-browser-slot[data-grid-cols='2'] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.desktop-browser-slot[data-grid-rows='2'] {
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-}
-.desktop-browser-slot[data-grid-cols='3'] {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.desktop-browser-slot[data-grid-rows='3'] {
-  grid-template-rows: repeat(3, minmax(0, 1fr));
+.desktop-browser-slot[data-grid] {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  grid-template-columns: repeat(auto-fill, 962px);
+  grid-template-rows: none;
+  grid-auto-rows: 630px;
+  place-content: start safe center;
 }
 .desktop-browser-live-cell {
   display: flex;

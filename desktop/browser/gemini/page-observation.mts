@@ -1,7 +1,7 @@
 /**
  * @file 从 Gemini 顶层文档提取会话观测值和可操作控件。
- * @implementation 在隔离世界读取 Quill 段落，按模式与焦点限定已核对草稿的选区，限定输入框和顶部两种模型菜单。
- * @updated 2027-01-02T13:10:26+08:00
+ * @implementation 读取 Quill 纯文本、模式与模型，识别首页提及菜单遮挡。
+ * @updated 2027-01-02T13:38:36+08:00
  */
 import type { GeminiObservation } from '#shared/desktop/gemini-observation.js';
 
@@ -356,7 +356,21 @@ export function observeGeminiPage(
   const [neon, duplicateNeon] = options.filter(
     (option) => dom.text(option, 256).trim().split('\n').at(-1)?.trim() === 'Neon',
   );
+  const mentionsOpen =
+    home &&
+    input &&
+    inputText &&
+    blocked === 'none' &&
+    !generating &&
+    !users.length &&
+    !replies.length &&
+    dom.find(
+      document,
+      '.cdk-overlay-pane.at-mentions-menu-redesign-panel .at-mentions-v2-panel[role="menu"]',
+    ).length === 1 &&
+    !dom.find(document, '[role="dialog"], [role="alertdialog"], dialog[open]').length;
   const observation = {
+    ...(mentionsOpen ? { mentionsOpen: true as const } : {}),
     neonSelected,
     url,
     mode,
@@ -409,6 +423,7 @@ export function observeGeminiPage(
         : undefined,
     taskRef:
       canAct &&
+      !mentionsOpen &&
       mode === 'chat' &&
       (!inputText || canReplace) &&
       task &&

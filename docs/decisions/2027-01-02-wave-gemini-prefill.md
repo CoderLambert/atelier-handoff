@@ -31,3 +31,13 @@
 复用 Electron 45.4.1 tab-factory 的 1280×800 后台视口和已有 [View.setBounds](https://www.electronjs.org/docs/latest/api/view#viewsetboundsbounds) 定位。根据 TanStack/query 的 [useMutationState](https://tanstack.com/query/latest/docs/framework/react/reference/useMutationState) 和本地 5.108.4 src/useMutationState.ts，在本项目预填期间暂缓挂载新增、未绑定的 Gemini 标签，人工接管优先。结束或失败自动恢复。避免修改网站缩放、跨标签共享缩放级别或裁切溢出的原生网页。
 
 查看时按活动标签所属波次分组。以 700×520 为每页网页的最低目标，加上工具栏、边框和间隔计算每页容量，空间不足时单格使用可用区域。按活动标签翻页，未展示的标签保持存活。保留手动布局，单槽也尊重工具栏区域。验证分组、切换、接管和真实原生边界。若出现视图错位，退回原有手动布局。
+
+## 关联应用遮挡与固定视口
+
+同一份 ready 文件在隔离环境正常时，六个 WebContentsView 预填期间为 1280×800，切到全屏全部布局后为 844×622。真实 Gemini 的提及菜单可覆盖任务切换器。只在已核实来源的波次预填场景收起该菜单，重新观测后才操作。
+
+依据本仓 Electron 类型、[WebContents.enableDeviceEmulation](https://www.electronjs.org/docs/latest/api/web-contents#contentsenabledeviceemulationparameters) 与项目内 CDP 控件守卫，在独立 Electron 对固定网页按钮验证 0.45、0.65、1 倍。DOM.getContentQuads 保持原始 CSS 坐标，Input.dispatchMouseEvent 需乘显示比例。后台打开的 Gemini 任务页采用独立视口，居中等比显示，避免更改同源共享的 zoomFactor。回退时一起撤销显示与坐标变换。
+
+## 固定分屏与滚动
+
+全部和波次按 960×600 预览区自动换行。原生 WebContentsView 超出滚动区的部分由 [Electron View](https://www.electronjs.org/docs/latest/api/view) 父视图剪裁。原生子视图保留完整尺寸与相对偏移。离屏页保留标签，滚动回到可见区再挂载。只裁切可见区域，避免滚动改变布局。

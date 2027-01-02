@@ -1,7 +1,7 @@
 /**
  * @file 实现项目原生浏览器控制器的纯运行时核心入口（按 tabId 隔离控制权与后台离屏视口）。
- * @implementation 维护核心状态容器、标签控制权交接与生命周期策略，并将视图创建、多槽位布局、IPC 分发与工具执行委托至 desktop/browser/controller/* 子模块。
- * @updated 2026-12-26T09:42:00-06:00
+ * @implementation 在观察、接管和布局切换时同步滚轮归属，验证裁剪容器归属。
+ * @updated 2027-01-02T13:58:27+08:00
  */
 import type { BrowserWindow, WebContents } from 'electron';
 import { AppError } from '#shared/errors.js';
@@ -115,7 +115,8 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
     const attachedOwner = runtime.BrowserWindow.fromWebContents(tab.view.webContents);
     return (
       (!attachedOwner || attachedOwner === tab.owner) &&
-      (!store.visibleTabs.has(tab) || tab.owner.contentView.children.includes(tab.view))
+      (!store.visibleTabs.has(tab) ||
+        tab.owner.contentView.children.includes(tab.clipView ?? tab.view))
     );
   }
 
@@ -139,6 +140,17 @@ export function createBrowserControllerCore(host: BrowserHost, runtime: BrowserC
     if (!window || window.isDestroyed() || window.webContents.isDestroyed() || host.isStopping())
       return;
     if (tab && (!ownsTab(tab) || tab.projectId !== projectId)) return;
+    for (const item of store.visibleTabs) {
+      if (item.projectId !== projectId || !ownsTab(item)) continue;
+      const observe = Boolean(
+        store.publishedLayout?.slots &&
+        store.publishedLayout.slots.length > 1 &&
+        !store.human.has(item.id),
+      );
+      if (item.observingWheel === observe) continue;
+      item.observingWheel = observe;
+      item.view.webContents.send?.('preview:observe', observe);
+    }
     const active = current(projectId);
     const contents = active?.view.webContents;
     const currentUrl = contents?.getURL() || '';

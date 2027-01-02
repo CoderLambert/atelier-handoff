@@ -1,8 +1,10 @@
 /**
  * @file 负责创建并初始化原生浏览器标签页（WebContentsView）及其安全事件守卫。
- * @implementation 配置隔离分区、输入门控及导航白名单，报告被拦下的主框架 Gemini 验证跳转。
- * @updated 2027-01-01T21:54:24+08:00
+ * @implementation 配置原生网页隔离、导航和输入守卫，限定分屏滚轮转交。
+ * @updated 2027-01-02T13:58:27+08:00
  */
+import { geminiWebOrigin } from '#shared/desktop/gemini-observation.js';
+import { fileURLToPath } from 'node:url';
 import type { Event } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
 import { tryParseUrl } from '#shared/security/url-guard.js';
@@ -31,6 +33,7 @@ export function createBrowserTab(
   const partition = createHash('sha256').update(projectId).digest('hex').slice(0, 24);
   const view = new runtime.WebContentsView({
     webPreferences: {
+      preload: fileURLToPath(new URL('./preview-wheel.cjs', import.meta.url)),
       partition: `persist:atelier-browser-${partition}`,
       backgroundThrottling: false,
       sandbox: true,
@@ -41,7 +44,11 @@ export function createBrowserTab(
   });
   // Preset a non-zero offscreen viewport so unmounted background tabs produce valid screenshots and layout quads.
   view.setBounds({ ...defaultOffscreenBrowserBounds });
+  const clipView = runtime.View ? new runtime.View() : undefined;
+  clipView?.setBounds({ ...defaultOffscreenBrowserBounds });
+  clipView?.addChildView(view);
   const tab: BrowserTab = {
+    clipView,
     id: randomUUID(),
     projectId,
     owner,
@@ -56,6 +63,31 @@ export function createBrowserTab(
     wc.setBackgroundThrottling(false);
   }
   store.contentsOwners.set(wc, tab);
+  wc.ipc?.on('preview:wheel', (event, dx: unknown, dy: unknown) => {
+    if (
+      event.senderFrame !== wc.mainFrame ||
+      !tab.observingWheel ||
+      !ops.ownsTab(tab) ||
+      !store.visibleTabs.has(tab) ||
+      store.human.has(tab.id) ||
+      store.transferring.has(tab.id) ||
+      typeof dx !== 'number' ||
+      typeof dy !== 'number' ||
+      !Number.isFinite(dx) ||
+      !Number.isFinite(dy)
+    )
+      return;
+    owner.webContents.send(
+      'browser:preview-wheel',
+      tab.id,
+      Math.max(-1200, Math.min(1200, dx)),
+      Math.max(-1200, Math.min(1200, dy)),
+    );
+  });
+  wc.on('dom-ready', () => {
+    tab.observingWheel = undefined;
+    ops.state(projectId, tab);
+  });
   wc.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   wc.session.setPermissionCheckHandler(() => false);
   downloads.observe(wc.session);
@@ -108,6 +140,7 @@ export function createBrowserTab(
   wc.on('before-mouse-event', (event, input) => {
     if (ops.ownsTab(tab)) {
       if (store.human.has(tab.id) && store.visibleTabs.has(tab)) return;
+      if (input.type === 'mouseWheel' && tab.observingWheel && store.visibleTabs.has(tab)) return;
       if (tab.expectedMouse?.(input)) {
         tab.expectedMouse = undefined;
         return;
@@ -148,8 +181,22 @@ export function createBrowserTab(
   wc.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
     if (isMainFrame && !isInPlace) tab.refs.clear();
   });
-  wc.on('did-navigate', () => ops.state(projectId, tab));
-  wc.on('did-navigate-in-page', () => ops.state(projectId, tab));
+  const onNavigation = () => {
+    if (tab.geminiScale !== undefined && ops.ownsTab(tab)) {
+      const url = tryParseUrl(wc.getURL());
+      if (
+        url?.origin !== geminiWebOrigin ||
+        !/^\/(?:u\/\d+\/)?app(?:\/[\w-]+)?\/?$/u.test(url.pathname)
+      ) {
+        wc.disableDeviceEmulation();
+        delete tab.geminiScale;
+        ops.repaint(projectId);
+      }
+    }
+    ops.state(projectId, tab);
+  };
+  wc.on('did-navigate', onNavigation);
+  wc.on('did-navigate-in-page', onNavigation);
   wc.on('page-title-updated', () => ops.state(projectId, tab));
   wc.on('did-finish-load', () => ops.state(projectId, tab));
   wc.on('render-process-gone', () => {

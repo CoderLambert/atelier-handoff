@@ -1,7 +1,7 @@
 /**
  * @file 验证多槽位并行实景视图（1×1 / 2×1 / 2×2）在 Electron 浏览器主进程控制器中的挂载、缩放定位、遮挡全隐藏、回退单槽与跨项目隔离。
- * @implementation 验证多槽挂载、单槽工具栏边界、遮挡、标签关闭回退与人工接管。验证后台页回收的地址保护。
- * @updated 2027-01-02T13:19:51+08:00
+ * @implementation 验证多槽挂载、单槽工具栏边界、遮挡、标签关闭回退与人工接管。覆盖后台页回收和固定视口。
+ * @updated 2027-01-02T13:43:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -12,6 +12,7 @@ import {
   type BrowserHost,
 } from '../../desktop/browser/controller-core.mjs';
 import {
+  desktopBrowserProtocolVersion,
   desktopBrowserChannels,
   desktopBrowserLayoutSchema,
   extractCloudSessionShortId,
@@ -26,6 +27,7 @@ const projectA = '00000000-0000-4000-8000-000000000011';
 const projectB = '00000000-0000-4000-8000-000000000022';
 
 interface FakeViewRecord {
+  emulation?: { scale: number; viewSize: { width: number; height: number } };
   bounds: Array<{ x: number; y: number; width: number; height: number }>;
   url: string;
   closed: boolean;
@@ -33,7 +35,7 @@ interface FakeViewRecord {
   emit: (event: string, ...args: unknown[]) => void;
 }
 
-function createHarness(zoomFactor = 1) {
+function createHarness(zoomFactor = 1, clip = false) {
   const states: DesktopBrowserState[] = [];
   const children: unknown[] = [];
   const viewRecords: FakeViewRecord[] = [];
@@ -91,6 +93,12 @@ function createHarness(zoomFactor = 1) {
         isFocused: () => record.focused,
         focus: () => {
           record.focused = true;
+        },
+        disableDeviceEmulation: () => {
+          delete record.emulation;
+        },
+        enableDeviceEmulation: ({ scale, viewSize }: NonNullable<FakeViewRecord['emulation']>) => {
+          record.emulation = { scale, viewSize };
         },
         getURL: () => record.url,
         getTitle: () => record.url,
@@ -172,6 +180,15 @@ function createHarness(zoomFactor = 1) {
     BrowserWindow: {
       fromWebContents: () => ownerWindow,
     },
+    View: clip
+      ? class {
+          bounds?: unknown;
+          addChildView(_child: unknown) {}
+          setBounds(bounds: unknown) {
+            this.bounds = bounds;
+          }
+        }
+      : undefined,
     WebContentsView: FakeWebContentsView,
     ipcMain: {
       handle: (channel: string, fn: (event: unknown, value: unknown) => Promise<unknown>) => {
@@ -256,6 +273,65 @@ describe('Multi-slot parallel live WebContentsView layout', () => {
       })),
     });
     assert.equal(tooMany.success, false);
+  });
+
+  test('scroll clips the preview without resizing its page or expanding the only visible slot', async () => {
+    const h = createHarness(1, true);
+    try {
+      for (const url of ['https://example.com/a', 'https://example.com/b'])
+        await h.sendCommand({ projectId: projectA, action: 'open-tab', url });
+      const tabs = h.states.at(-1)?.tabs;
+      assert.ok(tabs?.length === 2);
+      h.sendLayout({
+        projectId: projectA,
+        bounds: { x: 0, y: 120, width: 1000, height: 360 },
+        slots: tabs.map((t, i) => ({
+          tabId: t.id,
+          bounds: { x: 16, y: -40 + i * 636, width: 960, height: 600 },
+        })),
+      });
+      assert.equal(h.children.length, 1);
+      assert.deepEqual(h.viewRecords[0]?.bounds.at(-1), { x: 0, y: -160, width: 960, height: 600 });
+      assert.deepEqual(Object.values(h.children[0] ?? {}), [
+        { x: 16, y: 120, width: 960, height: 360 },
+      ]);
+    } finally {
+      h.unbind();
+      h.controller.reset();
+    }
+  });
+
+  test('background Gemini keeps the same viewport in narrow and wide slots', async () => {
+    const h = createHarness();
+    try {
+      await h.controller.runTool({
+        type: 'desktop-browser-call',
+        protocolVersion: desktopBrowserProtocolVersion,
+        id: randomUUID(),
+        projectId: projectA,
+        runId: randomUUID(),
+        name: 'browser_open_tab',
+        allowedOrigins: ['https://gemini.google.com'],
+        args: { url: 'https://gemini.google.com/app', activate: false },
+      });
+      const record = h.viewRecords[0];
+      assert.ok(record);
+      for (const [width, height, scale, x, y] of [
+        [640, 600, 0.5, 0, 100],
+        [1440, 800, 1, 80, 0],
+      ] as const) {
+        h.sendLayout({ projectId: projectA, bounds: { x: 0, y: 0, width, height } });
+        assert.deepEqual(record.emulation, { scale, viewSize: { width: 1280, height: 800 } });
+        assert.deepEqual(record.bounds.at(-1), { x, y, width: 1280 * scale, height: 800 * scale });
+      }
+      record.url = 'https://example.com/other';
+      record.emit('did-navigate');
+      assert.equal(record.emulation, undefined);
+      assert.deepEqual(record.bounds.at(-1), { x: 0, y: 0, width: 1440, height: 800 });
+    } finally {
+      h.unbind();
+      h.controller.reset();
+    }
   });
 
   test('release only an unchanged background Gemini session', async () => {
