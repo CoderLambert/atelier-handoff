@@ -1,7 +1,7 @@
 /**
  * @file 检查运行时代码中的 SQL 和 ORM 导入边界。
  * @implementation 用真超集词法快筛与共享只读 Babel AST 定位数据库访问；对 server/db/migrations/*.ts 实行目录级白名单（仍校验原生引擎绑定、Skill 账本等每个迁移文件存在对应测试），对其余非迁移例外按 database-exceptions.json 的路径、指纹和次数核对决策与测试文件，并报告失效条目与单文件语法错误。
- * @updated 2027-01-01T19:01:00+08:00
+ * @updated 2027-01-01T19:53:00-08:00
  */
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -29,14 +29,14 @@ const MIGRATION_TESTS: Readonly<Record<string, string>> = {
     'tests/editor-lsp/ast-rule-preferences.test.ts',
   'server/db/migrations/apply-bootstrap-v1-v5.ts': 'tests/server-layer-and-migrations.test.ts',
   'server/db/migrations/apply-branch-orchestration-v22.ts':
-    'tests/branch-orchestration-v22-coordination.test.ts',
-  'server/db/migrations/apply-branch-orchestration.ts': 'tests/branch-orchestration-core.test.ts',
+    'tests/git-branch/branch-orchestration-v22-coordination.test.ts',
+  'server/db/migrations/apply-branch-orchestration.ts': 'tests/git-branch/branch-orchestration-core.test.ts',
   'server/db/migrations/apply-channels.ts': 'tests/channels-batch1.test.ts',
   'server/db/migrations/apply-git-commit-operation-lifecycle.ts':
-    'tests/git-commit-operations.test.ts',
-  'server/db/migrations/apply-git-commit-operations.ts': 'tests/git-commit-operations.test.ts',
-  'server/db/migrations/apply-git-worktree-directory-name.ts': 'tests/git-worktree-remove.test.ts',
-  'server/db/migrations/apply-git-worktrees.ts': 'tests/git-worktree-remove.test.ts',
+    'tests/git-branch/git-commit-operations.test.ts',
+  'server/db/migrations/apply-git-commit-operations.ts': 'tests/git-branch/git-commit-operations.test.ts',
+  'server/db/migrations/apply-git-worktree-directory-name.ts': 'tests/git-branch/git-worktree-remove.test.ts',
+  'server/db/migrations/apply-git-worktrees.ts': 'tests/git-branch/git-worktree-remove.test.ts',
   'server/db/migrations/apply-personal-memory.ts': 'tests/personal-memory-store.test.ts',
   'server/db/migrations/apply-memory-learning.ts': 'tests/memory-learning-storage.test.ts',
   'server/db/migrations/apply-memory-experience.ts': 'tests/memory-experience-storage.test.ts',
@@ -58,6 +58,7 @@ const MIGRATION_TESTS: Readonly<Record<string, string>> = {
   'server/db/migrations/apply-session-deletion.ts': 'tests/session-deletion.test.ts',
   'server/db/migrations/apply-side-chats.ts': 'tests/side-chat-lifecycle.test.ts',
   'server/db/migrations/apply-snapshot-indexes.ts': 'tests/session-snapshot-orm.test.ts',
+  'server/db/migrations/apply-git-commit-reviews.ts': 'tests/git-branch/git-commit-reviews.test.ts',
   'server/db/migrations/apply-subagents.ts': 'tests/session-snapshot-orm.test.ts',
   'server/db/migrations/apply-telegram-lifecycle.ts': 'tests/telegram-lifecycle-db.test.ts',
   'server/db/migrations/apply-telegram-text-batches.ts': 'tests/telegram-text-batch.test.ts',
