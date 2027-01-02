@@ -1,7 +1,7 @@
 /**
  * @file Monaco 扩展与桥接单测共享的假 Monaco/Model/Editor 夹具与快照构造器。
  * @implementation 提供轻量内存态 Monaco Stub、文本模型与编辑器替身及扩展启用快照，供 monaco-extensions 子单测复用。
- * @updated 2027-01-01T22:50:00-08:00
+ * @updated 2027-01-02T00:22:00-08:00
  */
 import type * as Monaco from 'monaco-editor';
 import {
@@ -13,6 +13,10 @@ interface RegisteredCompletionProvider {
   readonly language: string;
   readonly provider: Monaco.languages.CompletionItemProvider;
   disposed: boolean;
+}
+
+function asStub<T>(value: unknown): T {
+  return value as T;
 }
 
 export function createFakeMonacoHarness() {
@@ -78,7 +82,7 @@ export function createFakeMonacoHarness() {
   };
 
   return {
-    monaco: monacoStub as unknown as typeof Monaco,
+    monaco: asStub<typeof Monaco>(monacoStub),
     completionProviders,
   };
 }
@@ -102,7 +106,7 @@ export function createFakeModel(initialContent: string, languageId = 'typescript
     uri: { toString: () => 'atelier://proj-1/src/App.tsx', path: '/src/App.tsx' },
   };
   return {
-    model: modelStub as unknown as Monaco.editor.ITextModel,
+    model: asStub<Monaco.editor.ITextModel>(modelStub),
     setContent: (next: string) => {
       content = next;
     },
@@ -130,7 +134,7 @@ export function createFakeEditor(model: Monaco.editor.ITextModel) {
     setPosition: () => {},
   };
   return {
-    editor: editorStub as unknown as Monaco.editor.IStandaloneCodeEditor,
+    editor: asStub<Monaco.editor.IStandaloneCodeEditor>(editorStub),
     getCounts: () => ({ contentListeners, disposedListeners }),
   };
 }

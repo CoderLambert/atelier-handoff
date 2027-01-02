@@ -1,7 +1,7 @@
 /**
  * @file 提供 terminal-agent-input 拆分测试套件的共享夹具与类型安全测试替身。
  * @implementation 封装可附着终端夹具、MCP 工具注册表替身与返回载荷解析器，避免跨测试文件重复样板并保持严格 TypeScript 约束。
- * @updated 2027-01-01T23:25:00-08:00
+ * @updated 2027-01-02T00:22:00-08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -38,7 +38,7 @@ interface TerminalManagerLike {
     attachmentId: string;
     receive(frame: { type: 'ready'; attachmentId: string; seq: number }): void;
   };
-  shutdown(): Promise<void>;
+  shutdown(): Promise<unknown>;
 }
 
 export function createToolRegistration() {

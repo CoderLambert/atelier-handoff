@@ -1,11 +1,11 @@
 /**
  * @file 验证外部插件桥接通信、流式 WS 客户端、终端权限门控、命令校验与工作台终端桥接能力。
  * @implementation 覆盖 MessageChannel 沙箱桥接、外部插件存储与 Worker API、PluginStreamingWsClient 背压与中止、终端销毁作用域/错误映射、WorkbenchTerminalRunBus、findReusablePluginTerminal 与 workbenchPluginBridge 权限及卸载中止。
- * @updated 2027-01-01T22:50:00-08:00
+ * @updated 2027-01-02T00:22:00-08:00
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { AtelierHostSDK, PluginPermission } from '@shared/plugins';
+import type { AtelierHostSDK, ExternalPluginPermission } from '@shared/plugins';
 import type { TerminalRecord } from '@shared/terminal';
 import { HostToastStore } from '@components/ui/toast-store';
 import { terminalErrorMessage } from '@features/terminal/terminal-errors';
@@ -751,7 +751,7 @@ test('TrustedHostPluginLoader workbench API enforces frozen surface, terminal pe
     }),
   });
 
-  const makeEntry = (id: string, perms: PluginPermission[]) =>
+  const makeEntry = (id: string, perms: ExternalPluginPermission[]) =>
     createTrustedHostPlugin({
       id,
       permissions: perms,

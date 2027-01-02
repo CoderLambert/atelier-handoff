@@ -1,9 +1,9 @@
 /**
  * @file 提供插件宿主拆分单测共享的测试夹具与受信插件构造辅助函数。
  * @implementation 集中维护桌面插件环境常量与 InstalledExternalPlugin 受信宿主夹具工厂，避免各能力域测试文件重复拼装大段静态 manifest。
- * @updated 2027-01-01T22:50:00-08:00
+ * @updated 2027-01-02T00:22:00-08:00
  */
-import type { InstalledExternalPlugin, PluginPermission } from '@shared/plugins';
+import type { InstalledExternalPlugin, ExternalPluginPermission } from '@shared/plugins';
 
 export const DESKTOP_PLUGIN_ENV = {
   isDesktopHost: true,
@@ -20,10 +20,9 @@ export interface TrustedHostPluginFixtureOptions {
   readonly version?: string;
   readonly digest?: string;
   readonly icon?: InstalledExternalPlugin['manifest']['icon'];
-  readonly permissions?: PluginPermission[];
+  readonly permissions?: ExternalPluginPermission[];
   readonly contributes?: InstalledExternalPlugin['manifest']['contributes'];
   readonly serverEntry?: string;
-  readonly hasServerEntry?: boolean;
   readonly includeAssetBaseUrl?: boolean;
   readonly installedAt?: string;
 }
@@ -63,6 +62,5 @@ export function createTrustedHostPlugin(
     ...(options.includeAssetBaseUrl === false
       ? {}
       : { assetBaseUrl: `/plugin-assets/${options.id}/local` }),
-    hasServerEntry: options.hasServerEntry ?? false,
   };
 }

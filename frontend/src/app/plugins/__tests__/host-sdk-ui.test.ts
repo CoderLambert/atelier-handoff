@@ -1,7 +1,7 @@
 /**
  * @file 验证受信宿主插件 React 运行时桥接、UI 原语暴露、Toast 队列、Diff 解析、焦点恢复与示例插件 M4 契约激活。
  * @implementation 覆盖 installAtelierPluginReactRuntime、HOST_UI_COMPONENTS、HostToastStore、parseUnifiedDiff、shouldRestoreSurfaceFocus、SDK UI 接线与 code-explorer-ide 真实构建产物激活校验。
- * @updated 2027-01-01T22:50:00-08:00
+ * @updated 2027-01-02T00:22:00-08:00
  */
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -304,7 +304,6 @@ test('M4 hardening: examples/plugins/code-explorer-ide/dist/client/index.mjs act
     digest: 'c'.repeat(64),
     icon: 'folder-git-2',
     serverEntry: 'worker/index.mjs',
-    hasServerEntry: true,
     permissions: ['backend-worker', 'workspace-fs:read', 'git:read'],
   });
 
@@ -343,7 +342,9 @@ test('M4 hardening: examples/plugins/code-explorer-ide/dist/client/index.mjs act
   assert.ok(codeSurface);
   const ReactMod = (await import('react')).default;
   const { renderToStaticMarkup } = await import('react-dom/server');
-  const SurfaceComponent = codeSurface.render as React.ComponentType<Record<string, unknown>>;
+  const SurfaceComponent: React.FunctionComponent<Parameters<typeof codeSurface.render>[0]> = (
+    props,
+  ) => codeSurface.render(props) as React.ReactNode;
   const html = renderToStaticMarkup(
     ReactMod.createElement(SurfaceComponent, {
       pluginId: plugin.id,
