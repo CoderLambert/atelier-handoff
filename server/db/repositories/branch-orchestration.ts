@@ -1,9 +1,9 @@
 /**
  * @file 实现并行分支编排波次与任务卡的类型化 Drizzle SQLite 仓储。
  * @implementation 提供具名波次/任务读写、JSON 字段 Zod 校验还原、跨波次 ID 冲突防护与分支名唯一性错误映射，零手工 SQL。
- * @updated 2026-12-25T20:50:00-08:00
+ * @updated 2027-01-02T03:23:51+08:00
  */
-import { and, asc, desc, eq, lt, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, ne } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { z } from 'zod';
 import { AppError } from '#shared/errors.js';
@@ -169,7 +169,41 @@ export function branchOrchestrationRepository(db: BetterSQLite3Database) {
     status: OrchestrationWaveStatus,
     updatedAt: string,
     checkpointCommit?: string | null,
+    verifiedTaskIds?: readonly string[],
   ): boolean {
+    if (verifiedTaskIds) {
+      if (status !== 'merged' || !verifiedTaskIds.length) return false;
+      return db.transaction(
+        (tx) => {
+          const wave = tx
+            .update(branchOrchestrationWaves)
+            .set({ status, updatedAt, checkpointCommit: null })
+            .where(
+              and(
+                eq(branchOrchestrationWaves.projectId, projectId),
+                eq(branchOrchestrationWaves.id, waveId),
+              ),
+            )
+            .run();
+          if (!wave.changes) return false;
+          const tasks = tx
+            .update(branchOrchestrationTasks)
+            .set({ status: 'merged', updatedAt })
+            .where(
+              and(
+                eq(branchOrchestrationTasks.waveId, waveId),
+                eq(branchOrchestrationTasks.status, 'verified'),
+                inArray(branchOrchestrationTasks.id, verifiedTaskIds),
+              ),
+            )
+            .run();
+          if (tasks.changes !== verifiedTaskIds.length)
+            throw new AppError('BRANCH_MAIN_SYNC', '任务已变化，请核对 PR 后重试。', 409);
+          return true;
+        },
+        { behavior: 'immediate' },
+      );
+    }
     const patch: Partial<typeof branchOrchestrationWaves.$inferInsert> = {
       status,
       updatedAt,

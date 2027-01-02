@@ -1,7 +1,7 @@
 /**
  * @file 分支编排波次的父分支合并与 Checkpoint 回滚编排操作。
  * @implementation 封装 mergeWave（重操作加锁、Checkpoint 持久化、异常回退与父分支同步刷新）及 rollbackWaveMerge（revert/reset 回滚与任务状态恢复）。
- * @updated 2026-12-26T02:45:00-06:00
+ * @updated 2027-01-02T03:23:51+08:00
  */
 import { AppError } from '#shared/errors.js';
 import type {
@@ -13,6 +13,7 @@ import type {
   RollbackWaveMergeResponse,
 } from '#shared/branch-orchestration/index.js';
 import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
+import { mergeGithubMain } from './github-main.js';
 import { mergeWaveToParent } from './execute.js';
 import { rollbackWaveMerge as runRollbackWaveMerge } from './rollback.js';
 import { recordSimpleWaveEvent } from '../wave/timeline.js';
@@ -39,6 +40,21 @@ export function createWaveMergeOps(deps: WaveMergeOpsDeps) {
     const worktreeRoot = deps.requireWorktreeRoot();
     const wave = deps.requireWave(projectId, waveId);
     return deps.withHeavyOp(projectId, async () => {
+      if (input.target === 'github-main') {
+        if (input.taskIds || input.allowNonVerified !== undefined || input.remoteName)
+          throw new AppError('BRANCH_MAIN_SCOPE', '仅允许整波验收后合入 origin/main。');
+        return mergeGithubMain(
+          {
+            repo: deps.repo,
+            now: deps.now,
+            detail: () => deps.buildWaveDetail(deps.requireWave(projectId, waveId)),
+          },
+          projectId,
+          waveId,
+          repoPath,
+          signal,
+        );
+      }
       const allTasks = deps.repo.listTasksByWave(wave.id);
       const requestedIds = input.taskIds ? new Set(input.taskIds) : null;
       const targets = allTasks.filter((task) => {

@@ -1,7 +1,7 @@
 /**
  * @file 使用真实临时 Git 仓库端到端验证 M3 单分支隔离验收（PreviewRunner）、多分支 Dry-Run 预合并、Checkpoint 安全合并与 git revert -m 1 回滚。
  * @implementation 在独立临时目录中创建 bare 远端、主工作区与完全隔离的托管 worktree 根目录，验证零主区污染、越界检测、冲突矩阵、脏树/已推送 fail-closed 拦截及服务/HTTP 闭环。
- * @updated 2026-12-26T11:39:00+08:00
+ * @updated 2027-01-02T03:23:51+08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -27,6 +27,8 @@ import type {
 } from '#shared/branch-orchestration/index.js';
 import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
 import { dryRunMergeWave } from '#server/modules/branch-orchestration/merge/dry-run.js';
+import { mergeGithubMain } from '#server/modules/branch-orchestration/merge/github-main.js';
+import type { GhCliRunner } from '#server/modules/git/index.js';
 import { mergeWaveToParent } from '#server/modules/branch-orchestration/merge/execute.js';
 import { rollbackWaveMerge } from '#server/modules/branch-orchestration/merge/rollback.js';
 import { assertIsolatedWorktreeRoot } from '#server/modules/branch-orchestration/verification/isolated-exec.js';
@@ -122,6 +124,7 @@ async function setupTempGitFixture() {
 }
 
 function createMemoryRepo(): BranchOrchestrationRepository {
+  const events: ReturnType<BranchOrchestrationRepository['appendEvent']>[] = [];
   const waves = new Map<string, OrchestrationWave>();
   const tasks = new Map<string, BranchTaskCard>();
   return {
@@ -150,7 +153,10 @@ function createMemoryRepo(): BranchOrchestrationRepository {
       status: OrchestrationWaveStatus,
       updatedAt,
       checkpointCommit,
+      verifiedTaskIds,
     ) {
+      for (const id of verifiedTaskIds ?? [])
+        this.updateTaskStatus(waveId, id, 'merged', updatedAt);
       const w = waves.get(waveId);
       if (!w || w.projectId !== projectId) return false;
       waves.set(waveId, {
@@ -200,8 +206,8 @@ function createMemoryRepo(): BranchOrchestrationRepository {
       return true;
     },
     appendEvent(input) {
-      return {
-        id: 1,
+      const event = {
+        id: events.length + 1,
         waveId: input.waveId,
         taskId: input.taskId ?? null,
         category: input.category,
@@ -215,9 +221,11 @@ function createMemoryRepo(): BranchOrchestrationRepository {
         payload: input.payload,
         createdAt: input.createdAt,
       };
+      events.unshift(event);
+      return event;
     },
     listEventsByWave() {
-      return { events: [], hasMore: false, nextBeforeId: null };
+      return { events, hasMore: false, nextBeforeId: null };
     },
     deleteTask(waveId, taskId) {
       const t = tasks.get(taskId);
@@ -335,6 +343,7 @@ describe('M3 PreviewRunner (isolated managed worktree verification)', () => {
       assert.deepEqual(res.changedFiles, ['src/a/mod.txt']);
       assert.deepEqual(res.outOfScopeFiles, []);
       assert.equal(res.commandResults[0]?.exitCode, 0);
+      assert.equal(res.diffBase, await git(fixture.repoDir, ['rev-parse', 'main']));
       assert.match(res.commandResults[0]?.output ?? '', /nm-linked/);
       // Original repo node_modules remains intact after cleanup.
       assert.equal(existsSync(join(fixture.repoDir, 'node_modules', 'demo-pkg', 'index.js')), true);
@@ -754,4 +763,132 @@ describe('M3 review remediation failure paths', () => {
       fixture.cleanup();
     }
   });
+});
+
+test('main PR pins verified heads, rejects drift and conflicts, retries the same pending PR', async () => {
+  const fixture = await setupTempGitFixture();
+  try {
+    const repo = createMemoryRepo();
+    const service = createBranchOrchestrationService({
+      repo,
+      resolveProjectRoot: () => fixture.repoDir,
+      resolveWorktreeRoot: () => fixture.worktreeRoot,
+    });
+    const projectId = 'proj-m3';
+    const { wave } = await service.createWave({
+      projectId,
+      title: 'PR',
+      parentBranch: 'main',
+      tasks: ['a', 'b'].map((id) => ({
+        id,
+        title: id,
+        branchName: 'feat/' + id,
+        executor: 'cloud-web',
+        exclusivePaths: ['src/' + id + '/**'],
+        sharedAppendPaths: [],
+        verificationCommands: [],
+        promptText: 'Build',
+        dependsOnTaskIds: [],
+      })),
+    });
+    const a = await service.verifyTask(projectId, wave.id, 'a', {});
+    await assert.rejects(service.mergeWave(projectId, wave.id, { target: 'github-main' }), /验收/);
+    const b = await service.verifyTask(projectId, wave.id, 'b', {});
+    await assert.rejects(
+      service.mergeWave(projectId, wave.id, { target: 'github-main', taskIds: ['a'] }),
+      /整波/,
+    );
+    await git(fixture.repoDir, [
+      'remote',
+      'set-url',
+      'origin',
+      'https://github.com/example/demo.git',
+    ]);
+    let phase = 'drift',
+      branch = '',
+      created = 0,
+      merged = false;
+    const head = 'c'.repeat(40);
+    const runner: GhCliRunner = async (args) => {
+      const path = args[3]?.replace('repos/example/demo/', '');
+      const field = (name: string) =>
+        args.find((x) => x.startsWith(name + '='))?.slice(name.length + 1);
+      const ok = (data: unknown) => ({ exitCode: 0, stdout: JSON.stringify(data), stderr: '' });
+      const blocked = { exitCode: 1, stdout: '', stderr: 'blocked' };
+      const pull = () => ({
+        number: 42,
+        head: { ref: branch, sha: head, repo: { full_name: 'example/demo' } },
+        base: { ref: 'main' },
+        state: merged ? 'closed' : 'open',
+        merged_at: merged ? 'now' : null,
+        merge_commit_sha: merged ? 'd'.repeat(40) : null,
+      });
+      if (path === 'git/ref/heads/main') return ok({ object: { sha: fixture.baseCommit } });
+      if (path === 'git/ref/heads/feat/a') return ok({ object: { sha: a.headCommit } });
+      if (path === 'git/ref/heads/feat/b')
+        return ok({ object: { sha: phase === 'drift' ? head : b.headCommit } });
+      if (path === 'compare/' + fixture.baseCommit + '...' + a.headCommit)
+        return ok({
+          merge_base_commit: { sha: phase === 'unexpected' ? head : fixture.baseCommit },
+        });
+      if (path === 'git/refs') {
+        branch = field('ref')?.slice(11) ?? '';
+        assert.match(branch, /^git\/wave\/feat\//);
+        return ok({});
+      }
+      if (path === 'merges') {
+        assert.equal(field('base'), branch);
+        if (phase === 'conflict') return blocked;
+        if (field('head') === a.headCommit) return ok({ sha: a.headCommit, parents: [] });
+        assert.equal(field('head'), b.headCommit);
+        return ok({ sha: head, parents: [{ sha: a.headCommit }, { sha: b.headCommit }] });
+      }
+      if (path === 'git/ref/heads/' + branch) return ok({ object: { sha: head } });
+      if (path === 'pulls' && args[5] === 'GET') return ok(created ? [pull()] : []);
+      if (path === 'pulls') {
+        created++;
+        assert.equal(field('base'), 'main');
+        return ok(pull());
+      }
+      if (path === 'pulls/42') return ok(pull());
+      if (path === 'pulls/42/merge') {
+        assert.equal(field('sha'), head);
+        merged = phase === 'pass';
+        return merged ? ok({}) : blocked;
+      }
+      throw new Error('unexpected ' + path);
+    };
+    const run = () =>
+      mergeGithubMain(
+        {
+          repo,
+          detail: () => service.getWaveDetail(projectId, wave.id),
+          now: () => new Date().toISOString(),
+        },
+        projectId,
+        wave.id,
+        fixture.repoDir,
+        undefined,
+        runner,
+      );
+    await assert.rejects(run(), /远端提交/);
+    phase = 'conflict';
+    await assert.rejects(run(), /集成失败/);
+    phase = 'unexpected';
+    await assert.rejects(run(), /额外提交/);
+    phase = 'pending';
+    const pending = await run();
+    assert.equal(pending.ok, false);
+    assert.equal(pending.prUrl, 'https://github.com/example/demo/pull/42');
+    assert.ok(pending.detail.tasks.every((t) => t.status === 'verified'));
+    phase = 'pass';
+    const result = await run();
+    assert.equal(created, 1);
+    assert.equal(result.detail.wave.status, 'merged');
+    assert.ok(result.detail.tasks.every((t) => t.status === 'merged'));
+    assert.ok(!result.detail.wave.checkpointCommit);
+    assert.equal(await git(fixture.repoDir, ['rev-parse', 'HEAD']), fixture.baseCommit);
+  } finally {
+    fixture.cleanup();
+  }
 });

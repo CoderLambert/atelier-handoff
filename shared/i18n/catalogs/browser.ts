@@ -1,7 +1,7 @@
 /**
  * @file 定义浏览器视图、下载记录和云端任务轮次的双语文案。
  * @implementation 统一中英文浏览器文案，预填失败时提示人工核对。
- * @updated 2027-01-02T02:45:04+08:00
+ * @updated 2027-01-02T03:23:51+08:00
  */
 export const browser = {
   'desktop.label': ['桌面浏览器', 'Desktop browser'],
@@ -529,6 +529,22 @@ export const browser = {
   'branchWaves.dryRunConflict': [
     'Dry-Run 预合并检测到冲突，未改动 {{branch}}',
     'Dry-run merge detected conflicts; {{branch}} untouched',
+  ],
+  'branchWaves.mergeMain': [
+    'PR 合入 main（已验收 {{count}}/{{total}}）',
+    'PR to main ({{count}}/{{total}} verified)',
+  ],
+  'branchWaves.confirmMain': [
+    '将 {{count}} 个已验收分支汇总为一个 GitHub PR 并尝试合入远端 main？不会更新本地父分支。',
+    'Combine {{count}} verified branches in one GitHub PR and attempt to merge into remote main? The local parent stays unchanged.',
+  ],
+  'branchWaves.mainMerged': [
+    '已通过 PR 合入远端 main · {{url}}',
+    'Merged into remote main · {{url}}',
+  ],
+  'branchWaves.mainPending': [
+    'PR 尚未合入，请检查审批、CI 或冲突后重试 · {{url}}',
+    'PR pending. Check reviews, CI or conflicts and retry · {{url}}',
   ],
   'branchWaves.mergeToParent': ['合并到父分支', 'Merge to parent'],
   'branchWaves.mergingToParent': ['正在合并…', 'Merging…'],

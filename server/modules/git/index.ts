@@ -1,7 +1,7 @@
 /**
  * @file git 领域模块根出口。
  * @implementation 按领域导出 Git 工作树读写、文件文本与图片版本读取、历史和提交计划入口。
- * @updated 2026-12-31T22:35:00+08:00
+ * @updated 2027-01-02T03:23:51+08:00
  */
 export {
   assertIdleGit,
@@ -96,7 +96,13 @@ export {
 } from './git-compare.js';
 export { writeGitConflictResolution } from './git-conflict-write.js';
 export { readGitFileHistory } from './git-file-history.js';
-export { createGitPr, readGitPrStatus, summarizePrChecks, type GhCliRunner } from './github-pr.js';
+export {
+  createGitPr,
+  readGitPrStatus,
+  summarizePrChecks,
+  defaultGhCliRunner,
+  type GhCliRunner,
+} from './github-pr.js';
 export { createGitTag, deleteGitTag, listGitTags, readGitGraphHistory } from './git-tags.js';
 export { parseCommitDecorations } from './git-log-graph-format.js';
 export {

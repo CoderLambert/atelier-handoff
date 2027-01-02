@@ -1,7 +1,7 @@
 /**
  * @file 集中管理分支编排工作台弹窗的本地状态、React Query 查询与变更句柄及派生视图集合。
  * @implementation 承接波次选择、聚焦目标滚动高亮、视图切换、确认态与全部变更 mutation 实例，供动作钩子与子面板消费。
- * @updated 2026-12-26T02:45:00-06:00
+ * @updated 2027-01-02T03:23:51+08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
@@ -116,7 +116,7 @@ export function useBranchWaveState({
   const [sendingFollowUpTaskId, setSendingFollowUpTaskId] = useState<string | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<{
     waveId: string;
-    kind: 'merge' | 'rollback';
+    kind: 'merge' | 'main' | 'rollback';
   } | null>(null);
   const [actionNoticeState, setActionNoticeState] = useState<{
     waveId: string;

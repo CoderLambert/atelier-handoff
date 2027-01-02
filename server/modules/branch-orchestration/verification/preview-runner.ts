@@ -1,7 +1,7 @@
 /**
  * @file 实现 M3 单分支隔离验收引擎（PreviewRunner）与远端分支 Git 状态巡检。
  * @implementation 复用 isolated-exec 的受控拉取、worktree 隔离执行与 node_modules 复用能力，在项目外独立临时 worktree 中检出目标分支、计算改动文件与 exclusivePaths 越界清单、检测 package-lock.json 漂移并执行验收命令。
- * @updated 2026-12-26T15:00:00+08:00
+ * @updated 2027-01-02T03:23:51+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm, unlink } from 'node:fs/promises';
@@ -48,6 +48,7 @@ export interface BranchPreviewVerificationInput {
 export interface BranchPreviewVerificationResult {
   readonly ok: boolean;
   readonly headCommit: string;
+  readonly diffBase: string;
   readonly changedFiles: string[];
   readonly outOfScopeFiles: string[];
   readonly lockfileChanged: boolean;
@@ -157,6 +158,13 @@ export async function runBranchPreviewVerification(
     signal: input.signal,
   });
 
+  const diffBase = (
+    await git.text(['merge-base', '--all', effectiveBaseCommit, headCommit], {
+      signal: input.signal,
+    })
+  ).trim();
+  if (diffBase.includes('\n'))
+    throw new AppError('BRANCH_AMBIGUOUS_BASE', '存在多个共同祖先，请先同步父分支。', 409);
   const diffOut = await git.text([
     'diff',
     '--name-only',
@@ -235,6 +243,7 @@ export async function runBranchPreviewVerification(
   return {
     ok: outOfScopeFiles.length === 0 && commandsPassed,
     headCommit,
+    diffBase,
     changedFiles,
     outOfScopeFiles,
     lockfileChanged,

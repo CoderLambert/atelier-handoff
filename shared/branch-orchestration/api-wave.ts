@@ -1,7 +1,7 @@
 /**
  * @file 定义并行分支编排波次创建、状态更新、详情快照与任务发射契约。
  * @implementation 包含波次详情依赖的验证/预演/同步快照契约以及波次级生命周期与本地/云端发射的请求响应 Zod schema。
- * @updated 2026-12-27T04:01:00-06:00
+ * @updated 2027-01-02T03:23:51+08:00
  */
 import { z } from 'zod';
 import { logStreamStatusSchema } from '../log-streams/index.js';
@@ -102,6 +102,7 @@ export const taskVerificationSnapshotSchema = z.looseObject({
   streamId: z.string(),
   status: logStreamStatusSchema,
   headCommit: z.string().optional(),
+  diffBase: z.string().optional(),
   outOfScopeFiles: z.array(z.string()),
   lockfileChanged: z.boolean(),
   commandResults: z.array(verificationCommandResultSchema),
