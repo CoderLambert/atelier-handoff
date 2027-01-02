@@ -27,26 +27,36 @@ const migrationFilePattern = /^server\/db\/migrations\/[\w-]+\.ts$/;
 const MIGRATION_TESTS: Readonly<Record<string, string>> = {
   'server/db/migrations/apply-ast-rule-preferences.ts':
     'tests/editor-lsp/ast-rule-preferences.test.ts',
-  'server/db/migrations/apply-bootstrap-v1-v5.ts': 'tests/workbench-infra/server-layer-and-migrations.test.ts',
+  'server/db/migrations/apply-bootstrap-v1-v5.ts':
+    'tests/workbench-infra/server-layer-and-migrations.test.ts',
   'server/db/migrations/apply-branch-orchestration-v22.ts':
     'tests/git-branch/branch-orchestration-v22-coordination.test.ts',
-  'server/db/migrations/apply-branch-orchestration.ts': 'tests/git-branch/branch-orchestration-core.test.ts',
+  'server/db/migrations/apply-branch-orchestration.ts':
+    'tests/git-branch/branch-orchestration-core.test.ts',
   'server/db/migrations/apply-channels.ts': 'tests/desktop-channels/channels-batch1.test.ts',
   'server/db/migrations/apply-git-commit-operation-lifecycle.ts':
     'tests/git-branch/git-commit-operations.test.ts',
-  'server/db/migrations/apply-git-commit-operations.ts': 'tests/git-branch/git-commit-operations.test.ts',
-  'server/db/migrations/apply-git-worktree-directory-name.ts': 'tests/git-branch/git-worktree-remove.test.ts',
+  'server/db/migrations/apply-git-commit-operations.ts':
+    'tests/git-branch/git-commit-operations.test.ts',
+  'server/db/migrations/apply-git-worktree-directory-name.ts':
+    'tests/git-branch/git-worktree-remove.test.ts',
   'server/db/migrations/apply-git-worktrees.ts': 'tests/git-branch/git-worktree-remove.test.ts',
   'server/db/migrations/apply-personal-memory.ts': 'tests/agent/personal-memory-store.test.ts',
   'server/db/migrations/apply-memory-learning.ts': 'tests/agent/memory-learning-storage.test.ts',
-  'server/db/migrations/apply-memory-experience.ts': 'tests/agent/memory-experience-storage.test.ts',
+  'server/db/migrations/apply-memory-experience.ts':
+    'tests/agent/memory-experience-storage.test.ts',
   'server/db/migrations/apply-memory-skills.ts': 'tests/agent/memory-skills-storage.test.ts',
   'server/db/migrations/apply-interop.ts': 'tests/interop/binding.test.ts',
-  'server/db/migrations/apply-live-plan-reviews.ts': 'tests/workbench-infra/server-layer-and-migrations.test.ts',
-  'server/db/migrations/apply-project-session-refs.ts': 'tests/sessions/project-session-refs.test.ts',
-  'server/db/migrations/apply-project-tickets.ts': 'tests/workbench-infra/tickets-repository.test.ts',
-  'server/db/migrations/apply-runtime-hotpath-indexes.ts': 'tests/workbench-infra/runtime-orm-queries.test.ts',
-  'server/db/migrations/apply-schedule-execution-preference.ts': 'tests/workbench-infra/schedules.test.ts',
+  'server/db/migrations/apply-live-plan-reviews.ts':
+    'tests/workbench-infra/server-layer-and-migrations.test.ts',
+  'server/db/migrations/apply-project-session-refs.ts':
+    'tests/sessions/project-session-refs.test.ts',
+  'server/db/migrations/apply-project-tickets.ts':
+    'tests/workbench-infra/tickets-repository.test.ts',
+  'server/db/migrations/apply-runtime-hotpath-indexes.ts':
+    'tests/workbench-infra/runtime-orm-queries.test.ts',
+  'server/db/migrations/apply-schedule-execution-preference.ts':
+    'tests/workbench-infra/schedules.test.ts',
   'server/db/migrations/apply-schedule-model-effort.ts': 'tests/workbench-infra/schedules.test.ts',
   'server/db/migrations/apply-schedule-script-executor.ts':
     'tests/workbench-infra/schedule-script-executor.test.ts',
@@ -61,8 +71,10 @@ const MIGRATION_TESTS: Readonly<Record<string, string>> = {
   'server/db/migrations/apply-git-commit-reviews.ts': 'tests/git-branch/git-commit-reviews.test.ts',
   'server/db/migrations/apply-subagent-identity.ts': 'tests/agent/subagent-identity.test.ts',
   'server/db/migrations/apply-subagents.ts': 'tests/sessions/session-snapshot-orm.test.ts',
-  'server/db/migrations/apply-telegram-lifecycle.ts': 'tests/desktop-channels/telegram-lifecycle-db.test.ts',
-  'server/db/migrations/apply-telegram-text-batches.ts': 'tests/desktop-channels/telegram-text-batch.test.ts',
+  'server/db/migrations/apply-telegram-lifecycle.ts':
+    'tests/desktop-channels/telegram-lifecycle-db.test.ts',
+  'server/db/migrations/apply-telegram-text-batches.ts':
+    'tests/desktop-channels/telegram-text-batch.test.ts',
   'server/db/migrations/apply-transcript-authorization.ts':
     'tests/sessions/transcript-authorization.test.ts',
   'server/db/migrations/apply-transcript-journal.ts': 'tests/sessions/transcript-changes.test.ts',

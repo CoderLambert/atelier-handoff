@@ -24,7 +24,10 @@ import {
   desktopBrowserCallSchema,
   desktopBrowserProtocolVersion,
 } from '../../shared/desktop/browser.js';
-import { geminiObservationSchema, geminiWebOrigin } from '../../shared/desktop/gemini-observation.js';
+import {
+  geminiObservationSchema,
+  geminiWebOrigin,
+} from '../../shared/desktop/gemini-observation.js';
 
 const home = `${geminiWebOrigin}/app`;
 const thread = `${geminiWebOrigin}/u/1/app/fixture`;

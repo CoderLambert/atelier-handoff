@@ -21,7 +21,7 @@ import {
 } from '#server/modules/runs/sdk/runtime-adapter.js';
 import { Store } from '#server/store.js';
 import { emptyDraft, now, type Run } from '#shared/types.js';
-import { sendModelReply } from './fixtures/subagent-gateway.js';
+import { sendModelReply } from '../fixtures/subagent-gateway.js';
 
 const model = 'fixture-dynamic';
 const requestSchema = z.object({
