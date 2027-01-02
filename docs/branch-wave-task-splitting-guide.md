@@ -22,10 +22,13 @@
    - 凡涉及 React 组件、表单、弹窗、样式或交互改动：先读 `DESIGN.md`，遵循 `product-ui-architecture`、`ui-selection-controls`、`ui-ux-interaction-audit`。
    - 统一复用 `@components/ui/*` 原语与语义 Token，禁止裸 `<select>`、裸单选/复选框、硬编码 `#hex`/`rgb()`；新增文案同步补齐中英文 i18n。
    - 完成后必须构建并使用无头 Chrome（headless Chromium）进行**明暗双主题真实 DOM 渲染与截图验收**，核对布局比例、无截断溢出且 Console 0 报错。
-4. **全量门禁一次过**
-   - 推送前必须通过：`npm run check`、`npm run check:headers -- --base origin/main`、全仓 Oxfmt 格式校验（`npm run format:check`） 及本任务相关单测全绿。
-5. **独立代码审查（`agy review` / `independent-code-review`）**
-   - 提交推送前必须对完整修改文件与需求基线做一次独立只读审查，清零所有 Critical 与 Important 问题并复验通过后再提交并推送到目标子分支。
+4. **Stage 0 并行资源复用（防爆盘、省安装耗时）**
+   - 优先执行 `~/.local/bin/atelier-wave-bootstrap`（或手动 `df -h` + `git clone --reference-if-able` + 比对 `package-lock.json` SHA-256 软链复用本机已含 `.bin/tsx` 与已编译 `node-pty` 的 `node_modules`），仅在哈希无匹配且可用空间 `>= 3GB` 时才执行 `npm ci`。
+   - 复用 `node_modules` 软链时，提交必须显式 `git add <业务路径>`，严禁 `git add .` 把未跟踪软链纳入暂存区。
+5. **测试与独立代码审查并行重叠（`agy review` / `independent-code-review`）**
+   - 编码并 `npx oxfmt --write` 格式化后，**并行**执行受影响域单测与只读独立代码审查，清零所有 Critical 与 Important 问题并复验通过后再提交。
+6. **去重全量门禁一次过**
+   - 开发期只跑受影响范围的格式、`npm run check:headers -- --files` 与相关单测；不在 `git push` 前重复手跑完整 `npm run check`，统一交由 `.githooks/pre-push` 在推送时执行唯一一次全量 `npm run check -- --fail-fast` + `check:headers`（严禁 `--no-verify`；仅在排障或未启用钩子时手跑全量）。
 
 ---
 
@@ -79,6 +82,6 @@
 1. 顶层使用 { "defaultParentBranch", "designDocPath", "devStandards", "waves": [...] } 结构。
 2. 同波次内无依赖任务的 exclusivePaths 必须完全正交零重叠；追加型注册表（i18n、barrel index、路由注册）放入 sharedAppendPaths。
 3. 分支名统一使用 3 段分组格式：<type>/<group>/<taskCode>-<slug>（如 fix/arch-w1/t01-xxx、feat/arch-w2/t05-xxx），方便按组追踪 Issue 与合并。
-4. devStandards 必须包含：严格 TDD、成熟方案优先与架构边界（零 any/!、路径别名、0 循环依赖、400 行护栏、文件维护头、严禁越界编辑）、UI 三层 Skill + 无头 Chrome 明暗双主题截图验收（含 UI 改动时）、全量门禁（npm run check + check:headers + 单测）、提交前独立代码审查（agy review / independent-code-review）。
+4. devStandards 必须包含：Stage 0 并行资源复用（优先 atelier-wave-bootstrap / 按 package-lock.json SHA-256 软链复用 node_modules，禁盲跑 npm ci 与 git add .）、严格 TDD、成熟方案优先与架构边界（零 any/!、路径别名、0 循环依赖、400 行护栏、文件维护头、严禁越界编辑）、UI 三层 Skill + 无头 Chrome 明暗双主题截图验收（含 UI 改动时）、测试与独立只读审查（agy review / independent-code-review）并行重叠、以及去重全量门禁（开发期跑受影响范围单测与维护头，唯一一次全量 npm run check -- --fail-fast 交由 .githooks/pre-push 执行）。
 5. 每个任务的 promptText 必须写清具体验收标准、允许修改边界、验证命令以及“提交并推送到目标分支”的交付要求；不要添加自动启动字段，导入后保持草稿状态待人工确认启动。
 ```
