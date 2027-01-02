@@ -16,7 +16,7 @@ import {
 import * as sharedLsp from '#shared/lsp/index.js';
 import { createLspManager } from '#server/modules/lsp/manager.js';
 import type { LspBackendClient, LspServerAdapter } from '#server/modules/lsp/types.js';
-import { DECLARATIVE_LINE_LIMIT_EXEMPTIONS } from '../scripts/checks/import-boundaries.mjs';
+import { DECLARATIVE_LINE_LIMIT_EXEMPTIONS } from '../../scripts/checks/import-boundaries.mjs';
 
 function createStubClient(serverId: string, root: string, projectRoot: string): LspBackendClient {
   return {

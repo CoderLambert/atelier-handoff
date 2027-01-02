@@ -9,16 +9,16 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { astReplaceResponseSchema, astSearchResponseSchema } from '../shared/ast-rules/index.js';
+import { astReplaceResponseSchema, astSearchResponseSchema } from '../../shared/ast-rules/index.js';
 import {
   expandAstSearchLanguages,
   isOverlyBroadAstPattern,
   replaceAstWorkspace,
   searchAstWorkspace,
-} from '../server/modules/ast-rules/index.js';
-import { createAstRulesRoutes } from '../server/http/ast-rules/routes.js';
-import { AppError } from '../shared/errors.js';
-import { sendRequestError } from '../server/http/response.js';
+} from '../../server/modules/ast-rules/index.js';
+import { createAstRulesRoutes } from '../../server/http/ast-rules/routes.js';
+import { AppError } from '../../shared/errors.js';
+import { sendRequestError } from '../../server/http/response.js';
 
 async function withTempWorkspace(work: (dir: string) => Promise<void>): Promise<void> {
   const dir = await mkdtemp(join(tmpdir(), 'atelier-ast-search-test-'));

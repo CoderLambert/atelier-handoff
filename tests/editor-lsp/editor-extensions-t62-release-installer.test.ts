@@ -369,7 +369,7 @@ test('T6.2 regression: PAX size/path header, compressed size cap, extensionId tr
 
     // 3. Rejects download exceeding custom maxCompressedBytes
     const { downloadStreamToFileWithSha256 } =
-      await import('../server/modules/editor-extensions/archive-stream.js');
+      await import('../../server/modules/editor-extensions/archive-stream.js');
     const { Readable } = await import('node:stream');
     const bigBuf = Buffer.alloc(1024, 0x41);
     await assert.rejects(

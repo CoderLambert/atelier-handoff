@@ -17,17 +17,17 @@ import {
   astRulePreferencesResponseSchema,
   astRulePreferenceSchema,
   astRulePreviewResponseSchema,
-} from '../shared/ast-rules/index.js';
-import { LATEST_SCHEMA_VERSION, openWorkbenchDatabase } from '../server/db/connection.js';
-import { applyAstRulePreferences } from '../server/db/migrations/apply-ast-rule-preferences.js';
-import { Store } from '../server/store.js';
+} from '../../shared/ast-rules/index.js';
+import { LATEST_SCHEMA_VERSION, openWorkbenchDatabase } from '../../server/db/connection.js';
+import { applyAstRulePreferences } from '../../server/db/migrations/apply-ast-rule-preferences.js';
+import { Store } from '../../server/store.js';
 import {
   buildAstRuleYamlFromBeforeAfter,
   parseAstRuleYamlDocuments,
   previewAstRule,
-} from '../server/modules/ast-rules/index.js';
-import { createAstRulesRoutes, withAbortSignal } from '../server/http/ast-rules/routes.js';
-import { sendRequestError } from '../server/http/response.js';
+} from '../../server/modules/ast-rules/index.js';
+import { createAstRulesRoutes, withAbortSignal } from '../../server/http/ast-rules/routes.js';
+import { sendRequestError } from '../../server/http/response.js';
 
 async function withTempDir(work: (dir: string) => Promise<void>): Promise<void> {
   const dir = await mkdtemp(join(tmpdir(), 'atelier-ast-prefs-test-'));
