@@ -96,7 +96,14 @@ jobs:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         run: |
           if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
-            npm run check:headers -- --base "origin/${GITHUB_BASE_REF}"
+            if ! git merge-base "origin/${GITHUB_BASE_REF}" HEAD >/dev/null 2>&1; then
+              git fetch --no-tags origin "+refs/heads/${GITHUB_BASE_REF}:refs/remotes/origin/${GITHUB_BASE_REF}" || true
+            fi
+            if git merge-base "origin/${GITHUB_BASE_REF}" HEAD >/dev/null 2>&1; then
+              npm run check:headers -- --base "origin/${GITHUB_BASE_REF}"
+            else
+              npm run check:headers -- --base "HEAD^1"
+            fi
             exit 0
           fi
           if [[ -z "${GITHUB_EVENT_BEFORE}" || "${GITHUB_EVENT_BEFORE}" == "0000000000000000000000000000000000000000" ]]; then
