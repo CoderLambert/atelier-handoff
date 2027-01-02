@@ -1,7 +1,7 @@
 /**
  * @file 验证多提交工作流的 HTTP 接口与真实 Git 索引。
  * @implementation 使用临时仓库、SQLite 和回环网关验证对话增量、模型披露、本地提交权限、逐组预览、幂等及暂存语义。
- * @updated 2027-01-01T11:02:00-08:00
+ * @updated 2027-01-02T02:58:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -243,7 +243,7 @@ test('multi-commit API previews and creates the reviewed staged and unstaged cha
   } finally {
     await app.close();
     await new Promise<void>((resolve) => gateway.close(() => resolve()));
-    await rm(base, { recursive: true, force: true });
+    await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -325,7 +325,7 @@ test('same file staged and unstaged changes are previewed and committed in separ
     assert.equal(git(repo, 'status', '--porcelain'), '');
   } finally {
     await app.close();
-    await rm(base, { recursive: true, force: true });
+    await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -719,7 +719,7 @@ test('multi-commit drafts bind the selected or default model to its gateway with
       new Promise<void>((resolve) => shunt.close(() => resolve())),
       new Promise<void>((resolve) => magpie.close(() => resolve())),
     ]);
-    await rm(base, { recursive: true, force: true });
+    await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -969,6 +969,6 @@ test('credential provenance gates model disclosure and actual commits independen
   } finally {
     await app.close();
     await new Promise<void>((resolve) => gateway.close(() => resolve()));
-    await rm(base, { recursive: true, force: true });
+    await rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
