@@ -15,38 +15,77 @@ concurrency:
 jobs:
   verify:
     name: Linux x64 checks
-    runs-on: ubuntu-24.04
+    # Defense-in-depth for a public repository using a self-hosted runner:
+    # 1. Never use pull_request_target; only repository owner can trigger.
+    # 2. For PR triggers, require same-repo head branch (blocks all external forks).
+    if: >-
+      github.actor == github.repository_owner &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        )
+      )
+    runs-on: [self-hosted, atelier-local]
     timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Check out repository
+      - name: Check out repository (preserve warm local caches)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && 0 || 1 }}
+          clean: false
+
+      - name: Clean stale workspace files while keeping warm caches
+        run: |
+          git clean -fdx \
+            -e node_modules \
+            -e .cache \
+            -e packages/markdown/dist
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-          cache: npm
 
-      - name: Install Linux test tools
+      - name: Ensure Linux test tools (skip apt-get when already installed)
         run: |
-          sudo apt-get update
-          sudo apt-get install --no-install-recommends -y apparmor-profiles bubblewrap xvfb xauth
+          if command -v bwrap >/dev/null 2>&1 && command -v xvfb-run >/dev/null 2>&1 && command -v xauth >/dev/null 2>&1; then
+            echo "Linux test tools (bwrap, xvfb-run, xauth) already installed; skipping apt-get."
+          else
+            sudo apt-get update
+            sudo apt-get install --no-install-recommends -y apparmor-profiles bubblewrap xvfb xauth
+          fi
           if [[ -r /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]] &&
-            [[ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" == "1" ]]; then
-            sudo apparmor_parser -r /usr/share/apparmor/extra-profiles/bwrap-userns-restrict
+            [[ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" == "1" ]] &&
+            [[ -f /usr/share/apparmor/extra-profiles/bwrap-userns-restrict ]]; then
+            sudo -n apparmor_parser -r /usr/share/apparmor/extra-profiles/bwrap-userns-restrict || true
           fi
 
-      - name: Install locked dependencies
-        run: npm ci --no-audit --no-fund
+      - name: Sync locked dependencies (skip npm ci when lockfile unchanged)
+        run: |
+          LOCK_HASH="$(node -e '
+            const fs = require("node:fs");
+            const crypto = require("node:crypto");
+            process.stdout.write(crypto.createHash("sha256").update(fs.readFileSync("package-lock.json")).digest("hex"));
+          ')"
+          MARKER="node_modules/.atelier-lock-sha256"
+          if [[ -d node_modules && -f "${MARKER}" && "$(cat "${MARKER}")" == "${LOCK_HASH}" ]]; then
+            echo "package-lock.json unchanged (${LOCK_HASH:0:12}); reusing warm node_modules."
+          else
+            echo "Installing locked dependencies (${LOCK_HASH:0:12})..."
+            npm ci --no-audit --no-fund
+            printf '%s' "${LOCK_HASH}" > "${MARKER}"
+          fi
 
       - name: Check formatting, types, and source boundaries
         env:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         run: npm run check
-
 
       - name: Build frontend and check initial bundle budget
         run: npm run build:frontend && npm run check:bundle
@@ -72,7 +111,7 @@ jobs:
 
       - name: Run runtime and browser tests
         run: |
-          ATELIER_TEST_CHROMIUM="$(command -v google-chrome)"
+          ATELIER_TEST_CHROMIUM="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           export ATELIER_TEST_CHROMIUM
           test -x "$ATELIER_TEST_CHROMIUM"
           test -x /usr/bin/python3
@@ -91,7 +130,11 @@ jobs:
         env:
           ATELIER_TERMINAL_EVIDENCE: ${{ runner.temp }}/terminal-evidence
         run: |
-          node node_modules/electron/install.js
+          if [[ -x node_modules/electron/dist/electron ]]; then
+            echo "Electron binary already present; skipping electron/install.js."
+          else
+            node node_modules/electron/install.js
+          fi
           xvfb-run -a node --import tsx scripts/smoke/terminal.mts
 
       - name: Preserve Terminal screenshots and receipts

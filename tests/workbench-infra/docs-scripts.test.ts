@@ -1,7 +1,7 @@
 /**
  * @file 文档截图 CLI 参数解析、文档链接校验脚本与 pre-push 纯文档快路径的单元测试。
  * @implementation 验证 screenshot-cli.mts 全部参数与错误分支、check-docs-links.mts 的正反向解析与安全边界（行内代码、非法 URI、目录图片、断链/坏锚点/超限图片）以及 .githooks/pre-push 纯文档快路径匹配契约。
- * @updated 2027-01-01T23:35:00-08:00
+ * @updated 2027-01-02T00:14:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -162,8 +162,13 @@ describe('pre-push branch-tiered gate and GitHub CI main PR gate contract', () =
     assert.match(hookSrc, /check:headers/);
   });
 
-  it('triggers Linux x64 full checks in GitHub CI on PRs to main while keeping cross-platform manual', () => {
+  it('triggers Linux x64 full checks on self-hosted runner for same-repo PRs to main with warm caches', () => {
     assert.match(ciSrc, /pull_request:\s*\n\s*branches:\s*\[main\]/);
+    assert.match(ciSrc, /runs-on:\s*\[self-hosted,\s*atelier-local\]/);
+    assert.match(ciSrc, /github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
+    assert.match(ciSrc, /command -v bwrap/);
+    assert.match(ciSrc, /\.atelier-lock-sha256/);
+    assert.match(ciSrc, /node_modules\/electron\/dist\/electron/);
     assert.match(
       ciSrc,
       /cross-platform-checks:[\s\S]*?if:\s*\$\{\{\s*github\.event_name == 'workflow_dispatch'\s*\}\}/,
