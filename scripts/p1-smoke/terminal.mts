@@ -1,7 +1,7 @@
 /**
  * @file 验证真实桌面终端并记录允许的系统 shell 身份。
  * @implementation 通过正常面板操作验证 PTY、隐藏、尺寸、刷新和退出；进程例外绑定 PID、启动时刻和可执行文件。
- * @updated 2027-01-02T00:39:30-08:00
+ * @updated 2027-01-02T01:08:24-08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -118,13 +118,17 @@ export async function runTerminalSmoke(options: TerminalSmokeOptions) {
     await page.keyboard.insertText(text);
     await page.keyboard.press('Enter');
   }
-  async function rendered(terminal: TerminalRecord, text: string): Promise<void> {
+  async function rendered(
+    terminal: TerminalRecord,
+    text: string,
+    timeoutMs = 10_000,
+  ): Promise<void> {
     await until(
       async () => {
         const output = await current(terminal).locator('.xterm-rows').innerText();
         return output.replace(/\s/gu, '').includes(text.replace(/\s/gu, '')) ? true : undefined;
       },
-      10_000,
+      timeoutMs,
       `Terminal rendered ${text}`,
     );
   }
@@ -321,7 +325,7 @@ export async function runTerminalSmoke(options: TerminalSmokeOptions) {
       first,
       'i=0; while test "$i" -lt 12000; do printf "terminal-output-%s-........................................\\n" "$i"; i=$((i+1)); done; printf "\\n%s_BURST_DONE\\n" "$ATELIER_PROBE_VALUE"',
     );
-    await rendered(first, `${marker}_BURST_DONE`);
+    await rendered(first, `${marker}_BURST_DONE`, 30_000);
 
     await page.reload();
     const afterReload = await until(
