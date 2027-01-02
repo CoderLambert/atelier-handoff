@@ -1,7 +1,7 @@
 /**
  * @file 定义云端会话轮询、跟进审批、父分支同步、时间线与协调会话的 Zod 契约。
  * @implementation 供服务端同步/监控接口与前端控制栏共用，复用 api-wave 中的波次详情与命令结果 schema。
- * @updated 2026-12-27T04:01:00-06:00
+ * @updated 2027-01-02T12:25:00+08:00
  */
 import { z } from 'zod';
 import { desktopBrowserUrlSchema } from '../desktop/browser.js';
@@ -11,6 +11,7 @@ import {
   branchTaskStatusSchema,
   cloudApprovalRequestSchema,
   executorKindSchema,
+  gitPreflightResultSchema,
   orchestrationWaveStatusSchema,
   waveTimelineActorSchema,
   waveTimelineCategorySchema,
@@ -207,3 +208,23 @@ export const startSyncParentResponseSchema = z.looseObject({
   detail: branchWaveDetailSchema,
 });
 export type StartSyncParentResponse = z.infer<typeof startSyncParentResponseSchema>;
+
+const localParentSyncStrategySchema = z.enum([
+  'fetch_refspec',
+  'worktree_ff_merge',
+  'already_synced',
+]);
+export type LocalParentSyncStrategy = z.infer<typeof localParentSyncStrategySchema>;
+
+export const syncLocalParentBranchResponseSchema = z.strictObject({
+  waveId: z.string(),
+  parentBranch: z.string(),
+  previousHead: z.string(),
+  newHead: z.string(),
+  strategy: localParentSyncStrategySchema,
+  updatedWaveBaseCommit: z.boolean(),
+  updatedDraftTaskIds: z.array(z.string()),
+  preflight: gitPreflightResultSchema,
+  detail: branchWaveDetailSchema,
+});
+export type SyncLocalParentBranchResponse = z.infer<typeof syncLocalParentBranchResponseSchema>;

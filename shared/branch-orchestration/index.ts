@@ -1,7 +1,7 @@
 /**
  * @file 聚合导出并行分支编排工作台的共享类型与 HTTP 契约。
  * @implementation 以显式命名导出供前端工作台与服务端路由统一引用。
- * @updated 2026-12-26T04:16:00-08:00
+ * @updated 2027-01-02T12:25:00+08:00
  */
 export {
   executorKindSchema,
@@ -112,6 +112,7 @@ export {
   openCoordinatorSessionResponseSchema,
   startSyncParentRequestSchema,
   startSyncParentResponseSchema,
+  syncLocalParentBranchResponseSchema,
   launchWaveLocalTasksRequestSchema,
   launchLocalTaskResultItemSchema,
   launchWaveLocalTasksResponseSchema,
@@ -171,8 +172,10 @@ export type {
   CreateWaveTimelineNoteResponse,
   OpenCoordinatorSessionRequest,
   OpenCoordinatorSessionResponse,
+  LocalParentSyncStrategy,
   StartSyncParentRequest,
   StartSyncParentResponse,
+  SyncLocalParentBranchResponse,
   LaunchWaveLocalTasksRequest,
   LaunchLocalTaskResultItem,
   LaunchWaveLocalTasksResponse,

@@ -1,7 +1,7 @@
 /**
  * @file 验证并行分支编排的领域契约、exclusivePaths 冲突雷达、越界改动检测与云端 Git Preflight。
  * @implementation 覆盖 15 态状态机、URL 安全协议约束与语义审批指纹校验、glob 路径交集/跨关闭节点串行依赖/字面量问号/共享白名单豁免、越界文件检测以及全部分支同步与异常输出路径。
- * @updated 2027-01-01T11:02:00-08:00
+ * @updated 2027-01-02T12:25:00+08:00
  */
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
@@ -336,7 +336,7 @@ describe('runCloudGitPreflight', () => {
       result.issues.map((issue) => issue.code),
       ['LOCAL_AHEAD_OF_REMOTE', 'LOCAL_BEHIND_REMOTE'],
     );
-    assert.equal(result.issues[1]?.suggestedCommand, 'git pull --ff-only origin test/m1');
+    assert.equal(result.issues[1]?.suggestedCommand, 'git fetch origin test/m1:test/m1');
   });
 
   test('fails closed with GIT_COMMAND_FAILED when rev-list count output is malformed', async () => {

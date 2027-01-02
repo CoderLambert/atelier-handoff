@@ -1,7 +1,7 @@
 /**
  * @file 分支编排服务的依赖接口、内部轮询选项与公共工具函数。
  * @implementation 定义 BranchOrchestrationServiceDeps、WaveVerificationCoordinatorDeps、PollCloudTasksInternalOptions、可取消休眠 sleepWithAbort、默认父分支基线解析与云端发射状态映射，供 service 及各子域协调模块共享。
- * @updated 2026-12-26T15:10:00+08:00
+ * @updated 2027-01-02T12:25:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import type {
@@ -22,6 +22,7 @@ import type {
   LaunchCloudSessionRequest,
 } from '#server/modules/cloud-sessions/index.js';
 import type { LocalWorktreeExecutor } from './local/types.js';
+import type { SyncLocalParentFastForwardResult } from './git/sync-local-parent.js';
 import type { CoordinatorSessionAdapter } from './wave/coordinator-session.js';
 
 export const LAUNCHABLE_CLOUD_TASK_STATUSES: ReadonlySet<BranchTaskStatus> = new Set([
@@ -45,6 +46,11 @@ export interface BranchOrchestrationServiceDeps {
     repoPath: string;
     parentBranch: string;
   }) => Promise<GitPreflightResult>;
+  readonly syncLocalParent?: (options: {
+    repoPath: string;
+    parentBranch: string;
+    signal?: AbortSignal;
+  }) => Promise<SyncLocalParentFastForwardResult>;
   readonly launchCloudBatch?: (
     tasks: readonly LaunchCloudSessionRequest[],
     projectId: string,

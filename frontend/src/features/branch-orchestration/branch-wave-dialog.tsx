@@ -1,7 +1,7 @@
 /**
  * @file 内置浏览器中的并行分支编排工作台弹窗外壳。
- * @implementation 组合 useBranchWaveState、useBranchWaveActions 及各阶段子视图，提供波次切换、JSON 导入、创建表单、详情概览、时间线/监控/卡片视图与全屏日志弹窗。
- * @updated 2026-12-29T22:40:00-08:00
+ * @implementation 采用三段式固定框架（顶部波次切换与工具栏常驻、中间任务看板/监控墙/时间线独立滚动、底部合入与批量发射操作栏常驻），避免验收与合入时反复滚动找按钮。
+ * @updated 2027-01-02T12:55:00+08:00
  */
 import { FileJson, GitBranch, Plus } from 'lucide-react';
 import { Button } from '@components/ui/button';
@@ -14,9 +14,10 @@ import {
   DialogTrigger,
 } from '@components/ui/dialog';
 import { EmptyState } from '@components/ui/empty-state';
+import { AppTooltip } from '@components/ui/tooltip';
 import { formatAttentionBadge } from '@/app/browser/multi-slot-control-bar';
-import { BranchWaveJsonImportPanel } from './branch-wave-json-import';
 import type { DesktopBrowserBridge, DesktopBrowserState } from '@shared/desktop/browser';
+import { BranchWaveJsonImportPanel } from './branch-wave-json-import';
 import { type BranchWaveFocusTarget } from './branch-wave/types';
 import { useBranchWaveActions } from './branch-wave/use-branch-wave-actions';
 import { useBranchWaveState } from './branch-wave/use-branch-wave-state';
@@ -27,7 +28,6 @@ import { WaveHeaderPanels } from './branch-wave/wave-header-panels';
 import { WaveMonitorGrid } from './branch-wave/wave-monitor-grid';
 import { WaveTaskListSection } from './branch-wave/wave-task-list-section';
 import { WaveTimelinePanel } from './branch-wave/wave-timeline-panel';
-import { AppTooltip } from '@components/ui/tooltip';
 
 export type { BranchWaveFocusTarget };
 
@@ -84,6 +84,7 @@ export function BranchWaveDialog({
     setSelectedWaveId,
     setLocalError,
     preflight,
+    syncLocalParent,
     setPreflightWaveId,
     setPendingConfirm,
     setConfirmCloseTaskId,
@@ -131,72 +132,77 @@ export function BranchWaveDialog({
           </Button>
         </AppTooltip>
       </DialogTrigger>
-      <DialogContent className="branch-wave-workbench-dialog overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{t('branchWaves.title')}</DialogTitle>
-          <DialogDescription>{t('branchWaves.description')}</DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
-            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-              {waves.map((wave) => {
-                const selected = !creating && !importing && wave.id === activeWaveId;
-                return (
-                  <Button
-                    key={wave.id}
-                    type="button"
-                    size="xs"
-                    variant={selected ? 'secondary' : 'outline'}
-                    className="whitespace-nowrap shrink-0"
-                    onClick={() => {
-                      setCreating(false);
-                      setImporting(false);
-                      setSelectedBranchGroup(null);
-                      setSelectedWaveId(wave.id);
-                      setLocalError(null);
-                      preflight.reset();
-                      setPreflightWaveId(null);
-                      setPendingConfirm(null);
-                      setConfirmCloseTaskId(null);
-                      setActionNotice(null);
-                      setCopiedCmd(false);
-                    }}
-                  >
-                    {wave.title}
-                  </Button>
-                );
-              })}
+      <DialogContent className="branch-wave-workbench-dialog">
+        {/* Sticky Top Chrome: Compact Title + Wave Switcher + Streamlined Wave Toolbar */}
+        <div className="shrink-0 space-y-2 pb-2 border-b border-border">
+          <DialogHeader className="space-y-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <DialogTitle className="shrink-0 text-base">{t('branchWaves.title')}</DialogTitle>
+                <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto ">
+                  {waves.map((wave) => {
+                    const selected = !creating && !importing && wave.id === activeWaveId;
+                    return (
+                      <Button
+                        key={wave.id}
+                        type="button"
+                        size="xs"
+                        variant={selected ? 'secondary' : 'outline'}
+                        className="whitespace-nowrap shrink-0"
+                        onClick={() => {
+                          setCreating(false);
+                          setImporting(false);
+                          setSelectedBranchGroup(null);
+                          setSelectedWaveId(wave.id);
+                          setLocalError(null);
+                          preflight.reset();
+                          syncLocalParent.reset();
+                          setPreflightWaveId(null);
+                          setPendingConfirm(null);
+                          setConfirmCloseTaskId(null);
+                          setActionNotice(null);
+                          setCopiedCmd(false);
+                        }}
+                      >
+                        {wave.title}
+                      </Button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={importing ? 'secondary' : 'outline'}
+                  onClick={() => {
+                    setImporting((prev) => !prev);
+                    setCreating(false);
+                    setLocalError(null);
+                  }}
+                >
+                  <FileJson className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                  {t('branchWaves.importJsonButton')}
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={creating ? 'secondary' : 'outline'}
+                  onClick={() => {
+                    setCreating((prev) => !prev);
+                    setImporting(false);
+                    setLocalError(null);
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                  {t('branchWaves.newWave')}
+                </Button>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <Button
-                type="button"
-                size="xs"
-                variant={importing ? 'secondary' : 'outline'}
-                onClick={() => {
-                  setImporting((prev) => !prev);
-                  setCreating(false);
-                  setLocalError(null);
-                }}
-              >
-                <FileJson className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-                {t('branchWaves.importJsonButton')}
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant={creating ? 'secondary' : 'outline'}
-                onClick={() => {
-                  setCreating((prev) => !prev);
-                  setImporting(false);
-                  setLocalError(null);
-                }}
-              >
-                <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-                {t('branchWaves.newWave')}
-              </Button>
-            </div>
-          </div>
+            <DialogDescription className="sr-only">
+              {t('branchWaves.description')}
+            </DialogDescription>
+          </DialogHeader>
 
           {localError ? (
             <p className="text-xs text-destructive" role="alert">
@@ -204,6 +210,18 @@ export function BranchWaveDialog({
             </p>
           ) : null}
 
+          {!importing && !creating && detail ? (
+            <WaveHeaderPanels
+              detail={detail}
+              waveState={waveState}
+              actions={actions}
+              section="toolbar"
+            />
+          ) : null}
+        </div>
+
+        {/* Scrollable Middle Viewport */}
+        <div className="flex-1 min-h-0 overflow-y-auto py-3 pr-1">
           {importing ? (
             <BranchWaveJsonImportPanel
               defaultParentBranch={detail?.wave.parentBranch ?? parentBranch}
@@ -250,8 +268,12 @@ export function BranchWaveDialog({
             />
           ) : (
             <div className="space-y-3">
-              <WaveHeaderPanels detail={detail} waveState={waveState} actions={actions} />
-
+              <WaveHeaderPanels
+                detail={detail}
+                waveState={waveState}
+                actions={actions}
+                section="alerts"
+              />
               {viewMode === 'timeline' ? (
                 <WaveTimelinePanel
                   projectId={projectId}
@@ -276,11 +298,16 @@ export function BranchWaveDialog({
                   actions={actions}
                 />
               )}
-
-              <WaveFooterActions detail={detail} waveState={waveState} actions={actions} />
             </div>
           )}
         </div>
+
+        {/* Sticky Bottom Action Bar */}
+        {!importing && !creating && detail ? (
+          <div className="shrink-0 space-y-2">
+            <WaveFooterActions detail={detail} waveState={waveState} actions={actions} />
+          </div>
+        ) : null}
       </DialogContent>
       <VerificationLogDialog
         streamId={inspectedLogStream?.streamId ?? null}

@@ -1,7 +1,7 @@
 /**
  * @file 定义网页面板、工具栏和下载界面。
  * @implementation 按工作区主题组织浏览器控件，保持槽位几何和弹窗内部滚动。
- * @updated 2026-12-25T19:12:00-08:00
+ * @updated 2027-01-02T12:45:00+08:00
  */
 .workspace-browser-panel {
   display: flex;
@@ -265,9 +265,13 @@
   flex-shrink: 0;
 }
 .react-dialog.branch-wave-workbench-dialog {
-  width: min(1160px, calc(100vw - 48px));
+  width: min(1180px, calc(100vw - 48px));
   max-width: none;
+  height: min(90dvh, calc(100dvh - 32px));
   max-height: min(90dvh, calc(100dvh - 32px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 .react-dialog.desktop-browser-downloads {
   width: min(680px, calc(100% - 32px));

@@ -1,7 +1,7 @@
 /**
  * @file 实现云端会话启动前的 Git Preflight 同步校验。
  * @implementation 复用 hardened LocalGit（受限环境、禁 hooks、禁交互、超时控制）校验本地父分支与远端 origin/<parentBranch> 的存在性与精确同步状态；对非 Git 目录、非法分支名或异常 rev-list 输出统一 fail-closed 返回 GIT_COMMAND_FAILED。
- * @updated 2026-12-23T01:30:00+08:00
+ * @updated 2027-01-02T12:25:00+08:00
  */
 import type { GitPreflightIssue, GitPreflightResult } from '#shared/branch-orchestration/index.js';
 import { LocalGit } from '#server/modules/git/index.js';
@@ -176,7 +176,7 @@ export async function runCloudGitPreflight(options: {
     issues.push({
       code: 'LOCAL_BEHIND_REMOTE',
       message: `本地 ${parentBranch} 落后 ${remoteRef} ${behindCount} 个提交，建议先同步后再建波次。`,
-      suggestedCommand: `git pull --ff-only ${quoteShellArg(remoteName)} ${quoteShellArg(parentBranch)}`,
+      suggestedCommand: `git fetch ${quoteShellArg(remoteName)} ${quoteShellArg(`${parentBranch}:${parentBranch}`)}`,
     });
   }
 

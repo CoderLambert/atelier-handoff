@@ -1,7 +1,7 @@
 /**
  * @file 集中管理分支编排工作台弹窗的本地状态、React Query 查询与变更句柄及派生视图集合。
  * @implementation 承接波次选择、聚焦目标滚动高亮、视图切换、确认态与全部变更 mutation 实例，供动作钩子与子面板消费。
- * @updated 2027-01-02T03:23:51+08:00
+ * @updated 2027-01-02T12:25:00+08:00
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
@@ -23,6 +23,7 @@ import {
   usePlanDesignDocDiff,
   usePollWaveCloudTasks,
   usePreflightBranchWave,
+  useSyncLocalParentBranch,
   useReopenBranchTask,
   useResolveCloudTaskApproval,
   useRollbackWaveMerge,
@@ -142,6 +143,7 @@ export function useBranchWaveState({
   const createWave = useCreateBranchWave(projectId);
   const deleteWave = useDeleteBranchWave(projectId);
   const preflight = usePreflightBranchWave(projectId);
+  const syncLocalParent = useSyncLocalParentBranch(projectId);
   const launchCloud = useLaunchWaveCloudTasks(projectId);
   const startVerifyTask = useStartVerifyBranchTask(projectId);
   const updateTaskStatus = useUpdateBranchTaskStatus(projectId);
@@ -174,7 +176,17 @@ export function useBranchWaveState({
 
   const detail = detailQuery.data;
   const conflicts = detail?.conflicts ?? [];
-  const preflightResult = preflightWaveId === detail?.wave.id ? preflight.data : undefined;
+  const syncPreflight =
+    detail && syncLocalParent.data?.waveId === detail.wave.id
+      ? syncLocalParent.data.preflight
+      : undefined;
+  const manualPreflight = preflight.isSuccess ? preflight.data : undefined;
+  const preflightResult =
+    preflightWaveId === detail?.wave.id
+      ? syncPreflight && (!manualPreflight || syncLocalParent.submittedAt >= preflight.submittedAt)
+        ? syncPreflight
+        : (manualPreflight ?? syncPreflight)
+      : undefined;
   const actionNotice =
     actionNoticeState && actionNoticeState.waveId === detail?.wave.id
       ? actionNoticeState.text
@@ -306,6 +318,7 @@ export function useBranchWaveState({
     createWave,
     deleteWave,
     preflight,
+    syncLocalParent,
     launchCloud,
     startVerifyTask,
     updateTaskStatus,

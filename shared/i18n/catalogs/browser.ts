@@ -1,7 +1,7 @@
 /**
  * @file 定义浏览器视图、下载记录和云端任务轮次的双语文案。
  * @implementation 统一中英文浏览器文案，预填失败时提示人工核对。
- * @updated 2027-01-02T03:23:51+08:00
+ * @updated 2027-01-02T12:45:00+08:00
  */
 export const browser = {
   'desktop.label': ['桌面浏览器', 'Desktop browser'],
@@ -493,6 +493,21 @@ export const browser = {
   'branchWaves.preflightBlocked': ['同步未就绪：{{message}}', 'Sync blocked: {{message}}'],
   'branchWaves.copyCommand': ['复制命令', 'Copy command'],
   'branchWaves.copiedCommand': ['已复制命令', 'Command copied'],
+  'branchWaves.syncLocalParent': ['一键快进同步', 'Fast-forward local parent'],
+  'branchWaves.syncingLocalParent': ['正在快进同步…', 'Syncing local parent…'],
+  'branchWaves.syncLocalParentSuccess': [
+    '本地父分支 {{branch}} 已快进至 {{sha}} 并刷新波次基线。',
+    'Local parent {{branch}} fast-forwarded to {{sha}} and wave base refreshed.',
+  ],
+  'branchWaves.moreActions': ['更多操作', 'More actions'],
+  'branchWaves.taskMoreActions': ['更多任务操作', 'More task actions'],
+  'branchWaves.taskContentLabel': ['任务内容', 'Task details'],
+  'branchWaves.verificationCommandsLabel': ['验收命令', 'Verification commands'],
+  'branchWaves.pathsMore': ['+{{count}} 路径', '+{{count}} paths'],
+  'branchWaves.pathsCollapse': ['收起路径', 'Collapse paths'],
+  'branchWaves.preflightReadyShort': ['远端就绪', 'Remote ready'],
+  'branchWaves.preflightBehindShort': ['落后远端 {{count}}', 'Behind {{count}}'],
+  'branchWaves.preflightBlockedShort': ['同步未就绪', 'Sync blocked'],
   'branchWaves.conflictBanner': [
     '检测到 {{count}} 处独占路径冲突，已阻止并发发射：',
     'Detected {{count}} exclusive path conflict(s); parallel launch is blocked:',

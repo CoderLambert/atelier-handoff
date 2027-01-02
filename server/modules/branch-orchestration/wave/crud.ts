@@ -1,7 +1,7 @@
 /**
  * @file 分支编排波次 CRUD、任务卡片维护、冲突状态同步与 Git Preflight 操作。
  * @implementation 实现波次创建/列表/详情/状态更新/删除、任务 upsert 与状态更新、exclusivePaths 冲突自动标记与解除，以及 preflightWave 远端分支提交状态刷新。
- * @updated 2026-12-26T02:45:00-06:00
+ * @updated 2027-01-02T12:25:00+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -14,7 +14,12 @@ import type {
   GitPreflightResult,
   OrchestrationWave,
   OrchestrationWaveStatus,
+  SyncLocalParentBranchResponse,
 } from '#shared/branch-orchestration/index.js';
+import {
+  syncLocalParentFastForward,
+  type SyncLocalParentFastForwardResult,
+} from '../git/sync-local-parent.js';
 import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
 import { detectWaveConflicts } from '../git/conflict-radar.js';
 import { isValidGitRefName } from '../git/ref.js';
@@ -30,6 +35,11 @@ export interface WaveCrudOpsDeps {
     repoPath: string;
     parentBranch: string;
   }) => Promise<GitPreflightResult>;
+  readonly syncLocalParent?: (options: {
+    repoPath: string;
+    parentBranch: string;
+    signal?: AbortSignal;
+  }) => Promise<SyncLocalParentFastForwardResult>;
   readonly buildWaveDetail: (wave: OrchestrationWave) => BranchWaveDetail;
   readonly clearWatcherTask: (taskId: string) => void;
   readonly clearWaveSnapshots: (waveId: string) => void;
@@ -254,6 +264,80 @@ export function createWaveCrudOps(deps: WaveCrudOpsDeps) {
     return result;
   }
 
+  async function syncLocalParentBranch(
+    projectId: string,
+    waveId: string,
+    signal?: AbortSignal,
+  ): Promise<SyncLocalParentBranchResponse> {
+    const repoPath = deps.requireProjectRoot(projectId);
+    const wave = deps.requireWave(projectId, waveId);
+    const runSync = deps.syncLocalParent ?? syncLocalParentFastForward;
+    const synced = await runSync({ repoPath, parentBranch: wave.parentBranch, signal });
+    const timestamp = deps.now();
+
+    let updatedWaveBaseCommit = false;
+    if (wave.baseCommit !== synced.newHead) {
+      updatedWaveBaseCommit = deps.repo.updateWaveBaseCommit(
+        projectId,
+        wave.id,
+        synced.newHead,
+        timestamp,
+      );
+    }
+
+    const updatedDraftTaskIds: string[] = [];
+    const tasks = deps.repo.listTasksByWave(wave.id);
+    for (const task of tasks) {
+      const isUnlaunchedDraft =
+        (task.status === 'draft' || task.status === 'conflict_blocked') &&
+        !task.gitState?.remoteBranchExists &&
+        !task.cloudBinding?.tabId &&
+        !task.localBinding?.worktreePath;
+      if (isUnlaunchedDraft && task.baseCommit !== synced.newHead) {
+        deps.repo.upsertTask({
+          ...task,
+          baseCommit: synced.newHead,
+          updatedAt: timestamp,
+        });
+        updatedDraftTaskIds.push(task.id);
+      }
+    }
+
+    recordSimpleWaveEvent(
+      deps.repo,
+      wave.id,
+      'git',
+      'local_parent_synced',
+      'user',
+      `快进同步本地父分支 ${wave.parentBranch}（${synced.previousHead.slice(0, 8)} → ${synced.newHead.slice(0, 8)}）`,
+      timestamp,
+      {
+        summary:
+          updatedDraftTaskIds.length > 0
+            ? `同步策略：${synced.strategy}；已刷新波次及 ${updatedDraftTaskIds.length} 个草稿任务基线。`
+            : `同步策略：${synced.strategy}。`,
+        commitSha: synced.newHead,
+      },
+    );
+
+    deps.onMutation?.(projectId, wave.id, 'local_parent_synced');
+    const refreshedWave = deps.requireWave(projectId, waveId);
+    await deps.refreshParentSyncStatus?.(projectId, wave.id).catch(() => undefined);
+    const detail = deps.buildWaveDetail(refreshedWave);
+
+    return {
+      waveId: wave.id,
+      parentBranch: wave.parentBranch,
+      previousHead: synced.previousHead,
+      newHead: synced.newHead,
+      strategy: synced.strategy,
+      updatedWaveBaseCommit,
+      updatedDraftTaskIds,
+      preflight: synced.preflight,
+      detail,
+    };
+  }
+
   return {
     reconcileConflictStatuses,
     createWave,
@@ -264,5 +348,6 @@ export function createWaveCrudOps(deps: WaveCrudOpsDeps) {
     upsertTask,
     updateTaskStatus,
     preflightWave,
+    syncLocalParentBranch,
   };
 }
