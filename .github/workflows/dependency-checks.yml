@@ -87,8 +87,11 @@ jobs:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         run: npm run check
 
-      - name: Build frontend and check initial bundle budget
-        run: npm run build:frontend && npm run check:bundle
+      - name: Build frontend, desktop, and check initial bundle budget
+        run: |
+          npm run build:frontend
+          npm run check:bundle
+          npm run build:desktop
 
       - name: Check file maintenance headers
         if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
@@ -116,23 +119,6 @@ jobs:
           fi
           npm run check:headers -- --base "${GITHUB_EVENT_BEFORE}"
 
-      - name: Run runtime and browser tests
-        run: |
-          ATELIER_TEST_CHROMIUM="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-          export ATELIER_TEST_CHROMIUM
-          test -x "$ATELIER_TEST_CHROMIUM"
-          test -x /usr/bin/python3
-          node --import tsx --input-type=module -e '
-            import { commandsAvailable } from "./server/infra/tools/commands.ts";
-            if (!commandsAvailable()) throw new Error("bubblewrap command sandbox is unavailable");
-          '
-          npm test
-
-      - name: Build frontend and desktop
-        run: |
-          npm run build:frontend
-          npm run build:desktop
-
       - name: Verify Terminal in an isolated Electron window
         env:
           ATELIER_TERMINAL_EVIDENCE: ${{ runner.temp }}/terminal-evidence
@@ -152,6 +138,20 @@ jobs:
           path: ${{ runner.temp }}/terminal-evidence/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Run frontend, plugin, and backend tests
+        run: |
+          ATELIER_TEST_CHROMIUM="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          export ATELIER_TEST_CHROMIUM
+          test -x "$ATELIER_TEST_CHROMIUM"
+          test -x /usr/bin/python3
+          node --import tsx --input-type=module -e '
+            import { commandsAvailable } from "./server/infra/tools/commands.ts";
+            if (!commandsAvailable()) throw new Error("bubblewrap command sandbox is unavailable");
+          '
+          npm run test:frontend
+          npm run test:plugins
+          node --import tsx scripts/run-backend-tests.mts
 
   cross-platform-checks:
     if: ${{ github.event_name == 'workflow_dispatch' }}

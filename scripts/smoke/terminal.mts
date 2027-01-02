@@ -1,7 +1,7 @@
 /**
  * @file 从隔离开发态 Electron 验收人工终端。
  * @implementation 使用真实配对窗口、PTY 和本地空模型目录，默认覆盖终端交互与 shell 退出。剪贴板模式验证中英文界面的系统复制粘贴、命令中断与重载恢复。
- * @updated 2027-01-02T00:49:42-08:00
+ * @updated 2027-01-02T01:04:49-08:00
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -185,6 +185,7 @@ try {
       // Force xterm's DOM renderer so smoke can read .xterm-rows text instead of
       // a WebGL canvas; exercises the app's supported DOM fallback path.
       '--disable-webgl',
+      '--disable-webgl2',
       // Keep CSS viewport width deterministic across HiDPI displays so
       // docked right-panel layout checks (width >= 1120) exercise the same path.
       '--force-device-scale-factor=1',
@@ -201,6 +202,7 @@ try {
       ATELIER_MODEL: model,
       ATELIER_NATIVE_EXECUTION: '1',
       ATELIER_MAGPIE_URL: '',
+      ATELIER_DISABLE_SWIFTSHADER_FALLBACK: '1',
     },
     timeout: 25_000,
   });
