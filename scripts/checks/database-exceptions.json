@@ -9,13 +9,13 @@
     "file": "server/db/maintenance/data-owner-lease.ts",
     "key": "sql:cec5ac31f4a5aa5e",
     "decision": "docs/decisions/2026-11-20-desktop-data-migration.md",
-    "test": "tests/data-migration.test.ts"
+    "test": "tests/workbench-infra/data-migration.test.ts"
   },
   {
     "file": "server/db/maintenance/workspace-backup.ts",
     "key": "sql:387fd27c84bea8f2",
     "decision": "docs/decisions/2026-11-20-desktop-data-migration.md",
-    "test": "tests/data-migration.test.ts"
+    "test": "tests/workbench-infra/data-migration.test.ts"
   },
   {
     "file": "server/db/repositories/memory-history.ts",
