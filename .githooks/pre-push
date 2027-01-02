@@ -1,15 +1,40 @@
 #!/usr/bin/env sh
 set -eu
 
-# Read-only pre-push gate replacing automatic GitHub CI checks.
+# Read-only tiered pre-push gate:
+# - Pushing directly to main: full local verification (npm run check -- --fail-fast + check:headers).
+# - Pushing any sub-branch: lightweight changed-file checks (oxfmt --check, oxlint, check:headers);
+#   full verification runs in GitHub CI (.github/workflows/dependency-checks.yml) on PRs to main.
 # Run `npm run hooks:install` once to enable this hook via core.hooksPath.
 if ! command -v npm >/dev/null 2>&1; then
   echo "[pre-push] npm not found in PATH" >&2
   exit 1
 fi
 
+ZERO_SHA="0000000000000000000000000000000000000000"
+PUSHING_MAIN=0
+HAS_NON_DELETE=0
+SAW_REF=0
+while read -r _local_ref local_sha remote_ref _remote_sha; do
+  SAW_REF=1
+  if [ "$local_sha" != "$ZERO_SHA" ]; then
+    HAS_NON_DELETE=1
+    if [ "$remote_ref" = "refs/heads/main" ]; then
+      PUSHING_MAIN=1
+    fi
+  fi
+done
+
+if [ "$SAW_REF" -eq 1 ] && [ "$HAS_NON_DELETE" -eq 0 ]; then
+  exit 0
+fi
+
 BASE_REF=""
-if git rev-parse --verify origin/main >/dev/null 2>&1; then
+CURRENT_BRANCH="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+UPSTREAM_REF="$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || true)"
+if [ -n "$UPSTREAM_REF" ] && [ "$UPSTREAM_REF" != "origin/$CURRENT_BRANCH" ] && git rev-parse --verify "$UPSTREAM_REF" >/dev/null 2>&1; then
+  BASE_REF="$UPSTREAM_REF"
+elif git rev-parse --verify origin/main >/dev/null 2>&1; then
   BASE_REF="origin/main"
 elif git rev-parse --verify main >/dev/null 2>&1; then
   BASE_REF="main"
@@ -17,9 +42,10 @@ fi
 
 # Fast path: strictly match the exact scope validated by `npm run check:docs`
 # (README*.md, docs/features/*.md, docs/assets/showcase/*).
-# Any other file (including docs/decisions/*.md, scripts, config, or grep errors) falls through to full check.
+# Any other file (including docs/decisions/*.md, scripts, config, or grep errors) falls through.
+CHANGED_FILES=""
 if [ -n "$BASE_REF" ]; then
-  CHANGED_FILES="$(git diff --name-only "$BASE_REF"...HEAD 2>/dev/null || true)"
+  CHANGED_FILES="$(git diff --name-only --diff-filter=ACMR "$BASE_REF"...HEAD 2>/dev/null || true)"
   if [ -n "$CHANGED_FILES" ]; then
     set +e
     printf '%s\n' "$CHANGED_FILES" | grep -Eqv '^(README(\.en)?\.md|docs/features/[^/]+\.md|docs/assets/showcase/[^/]+\.(jpg|jpeg|png|webp|gif))$'
@@ -33,11 +59,42 @@ if [ -n "$BASE_REF" ]; then
   fi
 fi
 
-echo "[pre-push] Running full local verification (npm run check -- --fail-fast + check:headers)..."
-npm run check -- --fail-fast
+if [ "$PUSHING_MAIN" -eq 1 ]; then
+  echo "[pre-push] Pushing directly to main — running full local verification (npm run check -- --fail-fast + check:headers)..."
+  npm run check -- --fail-fast
+  if [ -n "$BASE_REF" ]; then
+    npm run check:headers -- --base "$BASE_REF"
+  else
+    npm run check:headers
+  fi
+  exit 0
+fi
+
+echo "[pre-push] Sub-branch push detected — running lightweight changed-file checks (full verification runs in GitHub CI on PRs to main)..."
 
 if [ -n "$BASE_REF" ]; then
   npm run check:headers -- --base "$BASE_REF"
-else
-  npm run check:headers
+fi
+
+if [ -z "$CHANGED_FILES" ]; then
+  echo "[pre-push] No changed files relative to ${BASE_REF:-HEAD}; skipping format/lint checks."
+  exit 0
+fi
+
+FORMAT_FILES="$(printf '%s\n' "$CHANGED_FILES" | grep -E '^(server|shared|desktop|scripts|tests|packages|frontend|examples/plugins)/.*\.(c?ts|m?ts|tsx|js|jsx|mjs|cjs|css|html|json)$' || true)"
+if [ -n "$FORMAT_FILES" ]; then
+  if [ -x "./node_modules/.bin/oxfmt" ]; then
+    printf '%s\n' "$FORMAT_FILES" | tr '\n' '\0' | xargs -0 -r ./node_modules/.bin/oxfmt --check
+  else
+    printf '%s\n' "$FORMAT_FILES" | tr '\n' '\0' | xargs -0 -r npx --no-install oxfmt --check
+  fi
+fi
+
+LINT_FILES="$(printf '%s\n' "$CHANGED_FILES" | grep -E '^(server|shared|desktop|frontend/src|examples/plugins|packages/markdown/src|packages/markdown/scripts|scripts|tests)/.*\.(c?ts|m?ts|tsx|js|jsx)$' || true)"
+if [ -n "$LINT_FILES" ]; then
+  if [ -x "./node_modules/.bin/oxlint" ]; then
+    printf '%s\n' "$LINT_FILES" | tr '\n' '\0' | xargs -0 -r ./node_modules/.bin/oxlint
+  else
+    printf '%s\n' "$LINT_FILES" | tr '\n' '\0' | xargs -0 -r npx --no-install oxlint
+  fi
 fi

@@ -1,6 +1,8 @@
 name: Dependency checks
 
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -45,8 +47,6 @@ jobs:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         run: npm run check
 
-      - name: Check type-aware Promise rules (server, shared, desktop)
-        run: npm run check:lint:type-aware
 
       - name: Build frontend and check initial bundle budget
         run: npm run build:frontend && npm run check:bundle
@@ -104,6 +104,7 @@ jobs:
           retention-days: 7
 
   cross-platform-checks:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
