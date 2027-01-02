@@ -1,7 +1,7 @@
 /**
  * @file 单分支任务流式验收执行器。
  * @implementation 编排单个分支任务的隔离验收日志流、实时快照更新、失败归因、时间线事件落库及可选云端自动回传反馈逻辑。
- * @updated 2026-12-26T15:15:00+08:00
+ * @updated 2027-01-02T03:23:51+08:00
  */
 import { AppError } from '#shared/errors.js';
 import { analyzeVerificationFailure } from '#shared/branch-orchestration/index.js';
@@ -249,6 +249,7 @@ export function prepareTaskVerifyExecution(
           streamId: writer.streamId,
           status: result.ok ? 'succeeded' : 'failed',
           headCommit: result.headCommit,
+          diffBase: result.diffBase,
           outOfScopeFiles: result.outOfScopeFiles,
           lockfileChanged: result.lockfileChanged,
           commandResults: result.commandResults,

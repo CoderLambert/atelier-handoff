@@ -1,7 +1,7 @@
 /**
  * @file 验证 v32 并行分支编排迁移与 Drizzle SQLite 仓储的读写、外键、冲突防护与排序行为。
  * @implementation 使用真实临时 SQLite 库验证波次创建与排序、状态/checkpoint 更新、任务卡 upsert、跨波次 ID 冲突与重复分支拦截、tickets 关联解绑与 ON DELETE SET NULL、以及项目级联删除。
- * @updated 2026-12-23T01:25:00+08:00
+ * @updated 2027-01-02T03:23:51+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -147,6 +147,17 @@ describe('branchOrchestrationRepository (SQLite v32)', () => {
       );
 
       // Ticket linkage & ON DELETE SET NULL
+      const repo = store.repos.branchOrchestration;
+      repo.updateTaskStatus(wave1.id, task1.id, 'verified', later);
+      assert.throws(
+        () =>
+          repo.updateWaveStatus(projectId, wave1.id, 'merged', later, null, [task1.id, 'missing']),
+        /任务已变化/,
+      );
+      assert.equal(repo.getWave(projectId, wave1.id)?.status, 'verifying');
+      assert.equal(repo.getTask(wave1.id, task1.id)?.status, 'verified');
+      assert.ok(repo.updateWaveStatus(projectId, wave1.id, 'merged', later, null, [task1.id]));
+      assert.equal(repo.getTask(wave1.id, task1.id)?.status, 'merged');
       const ticketId = randomUUID();
       store.repos.tickets.saveTicket({
         id: ticketId,
