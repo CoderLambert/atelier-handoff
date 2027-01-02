@@ -119,28 +119,16 @@ jobs:
           fi
           npm run check:headers -- --base "${GITHUB_EVENT_BEFORE}"
 
-      - name: Verify Terminal in an isolated Electron window
+      - name: Run Terminal smoke, frontend, plugin, and backend tests in parallel
         env:
           ATELIER_TERMINAL_EVIDENCE: ${{ runner.temp }}/terminal-evidence
+          NODE_COMPILE_CACHE: ${{ github.workspace }}/.cache/node-compile-cache
         run: |
           if [[ -x node_modules/electron/dist/electron ]]; then
             echo "Electron binary already present; skipping electron/install.js."
           else
             node node_modules/electron/install.js
           fi
-          xvfb-run -a node --import tsx scripts/smoke/terminal.mts
-
-      - name: Preserve Terminal screenshots and receipts
-        if: ${{ always() && !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: terminal-electron-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/terminal-evidence/
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Run frontend, plugin, and backend tests
-        run: |
           ATELIER_TEST_CHROMIUM="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           export ATELIER_TEST_CHROMIUM
           test -x "$ATELIER_TEST_CHROMIUM"
@@ -149,9 +137,16 @@ jobs:
             import { commandsAvailable } from "./server/infra/tools/commands.ts";
             if (!commandsAvailable()) throw new Error("bubblewrap command sandbox is unavailable");
           '
-          npm run test:frontend
-          npm run test:plugins
-          node --import tsx scripts/run-backend-tests.mts
+          node --import tsx scripts/run-ci-parallel-suites.mts
+
+      - name: Preserve Terminal screenshots and receipts on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: terminal-electron-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/terminal-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
 
   cross-platform-checks:
     if: ${{ github.event_name == 'workflow_dispatch' }}
