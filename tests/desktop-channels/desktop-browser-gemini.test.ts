@@ -1,7 +1,7 @@
 /**
  * @file 验证桌面 Gemini 固定字段观察和临时控件引用。
- * @implementation 验证临时引用、草稿保护、任务模式及顶部与输入区两种模型菜单。覆盖提及菜单。
- * @updated 2027-01-02T13:39:27+08:00
+ * @implementation 验证临时引用、草稿保护、任务模式及顶部与输入区两种模型菜单。覆盖提及菜单。聚焦已核对的提及草稿。
+ * @updated 2027-01-02T14:27:08+08:00
  */
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -13,7 +13,7 @@ import type { BrowserRefTarget } from '../../desktop/browser/cdp-snapshot.mjs';
 import { runControllerTool } from '../../desktop/browser/controller/tool-runner.mjs';
 import type { BrowserTab } from '../../desktop/browser/controller/types.mjs';
 import { warmGeminiRestore } from '../../desktop/browser/gemini/restore.mjs';
-import { guardGeminiControl } from '../../desktop/browser/gemini/control.mjs';
+import { focusMentionDraft, guardGeminiControl } from '../../desktop/browser/gemini/control.mjs';
 import { snapshotGeminiPage } from '../../desktop/browser/gemini/observation.mjs';
 import { clickGeminiSendButton } from '../../desktop/browser/gemini/send.mjs';
 import type { CdpCommandSender } from '../../desktop/browser/cdp-driver/ax-find.mjs';
@@ -1034,8 +1034,16 @@ test('a visible Gemini mention picker blocks task targeting, unrelated menus do 
   const open = await page.observe();
   assert.equal(open.mentionsOpen, true);
   assert.equal(open.taskRef, undefined);
+  const focus = (geminiMentionDraft: string, key = 'Escape') =>
+    focusMentionDraft({ key, geminiMentionDraft }, page.send, page.getUrl, () => {});
+  await assert.rejects(focus('T09 @', 'Enter'));
+  await assert.rejects(focus('other'));
+  assert.equal(page.win.document.activeElement, page.win.document.body);
+  await focus('T09 @');
+  assert.equal(page.win.document.activeElement, page.win.document.querySelector('.ql-editor'));
   page.win.document.querySelector('[role=menu]')?.classList.remove('at-mentions-v2-panel');
   const other = await page.observe();
   assert.equal(other.mentionsOpen, undefined);
+  await assert.rejects(focus('T09 @'));
   assert.ok(other.taskRef);
 });

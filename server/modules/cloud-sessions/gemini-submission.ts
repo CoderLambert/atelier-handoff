@@ -1,7 +1,7 @@
 /**
  * @file 按已确认的模式和线程提交 Gemini 提示词，并提供只读提交核对。
- * @implementation 按完整正文识别本批待恢复任务，保留来源核对、提及菜单处理和提交保护。
- * @updated 2027-01-02T14:12:15+08:00
+ * @implementation 按完整正文识别本批待恢复任务，保留来源核对、提及菜单处理和提交保护。聚焦已核对的提及草稿。
+ * @updated 2027-01-02T14:27:08+08:00
  */
 import { z } from 'zod';
 import {
@@ -237,7 +237,11 @@ export async function submitGeminiPrompt(
     if (!dismissed.has(page.inputText)) {
       await checkDraft(page);
       await driver.invoke(
-        { name: 'browser_press_key', tabId, args: { key: 'Escape', includeSnapshot: false } },
+        {
+          name: 'browser_press_key',
+          tabId,
+          args: { key: 'Escape', geminiMentionDraft: page.inputText, includeSnapshot: false },
+        },
         signal,
       );
       dismissed.add(page.inputText);
