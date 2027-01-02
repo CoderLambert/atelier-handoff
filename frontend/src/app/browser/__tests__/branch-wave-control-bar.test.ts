@@ -1,7 +1,7 @@
 /**
  * @file 验证多宫格分支任务控制栏、按项目隔离布局、瞬态 SSE 联动与样式/无障碍静态契约（T3）。
- * @implementation 覆盖 projectId 级 gridLayout 隔离、tabId 任务绑定、多账号 Gemini URL 识别，以及相关组件的静态护栏。
- * @updated 2026-12-28T04:26:00-06:00
+ * @implementation 覆盖按项目隔离和按可用空间分页，核验任务绑定、多账号 Gemini URL 与组件契约。
+ * @updated 2027-01-02T13:10:26+08:00
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,6 +12,7 @@ import { extractConcreteCloudSessionUrl, isIdleDefaultBrowserUrl } from '@shared
 import {
   formatAttentionBadge,
   readProjectGridLayout,
+  resolveWaveGridTabs,
   resolveLiveGridDimensions,
   resolveLiveGridPresentation,
   resolveSlotControlBarModel,
@@ -219,4 +220,51 @@ test('multi-account Gemini URLs (/u/<idx>/app) are recognized for idle cleanup a
     extractConcreteCloudSessionUrl('https://gemini.google.com/u/1/gem/coder/99ab12cd'),
     'https://gemini.google.com/u/1/gem/coder/99ab12cd',
   );
+});
+
+test('wave pages follow the active task without squeezing six tabs into a small pane', () => {
+  const tabs = Array.from({ length: 6 }, (_, i) => ({ id: 'T' + (9 + i) }));
+  const grid = (width: number, height: number, active = 'T9') =>
+    resolveLiveGridPresentation(tabs, active, 'wave', null, { width, height });
+  const pane = grid(1460, 1290, 'T13');
+  assert.equal(pane.cols, 2);
+  assert.equal(pane.rows, 1);
+  assert.deepEqual(pane.liveGridTabs, tabs.slice(4));
+  assert.equal(pane.previousTabId, 'T9');
+  assert.equal(pane.nextTabId, undefined);
+  assert.equal(grid(1460, 1290).nextTabId, 'T13');
+  assert.equal(grid(2540, 1290).liveGridTabs.length, 6);
+  assert.deepEqual(grid(650, 620, 'T11').liveGridTabs, [tabs[2]]);
+  assert.equal(grid(800, 1200).cols, 1);
+  assert.equal(grid(800, 1200).rows, 2);
+  assert.equal(grid(1920, 920).liveGridTabs.length, 2);
+});
+
+test('prefill keeps incoming tabs offscreen until bound and isolates wave layout choices', () => {
+  const tabs = ['home', 'T09', 'T10', 'T11', 'T12', 'T05'].map((id) => ({
+    id,
+    url: 'https://gemini.google.com/app',
+    control: id === 'T12',
+  }));
+  const bindings = {
+    T09: makeTask({ waveId: 'w3', tabId: 'T09' }),
+    T10: makeTask({ waveId: 'w3', tabId: 'T10' }),
+    T05: makeTask({ waveId: 'w2', tabId: 'T05' }),
+  };
+  const grid = (active: string) =>
+    resolveWaveGridTabs('p', tabs, active, bindings, [['home', 'T05']]);
+  assert.equal(grid('T11').staging, true);
+  assert.equal(grid('T12').staging, false);
+  assert.equal(grid('home').staging, false);
+  const wave = grid('T09');
+  assert.deepEqual(
+    wave.waveTabs.map((tab) => tab.id),
+    ['T09', 'T10'],
+  );
+  assert.deepEqual(
+    wave.tabs.map((tab) => tab.id),
+    ['home', 'T09', 'T10', 'T12', 'T05'],
+  );
+  assert.equal(readProjectGridLayout({ p: 'all' }, wave.layoutKey, wave.hasWave), 'wave');
+  assert.equal(resolveWaveGridTabs('p', tabs, 'T11', bindings, []).staging, false);
 });

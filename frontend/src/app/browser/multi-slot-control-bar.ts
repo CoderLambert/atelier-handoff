@@ -1,13 +1,17 @@
 /**
  * @file 提供多宫格分支任务控制栏的状态推导、按项目隔离布局与未处理计数点格式化纯函数。
- * @implementation 按 projectId 隔离 1×1/2×1/2×2 网格布局；按 cloudBinding.tabId 映射任务状态与运行时元数据（tabDetached/pausedByHuman/stalled）为语义徽章色调，未绑定标签平滑回退普通浏览器标题。
- * @updated 2026-12-25T19:12:00-08:00
+ * @implementation 按可用空间和活动标签划分波次任务页，保留手动网格、项目偏好与任务状态映射。
+ * @updated 2027-01-02T13:10:26+08:00
  */
 import type { ActiveWaveTaskSummary, BranchTaskStatus } from '@shared/branch-orchestration';
-import { MAX_DESKTOP_BROWSER_LIVE_SLOTS, selectLiveGridTabs } from '@shared/desktop/browser';
+import {
+  isIdleDefaultBrowserUrl,
+  MAX_DESKTOP_BROWSER_LIVE_SLOTS,
+  selectLiveGridTabs,
+} from '@shared/desktop/browser';
 import type { CloudSessionLaunchResultItem } from '@shared/desktop/cloud-sessions';
 
-export type GridLayoutMode = '1x1' | '2x1' | '2x2' | 'all';
+export type GridLayoutMode = '1x1' | '2x1' | '2x2' | 'all' | 'wave';
 
 export interface LiveGridDimensions {
   readonly maxSlots: number;
@@ -30,6 +34,10 @@ export function resolveLiveGridDimensions(
 }
 
 export interface LiveGridPresentation<T extends { readonly id: string }> {
+  readonly previousTabId?: string;
+  readonly nextTabId?: string;
+  readonly page?: number;
+  readonly pages?: number;
   readonly isMaximized: boolean;
   readonly maximizedTabId: string | null;
   readonly liveGridTabs: readonly T[];
@@ -42,6 +50,7 @@ export function resolveLiveGridPresentation<T extends { readonly id: string }>(
   activeTabId: string | undefined,
   effectiveGridLayout: GridLayoutMode,
   maximizedTabId: string | null,
+  viewport?: { width: number; height: number },
 ): LiveGridPresentation<T> {
   if (maximizedTabId && tabs.length >= 2) {
     const target = tabs.find((tab) => tab.id === maximizedTabId);
@@ -54,6 +63,30 @@ export function resolveLiveGridPresentation<T extends { readonly id: string }>(
         rows: 1,
       };
     }
+  }
+  if (effectiveGridLayout === 'wave') {
+    // Allow 700×520 per page, plus 2px border, 28px toolbar and 6px gutters.
+    const columns = Math.max(1, Math.min(3, Math.floor(((viewport?.width ?? 0) - 6) / 708)));
+    const rows = Math.max(1, Math.min(2, Math.floor(((viewport?.height ?? 0) - 6) / 556)));
+    const capacity = columns * rows;
+    const index = Math.max(
+      0,
+      tabs.findIndex((tab) => tab.id === activeTabId),
+    );
+    const start = Math.floor(index / capacity) * capacity;
+    const liveGridTabs = tabs.slice(start, start + capacity);
+    const cols = Math.min(columns, liveGridTabs.length);
+    return {
+      isMaximized: false,
+      maximizedTabId: null,
+      liveGridTabs,
+      cols: cols === 3 ? 3 : cols === 2 ? 2 : 1,
+      rows: liveGridTabs.length > columns ? 2 : 1,
+      page: start / capacity + 1,
+      pages: Math.ceil(tabs.length / capacity),
+      previousTabId: tabs[start - capacity]?.id,
+      nextTabId: tabs[start + capacity]?.id,
+    };
   }
   const dims = resolveLiveGridDimensions(effectiveGridLayout, tabs.length);
   return {
@@ -122,11 +155,38 @@ export type SlotControlBarModel =
       readonly needsAttention: boolean;
     };
 
+export function resolveWaveGridTabs<T extends { id: string; url: string; control?: boolean }>(
+  projectId: string,
+  allTabs: readonly T[],
+  activeTabId: string | undefined,
+  tasksByTabId: Readonly<Record<string, ActiveWaveTaskSummary>>,
+  launches: readonly (readonly string[] | undefined)[],
+) {
+  const activeTab = allTabs.find((tab) => tab.id === activeTabId);
+  const availableTabs = allTabs.filter(
+    (tab) =>
+      tab.control ||
+      tasksByTabId[tab.id] ||
+      !isIdleDefaultBrowserUrl(tab.url) ||
+      !launches.some((ids) => ids && !ids.includes(tab.id)),
+  );
+  const staging = Boolean(activeTab && !availableTabs.includes(activeTab));
+  const waveId = activeTab && tasksByTabId[activeTab.id]?.waveId;
+  const waveTabs = waveId
+    ? availableTabs.filter((tab) => tasksByTabId[tab.id]?.waveId === waveId)
+    : [];
+  const tabs = staging ? [] : availableTabs;
+  const hasWave = waveTabs.length > 1;
+  const layoutKey = hasWave ? projectId + '/' + waveId : projectId;
+  return { tabs, waveTabs, staging, hasWave, layoutKey };
+}
+
 export function readProjectGridLayout(
   layoutsByProject: Readonly<Record<string, GridLayoutMode>>,
   projectId: string,
+  hasWave = false,
 ): GridLayoutMode {
-  return layoutsByProject[projectId] ?? '1x1';
+  return layoutsByProject[projectId] ?? (hasWave ? 'wave' : '1x1');
 }
 
 export function writeProjectGridLayout(

@@ -1,7 +1,7 @@
 /**
  * @file 分支编排云端任务批量发射协调器。
- * @implementation 保留预检和逐项持久化，将同波次已确认的预填提示词传给后续标签。
- * @updated 2027-01-02T02:45:04+08:00
+ * @implementation 保留预检和逐项持久化，初始化同波草稿来源，批内按正文回读更新。预检后复核队列容量和版本。
+ * @updated 2027-01-02T13:19:51+08:00
  */
 import { randomUUID } from 'node:crypto';
 import { AppError } from '#shared/errors.js';
@@ -224,6 +224,44 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
       }
     }
 
+    if (input.queue) {
+      const { limit, versions } = input.queue;
+      const latest = deps.repo.listTasksByWave(wave.id);
+      const occupied = latest.filter(
+        (task) =>
+          task.executor === 'cloud-web' &&
+          !targetIds.has(task.id) &&
+          (deps.inFlightLaunch.has(task.id) ||
+            ![
+              'draft',
+              'conflict_blocked',
+              'failed',
+              'fallback_clipboard',
+              'needs_human_auth',
+              'verified',
+              'merged',
+              'closed',
+            ].includes(task.status)),
+      ).length;
+      if (
+        !input.taskIds ||
+        versions.length !== targets.length ||
+        occupied + targets.length > limit ||
+        !['planning', 'active'].includes(deps.requireWave(projectId, waveId).status) ||
+        targets.some(
+          (task) =>
+            !LAUNCHABLE_CLOUD_TASK_STATUSES.has(task.status) ||
+            !versions.some((v) => v.id === task.id && v.updatedAt === task.updatedAt),
+        )
+      ) {
+        throw new AppError(
+          'BRANCH_LAUNCH_STATE_CHANGED',
+          '队列任务或并发容量已变化，请刷新波次。',
+          409,
+        );
+      }
+    }
+
     const launchTasks: LaunchCloudSessionRequest[] = targets.map((task) => ({
       branchName: task.branchName,
       promptText: task.promptText,
@@ -314,8 +352,6 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
           let item: CloudSessionLaunchResultItem;
           try {
             const launched = await launchCloudSession({ ...reqTask, wavePrefills }, driver);
-            if (launched.status === 'prefilled' && launched.tabId)
-              wavePrefills.set(reqTask.promptText, launched.tabId);
             item = { ...launched };
           } catch (error) {
             if (signal?.aborted) throw error;

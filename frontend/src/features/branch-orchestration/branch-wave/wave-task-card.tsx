@@ -1,7 +1,7 @@
 /**
  * @file 渲染单个并行分支任务卡片：标题区前置验收操作、可折叠任务内容、可折叠独占路径、实时验证面板与追问区。
- * @implementation 从 WaveTaskListSection 拆分出单卡职责，确保高频验收/发射按钮固定在卡片顶部右上角，长路径列表默认最多展示 3 项，多行任务 Prompt 通过默认折叠面板按需展开。
- * @updated 2027-01-02T12:55:00+08:00
+ * @implementation 从 WaveTaskListSection 拆分出单卡职责，确保高频验收/发射按钮固定在卡片顶部右上角，长路径列表默认最多展示 3 项，多行任务 Prompt 通过默认折叠面板按需展开。批量排队期间暂停单卡发射。
+ * @updated 2027-01-02T13:19:51+08:00
  */
 import {
   Check,
@@ -172,7 +172,12 @@ export function WaveTaskCard({ task, detail, state, waveState, actions }: WaveTa
               type="button"
               size="xs"
               variant="default"
-              disabled={launchCloud.isPending || isGitActionPending || conflicts.length > 0}
+              disabled={
+                Boolean(actions.queue.progress) ||
+                launchCloud.isPending ||
+                isGitActionPending ||
+                conflicts.length > 0
+              }
               onClick={() => void handleLaunchWaveCloud([task.id])}
             >
               <RotateCcw className="h-3 w-3 mr-1" aria-hidden="true" />
@@ -228,7 +233,12 @@ export function WaveTaskCard({ task, detail, state, waveState, actions }: WaveTa
             <DropdownMenuContent align="end">
               {isActive && task.executor === 'cloud-web' && !needsLaunchPrimary ? (
                 <DropdownMenuItem
-                  disabled={launchCloud.isPending || isGitActionPending || conflicts.length > 0}
+                  disabled={
+                    Boolean(actions.queue.progress) ||
+                    launchCloud.isPending ||
+                    isGitActionPending ||
+                    conflicts.length > 0
+                  }
                   onSelect={() => void handleLaunchWaveCloud([task.id])}
                 >
                   <RotateCcw aria-hidden="true" />

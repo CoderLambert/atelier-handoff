@@ -1,7 +1,7 @@
 /**
  * @file 按已确认的模式和线程提交 Gemini 提示词，并提供只读提交核对。
- * @implementation 在模式、历史和来源校验下识别同波次草稿，预填后回读，发送仍要求空草稿，覆盖 Neon 模型选择。
- * @updated 2027-01-02T03:03:54+08:00
+ * @implementation 在模式、历史和来源校验下识别同波次草稿，分别核对任务正文与 Neon 模型，发送仍要求空草稿。
+ * @updated 2027-01-02T13:10:26+08:00
  */
 import { z } from 'zod';
 import {
@@ -184,7 +184,7 @@ interface PrepareGeminiSubmission extends GeminiTab {
   pollMs?: number;
   beforeClick: (checkpoint: GeminiSubmissionCheckpoint) => void;
   prefillOnly?: boolean;
-  wavePrefills?: ReadonlyMap<string, string>;
+  wavePrefills?: Map<string, string>;
   firstObservation?: GeminiObservation;
 }
 
@@ -314,6 +314,9 @@ export async function submitGeminiPrompt(
         if (opened || selected) throw new GeminiTurnError('prefill_mismatch');
         continue;
       }
+      // A model failure must not strand the next tab with this restored draft.
+      // checkDraft still verifies the live source before every replacement.
+      if (wave && current.inputRef) wave.set(promptText, tabId);
       if (!wave || current.neonSelected) return;
       if (selected) continue;
       const target = current.neonRef ?? (!opened ? current.modelRef : undefined);
