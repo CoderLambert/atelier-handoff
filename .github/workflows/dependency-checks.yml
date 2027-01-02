@@ -3,6 +3,8 @@ name: Dependency checks
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -22,6 +24,7 @@ jobs:
       github.actor == github.repository_owner &&
       (
         github.event_name == 'workflow_dispatch' ||
+        github.event_name == 'push' ||
         (
           github.event_name == 'pull_request' &&
           github.event.pull_request.head.repo.full_name == github.repository
@@ -123,6 +126,7 @@ jobs:
         env:
           ATELIER_TERMINAL_EVIDENCE: ${{ runner.temp }}/terminal-evidence
           NODE_COMPILE_CACHE: ${{ github.workspace }}/.cache/node-compile-cache
+          FORCE_FULL_CI: ${{ contains(github.event.pull_request.labels.*.name, 'run-full-ci') }}
         run: |
           if [[ -x node_modules/electron/dist/electron ]]; then
             echo "Electron binary already present; skipping electron/install.js."
@@ -137,7 +141,13 @@ jobs:
             import { commandsAvailable } from "./server/infra/tools/commands.ts";
             if (!commandsAvailable()) throw new Error("bubblewrap command sandbox is unavailable");
           '
-          node --import tsx scripts/run-ci-parallel-suites.mts
+          CI_TEST_MODE="full"
+          CI_BASE_REF="origin/main"
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" && "${FORCE_FULL_CI}" != "true" ]]; then
+            CI_TEST_MODE="affected"
+            CI_BASE_REF="origin/${GITHUB_BASE_REF}"
+          fi
+          node --import tsx scripts/run-ci-parallel-suites.mts --mode="${CI_TEST_MODE}" --base="${CI_BASE_REF}"
 
       - name: Preserve Terminal screenshots and receipts on failure
         if: ${{ failure() }}
