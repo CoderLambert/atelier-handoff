@@ -1,7 +1,7 @@
 /**
  * @file 验证通用实时任务日志流引擎（LogStreamService）、HTTP 路由及分支后台异步流式验收全链路。
  * @implementation 覆盖多步骤偏移范围、UTF-16 代理对安全切片、落盘冷加载、中途取消恢复 ready_for_verify 状态，以及重验立即切换新 streamId 覆盖陈旧报错快照。
- * @updated 2027-01-02T11:25:00+08:00
+ * @updated 2027-01-02T12:15:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -62,6 +62,12 @@ function createMemoryRepo(): BranchOrchestrationRepository {
     },
     listActiveWaves() {
       return [...waves.values()].filter((w) => w.status !== 'merged' && w.status !== 'archived');
+    },
+    updateWaveBaseCommit(projectId, waveId, baseCommit, updatedAt) {
+      const wave = waves.get(waveId);
+      if (!wave || wave.projectId !== projectId) return false;
+      waves.set(waveId, { ...wave, baseCommit, updatedAt });
+      return true;
     },
     updateWaveStatus(projectId, waveId, status: OrchestrationWaveStatus, updatedAt, checkpoint) {
       const existing = waves.get(waveId);

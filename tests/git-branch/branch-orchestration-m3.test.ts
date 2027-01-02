@@ -1,7 +1,7 @@
 /**
  * @file 使用真实临时 Git 仓库端到端验证 M3 单分支隔离验收（PreviewRunner）、多分支 Dry-Run 预合并、Checkpoint 安全合并与 git revert -m 1 回滚。
  * @implementation 在独立临时目录中创建 bare 远端、主工作区与完全隔离的托管 worktree 根目录，验证零主区污染、越界检测、冲突矩阵、脏树/已推送 fail-closed 拦截及服务/HTTP 闭环。
- * @updated 2027-01-02T03:23:51+08:00
+ * @updated 2027-01-02T12:15:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -146,6 +146,12 @@ function createMemoryRepo(): BranchOrchestrationRepository {
     },
     listWavesByProject(projectId) {
       return [...waves.values()].filter((w) => w.projectId === projectId);
+    },
+    updateWaveBaseCommit(projectId, waveId, baseCommit, updatedAt) {
+      const wave = waves.get(waveId);
+      if (!wave || wave.projectId !== projectId) return false;
+      waves.set(waveId, { ...wave, baseCommit, updatedAt });
+      return true;
     },
     updateWaveStatus(
       projectId,

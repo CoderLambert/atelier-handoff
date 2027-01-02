@@ -1,7 +1,7 @@
 /**
  * @file 聚合导出并行分支编排服务与 HTTP 接口的请求/响应 Zod 契约。
  * @implementation 显式具名重导出 api-wave、api-verify、api-merge、api-sync 四个领域子模块的全部契约，保持向后 100% 兼容。
- * @updated 2026-12-27T04:01:00-06:00
+ * @updated 2027-01-02T12:25:00+08:00
  */
 export {
   branchWaveDetailSchema,
@@ -111,6 +111,7 @@ export {
   startSyncParentRequestSchema,
   startSyncParentResponseSchema,
   syncCloudSessionRequestSchema,
+  syncLocalParentBranchResponseSchema,
   type ActionableEventsResponse,
   type ActiveBranchWaveSummaryResponse,
   type ActiveWaveSummary,
@@ -128,7 +129,9 @@ export {
   type ResolveCloudTaskApprovalRequest,
   type SendCloudTaskFollowUpRequest,
   type SendCloudTaskFollowUpResponse,
+  type LocalParentSyncStrategy,
   type StartSyncParentRequest,
   type StartSyncParentResponse,
   type SyncCloudSessionRequest,
+  type SyncLocalParentBranchResponse,
 } from './api-sync.js';

@@ -1,7 +1,7 @@
 /**
  * @file 验证 BranchOrchestrationService 与 HTTP 路由的波次创建、冲突拦截、Preflight 门禁、云端批量发射回写及跨项目隔离。
  * @implementation 验证波次持久化、项目隔离和多标签预填的草稿恢复及回读，覆盖 Neon 模型选择。
- * @updated 2027-01-02T03:03:54+08:00
+ * @updated 2027-01-02T12:15:00+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -72,6 +72,12 @@ function createMemoryRepo(): BranchOrchestrationRepository {
       return [...waves.values()]
         .filter((w) => w.projectId === projectId)
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
+    },
+    updateWaveBaseCommit(projectId, waveId, baseCommit, updatedAt) {
+      const wave = waves.get(waveId);
+      if (!wave || wave.projectId !== projectId) return false;
+      waves.set(waveId, { ...wave, baseCommit, updatedAt });
+      return true;
     },
     updateWaveStatus(
       projectId,

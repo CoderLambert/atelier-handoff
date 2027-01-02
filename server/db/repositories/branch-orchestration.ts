@@ -1,7 +1,7 @@
 /**
  * @file 实现并行分支编排波次与任务卡的类型化 Drizzle SQLite 仓储。
  * @implementation 提供具名波次/任务读写、JSON 字段 Zod 校验还原、跨波次 ID 冲突防护与分支名唯一性错误映射，零手工 SQL。
- * @updated 2027-01-02T03:23:51+08:00
+ * @updated 2027-01-02T12:25:00+08:00
  */
 import { and, asc, desc, eq, inArray, lt, ne } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
@@ -214,6 +214,25 @@ export function branchOrchestrationRepository(db: BetterSQLite3Database) {
     const result = db
       .update(branchOrchestrationWaves)
       .set(patch)
+      .where(
+        and(
+          eq(branchOrchestrationWaves.projectId, projectId),
+          eq(branchOrchestrationWaves.id, waveId),
+        ),
+      )
+      .run();
+    return result.changes > 0;
+  }
+
+  function updateWaveBaseCommit(
+    projectId: string,
+    waveId: string,
+    baseCommit: string,
+    updatedAt: string,
+  ): boolean {
+    const result = db
+      .update(branchOrchestrationWaves)
+      .set({ baseCommit, updatedAt })
       .where(
         and(
           eq(branchOrchestrationWaves.projectId, projectId),
@@ -514,6 +533,7 @@ export function branchOrchestrationRepository(db: BetterSQLite3Database) {
     listWavesByProject,
     listActiveWaves,
     updateWaveStatus,
+    updateWaveBaseCommit,
     deleteWave,
     upsertTask,
     listTasksByWave,

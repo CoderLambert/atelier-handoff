@@ -1,7 +1,7 @@
 /**
  * @file 注册并行分支编排工作台的运行时 HTTP 路由。
  * @implementation 提供波次 CRUD、Git Preflight 校验、本地 worktree/云端批量发射、Dry-Run 预合并、Checkpoint 安全合并与回滚及设计文档增量规划接口，并将单任务路由委托至 task-routes.ts。
- * @updated 2026-12-26T18:15:00-08:00
+ * @updated 2027-01-02T12:25:00+08:00
  */
 import { AppError } from '#shared/errors.js';
 import {
@@ -110,6 +110,15 @@ export function createBranchOrchestrationRoutes(
     if (method === 'POST' && parts.length === 5 && parts[4] === 'preflight') {
       return withClientDisconnect(res, async () => {
         return json(res, await service.preflightWave(requireProjectId(url), waveId));
+      });
+    }
+
+    if (method === 'POST' && parts.length === 5 && parts[4] === 'sync-local-parent') {
+      return withClientDisconnect(res, async (signal) => {
+        return json(
+          res,
+          await service.syncLocalParentBranch(requireProjectId(url), waveId, signal),
+        );
       });
     }
 

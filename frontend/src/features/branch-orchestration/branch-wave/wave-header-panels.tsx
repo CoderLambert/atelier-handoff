@@ -1,7 +1,7 @@
 /**
  * @file 渲染波次详情顶部概览条、视图切换器、清理撤销条、预检/演练/文档变更与协调控制栏。
  * @implementation 聚合并行波次的顶层状态徽章与跨分支操作面板，将卡片网格与监控网格留给下游子视图。
- * @updated 2026-12-26T02:45:00-06:00
+ * @updated 2027-01-02T12:25:00+08:00
  */
 import {
   AlertTriangle,
@@ -40,6 +40,7 @@ export function WaveHeaderPanels({
     setViewMode,
     conflicts,
     preflight,
+    syncLocalParent,
     preflightResult,
     setPreflightWaveId,
     isWaveDryRunning,
@@ -234,6 +235,7 @@ export function WaveHeaderPanels({
             onClick={() => {
               setLocalError(null);
               preflight.reset();
+              syncLocalParent.reset();
               setPreflightWaveId(null);
               setPendingConfirm(null);
               setActionNotice(null);
@@ -316,20 +318,60 @@ export function WaveHeaderPanels({
                   })}
             </span>
           </div>
-          {preflightResult.issues[0]?.suggestedCommand ? (
-            <Button
-              type="button"
-              size="xs"
-              variant="outline"
-              onClick={() => {
-                const cmd = preflightResult.issues[0]?.suggestedCommand;
-                if (cmd) void handleCopyCommand(cmd);
-              }}
-            >
-              <Copy className="h-3 w-3 mr-1" aria-hidden="true" />
-              {copiedCmd ? t('branchWaves.copiedCommand') : t('branchWaves.copyCommand')}
-            </Button>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            {!preflightResult.ok &&
+            preflightResult.behindCount > 0 &&
+            preflightResult.aheadCount === 0 ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="default"
+                disabled={syncLocalParent.isPending || preflight.isPending || isGitActionPending}
+                onClick={() => {
+                  const targetWaveId = detail.wave.id;
+                  setLocalError(null);
+                  setActionNotice(null);
+                  setPreflightWaveId(targetWaveId);
+                  void syncLocalParent
+                    .mutateAsync(targetWaveId)
+                    .then((res) => {
+                      setActionNotice(
+                        t('branchWaves.syncLocalParentSuccess', {
+                          branch: res.parentBranch,
+                          sha: res.newHead.slice(0, 8),
+                        }),
+                        targetWaveId,
+                      );
+                    })
+                    .catch((err) => {
+                      setLocalError(err instanceof Error ? err.message : String(err), targetWaveId);
+                    });
+                }}
+              >
+                <RefreshCw
+                  className={`h-3 w-3 mr-1${syncLocalParent.isPending ? ' animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                {syncLocalParent.isPending
+                  ? t('branchWaves.syncingLocalParent')
+                  : t('branchWaves.syncLocalParent')}
+              </Button>
+            ) : null}
+            {preflightResult.issues[0]?.suggestedCommand ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => {
+                  const cmd = preflightResult.issues[0]?.suggestedCommand;
+                  if (cmd) void handleCopyCommand(cmd);
+                }}
+              >
+                <Copy className="h-3 w-3 mr-1" aria-hidden="true" />
+                {copiedCmd ? t('branchWaves.copiedCommand') : t('branchWaves.copyCommand')}
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 

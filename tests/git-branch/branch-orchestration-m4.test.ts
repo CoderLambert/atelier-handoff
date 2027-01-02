@@ -1,7 +1,7 @@
 /**
  * @file 验证 M4 CloudSessionWatcher 低频判停、语义审批指纹冒泡、追问回灌与缩略图采集。
  * @implementation 使用可控时钟、模拟 CDP 驱动与临时真实 Git 仓库覆盖静默判停、串行依赖门禁、单任务故障隔离发射、审批提取与服务层闭环。
- * @updated 2027-01-02T11:15:47+08:00
+ * @updated 2027-01-02T12:15:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -113,6 +113,12 @@ function createMemoryRepo(): BranchOrchestrationRepository {
     },
     listWavesByProject(projectId) {
       return [...waves.values()].filter((w) => w.projectId === projectId);
+    },
+    updateWaveBaseCommit(projectId, waveId, baseCommit, updatedAt) {
+      const wave = waves.get(waveId);
+      if (!wave || wave.projectId !== projectId) return false;
+      waves.set(waveId, { ...wave, baseCommit, updatedAt });
+      return true;
     },
     updateWaveStatus(projectId, waveId, status, updatedAt, checkpointCommit) {
       const w = waves.get(waveId);

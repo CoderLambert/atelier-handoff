@@ -1,7 +1,7 @@
 /**
  * @file 验证 M6 并行分支编排本地 worktree 执行器、批量启动协调器与 HTTP 路由。
  * @implementation 使用真实临时 Git 仓库与隔离 worktreeRoot 验证工作树创建、二次复用、exclusivePaths 冲突拦截、inFlightLaunch 并发防重入、非法分支名/重叠目录拦截与 POST /launch-local 接口。
- * @updated 2027-01-01T11:02:00-08:00
+ * @updated 2027-01-02T12:15:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -81,6 +81,12 @@ function createInMemoryRepo(): Omit<BranchOrchestrationRepository, 'listActiveWa
     },
     listWavesByProject(projectId) {
       return Array.from(waves.values()).filter((w) => w.projectId === projectId);
+    },
+    updateWaveBaseCommit(projectId, waveId, baseCommit, updatedAt) {
+      const wave = waves.get(waveId);
+      if (!wave || wave.projectId !== projectId) return false;
+      waves.set(waveId, { ...wave, baseCommit, updatedAt });
+      return true;
     },
     updateWaveStatus(projectId, waveId, status, updatedAt, checkpointCommit) {
       const wave = waves.get(waveId);

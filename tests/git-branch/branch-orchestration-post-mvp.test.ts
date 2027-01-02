@@ -1,7 +1,7 @@
 /**
  * @file 覆盖 Post-MVP（低风险审批远程二次核验批准、验收失败日志回灌、设计文档 Diff 增量派发、单分支关闭/重开与一键清理已合并）的单元测试与真实 Git 夹具测试。
  * @implementation 按 TDD 方式验证安全 fail-closed 边界（高/未知风险拒绝远程点击、页面漂移拦截、maxTurns 停机、路径穿越拦截与清理标签回收）。
- * @updated 2027-01-01T11:02:00-08:00
+ * @updated 2027-01-02T12:15:00+08:00
  */
 import assert from 'node:assert/strict';
 import { execFile as execFileCb } from 'node:child_process';
@@ -82,6 +82,12 @@ function createMemoryRepo(): BranchOrchestrationRepository {
       return [...waves.values()]
         .filter((w) => w.projectId === projectId)
         .map((w) => structuredClone(w));
+    },
+    updateWaveBaseCommit(projectId, waveId, baseCommit, updatedAt) {
+      const wave = waves.get(waveId);
+      if (!wave || wave.projectId !== projectId) return false;
+      waves.set(waveId, { ...wave, baseCommit, updatedAt });
+      return true;
     },
     updateWaveStatus(projectId, waveId, status, updatedAt, checkpointCommit) {
       const w = waves.get(waveId);
