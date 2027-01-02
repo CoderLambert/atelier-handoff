@@ -1,7 +1,7 @@
 /**
  * @file 从 Gemini 顶层文档提取会话观测值和可操作控件。
- * @implementation 在隔离世界读取 Quill 段落，按模式与焦点限定已核对草稿的选区，覆盖 Neon 模型选择。
- * @updated 2027-01-02T03:03:54+08:00
+ * @implementation 在隔离世界读取 Quill 段落，按模式与焦点限定已核对草稿的选区，限定输入框和顶部两种模型菜单。
+ * @updated 2027-01-02T13:10:26+08:00
  */
 import type { GeminiObservation } from '#shared/desktop/gemini-observation.js';
 
@@ -331,16 +331,25 @@ export function observeGeminiPage(
     );
   const blocked = auth ? 'auth' : approval ? 'approval' : error ? 'error' : 'none';
   const composer = input?.closest('input-container');
+  // Gemini may render the switcher in the header even on a wide viewport.
+  // The data-test-id then belongs to a wrapper, not the clickable button.
   const [trigger, duplicateTrigger] =
     composer && home && mode === 'task' && inputText
-      ? dom.find(composer, 'button[data-test-id="bard-mode-menu-button"]')
+      ? [
+          ...dom.find(composer, 'button[data-test-id="bard-mode-menu-button"]'),
+          ...dom.find(
+            main,
+            'chat-app-side-nav-menu-button bard-mode-switcher gem-button[data-test-id="bard-mode-menu-button"] > button',
+          ),
+        ]
       : [];
   const model = trigger && !duplicateTrigger && dom.usable(trigger) ? trigger : undefined;
-  const neonSelected = !!model && dom.text(model, 128).trim() === 'Neon';
+  const modelScope = model?.closest('bard-mode-switcher') ?? composer;
+  const neonSelected = !!model && /^(?:Gemini\s*)?Neon$/.test(dom.text(model, 128).trim());
   const options =
-    model && composer && !neonSelected
+    model && modelScope && !neonSelected
       ? dom.find(
-          composer,
+          modelScope,
           'gem-menu gem-menu-item[role="menuitemradio"][data-test-id^="bard-mode-option-"]',
         )
       : [];

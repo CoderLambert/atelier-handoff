@@ -1,7 +1,7 @@
 /**
  * @file 定义网页面板、工具栏和下载界面。
- * @implementation 按工作区主题组织浏览器控件，保持槽位几何和弹窗内部滚动。
- * @updated 2027-01-02T12:45:00+08:00
+ * @implementation 组织浏览器工具栏和原生网页槽位，统一手动布局与波次分组的行列尺寸。
+ * @updated 2027-01-02T13:10:26+08:00
  */
 .workspace-browser-panel {
   display: flex;
@@ -322,25 +322,16 @@
 .desktop-browser-grid-switch {
   flex: none;
 }
-.desktop-browser-slot[data-maximized='true'] {
+.desktop-browser-slot:is([data-maximized], [data-grid]) {
   display: grid;
+  gap: 6px;
   padding: 6px;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
-.desktop-browser-slot[data-grid='2x1'],
-.desktop-browser-slot[data-grid='2x2'],
-.desktop-browser-slot[data-grid='all'] {
-  display: grid;
-  gap: 6px;
-  padding: 6px;
+.desktop-browser-slot[data-grid-cols='2'] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.desktop-browser-slot[data-grid='2x1'],
-.desktop-browser-slot[data-grid-rows='1'] {
-  grid-template-rows: minmax(0, 1fr);
-}
-.desktop-browser-slot[data-grid='2x2'],
 .desktop-browser-slot[data-grid-rows='2'] {
   grid-template-rows: repeat(2, minmax(0, 1fr));
 }

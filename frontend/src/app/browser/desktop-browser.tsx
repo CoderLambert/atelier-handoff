@@ -1,7 +1,7 @@
 /**
  * @file 提供桌面浏览器控件与网页显示区域。
- * @implementation 以两行组织标签、下载、布局与导航操作；结合项目授权和人工控制同步原生网页视图，并将槽位观测与状态推导拆出到独立模块。
- * @updated 2026-12-29T22:40:00-08:00
+ * @implementation 预填时保留新标签后台视口，按活动波次分组显示任务，并协调翻页、接管与原生视图。
+ * @updated 2027-01-02T13:10:26+08:00
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@components/ui/button';
@@ -10,6 +10,7 @@ import { useActiveBranchWaveSummary } from '@/use-query/branch-orchestration/use
 import { useDesktopBrowserAccess } from '@/use-query/browser/use-desktop-browser-access';
 import { useUpdateDesktopBrowserAccess } from '@/use-query/browser/use-update-desktop-browser-access';
 import { ArrowLeft, ArrowRight, Bot, Globe, Home, Plus, RotateCw, X } from 'lucide-react';
+import { BrowserStatusBar } from './browser-status-bar';
 import { BrowserDownloads } from './downloads';
 import { CloudSessionLauncherDialog } from './cloud-session-launcher-dialog';
 import { BranchWaveDialog, type BranchWaveFocusTarget } from '@features/branch-orchestration';
@@ -66,8 +67,15 @@ export function DesktopBrowser({
   const agentAvailable = access.data?.available === true && !access.isError;
   const tabs = state?.tabs ?? [];
   const activeTab = tabs.find((tab) => tab.id === state?.activeTabId);
-  const { effectiveGridLayout, gridPresentation, setGridLayout, clearMaximized, toggleMaximize } =
-    useDesktopBrowserGridLayout(projectId, tabs, activeTab?.id);
+  const {
+    effectiveGridLayout,
+    gridPresentation,
+    setGridLayout,
+    clearMaximized,
+    toggleMaximize,
+    staging,
+    hasWave,
+  } = useDesktopBrowserGridLayout(projectId, tabs, activeTab?.id, tasksByTabId, slot);
   const liveGridTabs = gridPresentation.liveGridTabs;
   const activeMaximizedTabId = gridPresentation.maximizedTabId;
   const agentTab = state?.tabs.find((tab) => tab.id === state.agentTabId);
@@ -92,8 +100,6 @@ export function DesktopBrowser({
     differentAgentTab,
   });
   const status = cloudLaunchStatus ?? (derivedStatus.key ? t(derivedStatus.key) : statusError);
-  const statusTone = derivedStatus.tone;
-  const showAgentTarget = derivedStatus.showAgentTarget && Boolean(agentTab);
 
   useEffect(() => {
     setWaveDialogOpen(false);
@@ -110,7 +116,7 @@ export function DesktopBrowser({
     }
   }, [state?.activeTabId, state?.tabs]);
 
-  useNativeBrowserSlot(slot, projectId, bridge);
+  useNativeBrowserSlot(slot, projectId, staging ? undefined : bridge);
   const { run: runBrowserAction } = useDesktopBrowserPanelActions({
     projectId,
     hasBridge: Boolean(bridge),
@@ -159,7 +165,7 @@ export function DesktopBrowser({
         <div className="desktop-browser-tabs" role="group" aria-label={t('tabs.label')}>
           {state?.tabs.map((tab) => {
             const active = tab.id === state.activeTabId;
-            const label = tab.title || tab.url || t('tabs.untitled');
+            const label = tasksByTabId[tab.id]?.title || tab.title || tab.url || t('tabs.untitled');
             const agent = tab.id === state.agentTabId;
             return (
               <div className="desktop-browser-tab" key={tab.id} data-active={active}>
@@ -174,7 +180,10 @@ export function DesktopBrowser({
                     aria-pressed={active}
                     disabled={disabled}
                     onClick={() => {
-                      if (!active) void command('select-tab', tab.id);
+                      if (!active) {
+                        clearMaximized();
+                        void command('select-tab', tab.id);
+                      }
                     }}
                   >
                     {agent ? (
@@ -332,6 +341,7 @@ export function DesktopBrowser({
                 { value: '1x1', label: t('desktop.layoutSingle') },
                 { value: '2x1', label: t('desktop.layoutSplit') },
                 { value: '2x2', label: t('desktop.layoutQuad') },
+                ...(hasWave ? [{ value: 'wave' as const, label: t('desktop.waveGrid') }] : []),
                 { value: 'all', label: t('desktop.layoutAll') },
               ]}
             />
@@ -359,39 +369,19 @@ export function DesktopBrowser({
           </Button>
         </AppTooltip>
       </form>
-      <AppTooltip content={status}>
-        <div
-          className="desktop-browser-status"
-          data-tone={statusTone}
-          role={statusError ? 'alert' : 'status'}
-        >
-          {statusTone === 'busy' ? (
-            <span className="desktop-browser-status-dot" aria-hidden="true" />
-          ) : null}
-          {showAgentTarget && agentTab ? (
-            <AppTooltip
-              content={t('tabs.agentTitle', {
-                label: agentTab.title || agentTab.url || t('tabs.untitled'),
-              })}
-            >
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                aria-label={t('tabs.showAgent')}
-                disabled={disabled}
-                onClick={() => void command('select-tab', agentTab.id)}
-              >
-                <Bot data-icon="inline-start" aria-hidden="true" />
-                <span className="truncate">{status}</span>
-              </Button>
-            </AppTooltip>
-          ) : (
-            <span className="truncate">{status}</span>
-          )}
-        </div>
-      </AppTooltip>
+      <BrowserStatusBar
+        status={status}
+        statusTone={derivedStatus.tone}
+        statusError={Boolean(statusError)}
+        agentTab={derivedStatus.showAgentTarget ? agentTab : undefined}
+        gridPresentation={gridPresentation}
+        disabled={disabled}
+        onSelect={(id) => {
+          if (id) void command('select-tab', id);
+        }}
+      />
       <DesktopBrowserLiveGrid
+        staging={staging}
         projectId={projectId}
         slotRef={slot}
         effectiveGridLayout={effectiveGridLayout}

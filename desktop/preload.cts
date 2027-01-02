@@ -1,7 +1,7 @@
 /**
  * @file 向渲染进程提供受限的桌面能力桥接。
- * @implementation 暴露统一声明式 Typed RPC 与事件订阅桥（atelierRpc），并复用同一事件订阅实现为原生浏览器槽位（atelierDesktop）与快捷键（atelierShortcuts）提供向后兼容委托。
- * @updated 2026-12-14T00:01:00-08:00
+ * @implementation 暴露统一声明式 Typed RPC 与事件订阅桥（atelierRpc），并复用同一事件订阅实现为原生浏览器槽位（atelierDesktop）与快捷键（atelierShortcuts）提供向后兼容委托。为后台页回收传递预期地址。
+ * @updated 2027-01-02T13:19:51+08:00
  */
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import {
@@ -43,23 +43,25 @@ const bridge: DesktopBrowserBridge = {
     });
     ipcRenderer.send(desktopBrowserChannels.layout, request);
   },
-  async command(projectId, action, value) {
+  async command(projectId, action, value, expectedUrl) {
     const request = desktopBrowserCommandSchema.parse({
       projectId,
       action,
-      ...(action === 'select-tab' || action === 'close-tab'
-        ? { tabId: value }
-        : action === 'take' || action === 'release'
-          ? value
-            ? { tabId: value }
-            : {}
-          : action === 'cancel-download' ||
-              action === 'reveal-download' ||
-              action === 'open-download'
-            ? { downloadId: value }
-            : action === 'navigate' || action === 'open-tab' || action === 'open-external'
-              ? { url: value }
-              : {}),
+      ...(action === 'release-wave-tab'
+        ? { tabId: value, url: expectedUrl }
+        : action === 'select-tab' || action === 'close-tab'
+          ? { tabId: value }
+          : action === 'take' || action === 'release'
+            ? value
+              ? { tabId: value }
+              : {}
+            : action === 'cancel-download' ||
+                action === 'reveal-download' ||
+                action === 'open-download'
+              ? { downloadId: value }
+              : action === 'navigate' || action === 'open-tab' || action === 'open-external'
+                ? { url: value }
+                : {}),
     });
     const response: unknown = await ipcRenderer.invoke(desktopBrowserChannels.command, request);
     if (response !== undefined) throw new Error('浏览器返回了无效响应。');

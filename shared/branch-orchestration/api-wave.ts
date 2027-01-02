@@ -1,7 +1,7 @@
 /**
  * @file 定义并行分支编排波次创建、状态更新、详情快照与任务发射契约。
- * @implementation 包含波次详情依赖的验证/预演/同步快照契约以及波次级生命周期与本地/云端发射的请求响应 Zod schema。
- * @updated 2027-01-02T03:23:51+08:00
+ * @implementation 包含波次详情依赖的验证/预演/同步快照契约以及波次级生命周期与本地/云端发射的请求响应 Zod schema。校验队列上限与任务版本。
+ * @updated 2027-01-02T13:19:51+08:00
  */
 import { z } from 'zod';
 import { logStreamStatusSchema } from '../log-streams/index.js';
@@ -58,6 +58,15 @@ export const launchWaveCloudTasksRequestSchema = z.strictObject({
   providerId: z.string().trim().min(1).default('gemini-web'),
   sessionKind: z.enum(['task', 'chat']).default('task'),
   mode: z.enum(['prefill', 'auto-send']).default('prefill'),
+  queue: z
+    .strictObject({
+      limit: z.int().min(1).max(8),
+      versions: z
+        .array(z.strictObject({ id: z.string().min(1), updatedAt: z.string().min(1) }))
+        .min(1)
+        .max(8),
+    })
+    .optional(),
   staggerMs: z.int().min(0).max(15_000).default(2_000),
   taskIds: z.array(z.string().trim().min(1)).max(16).optional(),
 });

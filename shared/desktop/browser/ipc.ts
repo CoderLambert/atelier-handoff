@@ -1,7 +1,7 @@
 /**
  * @file 定义桌面浏览器 IPC 通道名、命令契约与渲染进程桥接接口。
- * @implementation 隔离桌面浏览器 IPC 通道常量、命令联合 Schema 及 DesktopBrowserBridge 类型定义。
- * @updated 2026-12-26T10:10:00-06:00
+ * @implementation 隔离桌面浏览器 IPC 通道常量、命令联合 Schema 及 DesktopBrowserBridge 类型定义。声明带会话地址的后台页回收命令。
+ * @updated 2027-01-02T13:19:51+08:00
  */
 import { z } from 'zod';
 import {
@@ -28,6 +28,12 @@ export const desktopBrowserCommandSchema = z.discriminatedUnion('action', [
     projectId: desktopBrowserProjectIdSchema,
     action: z.literal(['take', 'release']),
     tabId: z.uuid().optional(),
+  }),
+  z.strictObject({
+    projectId: desktopBrowserProjectIdSchema,
+    action: z.literal('release-wave-tab'),
+    tabId: z.uuid(),
+    url: desktopBrowserUrlSchema,
   }),
   z.strictObject({
     projectId: desktopBrowserProjectIdSchema,
@@ -59,6 +65,7 @@ export interface DesktopBrowserBridge {
     projectId: DesktopBrowserCommand['projectId'],
     action: DesktopBrowserAction,
     value?: string,
+    expectedUrl?: string,
   ): Promise<void>;
   readDownload(projectId: string, downloadId: string): Promise<DesktopBrowserDownloadPreview>;
   subscribe(callback: (state: DesktopBrowserState) => void): () => void;

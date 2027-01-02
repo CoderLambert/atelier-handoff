@@ -1,7 +1,7 @@
 /**
  * @file 负责原生浏览器视图的单标签与多槽位（multi-slot）挂载、裁剪与隐藏逻辑。
- * @implementation 统一处理 CSS 像素到宿主页未缩放坐标的转换、槽位矩形裁剪、退化回退与焦点归还。
- * @updated 2026-12-26T09:42:00-06:00
+ * @implementation 按宿主缩放裁剪原生网页，保留显式单格工具栏，过期多格布局退回单视图。
+ * @updated 2027-01-02T13:10:26+08:00
  */
 import type { DesktopBrowserLayout } from '#shared/desktop/browser.js';
 import type { BrowserControllerOps, BrowserTab } from './types.mjs';
@@ -86,7 +86,7 @@ export function showBrowserLayout(
       validSlots.push(slot);
       targets.push({ tab, rect: clipped });
     }
-    if (slots.length > 0 && validSlots.length < 2) {
+    if (validSlots.length !== slots.length && validSlots.length < 2) {
       if (store.publishedLayout?.projectId === projectId) {
         store.publishedLayout = { projectId, bounds };
       }

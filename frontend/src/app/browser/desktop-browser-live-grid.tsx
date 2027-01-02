@@ -1,7 +1,7 @@
 /**
  * @file 桌面浏览器多宫格实时槽位渲染组件。
- * @implementation 负责渲染 1×1/2×1/2×2 实时标签格、分支任务控制徽章、单任务轮询刷新、卡片定位与人工控制移交按钮。
- * @updated 2026-12-29T22:40:00-08:00
+ * @implementation 按分页结果渲染原生槽位、预填等待提示、任务状态和单标签控制栏。
+ * @updated 2027-01-02T13:10:26+08:00
  */
 import { useState, type RefObject } from 'react';
 import {
@@ -27,6 +27,7 @@ export interface DesktopBrowserLiveGridProps {
   readonly projectId: string;
   readonly slotRef: RefObject<HTMLDivElement | null>;
   readonly effectiveGridLayout: GridLayoutMode;
+  readonly staging: boolean;
   readonly gridCols?: 1 | 2 | 3;
   readonly gridRows?: 1 | 2 | 3;
   readonly ariaLabel: string;
@@ -49,6 +50,7 @@ export function DesktopBrowserLiveGrid({
   projectId,
   slotRef,
   effectiveGridLayout,
+  staging,
   gridCols,
   gridRows,
   ariaLabel,
@@ -80,6 +82,11 @@ export function DesktopBrowserLiveGrid({
       ref={slotRef}
       aria-label={ariaLabel}
     >
+      {staging ? (
+        <div className="grid h-full place-items-center text-sm text-muted-foreground" role="status">
+          {t('desktop.prefillingWave')}
+        </div>
+      ) : null}
       {liveGridTabs.map((tab) => {
         const isActiveCell = tab.id === activeTabId;
         const isAgentCell = tab.id === agentTabId;

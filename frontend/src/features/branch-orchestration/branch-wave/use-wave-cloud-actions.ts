@@ -1,7 +1,7 @@
 /**
  * @file 封装云端任务启动、会话跳转与锁定、人工接管/审批、失败回传、轮询与追问动作。
- * @implementation 负责发射前回收空闲默认标签、重发后清理被替换的孤儿旧标签，以及 Electron 浏览器标签协调与轮询防重入。
- * @updated 2026-12-28T12:52:00-08:00
+ * @implementation 记录发射前已有标签，回收空闲页，协调重新发射、人工接管与云端追问。协调单卡发射和波次队列。
+ * @updated 2027-01-02T13:19:51+08:00
  */
 import { useCallback, useEffect, useRef } from 'react';
 import type { BranchTaskCard } from '@shared/branch-orchestration';
@@ -9,20 +9,9 @@ import {
   extractConcreteCloudSessionUrl,
   resolveCloudSessionNavigationTarget,
   selectIdleDefaultTabIds,
-  type DesktopBrowserBridge,
-  type DesktopBrowserState,
 } from '@shared/desktop/browser';
 import { CLOUD_SESSION_STATUS_I18N_KEY } from '@/app/browser/multi-slot-control-bar';
-import type { BranchWaveState } from './use-branch-wave-state';
-
-export interface UseWaveCloudActionsInput {
-  projectId: string;
-  state?: DesktopBrowserState;
-  bridge: DesktopBrowserBridge;
-  onStatusChange?: (message: string | null) => void;
-  waveState: BranchWaveState;
-}
-
+import { useCloudQueue, type UseWaveCloudActionsInput } from './use-cloud-queue';
 export function useWaveCloudActions({
   projectId,
   state,
@@ -55,7 +44,9 @@ export function useWaveCloudActions({
     detail,
   } = waveState;
 
-  async function handleLaunchWaveCloud(taskIds?: string[]) {
+  const queue = useCloudQueue({ projectId, state, bridge, waveState, onStatusChange });
+  async function handleLaunchWaveCloud(taskIds: string[]) {
+    if (queue.progress || launchCloud.isPending) return;
     if (!activeWaveId) return;
     setLocalError(null);
     const previousBoundIds = new Set(
@@ -86,6 +77,7 @@ export function useWaveCloudActions({
 
       const res = await launchCloud.mutateAsync({
         waveId: activeWaveId,
+        existingTabIds: state?.tabs.map((tab) => tab.id) ?? [],
         payload: {
           providerId: 'gemini-web',
           sessionKind: 'task',
@@ -374,6 +366,7 @@ export function useWaveCloudActions({
   }
 
   return {
+    queue,
     handleLaunchWaveCloud,
     getEffectiveSessionUrl,
     handleOpenCloudSession,

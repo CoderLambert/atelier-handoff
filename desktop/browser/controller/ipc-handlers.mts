@@ -1,7 +1,7 @@
 /**
  * @file 负责原生浏览器控制器的 Electron IPC 通道绑定、可信来源校验与命令分发。
- * @implementation 处理 layout、readDownload 与 command 三条 IPC 通道的鉴权、参数解析和生命周期清理。
- * @updated 2026-12-26T09:42:00-06:00
+ * @implementation 处理 layout、readDownload 与 command 三条 IPC 通道的鉴权、参数解析和生命周期清理。回收后台页前核对项目、视图归属、接管状态与会话地址。
+ * @updated 2027-01-02T13:19:51+08:00
  */
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron';
 import {
@@ -115,6 +115,24 @@ export function bindControllerIpc(ops: BrowserControllerOps): () => void {
       }
       if (request.action === 'new-tab') {
         store.selected.set(projectId, ops.createTab(projectId, { loadDefaultUrl: true }).id);
+        ops.repaint(projectId);
+        return;
+      }
+      if (request.action === 'release-wave-tab') {
+        const tab = store.tabs.get(request.tabId);
+        if (
+          !tab ||
+          tab.projectId !== projectId ||
+          !ops.ownsTab(tab) ||
+          tab.busy ||
+          store.human.has(tab.id) ||
+          store.transferring.has(tab.id) ||
+          store.selected.get(projectId) === tab.id ||
+          !/^https:\/\/gemini\.google\.com\/(?:u\/\d+\/)?app\/[\w-]{4,}$/.test(request.url) ||
+          ops.tabContents(tab).getURL() !== request.url
+        )
+          return;
+        ops.removeTab(tab);
         ops.repaint(projectId);
         return;
       }

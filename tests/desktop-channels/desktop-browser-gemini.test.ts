@@ -1,7 +1,7 @@
 /**
  * @file 验证桌面 Gemini 固定字段观察和临时控件引用。
- * @implementation 验证原生控件引用、草稿选择、模式、段落换行和后台恢复，覆盖 Neon 模型选择。
- * @updated 2027-01-02T03:03:54+08:00
+ * @implementation 验证临时引用、草稿保护、任务模式及顶部与输入区两种模型菜单。
+ * @updated 2027-01-02T13:10:26+08:00
  */
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -994,4 +994,31 @@ test('Gemini task model menu offers only an enabled Neon option and confirms the
   assert.ok(trigger);
   trigger.textContent = 'Neon';
   assert.equal((await page.observe()).neonSelected, true);
+});
+
+test('Gemini wave prefill recognizes the header switcher and scopes Neon to that menu', async (t) => {
+  const header = `<chat-app-side-nav-menu-button><bard-mode-switcher>
+    <div><gem-button data-test-id="bard-mode-menu-button"><button><span>Gemini</span><span>Neon</span></button></gem-button></div>
+  </bard-mode-switcher></chat-app-side-nav-menu-button>`;
+  const menu =
+    '<gem-menu><gem-menu-item role="menuitemradio" data-test-id="bard-mode-option-real" aria-disabled="false">Neon</gem-menu-item></gem-menu>';
+  const page = fixture(home, header + toggle(true) + editor('T09') + menu);
+  t.after(() => page.win.close());
+  const switcher = page.win.document.querySelector('bard-mode-switcher');
+  const button = switcher?.querySelector('button');
+  assert.ok(button && switcher);
+  assert.equal((await page.observe()).neonSelected, true);
+  button.textContent = 'Gemini Helium';
+  const closed = await page.observe();
+  assert.ok(closed.modelRef);
+  assert.equal(closed.neonRef, undefined);
+  switcher.insertAdjacentHTML('beforeend', menu);
+  assert.ok((await page.observe()).neonRef);
+  button.textContent = 'Gemini Neon Pro';
+  assert.equal((await page.observe()).neonSelected, false);
+  switcher.insertAdjacentHTML('afterend', header);
+  const duplicate = await page.observe();
+  assert.equal(duplicate.neonSelected, false);
+  assert.equal(duplicate.modelRef, undefined);
+  assert.equal(duplicate.neonRef, undefined);
 });

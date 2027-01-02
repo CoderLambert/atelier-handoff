@@ -1,7 +1,7 @@
 /**
  * @file 验证多槽位并行实景视图（1×1 / 2×1 / 2×2）在 Electron 浏览器主进程控制器中的挂载、缩放定位、遮挡全隐藏、回退单槽与跨项目隔离。
- * @implementation 复用 createBrowserControllerCore 轻量桌面运行时替身，按 TDD 覆盖多 WebContentsView 同时挂载、上限 4 槽校验、单槽切换卸载、null 遮挡全卸载与关闭单标签不影响其余实景槽位。
- * @updated 2027-01-01T11:02:00-08:00
+ * @implementation 验证多槽挂载、单槽工具栏边界、遮挡、标签关闭回退与人工接管。验证后台页回收的地址保护。
+ * @updated 2027-01-02T13:19:51+08:00
  */
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -256,6 +256,41 @@ describe('Multi-slot parallel live WebContentsView layout', () => {
       })),
     });
     assert.equal(tooMany.success, false);
+  });
+
+  test('release only an unchanged background Gemini session', async () => {
+    const h = createHarness(1);
+    try {
+      const url = 'https://gemini.google.com/app/abcd1234';
+      await h.sendCommand({ projectId: projectA, action: 'open-tab', url });
+      const tab = h.states.at(-1)?.tabs.at(-1);
+      assert.ok(tab);
+      const release = (expected: string) =>
+        h.sendCommand({
+          projectId: projectA,
+          action: 'release-wave-tab',
+          tabId: tab.id,
+          url: expected,
+        });
+      const present = () => h.states.at(-1)?.tabs.some((t) => t.id === tab.id);
+      await release(url);
+      assert.ok(present());
+      await h.sendCommand({
+        projectId: projectA,
+        action: 'open-tab',
+        url: 'https://example.com/2',
+      });
+      await release(url);
+      assert.ok(present());
+      await h.sendCommand({ projectId: projectA, action: 'release', tabId: tab.id });
+      await release(url + 'changed');
+      assert.ok(present());
+      await release(url);
+      assert.equal(present(), false);
+    } finally {
+      h.unbind();
+      h.controller.reset();
+    }
   });
 
   test('mounts multiple live WebContentsViews simultaneously, hides all on null bounds, and detaches cleanly on 1x1 switch', async () => {
@@ -580,6 +615,15 @@ describe('UT-01: release does not hijack unrelated agentTarget and removeTab pru
       await h.sendCommand({ projectId: projectA, action: 'take', tabId: tabA.id });
       await h.sendCommand({ projectId: projectA, action: 'release', tabId: tabA.id });
       assert.equal(h.states.at(-1)!.agentTabId, tabA.id);
+
+      // An explicit single slot still has a toolbar above the native page.
+      const body = { x: 6, y: 36, width: 788, height: 358 };
+      h.sendLayout({
+        projectId: projectA,
+        bounds: { x: 0, y: 0, width: 800, height: 400 },
+        slots: [{ tabId: tabA.id, bounds: body }],
+      });
+      assert.deepEqual(h.viewRecords[0]?.bounds.at(-1), body);
 
       // Mount 2x1 grid
       h.sendLayout({

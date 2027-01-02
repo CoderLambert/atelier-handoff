@@ -1,9 +1,10 @@
 /**
  * @file 渲染波次详情底部的合并确认条、启动模式切换器及合并/云端启动主操作栏。
- * @implementation 承接波次级合入父分支二次确认、prefill/auto-send 模式切换与批量启动云端任务按钮。
- * @updated 2027-01-02T03:23:51+08:00
+ * @implementation 承接波次级合入父分支二次确认、prefill/auto-send 模式切换与批量启动云端任务按钮。提供并发上限与停止排队入口。
+ * @updated 2027-01-02T13:19:51+08:00
  */
 import { GitMerge } from 'lucide-react';
+import { Input } from '@components/ui/input';
 import { Button } from '@components/ui/button';
 import type { BranchWaveDetail } from '@shared/branch-orchestration';
 import { SegmentedRadioGroup } from '@/app/browser/segmented-radio-group';
@@ -34,7 +35,7 @@ export function WaveFooterActions({
     conflicts,
     eligibleCloudTasks,
   } = waveState;
-  const { handleLaunchWaveCloud } = actions;
+  const { queue } = actions;
 
   const sendingMain = mergeWave.isPending && mergeWave.variables?.payload?.target === 'github-main';
   const main = activeConfirm === 'main';
@@ -125,13 +126,37 @@ export function WaveFooterActions({
           ariaLabel={t('cloudSessions.modeLabel')}
           size="xs"
           value={launchMode}
-          disabled={launchCloud.isPending}
+          disabled={launchCloud.isPending || Boolean(queue.progress)}
           options={[
             { value: 'prefill', label: t('cloudSessions.mode.prefill') },
             { value: 'auto-send', label: t('cloudSessions.mode.autoSend') },
           ]}
           onChange={setLaunchMode}
         />
+        <label className="flex items-center gap-2 text-xs">
+          {t('branchWaves.queueLimit')}
+          <Input
+            type="number"
+            min={1}
+            max={8}
+            step={1}
+            className="w-16"
+            value={queue.limit}
+            disabled={Boolean(queue.progress) || launchCloud.isPending}
+            onChange={(e) => {
+              const n = e.target.valueAsNumber;
+              if (Number.isInteger(n) && n >= 1 && n <= 8) queue.setLimit(n);
+            }}
+          />
+        </label>
+        {queue.progress ? (
+          <div className="flex items-center gap-2 text-xs">
+            <span role="status">{queue.progress}</span>
+            <Button type="button" size="xs" variant="outline" onClick={queue.stop}>
+              {t('branchWaves.queueStop')}
+            </Button>
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
@@ -170,12 +195,13 @@ export function WaveFooterActions({
             type="button"
             size="sm"
             disabled={
+              Boolean(queue.progress) ||
               launchCloud.isPending ||
               isGitActionPending ||
               conflicts.length > 0 ||
               eligibleCloudTasks.length === 0
             }
-            onClick={() => void handleLaunchWaveCloud()}
+            onClick={() => void queue.start()}
           >
             {launchCloud.isPending ? t('branchWaves.launchingCloud') : t('branchWaves.launchCloud')}
           </Button>

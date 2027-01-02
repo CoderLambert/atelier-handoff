@@ -1,7 +1,7 @@
 /**
  * @file 定义浏览器视图、下载记录和云端任务轮次的双语文案。
- * @implementation 统一中英文浏览器文案，预填失败时提示人工核对。
- * @updated 2027-01-02T12:45:00+08:00
+ * @implementation 统一浏览器、波次分组、后台预填与任务状态中英文文案。提供任务排队提示。
+ * @updated 2027-01-02T13:19:51+08:00
  */
 export const browser = {
   'desktop.label': ['桌面浏览器', 'Desktop browser'],
@@ -129,6 +129,13 @@ export const browser = {
   'desktop.layoutSingle': ['1×1', '1×1'],
   'desktop.layoutSplit': ['2×1', '2×1'],
   'desktop.layoutQuad': ['2×2', '2×2'],
+  'desktop.waveGrid': ['波次', 'Wave'],
+  'desktop.previousWavePage': ['上一组任务', 'Previous task group'],
+  'desktop.nextWavePage': ['下一组任务', 'Next task group'],
+  'desktop.prefillingWave': [
+    '正在后台预填任务，核对后显示页面…',
+    'Preparing tasks in the background. Pages appear after verification…',
+  ],
   'desktop.layoutAll': ['全部', 'All'],
   'desktop.focusSlot': ['聚焦 {{title}}', 'Focus {{title}}'],
   'desktop.takeSlotControl': ['接管 {{title}}', 'Take control of {{title}}'],
@@ -512,6 +519,28 @@ export const browser = {
     '检测到 {{count}} 处独占路径冲突，已阻止并发发射：',
     'Detected {{count}} exclusive path conflict(s); parallel launch is blocked:',
   ],
+  'branchWaves.queueLimit': ['并发上限', 'Concurrency'],
+  'branchWaves.queueStop': ['停止排队', 'Stop queue'],
+  'branchWaves.queueStopped': [
+    '已停止排队，已下发的任务继续执行。',
+    'Queue stopped. Dispatched tasks continue.',
+  ],
+  'branchWaves.queueChanged': [
+    '波次或任务已变化，队列已停止，请核对后重新发射。',
+    'Wave or task changed. Queue stopped. Review before launching again.',
+  ],
+  'branchWaves.queueProgress': [
+    '占用 {{active}}/{{limit}} · 排队 {{count}}',
+    'Active {{active}}/{{limit}} · {{count}} queued',
+  ],
+  'branchWaves.queueSending': [
+    '正在发射 {{count}} 项 · 排队 {{waiting}}',
+    'Launching {{count}} · {{waiting}} queued',
+  ],
+  'branchWaves.queueDone': ['已发射 {{count}} 项 · 队列已清空', 'Launched {{count}} · Queue empty'],
+  'branchWaves.queueDependencies': ['等待前置任务验收', 'Waiting for prerequisite verification'],
+  'branchWaves.queueTabs': ['标签已满，请关闭空闲页', 'Tab limit reached. Close an idle tab.'],
+  'branchWaves.queueWaiting': ['等待验收或空位', 'Waiting for verification or capacity'],
   'branchWaves.launchCloud': ['批量发射云端任务', 'Launch cloud tasks'],
   'branchWaves.launchingCloud': ['正在发射…', 'Launching…'],
   'branchWaves.closeTask': ['关闭任务', 'Close task'],

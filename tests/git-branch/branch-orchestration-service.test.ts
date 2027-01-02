@@ -1,7 +1,7 @@
 /**
  * @file 验证 BranchOrchestrationService 与 HTTP 路由的波次创建、冲突拦截、Preflight 门禁、云端批量发射回写及跨项目隔离。
- * @implementation 验证波次持久化、项目隔离和多标签预填的草稿恢复及回读，覆盖 Neon 模型选择。
- * @updated 2027-01-02T12:15:00+08:00
+ * @implementation 验证波次持久化、项目隔离、同批草稿恢复与模型选择失败后的后续预填。覆盖排队版本和并发冲突。
+ * @updated 2027-01-02T13:19:51+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -674,6 +674,25 @@ describe('createBranchOrchestrationService', () => {
 
     service.updateTaskStatus('proj-1', created.wave.id, 'task-running', 'running');
 
+    const draft = created.tasks.find((t) => t.id === 'task-draft');
+    assert.ok(draft);
+    for (const [limit, updatedAt] of [
+      [1, draft.updatedAt],
+      [2, 'stale'],
+    ] as const) {
+      await assert.rejects(
+        service.launchCloudTasks('proj-1', created.wave.id, {
+          providerId: 'gemini-web',
+          sessionKind: 'task',
+          mode: 'auto-send',
+          staggerMs: 0,
+          taskIds: [draft.id],
+          queue: { limit, versions: [{ id: draft.id, updatedAt }] },
+        }),
+        (err: unknown) => err instanceof AppError && err.code === 'BRANCH_LAUNCH_STATE_CHANGED',
+      );
+    }
+    assert.deepEqual(launchedBranches, []);
     const res = await service.launchCloudTasks('proj-1', created.wave.id, {
       providerId: 'gemini-web',
       sessionKind: 'task',
@@ -869,6 +888,7 @@ test('Gemini wave prefill replaces only restored sibling drafts and verifies eac
   const pages = new Map<string, { draft: string; task: boolean }>();
   const modelClicks: string[] = [];
   let restoreOverride: string | undefined;
+  let failModel = false;
   const writes: string[] = [];
   const repo = createMemoryRepo();
   const service = createBranchOrchestrationService({
@@ -897,8 +917,8 @@ test('Gemini wave prefill replaces only restored sibling drafts and verifies eac
               mode: page.task ? 'task' : 'chat',
               inputReady: true,
               inputText: page.draft,
-              neonSelected: pages.size > 1 || modelClicks.length === 2,
-              modelRef: modelClicks.length === 0 ? 'r1-3' : undefined,
+              neonSelected: !failModel && (pages.size > 1 || modelClicks.length === 2),
+              modelRef: failModel || modelClicks.length === 0 ? 'r1-3' : undefined,
               neonRef: modelClicks.length === 1 ? 'r1-4' : undefined,
               blocked: 'none',
               generating: false,
@@ -913,6 +933,11 @@ test('Gemini wave prefill replaces only restored sibling drafts and verifies eac
         if (call.name === 'browser_click') {
           if (page.task) {
             assert.ok(page.draft);
+            if (failModel) {
+              failModel = false;
+              restoreOverride = page.draft;
+              throw new Error('model switch unavailable');
+            }
             modelClicks.push(String(call.args.target));
             return {};
           }
@@ -979,4 +1004,23 @@ test('Gemini wave prefill replaces only restored sibling drafts and verifies eac
   assert.equal((await retry()).results[0]?.status, 'fallback_clipboard');
   assert.equal(writes.length, 6);
   assert.deepEqual(modelClicks, ['r1-3', 'r1-4']);
+
+  // The final two tabs share the same restored draft even when the model step fails.
+  const second = repo.getTask(wave.id, 'task-1');
+  assert.ok(second);
+  repo.upsertTask({ ...second, status: 'fallback_clipboard' });
+  failModel = true;
+  restoreOverride = '';
+  const repeated = await service.launchCloudTasks('p', wave.id, {
+    mode: 'prefill',
+    providerId: 'gemini-web',
+    sessionKind: 'task',
+    staggerMs: 0,
+    taskIds: ['task-1', 'task-2'],
+  });
+  assert.deepEqual(
+    repeated.results.map((r) => r.status),
+    ['fallback_clipboard', 'prefilled'],
+  );
+  assert.equal([...pages.values()].at(-1)?.draft, prompts[2]);
 });
