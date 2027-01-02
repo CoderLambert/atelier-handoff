@@ -1,7 +1,7 @@
 /**
  * @file 按已确认的模式和线程提交 Gemini 提示词，并提供只读提交核对。
- * @implementation 按完整正文识别本批待恢复任务，保留来源核对、提及菜单处理和提交保护。聚焦已核对的提及草稿。
- * @updated 2027-01-02T14:27:08+08:00
+ * @implementation 按完整正文识别本批待恢复任务，保留来源核对、提及菜单处理和提交保护。聚焦已核对的提及草稿。按等待阶段共享三次退避预算。
+ * @updated 2027-01-02T14:50:23+08:00
  */
 import { z } from 'zod';
 import {
@@ -184,8 +184,10 @@ interface PrepareGeminiSubmission extends GeminiTab {
   pollMs?: number;
   beforeClick: (checkpoint: GeminiSubmissionCheckpoint) => void;
   prefillOnly?: boolean;
+  waitForPrefillRetry?: (ms: number, signal: AbortSignal) => Promise<void>;
   wavePrefills?: Map<string, string>;
   matchRestoredPrefill?: (text: string) => boolean;
+  initiallyBusy?: boolean;
   firstObservation?: GeminiObservation;
 }
 
@@ -204,6 +206,27 @@ export async function submitGeminiPrompt(
   let historyLoading = false;
   const wave =
     options.prefillOnly && mode === 'task' && !existingThread ? options.wavePrefills : undefined;
+  // Only retry readiness checks. Never replay a write, submit, or open another tab.
+  const backoff = [3000, 6000, 12000];
+  let retries = 0;
+  async function retryReady() {
+    const delay = backoff[retries];
+    if (!wave || delay === undefined) return false;
+    signal.throwIfAborted();
+    retries++;
+    await (options.waitForPrefillRetry ?? sleepAbortable)(delay, signal);
+    signal.throwIfAborted();
+    return true;
+  }
+  async function readCurrent() {
+    for (;;) {
+      try {
+        return await observeGemini(options);
+      } catch (error) {
+        if (geminiFailureReason(error) !== 'page_busy' || !(await retryReady())) throw error;
+      }
+    }
+  }
   async function checkDraft(page: GeminiObservation) {
     if (!page.inputText) return;
     if (!wave || page.userCount || page.replyCount) throw new GeminiTurnError('draft_present');
@@ -249,15 +272,21 @@ export async function submitGeminiPrompt(
     return true;
   }
 
-  for (let attempt = 0; attempt < attempts; attempt += 1) {
-    if (attempt > 0) {
+  if (options.initiallyBusy && !(await retryReady())) throw new GeminiTurnError('page_busy');
+  let deadline = attempts;
+  for (let attempt = 0; ; attempt += 1) {
+    if (attempt >= deadline) {
+      if (!(await retryReady())) break;
+      deadline += Math.min(5, attempts);
+      switches = 0;
+      eligibleSinceSwitch = 0;
+    } else if (attempt > 0) {
       const delay = existingThread && attempt >= 6 && options.pollMs === undefined ? 1_250 : pollMs;
       await sleepAbortable(delay, signal);
     }
     let observed: GeminiObservation;
     try {
-      observed =
-        (attempt === 0 ? options.firstObservation : undefined) ?? (await observeGemini(options));
+      observed = (attempt === 0 ? options.firstObservation : undefined) ?? (await readCurrent());
     } catch (error) {
       if (
         historyLoading &&
@@ -269,6 +298,8 @@ export async function submitGeminiPrompt(
       throw error;
     }
     checkGeminiPage(observed, expectedUrl);
+    if (wave && (observed.userCount || observed.replyCount || observed.generating))
+      throw new GeminiTurnError('history_changed');
     if (await dismissMentions(observed)) continue;
     historyLoading =
       existingThread &&
@@ -341,16 +372,22 @@ export async function submitGeminiPrompt(
   if (options.prefillOnly) {
     let opened = false;
     let selected = false;
-    for (let attempt = 0; attempt < (wave ? 8 : 3); attempt++) {
-      if (attempt) await sleepAbortable(pollMs, signal);
-      const current = await observeGemini(options);
+    let modelDeadline = wave ? 8 : 3;
+    let confirmedText = false;
+    for (let attempt = 0; ; attempt++) {
+      if (attempt >= modelDeadline) {
+        if (!confirmedText || !(await retryReady())) break;
+        modelDeadline += 3;
+      } else if (attempt) await sleepAbortable(pollMs, signal);
+      const current = await readCurrent();
       checkGeminiPage(current, expectedUrl);
       if (current.mode !== mode || current.generating || !sameHistory(initial, current))
         throw new GeminiTurnError('history_changed');
       if (!current.inputReady || current.inputText !== promptText || !promptText) {
-        if (opened || selected) throw new GeminiTurnError('prefill_mismatch');
+        if (confirmedText || opened || selected) throw new GeminiTurnError('prefill_mismatch');
         continue;
       }
+      confirmedText = true;
       // A model failure must not strand the next tab with this restored draft.
       // checkDraft still verifies the live source before every replacement.
       if (wave && current.inputRef) wave.set(promptText, tabId);

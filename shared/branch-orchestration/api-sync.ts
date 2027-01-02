@@ -1,7 +1,7 @@
 /**
  * @file 定义云端会话轮询、跟进审批、父分支同步、时间线与协调会话的 Zod 契约。
- * @implementation 供服务端同步/监控接口与前端控制栏共用，复用 api-wave 中的波次详情与命令结果 schema。
- * @updated 2027-01-02T12:25:00+08:00
+ * @implementation 供服务端同步/监控接口与前端控制栏共用，复用 api-wave 中的波次详情与命令结果 schema。为可重试分屏提供任务版本。
+ * @updated 2027-01-02T14:50:58+08:00
  */
 import { z } from 'zod';
 import { desktopBrowserUrlSchema } from '../desktop/browser.js';
@@ -94,6 +94,7 @@ export const feedbackTaskFailureRequestSchema = z.strictObject({
 export type FeedbackTaskFailureRequest = z.infer<typeof feedbackTaskFailureRequestSchema>;
 
 export const activeWaveTaskSummarySchema = z.looseObject({
+  retryPrefillVersion: z.string().optional(),
   taskId: z.string(),
   waveId: z.string(),
   title: z.string(),

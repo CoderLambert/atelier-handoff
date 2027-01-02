@@ -1,7 +1,7 @@
 /**
  * @file 定义并行分支编排工作台的共享领域契约与校验模式。
- * @implementation 定义编排领域契约，并限制可恢复的未发送 Gemini 预填任务。
- * @updated 2027-01-02T14:09:40+08:00
+ * @implementation 定义编排领域契约，并限制可恢复的未发送 Gemini 预填任务。区分失败重试与缺页恢复。
+ * @updated 2027-01-02T14:50:58+08:00
  */
 import { z } from 'zod';
 import { desktopBrowserUrlSchema } from '../desktop/browser.js';
@@ -125,12 +125,18 @@ export const branchTaskCardSchema = z.strictObject({
 });
 export type BranchTaskCard = z.infer<typeof branchTaskCardSchema>;
 
-export function recoverablePrefillTab(
+type PrefillTask = Pick<BranchTaskCard, 'status' | 'executor' | 'cloudBinding' | 'pendingApproval'>;
+export function recoverablePrefillTab(task: PrefillTask) {
+  return task.status === 'prefilled' ? unsentTab(task) : undefined;
+}
+export function retryablePrefillTab(task: PrefillTask) {
+  return ['fallback_clipboard', 'failed'].includes(task.status) ? unsentTab(task) : undefined;
+}
+function unsentTab(
   task: Pick<BranchTaskCard, 'status' | 'executor' | 'cloudBinding' | 'pendingApproval'>,
 ) {
   const b = task.cloudBinding;
   if (
-    task.status === 'prefilled' &&
     task.executor === 'cloud-web' &&
     !task.pendingApproval &&
     b?.providerId === 'gemini-web' &&

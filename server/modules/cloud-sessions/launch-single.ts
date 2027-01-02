@@ -1,7 +1,7 @@
 /**
  * @file 编排单个云端 Web 会话的标签打开、模式切换、语义输入与预填/自动发送流程。
- * @implementation 按实际恢复的任务返回分支与正文，区分原标签失效和其他草稿冲突。
- * @updated 2027-01-02T14:12:15+08:00
+ * @implementation 按实际恢复的任务返回分支与正文，区分原标签失效和其他草稿冲突。失败预填仅复用已绑定的标签。
+ * @updated 2027-01-02T14:50:23+08:00
  */
 import { observeGemini, geminiFailureReason, submitGeminiPrompt } from './gemini-submission.js';
 import { launchGeminiTask } from './gemini-legacy-launch.js';
@@ -58,18 +58,31 @@ export async function launchCloudSession(
       message: `入口地址 ${entryUrl} 不在 ${provider.displayName} 允许的写操作源白名单内。`,
     };
   }
-  const opened = await driver.invoke(
-    {
-      name: 'browser_open_tab',
-      args: {
-        url: entryUrl,
-        waitUntil: 'domcontentloaded',
-        activate,
-      },
-    },
-    signal,
-  );
-  const parsedOpen = parseOpenTabResult(opened.text ?? '');
+  const reuse = request.retryTabId;
+  if (
+    reuse &&
+    (provider.id !== 'gemini-web' ||
+      sessionKind !== 'task' ||
+      mode !== 'prefill' ||
+      !request.wavePrefills)
+  )
+    throw new Error('仅支持重试 Gemini 任务预填。');
+  const opened = reuse
+    ? undefined
+    : await driver.invoke(
+        {
+          name: 'browser_open_tab',
+          args: {
+            url: entryUrl,
+            waitUntil: 'domcontentloaded',
+            activate,
+          },
+        },
+        signal,
+      );
+  const parsedOpen = opened
+    ? parseOpenTabResult(opened.text ?? '')
+    : { tabId: reuse, url: entryUrl };
   const tabId = parsedOpen.tabId;
   const landedUrl = parsedOpen.url ?? entryUrl;
 
@@ -97,14 +110,16 @@ export async function launchCloudSession(
   }
 
   if (provider.id === 'gemini-web' && sessionKind === 'task' && mode === 'prefill') {
-    const typedSignal = signal ?? AbortSignal.timeout(40_000);
+    const typedSignal = signal ?? AbortSignal.timeout(request.wavePrefills ? 75_000 : 40_000);
     let firstObservation: Awaited<ReturnType<typeof observeGemini>> | undefined;
+    let initiallyBusy = false;
     try {
       firstObservation = await observeGemini({ driver, tabId, signal: typedSignal });
     } catch (error) {
       // Older browser drivers exposed only the generic AX snapshot.
       const reason = geminiFailureReason(error);
-      if (reason !== 'unsupported_observation') {
+      if (request.wavePrefills && reason === 'page_busy') initiallyBusy = true;
+      else if (reuse || reason !== 'unsupported_observation') {
         signal?.throwIfAborted();
         return {
           branchName,
@@ -116,7 +131,7 @@ export async function launchCloudSession(
         };
       }
     }
-    if (firstObservation) {
+    if (firstObservation || initiallyBusy) {
       let assigned = { branchName, promptText };
       try {
         await submitGeminiPrompt({
@@ -129,6 +144,7 @@ export async function launchCloudSession(
           attempts: request.maxInputAttempts,
           pollMs: pollIntervalMs,
           prefillOnly: true,
+          waitForPrefillRetry: request.waitForPrefillRetry,
           wavePrefills: request.wavePrefills,
           matchRestoredPrefill(text) {
             const branch = request.selectRestoredPrefill?.(text);
@@ -137,6 +153,7 @@ export async function launchCloudSession(
             return true;
           },
           firstObservation,
+          initiallyBusy,
           beforeClick: () => undefined,
         });
         return {

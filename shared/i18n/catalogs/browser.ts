@@ -1,7 +1,7 @@
 /**
  * @file 定义浏览器视图、下载记录和云端任务轮次的双语文案。
- * @implementation 浏览器状态、任务队列与分屏布局文案，移除分页动作。
- * @updated 2027-01-02T13:58:27+08:00
+ * @implementation 浏览器状态、任务队列与分屏布局文案，移除分页动作。增加原页重试反馈。
+ * @updated 2027-01-02T14:51:46+08:00
  */
 export const browser = {
   'desktop.label': ['桌面浏览器', 'Desktop browser'],
@@ -784,6 +784,15 @@ export const browser = {
   'branchWaves.slot.pausedByHuman': ['人工接管', 'Manual'],
   'branchWaves.slot.stalled': ['疑似停滞', 'Stalled'],
   'branchWaves.slot.tabDetached': ['标签已分离', 'Detached'],
+  'branchWaves.slot.retryPrefill': ['重新预填', 'Retry prefill'],
+  'branchWaves.slot.retried': [
+    '{{branch}} 已重新预填，请核对后发送。',
+    '{{branch}} was prefilled again. Review before sending.',
+  ],
+  'branchWaves.slot.retryFailed': [
+    '{{branch}} 未能重新预填，请检查页面和接管状态。',
+    'Could not prefill {{branch}}. Check the page and manual control.',
+  ],
   'branchWaves.slot.refresh': ['刷新分支进度：{{branch}}', 'Refresh branch progress: {{branch}}'],
   'branchWaves.slot.openCard': [
     '打开任务卡与干预：{{branch}}',

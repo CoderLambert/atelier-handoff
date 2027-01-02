@@ -1,7 +1,7 @@
 /**
  * @file 定义并行分支编排波次创建、状态更新、详情快照与任务发射契约。
- * @implementation 定义波次请求与响应，排队恢复预填时携带原标签标识及任务版本。
- * @updated 2027-01-02T14:09:40+08:00
+ * @implementation 定义波次请求与响应，排队恢复预填时携带原标签标识及任务版本。原页重试校验版本。
+ * @updated 2027-01-02T14:50:58+08:00
  */
 import { z } from 'zod';
 import { logStreamStatusSchema } from '../log-streams/index.js';
@@ -58,6 +58,7 @@ export const launchWaveCloudTasksRequestSchema = z.strictObject({
   providerId: z.string().trim().min(1).default('gemini-web'),
   sessionKind: z.enum(['task', 'chat']).default('task'),
   mode: z.enum(['prefill', 'auto-send']).default('prefill'),
+  retryPrefill: z.strictObject({ tabId: z.uuid(), updatedAt: z.string().min(1) }).optional(),
   queue: z
     .strictObject({
       limit: z.int().min(1).max(8),

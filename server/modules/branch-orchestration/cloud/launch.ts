@@ -1,10 +1,10 @@
 /**
  * @file 分支编排云端任务批量发射协调器。
- * @implementation 按预检版本和原标签校验恢复队列，优先绑定与页面草稿全文一致的待恢复任务。
- * @updated 2027-01-02T14:12:15+08:00
+ * @implementation 按预检版本和原标签校验恢复队列，优先绑定与页面草稿全文一致的待恢复任务。重试仅允许指定的失败标签。
+ * @updated 2027-01-02T14:50:58+08:00
  */
 import { randomUUID } from 'node:crypto';
-import { recoverablePrefillTab } from '#shared/branch-orchestration/index.js';
+import { recoverablePrefillTab, retryablePrefillTab } from '#shared/branch-orchestration/index.js';
 import { AppError } from '#shared/errors.js';
 import type {
   BranchTaskCard,
@@ -225,6 +225,28 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
       }
     }
 
+    const retry = input.retryPrefill;
+    if (retry) {
+      const [task] = targets;
+      if (
+        !task ||
+        targets.length !== 1 ||
+        input.taskIds?.length !== 1 ||
+        input.queue ||
+        input.mode !== 'prefill' ||
+        input.sessionKind !== 'task' ||
+        provider.id !== 'gemini-web' ||
+        task.updatedAt !== retry.updatedAt ||
+        retryablePrefillTab(task) !== retry.tabId ||
+        !['planning', 'active'].includes(deps.requireWave(projectId, waveId).status)
+      ) {
+        throw new AppError(
+          'BRANCH_LAUNCH_STATE_CHANGED',
+          '原任务或预填标签已变化，请刷新波次。',
+          409,
+        );
+      }
+    }
     if (input.queue) {
       const { limit, versions } = input.queue;
       const latest = deps.repo.listTasksByWave(wave.id);
@@ -279,6 +301,7 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
       sessionKind: input.sessionKind,
       mode: input.mode,
       activate: false,
+      retryTabId: retry?.tabId,
       signal,
       onGeminiSubmitting: (tabId, checkpoint) => {
         persistLaunchedItem(

@@ -1,7 +1,7 @@
 /**
  * @file 提供桌面浏览器控件与网页显示区域。
- * @implementation 由网格自动换行展示固定尺寸的预览，保留单格放大和接管。
- * @updated 2027-01-02T13:58:27+08:00
+ * @implementation 由网格自动换行展示固定尺寸的预览，保留单格放大和接管。展示分屏重试结果。
+ * @updated 2027-01-02T14:51:46+08:00
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@components/ui/button';
@@ -380,6 +380,8 @@ export function DesktopBrowser({
         }}
       />
       <DesktopBrowserLiveGrid
+        onRetryStatus={setCloudLaunchStatus}
+        tabIds={tabs.map((tab) => tab.id)}
         staging={staging}
         projectId={projectId}
         slotRef={slot}

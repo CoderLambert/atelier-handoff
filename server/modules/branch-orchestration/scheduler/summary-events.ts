@@ -1,8 +1,9 @@
 /**
  * @file 维护分支波次调度器的任务运行时跟踪、可操作事件去重记录与活跃波次摘要聚合。
- * @implementation 管理每个任务的卡死/人工接管/标签失联状态、4 类指纹去重 ActionableEvent 队列与 ActiveBranchWaveSummaryResponse 构建。
- * @updated 2027-01-02T11:15:47+08:00
+ * @implementation 管理每个任务的卡死/人工接管/标签失联状态、4 类指纹去重 ActionableEvent 队列与 ActiveBranchWaveSummaryResponse 构建。标记可重试的未发送预填。
+ * @updated 2027-01-02T14:50:58+08:00
  */
+import { retryablePrefillTab } from '#shared/branch-orchestration/index.js';
 import { randomUUID } from 'node:crypto';
 import type {
   ActionableEvent,
@@ -218,6 +219,12 @@ export function buildActiveWaveSummary(options: {
         totalAttention += 1;
       }
       const summary: ActiveWaveTaskSummary = {
+        ...(retryablePrefillTab(task) &&
+        !meta.pausedByHuman &&
+        !meta.tabDetached &&
+        ['planning', 'active'].includes(wave.status)
+          ? { retryPrefillVersion: task.updatedAt }
+          : {}),
         taskId: task.id,
         waveId: wave.id,
         title: task.title,

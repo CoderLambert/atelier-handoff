@@ -1,7 +1,7 @@
 /**
  * @file 渲染单个并行分支任务卡片：标题区前置验收操作、可折叠任务内容、可折叠独占路径、实时验证面板与追问区。
- * @implementation 从 WaveTaskListSection 拆分出单卡职责，确保高频验收/发射按钮固定在卡片顶部右上角，长路径列表默认最多展示 3 项，多行任务 Prompt 通过默认折叠面板按需展开。批量排队期间暂停单卡发射。
- * @updated 2027-01-02T13:19:51+08:00
+ * @implementation 从 WaveTaskListSection 拆分出单卡职责，确保高频验收/发射按钮固定在卡片顶部右上角，长路径列表默认最多展示 3 项，多行任务 Prompt 通过默认折叠面板按需展开。批量排队期间暂停单卡发射。突出原页重试。
+ * @updated 2027-01-02T14:51:46+08:00
  */
 import {
   Check,
@@ -27,6 +27,7 @@ import { Input } from '@components/ui/input';
 import { AppTooltip } from '@components/ui/tooltip';
 import {
   parseBranchNameGroup,
+  retryablePrefillTab,
   type BranchTaskCard,
   type BranchWaveDetail,
 } from '@shared/branch-orchestration';
@@ -98,10 +99,12 @@ export function WaveTaskCard({ task, detail, state, waveState, actions }: WaveTa
   const branchGroup = parseBranchNameGroup(task.branchName);
   const isVerifying =
     task.status === 'verifying' || detail.taskVerifications?.[task.id]?.status === 'running';
+  const retryId = retryablePrefillTab(task);
+  const hasRetryTab = Boolean(retryId && state?.tabs.some((tab) => tab.id === retryId));
   const needsLaunchPrimary =
     isActive &&
     task.executor === 'cloud-web' &&
-    (!task.cloudBinding?.tabId || task.gitState?.remoteBranchExists === false);
+    (hasRetryTab || !task.cloudBinding?.tabId || task.gitState?.remoteBranchExists === false);
   const navTarget = resolveCloudSessionNavigationTarget({
     tabId: task.cloudBinding?.tabId,
     sessionUrl: getEffectiveSessionUrl(task),
@@ -181,9 +184,11 @@ export function WaveTaskCard({ task, detail, state, waveState, actions }: WaveTa
               onClick={() => void handleLaunchWaveCloud([task.id])}
             >
               <RotateCcw className="h-3 w-3 mr-1" aria-hidden="true" />
-              {task.cloudBinding?.tabId
-                ? t('branchWaves.relaunchSingleCloud')
-                : t('branchWaves.launchSingleCloud')}
+              {hasRetryTab
+                ? t('branchWaves.slot.retryPrefill')
+                : task.cloudBinding?.tabId
+                  ? t('branchWaves.relaunchSingleCloud')
+                  : t('branchWaves.launchSingleCloud')}
             </Button>
           ) : null}
 
