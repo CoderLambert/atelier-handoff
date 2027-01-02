@@ -1,7 +1,7 @@
 /**
  * @file 验证并行分支编排 JSON 批量导入解析与分支名分组逻辑。
  * @implementation 覆盖单波次、多波次包装与数组格式解析、非法分支名/重复分支/悬空依赖拦截、以及分支名分组与任务编号提取。
- * @updated 2026-12-25T08:28:00-08:00
+ * @updated 2027-01-01T19:07:00-08:00
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -205,8 +205,11 @@ describe('parseBranchWaveImportJson', () => {
     assert.equal(res.ok, true);
     if (res.ok) {
       const prompt = res.waves[0]?.tasks[0]?.promptText ?? '';
-      assert.ok(DEFAULT_BRANCH_WAVE_DEV_STANDARDS.length >= 5);
+      assert.ok(DEFAULT_BRANCH_WAVE_DEV_STANDARDS.length >= 6);
       assert.match(prompt, /【强制开发与验收规范】/);
+      assert.match(prompt, /atelier-wave-bootstrap/);
+      assert.match(prompt, /package-lock\.json SHA-256/);
+      assert.match(prompt, /pre-push/);
       assert.match(prompt, /TDD/);
       assert.match(prompt, /agy review/);
       assert.match(prompt, /无头 Chrome/);
@@ -214,6 +217,8 @@ describe('parseBranchWaveImportJson', () => {
     const aiPrompt = buildAiTaskSplitPrompt('feat/terminal-hardening', 'docs/plan.md');
     assert.match(aiPrompt, /feat\/terminal-hardening/);
     assert.match(aiPrompt, /docs\/plan\.md/);
+    assert.match(aiPrompt, /atelier-wave-bootstrap/);
+    assert.match(aiPrompt, /pre-push/);
     assert.match(aiPrompt, /agy review/);
   });
 
