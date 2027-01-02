@@ -1,7 +1,7 @@
 /**
  * @file 桌面浏览器多宫格实时槽位渲染组件。
- * @implementation 由网格自动换行展示固定尺寸的预览，保留单格放大和接管。
- * @updated 2027-01-02T13:58:27+08:00
+ * @implementation 由网格自动换行展示固定尺寸的预览，保留单格放大和接管。失败预填提供原页重试。
+ * @updated 2027-01-02T14:51:46+08:00
  */
 import { useState, type RefObject } from 'react';
 import {
@@ -19,12 +19,19 @@ import type { DesktopBrowserState } from '@shared/desktop/browser';
 type DesktopBrowserTab = DesktopBrowserState['tabs'][number];
 import { Button } from '@components/ui/button';
 import { useUiTranslation } from '@/i18n';
+import {
+  retryPrefillRequest,
+  useLaunchWaveCloudTasks,
+  useWavePrefillTabs,
+} from '@/use-query/branch-orchestration/use-branch-launch-cloud';
 import { usePollWaveCloudTasks } from '@/use-query/branch-orchestration/use-branch-orchestration';
 import { resolveSlotControlBarModel, type GridLayoutMode } from './multi-slot-control-bar';
 import { AppTooltip } from '@components/ui/tooltip';
 
 export interface DesktopBrowserLiveGridProps {
   readonly projectId: string;
+  readonly tabIds: string[];
+  readonly onRetryStatus: (status: string) => void;
   readonly slotRef: RefObject<HTMLDivElement | null>;
   readonly effectiveGridLayout: GridLayoutMode;
   readonly staging: boolean;
@@ -46,6 +53,8 @@ export interface DesktopBrowserLiveGridProps {
 
 export function DesktopBrowserLiveGrid({
   projectId,
+  tabIds,
+  onRetryStatus,
   slotRef,
   effectiveGridLayout,
   staging,
@@ -66,6 +75,8 @@ export function DesktopBrowserLiveGrid({
 }: DesktopBrowserLiveGridProps) {
   const { t } = useUiTranslation('browser');
   const [pollingTaskId, setPollingTaskId] = useState<string | null>(null);
+  const retry = useLaunchWaveCloudTasks(projectId);
+  const prefilling = useWavePrefillTabs(projectId).some(Boolean);
   const pollWaveTasks = usePollWaveCloudTasks(projectId);
 
   return (
@@ -137,6 +148,53 @@ export function DesktopBrowserLiveGrid({
               <div className="desktop-browser-live-cell-actions">
                 {model.kind === 'branch-task' ? (
                   <>
+                    {model.task.retryPrefillVersion && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        disabled={
+                          disabled ||
+                          busy ||
+                          transferring ||
+                          tabControlled ||
+                          retry.isPending ||
+                          prefilling ||
+                          isTaskPolling
+                        }
+                        onClick={() => {
+                          const { waveId, taskId, retryPrefillVersion, branchName } = model.task;
+                          if (!retryPrefillVersion || model.task.tabId !== tab.id) return;
+                          onRetryStatus(t('cloudSessions.launchingStatus'));
+                          retry.mutate(
+                            retryPrefillRequest(
+                              waveId,
+                              taskId,
+                              tab.id,
+                              retryPrefillVersion,
+                              tabIds,
+                            ),
+                            {
+                              onSuccess: ({ results }) =>
+                                onRetryStatus(
+                                  t(
+                                    results[0]?.status === 'prefilled'
+                                      ? 'branchWaves.slot.retried'
+                                      : 'branchWaves.slot.retryFailed',
+                                    { branch: branchName },
+                                  ),
+                                ),
+                              onError: () =>
+                                onRetryStatus(
+                                  t('branchWaves.slot.retryFailed', { branch: branchName }),
+                                ),
+                            },
+                          );
+                        }}
+                      >
+                        {t('branchWaves.slot.retryPrefill')}
+                      </Button>
+                    )}
                     <AppTooltip
                       content={t('branchWaves.slot.refresh', {
                         branch: model.task.branchName,

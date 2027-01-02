@@ -1,7 +1,7 @@
 /**
  * @file 验证 BranchOrchestrationService 与 HTTP 路由的波次创建、冲突拦截、Preflight 门禁、云端批量发射回写及跨项目隔离。
- * @implementation 验证波次持久化、项目隔离、同批草稿恢复与模型选择失败后的后续预填。覆盖排队版本和并发冲突。核验旧标签恢复。
- * @updated 2027-01-02T14:10:50+08:00
+ * @implementation 验证波次持久化、项目隔离、同批草稿恢复与模型选择失败后的后续预填。覆盖排队版本和并发冲突。核验旧标签恢复。覆盖同页单项重试及版本边界。
+ * @updated 2027-01-02T14:50:58+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -987,6 +987,44 @@ test('Gemini wave prefill replaces only restored sibling drafts and verifies eac
     [...prompts.slice(0, 4), 'T01\n人工改写', 'wrong'],
   );
   assert.deepEqual(writes, [...prompts.slice(0, 4), prompts[5]]);
+  const failed = repo.getTask(wave.id, 'task-4');
+  assert.ok(failed?.cloudBinding?.tabId);
+  const retryPrefill = { tabId: failed.cloudBinding.tabId, updatedAt: failed.updatedAt };
+  const single = {
+    mode: 'prefill',
+    sessionKind: 'task',
+    providerId: 'gemini-web',
+    taskIds: ['task-4'],
+    staggerMs: 0,
+    retryPrefill,
+  } as const;
+  const retryOne = (patch: Partial<Parameters<typeof service.launchCloudTasks>[2]> = {}) =>
+    service.launchCloudTasks('p', wave.id, { ...single, taskIds: ['task-4'], ...patch });
+  await assert.rejects(retryOne({ mode: 'auto-send' }), { code: 'BRANCH_LAUNCH_STATE_CHANGED' });
+  await assert.rejects(retryOne({ retryPrefill: { ...retryPrefill, tabId: randomUUID() } }), {
+    code: 'BRANCH_LAUNCH_STATE_CHANGED',
+  });
+  await assert.rejects(retryOne({ retryPrefill: { ...retryPrefill, updatedAt: 'old' } }), {
+    code: 'BRANCH_LAUNCH_STATE_CHANGED',
+  });
+  await assert.rejects(retryOne({ taskIds: ['task-4', 'task-5'] }), {
+    code: 'BRANCH_LAUNCH_STATE_CHANGED',
+  });
+  assert.equal((await retryOne()).results[0]?.status, 'fallback_clipboard');
+  assert.equal(pages.size, 6);
+  assert.equal(pages.get(retryPrefill.tabId)?.draft, 'T01\n人工改写');
+  const tab = pages.get(retryPrefill.tabId);
+  const updated = repo.getTask(wave.id, 'task-4');
+  assert.ok(tab && updated && prompts[4]);
+  tab.draft = prompts[4];
+  const sameTab = await retryOne({
+    retryPrefill: { ...retryPrefill, updatedAt: updated.updatedAt },
+  });
+  assert.equal(sameTab.results[0]?.status, 'prefilled');
+  assert.equal(sameTab.results[0]?.tabId, retryPrefill.tabId);
+  assert.equal(pages.size, 6);
+  assert.equal(writes.length, 5);
+  await assert.rejects(retryOne(), { code: 'BRANCH_LAUNCH_STATE_CHANGED' });
   const retry = () =>
     service.launchCloudTasks('p', wave.id, {
       mode: 'prefill',

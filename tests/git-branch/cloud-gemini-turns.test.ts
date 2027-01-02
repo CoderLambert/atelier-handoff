@@ -1,7 +1,7 @@
 /**
  * @file 用隔离的浏览器替身覆盖 Gemini 提交、轮次去重、接管恢复与原会话追问。
- * @implementation 固定结构化观测和可控应答，覆盖首轮预热和恢复围栏、提交核对及原线程追问。覆盖关闭提及菜单时传递的完整草稿。
- * @updated 2027-01-02T14:29:33+08:00
+ * @implementation 固定结构化观测和可控应答，覆盖首轮预热和恢复围栏、提交核对及原线程追问。覆盖关闭提及菜单时传递的完整草稿。覆盖退避、取消和草稿变化。
+ * @updated 2027-01-02T14:50:23+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -1289,4 +1289,92 @@ test('wave dismisses only a known draft picker and rechecks the mode without sen
     assert.equal(page.state.clicks, 0);
     assert.equal(page.state.draft, known ? 'T09 @' : 'unknown');
   }
+});
+
+test('wave retries slow controls on the same tab with bounded backoff and never sends', async () => {
+  for (const scenario of ['ready', 'exhausted', 'edited', 'cancel', 'history', 'model']) {
+    const delays: number[] = [];
+    const controller = new AbortController();
+    const page = fixture(() => ({
+      inputReady:
+        scenario === 'model' ||
+        (scenario === 'ready' && delays.length === 3) ||
+        (delays.length > 0 && ['edited', 'history'].includes(scenario)),
+      neonSelected: scenario !== 'model' || delays.length === 2,
+    }));
+    const result = launchCloudSession(
+      {
+        branchName: 'slow',
+        promptText: 'T13',
+        provider: geminiWebProvider,
+        sessionKind: 'task',
+        mode: 'prefill',
+        wavePrefills: new Map(),
+        entryUrl: home,
+        maxInputAttempts: 1,
+        pollIntervalMs: 1,
+        signal: controller.signal,
+        async waitForPrefillRetry(ms: number) {
+          delays.push(ms);
+          if (scenario === 'edited') page.state.draft = 'personal';
+          if (scenario === 'cancel') controller.abort();
+          if (scenario === 'history') page.state.userCount = 1;
+        },
+      },
+      page.driver,
+    );
+    if (scenario === 'cancel') await assert.rejects(result);
+    else
+      assert.equal(
+        (await result).status,
+        ['ready', 'model'].includes(scenario) ? 'prefilled' : 'fallback_clipboard',
+      );
+    assert.deepEqual(
+      delays,
+      [3000, 6000, 12000].slice(
+        0,
+        scenario === 'model' ? 2 : ['ready', 'exhausted'].includes(scenario) ? 3 : 1,
+      ),
+    );
+    assert.equal(page.state.opens, 1);
+    assert.equal(page.state.clicks, 0);
+    assert.equal(
+      page.calls.filter((c) => c.name === 'browser_type').length,
+      ['ready', 'model'].includes(scenario) ? 1 : 0,
+    );
+    if (scenario === 'edited') assert.equal(page.state.draft, 'personal');
+  }
+});
+
+test('busy first observation and slow model share a retry budget on a reused tab', async () => {
+  const waits: number[] = [];
+  const page = fixture(() => ({ neonSelected: waits.length === 3 }));
+  const result = await launchCloudSession(
+    {
+      branchName: 'slow',
+      promptText: 'T13',
+      provider: geminiWebProvider,
+      sessionKind: 'task',
+      mode: 'prefill',
+      wavePrefills: new Map(),
+      entryUrl: home,
+      retryTabId: page.state.tabId,
+      pollIntervalMs: 1,
+      async waitForPrefillRetry(ms) {
+        waits.push(ms);
+      },
+    },
+    {
+      async invoke(call, signal) {
+        if (call.name === 'browser_snapshot' && waits.length < 2)
+          throw new Error('该浏览器标签正在处理上一条操作，请稍后重试。');
+        return page.driver.invoke(call, signal);
+      },
+    },
+  );
+  assert.equal(result.status, 'prefilled');
+  assert.deepEqual(waits, [3000, 6000, 12000]);
+  assert.equal(page.state.opens, 0);
+  assert.equal(page.state.clicks, 0);
+  assert.equal(page.calls.filter((c) => c.name === 'browser_type').length, 1);
 });

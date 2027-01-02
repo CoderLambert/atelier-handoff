@@ -1,7 +1,7 @@
 /**
  * @file 定义云端 Web 会话启动、浏览器驱动调用与输入框检测共享类型。
- * @implementation 约束本批草稿来源和按完整正文选择待恢复任务的运行时回调。
- * @updated 2027-01-02T14:12:15+08:00
+ * @implementation 约束本批草稿来源和按完整正文选择待恢复任务的运行时回调。支持同页重试。
+ * @updated 2027-01-02T14:50:23+08:00
  */
 import type {
   DesktopBrowserSnapshotFind,
@@ -57,6 +57,8 @@ export interface LaunchCloudSessionRequest {
   readonly sessionKind?: CloudSessionKind;
   readonly mode?: CloudSessionLaunchMode;
   readonly activate?: boolean;
+  readonly retryTabId?: string;
+  readonly waitForPrefillRetry?: (ms: number, signal: AbortSignal) => Promise<void>;
   /** Batch-local draft sources, recorded after text readback and rechecked before replacement. */
   readonly wavePrefills?: Map<string, string>;
   readonly selectRestoredPrefill?: (text: string) => string | undefined;

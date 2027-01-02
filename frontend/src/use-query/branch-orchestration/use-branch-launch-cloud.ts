@@ -1,7 +1,7 @@
 /**
  * @file 批量发射波次云端任务会话。
- * @implementation 按项目跟踪预填前的标签，调用 launch-cloud 并刷新详情、列表与活跃波次。
- * @updated 2027-01-02T13:10:26+08:00
+ * @implementation 按项目跟踪预填前的标签，调用 launch-cloud 并刷新详情、列表与活跃波次。构造单项原页重试请求。
+ * @updated 2027-01-02T14:51:46+08:00
  */
 import { z } from 'zod';
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/react-query';
@@ -26,6 +26,27 @@ export function useWavePrefillTabs(projectId: string) {
     filters: { mutationKey: launchKey(projectId), status: 'pending' },
     select: (mutation) => prefill.safeParse(mutation.state.variables).data?.existingTabIds,
   });
+}
+
+export function retryPrefillRequest(
+  waveId: string,
+  taskId: string,
+  tabId: string,
+  updatedAt: string,
+  existingTabIds: string[],
+) {
+  return {
+    waveId,
+    existingTabIds,
+    payload: {
+      providerId: 'gemini-web',
+      sessionKind: 'task',
+      mode: 'prefill',
+      taskIds: [taskId],
+      staggerMs: 0,
+      retryPrefill: { tabId, updatedAt },
+    } satisfies LaunchWaveCloudTasksRequest,
+  };
 }
 
 export function useLaunchWaveCloudTasks(projectId: string) {

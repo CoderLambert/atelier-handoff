@@ -1,10 +1,11 @@
 /**
  * @file 封装云端任务启动、会话跳转与锁定、人工接管/审批、失败回传、轮询与追问动作。
- * @implementation 记录发射前已有标签，回收空闲页，协调重新发射、人工接管与云端追问。协调单卡发射和波次队列。
- * @updated 2027-01-02T13:19:51+08:00
+ * @implementation 记录发射前已有标签，回收空闲页，协调重新发射、人工接管与云端追问。协调单卡发射和波次队列。失败预填在原标签重试，不回收其他标签。
+ * @updated 2027-01-02T14:51:46+08:00
  */
 import { useCallback, useEffect, useRef } from 'react';
-import type { BranchTaskCard } from '@shared/branch-orchestration';
+import { retryPrefillRequest } from '@/use-query/branch-orchestration/use-branch-launch-cloud';
+import { retryablePrefillTab, type BranchTaskCard } from '@shared/branch-orchestration';
 import {
   extractConcreteCloudSessionUrl,
   resolveCloudSessionNavigationTarget,
@@ -49,6 +50,43 @@ export function useWaveCloudActions({
     if (queue.progress || launchCloud.isPending) return;
     if (!activeWaveId) return;
     setLocalError(null);
+    const single =
+      taskIds.length === 1 ? detail?.tasks.find((task) => task.id === taskIds[0]) : undefined;
+    const retryId = single && retryablePrefillTab(single);
+    const retryTab = state?.tabs.find((tab) => tab.id === retryId);
+    if (single && retryTab) {
+      if (retryTab.control || state?.busy || state?.transferring) {
+        setLocalError(
+          t('branchWaves.slot.retryFailed', { branch: single.branchName }),
+          activeWaveId,
+        );
+        return;
+      }
+      setOpen(false);
+      onStatusChange?.(t('cloudSessions.launchingStatus'));
+      try {
+        const response = await launchCloud.mutateAsync(
+          retryPrefillRequest(
+            activeWaveId,
+            single.id,
+            retryTab.id,
+            single.updatedAt,
+            state?.tabs.map((tab) => tab.id) ?? [],
+          ),
+        );
+        onStatusChange?.(
+          t(
+            response.results[0]?.status === 'prefilled'
+              ? 'branchWaves.slot.retried'
+              : 'branchWaves.slot.retryFailed',
+            { branch: single.branchName },
+          ),
+        );
+      } catch {
+        onStatusChange?.(t('branchWaves.slot.retryFailed', { branch: single.branchName }));
+      }
+      return;
+    }
     const previousBoundIds = new Set(
       (detail?.tasks ?? [])
         .map((item) => item.cloudBinding?.tabId)
