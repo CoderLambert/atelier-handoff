@@ -8,8 +8,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createLspManager } from '../server/modules/lsp/manager.js';
-import type { LspBackendClient, LspServerAdapter } from '../server/modules/lsp/types.js';
+import { createLspManager } from '../../server/modules/lsp/manager.js';
+import type { LspBackendClient, LspServerAdapter } from '../../server/modules/lsp/types.js';
 
 function makeClient(
   serverId: string,

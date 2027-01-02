@@ -20,7 +20,7 @@ import {
   resolveWorkspaceNodePackage,
   uninstallManagedExtensionPackage,
   verifySha512Integrity,
-} from '../server/modules/editor-extensions/index.js';
+} from '../../server/modules/editor-extensions/index.js';
 import {
   buildTailwindLspSettings,
   createTailwindCssServerAdapter,
@@ -28,12 +28,12 @@ import {
   isTailwindProjectRoot,
   parseTailwindClassFunctionsSetting,
   sanitizeTailwindConfigFileSetting,
-} from '../server/modules/lsp/tailwindcss-adapter.js';
+} from '../../server/modules/lsp/tailwindcss-adapter.js';
 import {
   compileLspGlobPattern,
   createLspFileWatcherBridge,
   parseLspWatchers,
-} from '../server/modules/lsp/file-watcher.js';
+} from '../../server/modules/lsp/file-watcher.js';
 
 interface SyntheticTarEntry {
   readonly name: string;

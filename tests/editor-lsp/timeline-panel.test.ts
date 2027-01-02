@@ -16,7 +16,7 @@ import {
   resolveTimelineScope,
   splitUnifiedDiffByFile,
   unescapeGitQuotedPath,
-} from '../examples/plugins/code-explorer-ide/src/client/timeline-utils.js';
+} from '../../examples/plugins/code-explorer-ide/src/client/timeline-utils.js';
 
 function runGit(cwd: string, args: string[]): string {
   return execFileSync('git', args, {

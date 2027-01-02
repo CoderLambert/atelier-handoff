@@ -12,7 +12,7 @@ import { watch as chokidarWatch } from 'chokidar';
 import {
   applyMinimalLineEditsForTest,
   computeMinimalLineEdits,
-} from '../frontend/src/components/code/monaco-minimal-edit.js';
+} from '../../frontend/src/components/code/monaco-minimal-edit.js';
 import {
   clearTabExternalChange,
   EMPTY_EDITOR_TABS_STATE,
@@ -22,7 +22,7 @@ import {
   markTabSaved,
   openOrActivateTab,
   updateTabDraft,
-} from '../examples/plugins/code-explorer-ide/src/client/editor-tabs-store.js';
+} from '../../examples/plugins/code-explorer-ide/src/client/editor-tabs-store.js';
 
 test('computeMinimalLineEdits produces minimal non-overlapping hunks and reconstructs target text across edge cases', () => {
   const cases: readonly { readonly name: string; readonly prev: string; readonly next: string }[] =

@@ -26,12 +26,12 @@ import {
   astGrepCliPackage,
   astGrepLicenseFile,
   astGrepNativeTargets,
-} from '../scripts/desktop-ast-grep-release.mjs';
-import { runAstRulesCheck } from '../scripts/checks/ast-rules.mjs';
+} from '../../scripts/desktop-ast-grep-release.mjs';
+import { runAstRulesCheck } from '../../scripts/checks/ast-rules.mjs';
 import {
   selectWindowsRuntimePackageFiles,
   WINDOWS_RUNTIME_ROOTS,
-} from '../scripts/windows/package-helpers.mjs';
+} from '../../scripts/windows/package-helpers.mjs';
 
 test('toOneBasedLspRange converts 0-based Unicode scalar columns to 1-based UTF-16 columns', () => {
   const sourceLines = ['const s = "中文🚀"; debugger;', 'const next = "😀a"; eval(next);'];
@@ -441,7 +441,7 @@ test('scanStdinWithAstGrep and scanFileWithAstGrep honor rule ignores and do not
 });
 
 test('loadAstRuleCatalog attaches testConfigs valid/invalid examples and yamlSnippet including -tsx canonical fallback', async () => {
-  const repoRoot = resolve(import.meta.dirname, '..');
+  const repoRoot = resolve(import.meta.dirname, '../..');
   const catalog = await loadAstRuleCatalog('proj-builtin', repoRoot);
   const tsRule = catalog.rules.find((r) => r.id === 'no-console-debug-in-runtime');
   const tsxRule = catalog.rules.find((r) => r.id === 'no-console-debug-in-runtime-tsx');

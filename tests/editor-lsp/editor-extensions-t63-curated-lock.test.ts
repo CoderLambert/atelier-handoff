@@ -9,22 +9,22 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { BUILTIN_LSP_EXTENSIONS } from '../shared/editor-extensions/index.js';
+import { BUILTIN_LSP_EXTENSIONS } from '../../shared/editor-extensions/index.js';
 import {
   LANGUAGE_DESCRIPTORS,
   resolveLspLanguageId,
   isBackendLspSupported,
-} from '../shared/lsp/index.js';
+} from '../../shared/lsp/index.js';
 import {
   CURATED_TOOLS_LOCK,
   getCuratedToolLockEntry,
   resolveCuratedReleaseArtifact,
-} from '../server/modules/editor-extensions/curated-tools-lock.js';
-import { isOfficialWhitelistedHost } from '../server/modules/editor-extensions/network-guard.js';
-import { getLspAdapterHook } from '../server/modules/lsp/hooks/index.js';
-import { createEditorExtensionService } from '../server/modules/editor-extensions/service.js';
+} from '../../server/modules/editor-extensions/curated-tools-lock.js';
+import { isOfficialWhitelistedHost } from '../../server/modules/editor-extensions/network-guard.js';
+import { getLspAdapterHook } from '../../server/modules/lsp/hooks/index.js';
+import { createEditorExtensionService } from '../../server/modules/editor-extensions/service.js';
 
-const REPO_ROOT = resolve(import.meta.dirname, '..');
+const REPO_ROOT = resolve(import.meta.dirname, '../..');
 
 test('T6.3: curated-tools-lock.ts exists as server TS module (not json, not in shared) and covers 20+ tools', () => {
   assert.equal(
@@ -219,9 +219,9 @@ test('T6.3: language-descriptors covers new languages and EditorExtensionService
 
 test('T6.3 regression: tarball-installer honors pinned packageSpec.versionTag (Vue 2.2.8) and archive-stream supports raw binaries', async () => {
   const { installManagedExtensionPackage } =
-    await import('../server/modules/editor-extensions/tarball-installer.js');
+    await import('../../server/modules/editor-extensions/tarball-installer.js');
   const { extractArchiveStreamSafely } =
-    await import('../server/modules/editor-extensions/archive-stream.js');
+    await import('../../server/modules/editor-extensions/archive-stream.js');
   const { readFile } = await import('node:fs/promises');
   const dir = await mkdtemp(join(tmpdir(), 'atelier-t63-reg-'));
   try {

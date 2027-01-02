@@ -23,7 +23,7 @@ import { createAstFixRoutes } from '#server/http/code-actions/ast-fix-routes.js'
 import {
   applyInlineDiffEdits,
   computeInlineDiffLines,
-} from '../frontend/src/components/code/monaco-inline-diff-logic.js';
+} from '../../frontend/src/components/code/monaco-inline-diff-logic.js';
 import {
   applyNonOverlappingTextEdits,
   buildAstFixContext,

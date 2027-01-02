@@ -22,7 +22,7 @@ import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { createEditorExtensionService } from '#server/modules/editor-extensions/index.js';
 import { createTypeScriptServerAdapter } from '#server/modules/lsp/registry.js';
-import { WINDOWS_RUNTIME_ROOTS } from '../scripts/windows/package-helpers.mjs';
+import { WINDOWS_RUNTIME_ROOTS } from '../../scripts/windows/package-helpers.mjs';
 
 function buildSyntheticTarGz(entries: ReadonlyArray<{ name: string; content: string }>): Buffer {
   const blocks: Buffer[] = [];

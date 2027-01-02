@@ -8,21 +8,21 @@ import { chmod, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { BUILTIN_LSP_EXTENSIONS } from '../shared/editor-extensions/index.js';
+import { BUILTIN_LSP_EXTENSIONS } from '../../shared/editor-extensions/index.js';
 import {
   checkManagedPackageHealth,
   managedPackageDir,
   resolveManagedPackage,
-} from '../server/modules/editor-extensions/resolver.js';
-import { createEditorExtensionService } from '../server/modules/editor-extensions/service.js';
-import { createGenericLspAdapter } from '../server/modules/lsp/generic-adapter.js';
+} from '../../server/modules/editor-extensions/resolver.js';
+import { createEditorExtensionService } from '../../server/modules/editor-extensions/service.js';
+import { createGenericLspAdapter } from '../../server/modules/lsp/generic-adapter.js';
 import {
   installViaGoToolchain,
   installViaUvToolchain,
   type ToolchainExecFn,
-} from '../server/modules/editor-extensions/toolchain-installer.js';
+} from '../../server/modules/editor-extensions/toolchain-installer.js';
 
-const REPO_ROOT = resolve(import.meta.dirname, '..');
+const REPO_ROOT = resolve(import.meta.dirname, '../..');
 
 async function withTempDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'atelier-t64-'));

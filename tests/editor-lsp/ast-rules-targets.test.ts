@@ -17,9 +17,12 @@ import {
 } from '#shared/ast-rules/targets.js';
 import { AppError } from '#shared/errors.js';
 import { resolveBundledAstGrepBinary } from '#server/modules/ast-rules/index.js';
-import { astGrepCliPackage, astGrepNativeTargets } from '../scripts/desktop-ast-grep-release.mjs';
+import {
+  astGrepCliPackage,
+  astGrepNativeTargets,
+} from '../../scripts/desktop-ast-grep-release.mjs';
 
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 const EXPECTED_TARGET_KEYS: readonly AstGrepPlatformTargetKey[] = [
   'darwin-arm64',

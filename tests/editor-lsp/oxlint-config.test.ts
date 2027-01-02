@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const OXLINT_BIN = join(REPO_ROOT, 'node_modules', 'oxlint', 'bin', 'oxlint');
 
 interface OxlintDiagnostic {

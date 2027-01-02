@@ -17,10 +17,10 @@ import {
   extractCompletionPrefixFromText,
   normalizeCompletionList,
   toProtocolCompletionItem,
-} from '../server/modules/lsp/completion.js';
-import { createStdioLspClient } from '../server/modules/lsp/jsonrpc-client.js';
-import { createRustServerAdapter } from '../server/modules/lsp/registry.js';
-import { DEFAULT_TAILWIND_LSP_SETTINGS } from '../server/modules/lsp/tailwindcss-adapter.js';
+} from '../../server/modules/lsp/completion.js';
+import { createStdioLspClient } from '../../server/modules/lsp/jsonrpc-client.js';
+import { createRustServerAdapter } from '../../server/modules/lsp/registry.js';
+import { DEFAULT_TAILWIND_LSP_SETTINGS } from '../../server/modules/lsp/tailwindcss-adapter.js';
 
 const MOCK_LSP_SERVER_SCRIPT = String.raw`
 const { createRequire } = require('node:module');
