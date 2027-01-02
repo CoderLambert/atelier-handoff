@@ -1,7 +1,7 @@
 /**
  * @file 跨平台执行后端与共享契约 Node 单元测试。
  * @implementation 使用 node:fs/promises glob 递归发现 tests/server/shared/desktop 下所有后端 .test.{ts,mts} 文件（排除由前端测试入口运行的前端别名用例），默认在 POSIX 下为测试进程注入临时隔离 HOME（预置空 .zshrc 避免 zsh 首次配置向导阻塞 PTY）并清除 BASH_ENV/ENV 防止宿主 shell 配置污染，支持显式路径参数透传与默认并发限制。
- * @updated 2027-01-02T01:04:49-08:00
+ * @updated 2027-01-02T01:35:42-08:00
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -59,7 +59,7 @@ const envConcurrency = Number(process.env.ATELIER_TEST_CONCURRENCY);
 const defaultConcurrency =
   Number.isInteger(envConcurrency) && envConcurrency > 0
     ? envConcurrency
-    : Math.max(4, Math.min(availableParallelism() - 2, 12));
+    : Math.max(4, Math.min(availableParallelism() - 2, 8));
 
 const shouldIsolatePosixHome =
   process.platform !== 'win32' && process.env.ATELIER_TEST_KEEP_HOST_HOME !== '1';

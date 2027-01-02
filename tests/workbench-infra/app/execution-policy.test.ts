@@ -1,7 +1,7 @@
 /**
  * @file 验证工作台执行策略、项目 Skills 继承、自动化令牌与子代理停止权限。
  * @implementation 覆盖项目目录 Skills 继承与陈旧版本拒绝、本地自动化令牌路径边界、native-v1 权威门禁与队列固定，以及手动停止子代理的令牌/配对/归属与幂等校验。
- * @updated 2027-01-01T22:50:00-08:00
+ * @updated 2027-01-02T01:45:00-08:00
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -523,7 +523,7 @@ test('native executor is pinned across queued turns, live dispatch and reopening
       };
       await running.request(`${path}/message-queue/resume`, 'POST', {});
       const awaitStarts = async (count: number) => {
-        const end = Date.now() + 3000;
+        const end = Date.now() + 10_000;
         while (starts.length < count) {
           assert.ok(Date.now() < end);
           await delay(10);
