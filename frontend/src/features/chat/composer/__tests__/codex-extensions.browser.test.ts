@@ -1,13 +1,13 @@
 /**
  * @file 验证 Codex 原生扩展在会话引擎中的信任说明与读取。
  * @implementation 使用回环响应验证按需、刷新、错误恢复、分类缺失和跨会话清理，不访问真实 CLI。
- * @updated 2027-01-01T20:27:00+08:00
+ * @updated 2027-01-02T01:24:50-08:00
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '#e2e/component-fixtures.js';
 import { FRONTEND_ROOT } from '#e2e/drivers/component-bundle.js';
-import { readResolvedCss } from '@/test-utils/read-resolved-css';
+import { compile } from '@tailwindcss/node';
 
 const entryCode = `
  import React from 'react';
@@ -90,9 +90,26 @@ test('Codex extensions require a deliberate load, isolate sessions and distingui
   });
   const css = process.env.ATELIER_EXTENSIONS_CSS
     ? readFileSync(process.env.ATELIER_EXTENSIONS_CSS, 'utf8')
-    : ['styles.css', 'features/chat/chat.css']
-        .map((file) => readResolvedCss(join(FRONTEND_ROOT, 'src', file)))
-        .join('\n');
+    : (
+        await compile(
+          `@import "./features/chat/chat.css";\n${readFileSync(join(FRONTEND_ROOT, 'src/styles.css'), 'utf8')}`,
+          {
+            base: join(FRONTEND_ROOT, 'src'),
+            onDependency() {},
+          },
+        )
+      ).build(
+        [
+          'components/ui/dialog.tsx',
+          'components/ui/button.tsx',
+          'components/ui/badge.tsx',
+          'features/chat/composer/engine-picker/engine-picker.tsx',
+          'features/chat/composer/engine-picker/codex-extensions.tsx',
+          'features/chat/composer/engine-picker/codex-preferences.tsx',
+        ].flatMap((rel) =>
+          readFileSync(join(FRONTEND_ROOT, 'src', rel), 'utf8').split(/[\s"'`{}<>]/),
+        ),
+      );
   await page.setViewportSize({ width: 1280, height: 940 });
   await mountBundle({
     entryCode,
