@@ -1,7 +1,7 @@
 /**
  * @file 按已确认的模式和线程提交 Gemini 提示词，并提供只读提交核对。
- * @implementation 确认同波草稿后仅收起 Gemini 提及菜单，重新观测模式、提示词和 Neon。
- * @updated 2027-01-02T13:38:36+08:00
+ * @implementation 按完整正文识别本批待恢复任务，保留来源核对、提及菜单处理和提交保护。
+ * @updated 2027-01-02T14:12:15+08:00
  */
 import { z } from 'zod';
 import {
@@ -185,13 +185,16 @@ interface PrepareGeminiSubmission extends GeminiTab {
   beforeClick: (checkpoint: GeminiSubmissionCheckpoint) => void;
   prefillOnly?: boolean;
   wavePrefills?: Map<string, string>;
+  matchRestoredPrefill?: (text: string) => boolean;
   firstObservation?: GeminiObservation;
 }
 
 export async function submitGeminiPrompt(
   options: PrepareGeminiSubmission,
 ): Promise<string | undefined> {
-  const { driver, tabId, signal, mode, expectedUrl, prior, promptText } = options;
+  const { driver, tabId, signal, mode, expectedUrl, prior } = options;
+  let promptText = options.promptText;
+  let matching = options.matchRestoredPrefill;
   const existingThread = Boolean(resolveGeminiPage(expectedUrl)?.sessionUrl);
   const attempts = options.attempts ?? (existingThread ? 100 : 45);
   const pollMs = options.pollMs ?? 500;
@@ -204,6 +207,10 @@ export async function submitGeminiPrompt(
   async function checkDraft(page: GeminiObservation) {
     if (!page.inputText) return;
     if (!wave || page.userCount || page.replyCount) throw new GeminiTurnError('draft_present');
+    if (matching) {
+      if (page.inputText !== promptText && matching(page.inputText)) promptText = page.inputText;
+      matching = undefined;
+    }
     if (page.inputText === promptText) return;
 
     // Task text can change after a launch. The persisted status alone is not proof.

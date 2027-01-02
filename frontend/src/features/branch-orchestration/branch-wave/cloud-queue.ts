@@ -1,10 +1,28 @@
 /**
  * @file 计算云任务队列的可发射项与可释放后台页。
- * @implementation 对照首次点选版本、实时依赖、验收和标签容量，按原序取就绪任务。
- * @updated 2027-01-02T13:16:00+08:00
+ * @implementation 优先恢复原标签丢失的预填任务，核对点击时版本、依赖和实时标签容量。
+ * @updated 2027-01-02T14:09:40+08:00
  */
-import type { BranchTaskCard } from '@shared/branch-orchestration';
+import { recoverablePrefillTab, type BranchTaskCard } from '@shared/branch-orchestration';
 import type { DesktopBrowserState } from '@shared/desktop/browser';
+
+type Waiting = Pick<BranchTaskCard, 'id' | 'updatedAt'> & { restoreTabId?: string };
+export function missingPrefills(
+  tasks: readonly Pick<
+    BranchTaskCard,
+    'id' | 'updatedAt' | 'status' | 'executor' | 'cloudBinding' | 'pendingApproval'
+  >[],
+  tabs: readonly { id: string }[],
+  mode: 'auto-send' | 'prefill',
+): Waiting[] {
+  if (mode !== 'prefill') return [];
+  return tasks.flatMap((task) => {
+    const restoreTabId = recoverablePrefillTab(task);
+    return restoreTabId && !tabs.some((tab) => tab.id === restoreTabId)
+      ? [{ id: task.id, updatedAt: task.updatedAt, restoreTabId }]
+      : [];
+  });
+}
 
 export function planCloudQueue(
   tasks: readonly Pick<
@@ -17,7 +35,7 @@ export function planCloudQueue(
     | 'cloudBinding'
     | 'pendingApproval'
   >[],
-  waiting: readonly Pick<BranchTaskCard, 'id' | 'updatedAt'>[],
+  waiting: readonly Waiting[],
   launched: ReadonlyMap<string, string>,
   browser: Pick<DesktopBrowserState, 'tabs' | 'activeTabId'>,
   limit: number,
@@ -30,7 +48,10 @@ export function planCloudQueue(
       task.executor === 'cloud-web' &&
       task.updatedAt === v.updatedAt &&
       !task.cloudBinding?.submissionUnconfirmed &&
-      ['draft', 'failed', 'fallback_clipboard', 'needs_human_auth'].includes(task.status)
+      (v.restoreTabId
+        ? recoverablePrefillTab(task) === v.restoreTabId &&
+          !browser.tabs.some((tab) => tab.id === v.restoreTabId)
+        : ['draft', 'failed', 'fallback_clipboard', 'needs_human_auth'].includes(task.status))
     );
   });
   const ready = pending.filter((v) =>

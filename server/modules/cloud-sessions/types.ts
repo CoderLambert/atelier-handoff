@@ -1,7 +1,7 @@
 /**
  * @file 定义云端 Web 会话启动、浏览器驱动调用与输入框检测共享类型。
- * @implementation 在运行时启动请求中区分同批次已回读的草稿来源与通用浏览器输入。
- * @updated 2027-01-02T13:10:26+08:00
+ * @implementation 约束本批草稿来源和按完整正文选择待恢复任务的运行时回调。
+ * @updated 2027-01-02T14:12:15+08:00
  */
 import type {
   DesktopBrowserSnapshotFind,
@@ -59,6 +59,7 @@ export interface LaunchCloudSessionRequest {
   readonly activate?: boolean;
   /** Batch-local draft sources, recorded after text readback and rechecked before replacement. */
   readonly wavePrefills?: Map<string, string>;
+  readonly selectRestoredPrefill?: (text: string) => string | undefined;
   readonly onGeminiSubmitting?: (tabId: string, checkpoint: GeminiSubmissionCheckpoint) => void;
   readonly maxInputAttempts?: number;
   readonly maxSessionUrlAttempts?: number;

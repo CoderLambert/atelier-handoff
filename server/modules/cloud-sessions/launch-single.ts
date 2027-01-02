@@ -1,7 +1,7 @@
 /**
  * @file 编排单个云端 Web 会话的标签打开、模式切换、语义输入与预填/自动发送流程。
- * @implementation 校验网页来源，传递波次草稿范围，按预填核对结果返回状态。
- * @updated 2027-01-02T02:45:04+08:00
+ * @implementation 按实际恢复的任务返回分支与正文，区分原标签失效和其他草稿冲突。
+ * @updated 2027-01-02T14:12:15+08:00
  */
 import { observeGemini, geminiFailureReason, submitGeminiPrompt } from './gemini-submission.js';
 import { launchGeminiTask } from './gemini-legacy-launch.js';
@@ -117,6 +117,7 @@ export async function launchCloudSession(
       }
     }
     if (firstObservation) {
+      let assigned = { branchName, promptText };
       try {
         await submitGeminiPrompt({
           driver,
@@ -129,15 +130,20 @@ export async function launchCloudSession(
           pollMs: pollIntervalMs,
           prefillOnly: true,
           wavePrefills: request.wavePrefills,
+          matchRestoredPrefill(text) {
+            const branch = request.selectRestoredPrefill?.(text);
+            if (!branch) return false;
+            assigned = { branchName: branch, promptText: text };
+            return true;
+          },
           firstObservation,
           beforeClick: () => undefined,
         });
         return {
-          branchName,
+          ...assigned,
           providerId: provider.id,
           tabId,
           currentUrl: landedUrl,
-          promptText,
           status: 'prefilled',
           message: '已在 Gemini 任务模式预填提示词，可核对后手动发送。',
         };
@@ -146,15 +152,16 @@ export async function launchCloudSession(
         const status =
           geminiFailureReason(error) === 'auth' ? 'needs_human_auth' : 'fallback_clipboard';
         return {
-          branchName,
+          ...assigned,
           providerId: provider.id,
           tabId,
-          promptText,
           status,
           message:
-            geminiFailureReason(error) === 'draft_present'
-              ? '已有其他草稿，未覆盖，请人工核对。'
-              : '请核对 Gemini 网页状态，提示词可复制。',
+            geminiFailureReason(error) === 'tab_detached'
+              ? '原预填标签已失效，请在波次中使用预填待确认重新发射。'
+              : geminiFailureReason(error) === 'draft_present'
+                ? '已有其他草稿，未覆盖，请人工核对。'
+                : '请核对 Gemini 网页状态，提示词可复制。',
         };
       }
     }
