@@ -1,7 +1,7 @@
 /**
  * @file 管理安装态验收的隔离环境预检、显示服务与进程生命周期。
  * @implementation 校验无源码与无开发工具的隔离前提，启停 Xvfb，并在独立 HOME/XDG/数据目录下启动、采样与优雅回收应用进程树。
- * @updated 2026-12-29T21:13:00-06:00
+ * @updated 2027-01-02T01:04:49-08:00
  */
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -200,6 +200,7 @@ export async function launch(
       // Force xterm's DOM renderer so smoke can read .xterm-rows text instead of
       // a WebGL canvas; exercises the app's supported DOM fallback path.
       '--disable-webgl',
+      '--disable-webgl2',
       // Keep CSS viewport width deterministic across HiDPI Wayland displays so
       // docked right-panel layout checks (width >= 1120) exercise the same path.
       '--force-device-scale-factor=1',
@@ -221,6 +222,7 @@ export async function launch(
         ATELIER_PORT: '0',
         ...(managed ? {} : { ATELIER_GATEWAY: fixture.gatewayUrl }),
         ATELIER_MODEL: model,
+        ATELIER_DISABLE_SWIFTSHADER_FALLBACK: '1',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     },

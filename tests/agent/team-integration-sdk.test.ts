@@ -1,7 +1,7 @@
 /**
  * @file 验证父 AgentRunner 从 MCP 创建并启用角色并派发原生 SDK 子任务。
  * @implementation 使用隔离工作区和本地 SSE 网关核对真实父子调用、项目文件与版本授权回执。
- * @updated 2027-01-02T16:00:00+08:00
+ * @updated 2027-01-01T22:50:00-08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -16,7 +16,7 @@ import { FileRecords } from '#server/infra/attachments/artifacts.js';
 import { AgentRunner } from '#server/modules/runs/runner/agent-runner.js';
 import { Store } from '#server/store.js';
 import { emptyDraft, now } from '#shared/types.js';
-import { sendModelReply, type FixtureTool } from './fixtures/subagent-gateway.js';
+import { sendModelReply, type FixtureTool } from '../fixtures/subagent-gateway.js';
 
 const parentModel = 'fixture-main';
 const childModel = 'fixture-child';

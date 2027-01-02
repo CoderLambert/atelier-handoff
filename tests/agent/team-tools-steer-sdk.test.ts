@@ -1,7 +1,7 @@
 /**
  * @file 验证父主会话等待团队时，真实 SDK 接收用户纠偏并继续原子线程。
  * @implementation 两个本地 SSE 模型替身留住第一个子轮，按用户输入、等待回执和子轮确认顺序驱动 SDK。
- * @updated 2027-01-02T15:00:00+08:00
+ * @updated 2027-01-01T22:50:00-08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -17,7 +17,7 @@ import { FileRecords } from '#server/infra/attachments/artifacts.js';
 import { AgentRunner } from '#server/modules/runs/runner/agent-runner.js';
 import { Store } from '#server/store.js';
 import { emptyDraft, now } from '#shared/types.js';
-import { sendModelReply, type FixtureTool } from './fixtures/subagent-gateway.js';
+import { sendModelReply, type FixtureTool } from '../fixtures/subagent-gateway.js';
 
 const parentModel = 'fixture-main';
 const childModel = 'fixture-child';

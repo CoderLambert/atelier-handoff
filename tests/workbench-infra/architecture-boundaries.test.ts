@@ -1,7 +1,7 @@
 /**
  * @file 验证跨层导入、宿主循环、共享动作纯声明约束和运行时入口边界。
  * @implementation 在临时源码树中覆盖解析规则、允许的依赖方向、循环检查扩展、shared/actions 白名单与热点文件行数上限。
- * @updated 2026-12-28T13:17:00-08:00
+ * @updated 2027-01-01T22:52:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -11,6 +11,8 @@ import test from 'node:test';
 import { z } from 'zod';
 import {
   checkFrontendTestPlacement,
+  checkRootTestPlacement,
+  checkTestsRootDirectory,
   checkWorkbenchActions,
 } from '../../scripts/checks/architecture.mjs';
 import { checkImportBoundaries } from '../../scripts/checks/import-boundaries.mjs';
@@ -641,4 +643,94 @@ test('checkFrontendTestPlacement enforces colocated __tests__/ directories under
       e.startsWith('frontend/src/features/git/__tests__/__tests__/double.test.ts:'),
     ),
   );
+});
+
+test('checkRootTestPlacement forbids flat .test.ts and .test.mts files directly under tests/ root', () => {
+  const errors = checkRootTestPlacement([
+    {
+      relPath: 'tests/agent/team-host.test.ts',
+      name: 'team-host.test.ts',
+    },
+    {
+      relPath: 'tests/workbench-infra/architecture-boundaries.test.ts',
+      name: 'architecture-boundaries.test.ts',
+    },
+    {
+      relPath: 'tests/sessions/session-store.test.mts',
+      name: 'session-store.test.mts',
+    },
+    {
+      relPath: 'tests/e2e/smoke/app.test.ts',
+      name: 'app.test.ts',
+    },
+    {
+      relPath: 'tests/fixtures/subagent-gateway.ts',
+      name: 'subagent-gateway.ts',
+    },
+    {
+      relPath: 'tests/README.md',
+      name: 'README.md',
+    },
+    {
+      relPath: 'tests/flat.test.ts',
+      name: 'flat.test.ts',
+    },
+    {
+      relPath: 'tests/flat.test.mts',
+      name: 'flat.test.mts',
+    },
+    {
+      relPath: 'tests\\win-flat.test.ts',
+      name: 'win-flat.test.ts',
+    },
+    {
+      relPath: 'tests\\win-flat.test.mts',
+      name: 'win-flat.test.mts',
+    },
+  ]);
+
+  assert.equal(errors.length, 4, errors.join('\n'));
+  assert.ok(
+    errors.some((e) => e.startsWith('tests/flat.test.ts:') && e.includes('domain subdirectory')),
+  );
+  assert.ok(
+    errors.some((e) => e.startsWith('tests/flat.test.mts:') && e.includes('domain subdirectory')),
+  );
+  assert.ok(
+    errors.some(
+      (e) => e.startsWith('tests/win-flat.test.ts:') && e.includes('domain subdirectory'),
+    ),
+  );
+  assert.ok(
+    errors.some(
+      (e) => e.startsWith('tests/win-flat.test.mts:') && e.includes('domain subdirectory'),
+    ),
+  );
+});
+
+test('checkTestsRootDirectory catches flat root test files on disk and allows domain subdirectories', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'atelier-tests-root-'));
+  try {
+    await mkdir(join(root, 'tests/agent'), { recursive: true });
+    await writeFile(join(root, 'tests/agent/ok.test.ts'), 'export {};\n');
+    await writeFile(join(root, 'tests/README.md'), '# tests\n');
+    assert.deepEqual(await checkTestsRootDirectory(root), []);
+
+    await writeFile(join(root, 'tests/leaked.test.ts'), 'export {};\n');
+    await writeFile(join(root, 'tests/leaked-esm.test.mts'), 'export {};\n');
+    const errors = await checkTestsRootDirectory(root);
+    assert.equal(errors.length, 2, errors.join('\n'));
+    assert.ok(
+      errors.some(
+        (e) => e.startsWith('tests/leaked.test.ts:') && e.includes('domain subdirectory'),
+      ),
+    );
+    assert.ok(
+      errors.some(
+        (e) => e.startsWith('tests/leaked-esm.test.mts:') && e.includes('domain subdirectory'),
+      ),
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
