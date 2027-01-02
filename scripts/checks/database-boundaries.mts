@@ -31,7 +31,7 @@ const MIGRATION_TESTS: Readonly<Record<string, string>> = {
   'server/db/migrations/apply-branch-orchestration-v22.ts':
     'tests/git-branch/branch-orchestration-v22-coordination.test.ts',
   'server/db/migrations/apply-branch-orchestration.ts': 'tests/git-branch/branch-orchestration-core.test.ts',
-  'server/db/migrations/apply-channels.ts': 'tests/channels-batch1.test.ts',
+  'server/db/migrations/apply-channels.ts': 'tests/desktop-channels/channels-batch1.test.ts',
   'server/db/migrations/apply-git-commit-operation-lifecycle.ts':
     'tests/git-branch/git-commit-operations.test.ts',
   'server/db/migrations/apply-git-commit-operations.ts': 'tests/git-branch/git-commit-operations.test.ts',
@@ -60,8 +60,8 @@ const MIGRATION_TESTS: Readonly<Record<string, string>> = {
   'server/db/migrations/apply-snapshot-indexes.ts': 'tests/session-snapshot-orm.test.ts',
   'server/db/migrations/apply-git-commit-reviews.ts': 'tests/git-branch/git-commit-reviews.test.ts',
   'server/db/migrations/apply-subagents.ts': 'tests/session-snapshot-orm.test.ts',
-  'server/db/migrations/apply-telegram-lifecycle.ts': 'tests/telegram-lifecycle-db.test.ts',
-  'server/db/migrations/apply-telegram-text-batches.ts': 'tests/telegram-text-batch.test.ts',
+  'server/db/migrations/apply-telegram-lifecycle.ts': 'tests/desktop-channels/telegram-lifecycle-db.test.ts',
+  'server/db/migrations/apply-telegram-text-batches.ts': 'tests/desktop-channels/telegram-text-batch.test.ts',
   'server/db/migrations/apply-transcript-authorization.ts':
     'tests/transcript-authorization.test.ts',
   'server/db/migrations/apply-transcript-journal.ts': 'tests/transcript-changes.test.ts',
