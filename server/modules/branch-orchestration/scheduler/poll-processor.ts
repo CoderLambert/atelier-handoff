@@ -1,7 +1,7 @@
 /**
  * @file 处理云端任务单次轮询结果的状态迁移、卡死判定与有效事件门控。
  * @implementation 区分人工接管暂停、标签失联与瞬态错误，根据摘要/状态/提交变化重置进度时钟，针对 4 类可操作状态及运行态卡死（长思考 9m / 冻结 3m）去重记录 ActionableEvent。
- * @updated 2026-12-26T15:35:00+08:00
+ * @updated 2027-01-02T11:15:47+08:00
  */
 import type { BranchOrchestrationService } from '../service.js';
 import type {
@@ -103,6 +103,9 @@ export function processCloudTaskPollResult(
 
   if (result.digest) tracker.lastDigest = result.digest;
   if (result.newCommit) tracker.lastCommit = result.newCommit;
+  // 同名按钮可能属于下一条命令，只在连续等待本次审批时去重。
+  if (tracker.lastStatus === 'needs_approval' && result.status !== 'needs_approval')
+    tracker.approvalRound++;
   tracker.lastStatus = result.status;
 
   const emitEvent = (
@@ -126,7 +129,7 @@ export function processCloudTaskPollResult(
     if (
       emitEvent(
         'needs_approval',
-        result.pendingApproval.id,
+        `${tracker.approvalRound}:${result.pendingApproval.id}`,
         result.pendingApproval.summary || result.message,
       )
     ) {

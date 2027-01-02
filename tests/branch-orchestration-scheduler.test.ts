@@ -1,7 +1,7 @@
 /**
  * @file 覆盖并行分支编排独立后台调度器与有效事件门控的自动化单测（UT-05 ~ UT-10）。
  * @implementation 使用内存仓库与可控虚拟时钟验证自动启停与优雅停机、分层动态退避与高负载跳过 fetch、prefilled 防误判、冷启动保护与分场景 stalled、人工接管暂停与标签失联自愈、4 类有效事件指纹去重及降级开关。
- * @updated 2026-12-23T05:27:00-08:00
+ * @updated 2027-01-02T11:15:47+08:00
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
@@ -460,6 +460,24 @@ describe('BranchWaveScheduler (UT-05 ~ UT-10)', () => {
       scheduler.getActionableEvents(wave.projectId).filter((e) => e.kind === 'needs_approval')
         .length,
       1,
+    );
+
+    // A second request with identical controls must notify again after resuming.
+    const previousCard = nextResult;
+    nextResult = {
+      ...nextResult,
+      previousStatus: 'needs_approval',
+      status: 'running',
+      pendingApproval: null,
+    };
+    await scheduler.runOnce();
+    nextResult = previousCard;
+    await scheduler.runOnce();
+    await scheduler.runOnce();
+    assert.equal(
+      scheduler.getActionableEvents(wave.projectId).filter((e) => e.kind === 'needs_approval')
+        .length,
+      2,
     );
 
     // 2. needs_human_auth -> deduped by authHost

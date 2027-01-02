@@ -1,7 +1,7 @@
 /**
  * @file 维护分支波次调度器的任务运行时跟踪、可操作事件去重记录与活跃波次摘要聚合。
  * @implementation 管理每个任务的卡死/人工接管/标签失联状态、4 类指纹去重 ActionableEvent 队列与 ActiveBranchWaveSummaryResponse 构建。
- * @updated 2026-12-26T15:35:00+08:00
+ * @updated 2027-01-02T11:15:47+08:00
  */
 import { randomUUID } from 'node:crypto';
 import type {
@@ -69,6 +69,7 @@ export interface TaskRuntimeTracker {
   lastProgressAtMs: number;
   lastDigest?: string;
   lastStatus?: BranchTaskStatus;
+  approvalRound: number;
   lastCommit?: string;
   stalled: boolean;
   stalledSince: string | null;
@@ -104,6 +105,7 @@ export function ensureTaskRuntimeTracker(
     firstObservedAtMs: now,
     lastProgressAtMs: now,
     lastStatus: task.status,
+    approvalRound: 0,
     lastCommit: task.gitState?.latestCommit,
     stalled: false,
     stalledSince: null,

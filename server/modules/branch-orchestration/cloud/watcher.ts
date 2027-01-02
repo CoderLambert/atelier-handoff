@@ -1,7 +1,7 @@
 /**
  * @file 实现 M4 低频云端会话监听器（CloudSessionWatcher）三信号判停与状态采样。
  * @implementation 采用保守三信号判停（停止按钮消失 + 输入框可编辑 + 归一化快照摘要连续静默 >= 10s），检测登录墙与审批冒泡并在稳态后拉取远端新提交。
- * @updated 2026-12-26T13:42:00Z
+ * @updated 2027-01-02T11:15:47+08:00
  */
 import type {
   BranchTaskCard,
@@ -23,6 +23,7 @@ import {
   extractApprovalRequestFromSnapshot,
   extractHost,
   hashSnapshotDigest,
+  isTruncatedSnapshot,
   normalizeSnapshotForDigest,
 } from './watcher-snapshot.js';
 
@@ -170,7 +171,33 @@ export function createCloudSessionWatcher(options?: { nowMs?: () => number }) {
       });
     }
 
-    const approval = extractApprovalRequestFromSnapshot(snapText, detectedAt);
+    let approval = extractApprovalRequestFromSnapshot(snapText, detectedAt);
+    if (provider.id === 'gemini-web' && isTruncatedSnapshot(snapText)) {
+      // The tail of a long conversation can be outside both snapshot budgets.
+      // A substring search over the full AX tree also returns 不允许 / Don't allow.
+      for (const name of ['允许', 'Allow']) {
+        const result = await driver.invoke(
+          { name: 'browser_snapshot', tabId, args: { find: { role: 'button', name } } },
+          input.signal,
+        );
+        const found = result.text ?? '';
+        const foundUrl = parseSnapshotUrl(found);
+        if (foundUrl && provider.isAuthWallUrl(foundUrl)) {
+          trackers.delete(task.id);
+          return makeOutcome(task, {
+            status: 'needs_human_auth',
+            authHost: extractHost(foundUrl),
+            message: '检测到登录/验证跳转，等待人工完成登录。',
+          });
+        }
+        if (foundUrl !== currentUrl) break;
+        const candidate = extractApprovalRequestFromSnapshot(found, detectedAt, true);
+        if (candidate) {
+          if (!approval || approval.riskLevel !== 'high') approval = candidate;
+          break;
+        }
+      }
+    }
     if (approval) {
       trackers.delete(task.id);
       return makeOutcome(task, {
