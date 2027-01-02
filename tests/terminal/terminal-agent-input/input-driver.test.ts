@@ -153,7 +153,7 @@ test('TerminalManager.sendInput respects DECCKM, bracketedPasteMode, running sta
 });
 
 test('sendInput halts mid-batch on password prompt after Enter, handles mid-batch exit, and aborts wait cleanly', async () => {
-  const ctx = await createAttachedTerminal();
+  const ctx = await createAttachedTerminal(TerminalManager);
   const { f, manager, terminalId, sink, proc } = ctx;
 
   try {
@@ -244,7 +244,7 @@ test('key supports single printable chars, full Ctrl/Alt chords, and text.delayM
   );
 
   // Real TerminalManager execution: nvim modal sequence + char-by-char delayMs + single-char password block
-  const ctx = await createAttachedTerminal();
+  const ctx = await createAttachedTerminal(TerminalManager);
   const { f, manager, terminalId: tid, sink, proc } = ctx;
 
   try {
@@ -287,7 +287,7 @@ test('key supports single printable chars, full Ctrl/Alt chords, and text.delayM
 });
 
 test('text.appendEnter atomically sends text + Enter and renders + Enter in approval preview', async () => {
-  const ctx = await createAttachedTerminal();
+  const ctx = await createAttachedTerminal(TerminalManager);
   const { f, manager, terminalId: tid, sink, proc } = ctx;
 
   try {

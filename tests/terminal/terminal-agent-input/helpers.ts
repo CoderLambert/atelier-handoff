@@ -1,11 +1,10 @@
 /**
  * @file 提供 terminal-agent-input 拆分测试套件的共享夹具与类型安全测试替身。
- * @implementation 封装可附着终端夹具、MCP 工具注册表替身、终端桩对象与返回载荷解析器，避免跨测试文件重复样板并保持严格 TypeScript 约束。
- * @updated 2027-01-01T22:55:00-08:00
+ * @implementation 封装可附着终端夹具、MCP 工具注册表替身与返回载荷解析器，避免跨测试文件重复样板并保持严格 TypeScript 约束。
+ * @updated 2027-01-01T23:25:00-08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { TerminalManager } from '#server/modules/terminal/manager.js';
 import type { registerTerminalTools } from '#server/modules/runs/mcp-tools/terminal-tools.js';
 import { terminalFixture } from '../../fixtures/terminal-fixture.js';
 import { processDoubleProvider, TerminalSink } from '../../fixtures/terminal-process-double.js';
@@ -17,6 +16,29 @@ export type TerminalToolHandler = (args: Record<string, unknown>, id: string) =>
 
 export interface RegisteredTerminalTool {
   handler: TerminalToolHandler;
+}
+
+interface TerminalManagerLike {
+  capabilities(): { runtimeId: string };
+  create(
+    sessionId: string,
+    input: {
+      runtimeId: string;
+      terminalId: string;
+      expectedWorkspaceId: null;
+      cols: number;
+      rows: number;
+    },
+  ): Promise<unknown>;
+  attach(
+    sessionId: string,
+    terminalId: string,
+    sink: TerminalSink,
+  ): {
+    attachmentId: string;
+    receive(frame: { type: 'ready'; attachmentId: string; seq: number }): void;
+  };
+  shutdown(): Promise<void>;
 }
 
 export function createToolRegistration() {
@@ -49,10 +71,19 @@ export function createRunStub(overrides: {
   return overrides as unknown as TerminalRunStub;
 }
 
-export async function createAttachedTerminal(options?: { cols?: number; rows?: number }) {
+export async function createAttachedTerminal<TManager extends TerminalManagerLike>(
+  ManagerCtor: new (options: {
+    store: Awaited<ReturnType<typeof terminalFixture>>['store'];
+    worktrees: Awaited<ReturnType<typeof terminalFixture>>['worktrees'];
+    supported: boolean;
+    isSessionDeleting: () => boolean;
+    processProvider: ReturnType<typeof processDoubleProvider>['provider'];
+  }) => TManager,
+  options?: { cols?: number; rows?: number },
+) {
   const f = await terminalFixture();
   const fake = processDoubleProvider();
-  const manager = new TerminalManager({
+  const manager = new ManagerCtor({
     store: f.store,
     worktrees: f.worktrees,
     supported: true,

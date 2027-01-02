@@ -1,7 +1,7 @@
 /**
  * @file 提供 workbench-infra/app 拆分测试套件的共享夹具、运行数据构造与 HTTP 客户端。
  * @implementation 推导仓库根目录、创建带自动清理的隔离项目临时目录、构造默认 Run 记录并封装带 CSRF 与桌面配对头的本地 HTTP 客户端。
- * @updated 2027-01-01T22:55:00-08:00
+ * @updated 2027-01-01T23:25:00-08:00
  */
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
@@ -10,7 +10,6 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import type { createApp } from '#server/app.js';
-import { now, type Run } from '#shared/types.js';
 import { desktopPairingHeader } from '#shared/desktop/host.js';
 
 export const source = fileURLToPath(new URL('../../../', import.meta.url));
@@ -27,22 +26,23 @@ export async function fixture(work: (base: string, project: string) => Promise<v
   }
 }
 
-export function runData(sessionId = 'session', projectId = 'project'): Run {
+export function runData(sessionId = 'session', projectId = 'project') {
+  const timestamp = new Date().toISOString();
   return {
     id: randomUUID(),
     sessionId,
     projectId,
     prompt: 'test',
-    mode: 'edit',
-    status: 'running',
-    createdAt: now(),
-    startedAt: now(),
+    mode: 'edit' as const,
+    status: 'running' as const,
+    createdAt: timestamp,
+    startedAt: timestamp,
     endedAt: null,
     reason: null,
     error: null,
     retryOf: null,
-    contextPaths: [],
-    attachmentIds: [],
+    contextPaths: [] as string[],
+    attachmentIds: [] as string[],
     plan: [],
     usage: null,
     config: { gateway: 'http://127.0.0.1:3001', model: 'test-only', maxTurns: 4, timeoutMs: 10000 },

@@ -10,6 +10,7 @@ import {
   encodeTerminalKey,
   validateTerminalInputActions,
 } from '#server/modules/terminal/agent/input-driver.js';
+import { TerminalManager } from '#server/modules/terminal/manager.js';
 import { registerTerminalTools } from '#server/modules/runs/mcp-tools/terminal-tools.js';
 import { customOutputSummary } from '#server/infra/tools/output-context.js';
 import {
@@ -525,7 +526,7 @@ test('review hardening: full key table, pre-approval 16KB cap, head+tail preview
   assert.equal(parsed.blockedByPasswordPrompt, false);
 
   // process.write throwing when process exits mid-write converges cleanly to reason='exited'
-  const ctx = await createAttachedTerminal();
+  const ctx = await createAttachedTerminal(TerminalManager);
   try {
     ctx.proc.write = () => {
       ctx.proc.exit(1);
@@ -572,7 +573,7 @@ test('Phase 2.5: F1..F12, Ctrl/Alt arrows, Alt+Backspace, key.repeat caps/previe
   );
 
   // Live sendInput with key.repeat and waitForIdle/patterns passthrough
-  const ctx = await createAttachedTerminal();
+  const ctx = await createAttachedTerminal(TerminalManager);
   const { f, manager, terminalId: tid, sink, proc } = ctx;
   try {
     proc.output('\x1b]133;A\x07$ ');

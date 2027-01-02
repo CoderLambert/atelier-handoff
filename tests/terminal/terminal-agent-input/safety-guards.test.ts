@@ -6,6 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { encodeTerminalKey } from '#server/modules/terminal/agent/input-driver.js';
+import { TerminalManager } from '#server/modules/terminal/manager.js';
 import { registerTerminalTools } from '#server/modules/runs/mcp-tools/terminal-tools.js';
 import { customOutputSummary } from '#server/infra/tools/output-context.js';
 import { nativeSdkOptions } from '#server/infra/agent/native-harness.js';
@@ -19,7 +20,7 @@ import {
 } from './helpers.js';
 
 test('terminal_input busy guard blocks accidental input while foreground command is executing, while allowing interrupts, allowWhileBusy, TUI, and input prompts', async () => {
-  const ctx = await createAttachedTerminal();
+  const ctx = await createAttachedTerminal(TerminalManager);
   const { f, manager, terminalId: tid, sink, proc } = ctx;
   try {
     // Enter executing phase in normal buffer (e.g. next dev running)
@@ -140,7 +141,7 @@ test('terminal_input busy guard blocks accidental input while foreground command
 });
 
 test('loop guard blocks the 3rd identical no-op input on an unchanged screen while resetting on screen change or different action', async () => {
-  const ctx = await createAttachedTerminal();
+  const ctx = await createAttachedTerminal(TerminalManager);
   const { f, manager, terminalId: tid, sink, proc } = ctx;
   try {
     proc.output('\x1b]133;A\x07$ ');
@@ -220,7 +221,7 @@ test('review hardening: Ctrl+\\ encoding/busy pass-through, loop guard interrupt
   // 1. Ctrl+\ encodes to SIGQUIT (\x1c)
   assert.equal(encodeTerminalKey('Ctrl+\\', normalModes), '\x1c');
 
-  const ctx = await createAttachedTerminal();
+  const ctx = await createAttachedTerminal(TerminalManager);
   const { f, manager, terminalId: tid, sink, proc } = ctx;
   try {
     proc.output('\x1b]133;A\x07$ ');
