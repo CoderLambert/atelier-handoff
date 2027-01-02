@@ -1,7 +1,7 @@
 /**
  * @file 验证真实 SDK 规划权限和提案交接。
  * @implementation 以隔离项目、SQLite 和回环模型验证旧版交接、同轮修订、受控实施和等待终止。
- * @updated 2027-01-02T11:25:00+08:00
+ * @updated 2027-01-02T02:50:00-08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -564,7 +564,7 @@ for (const termination of ['user', 'timeout', 'sdk-exit'] as const) {
           process.kill(pid, 'SIGKILL'); // Only the child PID reported by this fixture's own Run.
         }
       },
-      8_000,
+      termination === 'timeout' ? 1_500 : 8_000,
     );
   });
 }

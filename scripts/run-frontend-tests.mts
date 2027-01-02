@@ -1,10 +1,10 @@
 /**
  * @file 跨平台执行前端 Node 单元测试。
  * @implementation 递归扫描 frontend/src 下所有 .test.{ts,mts,tsx} 文件（排除 *.browser.test.{ts,mts,tsx} 分层文件）及使用前端路径别名的集成一致性单测，支持精确路径与模块名/目录子串过滤（0 匹配时快速失败，绝不静默回退全量），并在未显式指定 ATELIER_TEST_CHROMIUM 时自动复用本地 Playwright 缓存的 Chromium 可执行文件，同时注入 TSX_TSCONFIG_PATH、CSS 空钩子与前端测试运行时钩子。
- * @updated 2027-01-02T01:04:49-08:00
+ * @updated 2027-01-02T02:50:00-08:00
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { glob } from 'node:fs/promises';
 import { availableParallelism, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -189,8 +189,18 @@ const defaultConcurrency =
     : Math.max(4, Math.min(availableParallelism() - 2, 12));
 
 const resolvedTestChromium = resolveDefaultTestChromium();
+const compileCacheDir =
+  process.env.NODE_COMPILE_CACHE ||
+  (process.env.ATELIER_DISABLE_COMPILE_CACHE === '1'
+    ? ''
+    : join(root, '.cache', 'node-compile-cache'));
+if (compileCacheDir) {
+  mkdirSync(compileCacheDir, { recursive: true });
+}
+
 const childEnv: NodeJS.ProcessEnv = {
   ...process.env,
+  ...(compileCacheDir ? { NODE_COMPILE_CACHE: compileCacheDir } : {}),
   TSX_TSCONFIG_PATH: 'frontend/tsconfig.json',
 };
 if (resolvedTestChromium && !childEnv.ATELIER_TEST_CHROMIUM) {

@@ -1,7 +1,7 @@
 /**
  * @file 打开工作台 SQLite 连接并装配 Drizzle 仓储。
  * @implementation 回填时按进度报告条数，收集事务内授权变化。启动迁移前备份旧库，共享数据库句柄，组合只读项目历史查询、委派和原生绑定仓储，在 v42 转录日志后追加 v43 子任务身份快照。
- * @updated 2027-01-02T00:58:00+08:00
+ * @updated 2027-01-02T02:50:00-08:00
  */
 import { applyTranscriptAuthorization } from './migrations/apply-transcript-authorization.js';
 import { transcriptAuthorizationRepository } from './repositories/transcript-authorization.js';
@@ -353,6 +353,9 @@ export function openWorkbenchDatabase(path: string, onMigration?: (records: numb
     db,
     configurePragmas: () => {
       native.pragma('journal_mode = WAL');
+      if (process.env.ATELIER_TEST_FAST_SQLITE === '1') {
+        native.pragma('synchronous = OFF');
+      }
       native.pragma('busy_timeout = 5000');
       native.pragma('foreign_keys = ON');
     },
