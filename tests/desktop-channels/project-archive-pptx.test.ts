@@ -1,7 +1,7 @@
 /**
  * @file 校验只读压缩包目录/条目流、PPTX 幻灯片解析与 500 MiB 原始文件流边界。
  * @implementation 使用内存生成的真实 ZIP / TAR.GZ / PPTX 夹具，覆盖列表、单条目安全流式读取（CSP + nosniff）、路径穿越拒绝与 PPTX 文本/表格/备注/图片解析。
- * @updated 2027-01-01T11:02:00-08:00
+ * @updated 2027-01-02T03:36:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -111,7 +111,9 @@ async function runArchiveStreamRequest(
   const address = server.address();
   assert.ok(address && typeof address === 'object');
   try {
-    const response = await fetch(`http://127.0.0.1:${address.port}/`);
+    const response = await fetch(`http://127.0.0.1:${address.port}/`, {
+      headers: { connection: 'close' },
+    });
     const body = Buffer.from(await response.arrayBuffer());
     const headers: Record<string, string> = {};
     response.headers.forEach((value, key) => {
@@ -119,8 +121,9 @@ async function runArchiveStreamRequest(
     });
     return { status: response.status, headers, body };
   } finally {
+    const closed = new Promise<void>((resolve) => server.close(() => resolve()));
     server.closeAllConnections?.();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await closed;
   }
 }
 
