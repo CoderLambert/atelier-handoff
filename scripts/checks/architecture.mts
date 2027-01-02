@@ -1,7 +1,7 @@
 /**
  * @file 检查项目架构规则、共享动作注册完整性与源码边界。
  * @implementation 复用源码快照检查规则、动作和数据库边界，同时核对真实工具目录、示例清单与权限矩阵。
- * @updated 2027-01-01T03:22:44+08:00
+ * @updated 2027-01-01T22:55:00-08:00
  */
 import assert from 'node:assert/strict';
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -398,6 +398,31 @@ export function checkFrontendTestPlacement(
   return errors;
 }
 
+const ROOT_TEST_FILE_RE = /^tests\/[^/]+\.test\.m?ts$/;
+
+export function checkRootTestPlacement(
+  entries: readonly { readonly relPath: string; readonly name: string }[],
+): string[] {
+  const errors: string[] = [];
+  for (const entry of entries) {
+    const relPath = entry.relPath.replaceAll('\\', '/');
+    if (ROOT_TEST_FILE_RE.test(relPath)) {
+      errors.push(
+        `${relPath}: test files must not be placed directly under tests/ root; move it into the corresponding domain subdirectory (e.g. tests/<domain>/${entry.name}).`,
+      );
+    }
+  }
+  return errors;
+}
+
+export async function checkTestsRootDirectory(root: string): Promise<string[]> {
+  const entries = (await readdir(resolve(root, 'tests'), { withFileTypes: true }))
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => ({ relPath: `tests/${entry.name}`, name: entry.name }))
+    .sort((a, b) => a.relPath.localeCompare(b.relPath));
+  return checkRootTestPlacement(entries);
+}
+
 export async function runArchitectureSelfTest(): Promise<void> {
   const tempRoot = await mkdtemp(join(tmpdir(), 'atelier-arch-selftest-'));
   try {
@@ -472,6 +497,18 @@ export async function runArchitectureSelfTest(): Promise<void> {
     assert.ok(placementErrors.some((e) => e.includes('deep.test.ts')));
     assert.ok(placementErrors.some((e) => e.includes('dup.test.ts')));
 
+    await write('tests/agent/good.test.ts', 'export {};\n');
+    await write('tests/flat.test.ts', 'export {};\n');
+    await write('tests/flat-esm.test.mts', 'export {};\n');
+    const rootTestErrors = await checkTestsRootDirectory(tempRoot);
+    assert.equal(
+      rootTestErrors.length,
+      2,
+      `expected 2 root test placement errors, got ${JSON.stringify(rootTestErrors)}`,
+    );
+    assert.ok(rootTestErrors.some((e) => e.includes('tests/flat.test.ts')));
+    assert.ok(rootTestErrors.some((e) => e.includes('tests/flat-esm.test.mts')));
+
     console.log('Architecture self-test passed.');
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
@@ -528,13 +565,14 @@ export async function runArchitectureCheck(
     }>,
   ]);
 
-  const [importErrors, dbErrors, actionErrors, pluginErrors] = await Promise.all([
+  const [importErrors, dbErrors, actionErrors, pluginErrors, rootTestErrors] = await Promise.all([
     checkImportBoundaries(root, snapshot),
     checkDatabaseBoundaries(root, snapshot),
     checkWorkbenchActions(root, actionsMod.allWorkbenchActions, catalogsMod.catalogs),
     checkWorkbenchPlugins(root, undefined, actionsMod.allWorkbenchActions, catalogsMod.catalogs),
+    checkTestsRootDirectory(root),
   ]);
-  errors.push(...importErrors, ...dbErrors, ...actionErrors, ...pluginErrors);
+  errors.push(...importErrors, ...dbErrors, ...actionErrors, ...pluginErrors, ...rootTestErrors);
   const { auditReachability } = await import('./agent-interop/reachability.mjs');
   const inventory = auditReachability(resolve(root, 'examples/plugins'));
   for (const { owner, name, reason } of inventory.failures)

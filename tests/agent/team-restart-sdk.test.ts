@@ -1,7 +1,7 @@
 /**
  * @file 验证真实 SDK 子线程在父运行与存储重启之间保留身份和上下文。
  * @implementation 用隔离数据与本地模型网关核对续线 UUID，并用同项目其他会话验证越界读取与投递被拒绝。
- * @updated 2027-01-02T14:30:00+08:00
+ * @updated 2027-01-01T22:50:00-08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -20,7 +20,7 @@ import {
 } from '#server/modules/runs/sdk/runtime-adapter.js';
 import { Store } from '#server/store.js';
 import { emptyDraft, now } from '#shared/types.js';
-import { sendModelReply, type FixtureTool } from './fixtures/subagent-gateway.js';
+import { sendModelReply, type FixtureTool } from '../fixtures/subagent-gateway.js';
 
 const model = 'fixture-team-restart';
 const taskId = 'reader';

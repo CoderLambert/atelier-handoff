@@ -1,7 +1,7 @@
 /**
  * @file 验证具名子任务通过实际 SDK 与回环网关执行和恢复。
  * @implementation 固定 SSE 脚本驱动授权文件读取、输入追加、精确续线和审批写入，核对 SQLite 中的关联记录。
- * @updated 2027-01-02T16:30:00+08:00
+ * @updated 2027-01-01T22:50:00-08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -28,7 +28,7 @@ import type { TeamExecution, TeamTask } from '#server/modules/runs/team/schedule
 import { ProjectWrites } from '#server/modules/runs/tools/invocation-gate.js';
 import { Store } from '#server/store.js';
 import { AppError, emptyDraft, now } from '#shared/types.js';
-import { sendModelReply } from './fixtures/subagent-gateway.js';
+import { sendModelReply } from '../fixtures/subagent-gateway.js';
 
 const baseModel = 'fixture-main';
 const childModel = 'fixture-child';
