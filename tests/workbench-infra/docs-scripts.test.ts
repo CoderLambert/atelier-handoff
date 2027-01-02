@@ -1,7 +1,7 @@
 /**
  * @file 文档截图 CLI 参数解析、文档链接校验脚本与 pre-push 纯文档快路径的单元测试。
  * @implementation 验证 screenshot-cli.mts 全部参数与错误分支、check-docs-links.mts 的正反向解析与安全边界（行内代码、非法 URI、目录图片、断链/坏锚点/超限图片）以及 .githooks/pre-push 纯文档快路径匹配契约。
- * @updated 2026-12-30T22:00:00-06:00
+ * @updated 2027-01-01T23:35:00-08:00
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -145,5 +145,29 @@ describe('pre-push docs-only fast path contract', () => {
     assert.equal(isDocsOnly(['docs/development-guide.html']), false);
     assert.equal(isDocsOnly(['README.md', 'scripts/docs/check-docs-links.mts']), false);
     assert.equal(isDocsOnly(['docs/features/nested/sub.md']), false);
+  });
+});
+
+describe('pre-push branch-tiered gate and GitHub CI main PR gate contract', () => {
+  const hookSrc = readFileSync(join(REPO_ROOT, '.githooks', 'pre-push'), 'utf8');
+  const ciSrc = readFileSync(
+    join(REPO_ROOT, '.github', 'workflows', 'dependency-checks.yml'),
+    'utf8',
+  );
+
+  it('runs lightweight changed-file checks on sub-branches and reserves full check for main pushes', () => {
+    assert.match(hookSrc, /refs\/heads\/main/);
+    assert.match(hookSrc, /oxfmt.*--check/);
+    assert.match(hookSrc, /oxlint/);
+    assert.match(hookSrc, /check:headers/);
+  });
+
+  it('triggers Linux x64 full checks in GitHub CI on PRs to main while keeping cross-platform manual', () => {
+    assert.match(ciSrc, /pull_request:\s*\n\s*branches:\s*\[main\]/);
+    assert.match(
+      ciSrc,
+      /cross-platform-checks:[\s\S]*?if:\s*\$\{\{\s*github\.event_name == 'workflow_dispatch'\s*\}\}/,
+    );
+    assert.doesNotMatch(ciSrc, /npm run check:lint:type-aware/);
   });
 });

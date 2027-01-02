@@ -27,8 +27,9 @@
    - 复用 `node_modules` 软链时，提交必须显式 `git add <业务路径>`，严禁 `git add .` 把未跟踪软链纳入暂存区。
 5. **测试与独立代码审查并行重叠（`agy review` / `independent-code-review`）**
    - 编码并 `npx oxfmt --write` 格式化后，**并行**执行受影响域单测与只读独立代码审查，清零所有 Critical 与 Important 问题并复验通过后再提交。
-6. **去重全量门禁一次过**
-   - 开发期只跑受影响范围的格式、`npm run check:headers -- --files` 与相关单测；不在 `git push` 前重复手跑完整 `npm run check`，统一交由 `.githooks/pre-push` 在推送时执行唯一一次全量 `npm run check -- --fail-fast` + `check:headers`（严禁 `--no-verify`；仅在排障或未启用钩子时手跑全量）。
+6. **分层门禁（子分支局部测 + 合入 `main` 走 GitHub CI 全量）**
+   - 子分支开发期只跑受影响范围的格式、`npm run check:headers -- --files` 与针对改动范围的单元测试；推送时由 `.githooks/pre-push` 执行秒级变更文件轻校验（`oxfmt --check` + `oxlint` + `check:headers`，严禁 `--no-verify`）。
+   - 多波次合并收口并发起合入 `main` 的 PR 时，由 GitHub CI（`.github/workflows/dependency-checks.yml`）统一跑 Linux x64 全量 `npm run check` + `npm test` + 构建。
 
 ---
 
@@ -82,6 +83,6 @@
 1. 顶层使用 { "defaultParentBranch", "designDocPath", "devStandards", "waves": [...] } 结构。
 2. 同波次内无依赖任务的 exclusivePaths 必须完全正交零重叠；追加型注册表（i18n、barrel index、路由注册）放入 sharedAppendPaths。
 3. 分支名统一使用 3 段分组格式：<type>/<group>/<taskCode>-<slug>（如 fix/arch-w1/t01-xxx、feat/arch-w2/t05-xxx），方便按组追踪 Issue 与合并。
-4. devStandards 必须包含：Stage 0 并行资源复用（优先 atelier-wave-bootstrap / 按 package-lock.json SHA-256 软链复用 node_modules，禁盲跑 npm ci 与 git add .）、严格 TDD、成熟方案优先与架构边界（零 any/!、路径别名、0 循环依赖、400 行护栏、文件维护头、严禁越界编辑）、UI 三层 Skill + 无头 Chrome 明暗双主题截图验收（含 UI 改动时）、测试与独立只读审查（agy review / independent-code-review）并行重叠、以及去重全量门禁（开发期跑受影响范围单测与维护头，唯一一次全量 npm run check -- --fail-fast 交由 .githooks/pre-push 执行）。
+4. devStandards 必须包含：Stage 0 并行资源复用（优先 atelier-wave-bootstrap / 按 package-lock.json SHA-256 软链复用 node_modules，禁盲跑 npm ci 与 git add .）、严格 TDD、成熟方案优先与架构边界（零 any/!、路径别名、0 循环依赖、400 行护栏、文件维护头、严禁越界编辑）、UI 三层 Skill + 无头 Chrome 明暗双主题截图验收（含 UI 改动时）、测试与独立只读审查（agy review / independent-code-review）并行重叠、以及分层门禁（子分支仅针对改动范围跑单测与维护头，.githooks/pre-push 执行秒级变更文件轻校验，全量 npm run check 与 npm test 统一在 PR 合入 main 时由 GitHub CI 执行）。
 5. 每个任务的 promptText 必须写清具体验收标准、允许修改边界、验证命令以及“提交并推送到目标分支”的交付要求；不要添加自动启动字段，导入后保持草稿状态待人工确认启动。
 ```

@@ -10,7 +10,7 @@
   - `npm run check`：12 项全量门禁（架构、依赖、查询、类型安全、i18n、UI、type-aware lint、knip、`tsc`、desktop、tools、plugins；债务下降用 `npm run check:knip:update` 收紧）。
   - **按影响范围验证 + 复用有效结果**：纯文档只核差异/格式/链接；局部代码跑变更文件格式、静态检查、对应领域门禁与受影响测试；大型/跨层/安全/权限/明显布局变更保留全量门禁与独立审查。输入与环境未变且有可核对通过记录时直接复用，不因换会话/提交/推送/建 PR 手动重跑（按[提交与合并自检](docs/agent-engineering-standards.md#三提交与合并自检)补缺）。
   - `npm run check:headers`：暂存区默认，未提交用 `-- --files <文件...>`，已提交用 `-- --base <基线>`，避免零文件假通过。
-  - `npm run hooks:install`：启用只读钩子（提交前检维护头/UI/i18n/架构，推送前跑全量门禁+维护头或文档快车道）；不提前重复手跑、不绕过。
+  - `npm run hooks:install`：启用只读钩子（提交前检维护头/UI/i18n/架构；子分支推送前跑变更文件轻校验 oxfmt/oxlint/check:headers 或文档快车道，PR 合入 `main` 时由 GitHub CI `dependency-checks.yml` 统一跑 Linux x64 全量 `npm run check` + `npm test` + 构建）；不绕过。
   - `npm test`（后端+前端+插件单测）、`npm run build`（前端构建）、`npm run desktop`（开发桌面）、`npm run desktop:build`（桌面构建）、`npm run desktop:update-local`（本机菜单版更新）。
 - **Git 概览**：已装 `rtk` 时查状态/日志/统计可优先用 `rtk git …`，需完整输出直接用 `git`；不启用改写命令 Hook。
 

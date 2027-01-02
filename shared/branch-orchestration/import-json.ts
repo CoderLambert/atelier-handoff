@@ -1,7 +1,7 @@
 /**
  * @file 提供并行分支编排工作台的 JSON 批量波次导入解析、校验与分支名分组工具。
  * @implementation 支持单波次对象、waves 包装对象及波次数组三种 JSON 格式；强制输出仅用于草稿创建的请求结构，并从分支名提取类型、分组前缀与任务编号以便后续追踪与合并。
- * @updated 2027-01-01T19:05:00-08:00
+ * @updated 2027-01-01T23:36:00-08:00
  */
 import { z } from 'zod';
 import { executorKindSchema } from './types.js';
@@ -48,7 +48,7 @@ export const DEFAULT_BRANCH_WAVE_DEV_STANDARDS: readonly string[] = [
   '遵循 AGENTS.md 与 docs/agent-engineering-standards.md（mature-solution-first）：默认严格 TypeScript，禁止 any/as never/非空断言 !；严守路径别名与 0 循环依赖、400 行软护栏及 exclusivePaths/sharedAppendPaths 边界，禁止越界修改；新增或修改文件必须更新 @file/@implementation/@updated 维护头。',
   '凡涉及 UI/前端组件或交互改动，必须先读 DESIGN.md 并应用 UI 三层 Skill（product-ui-architecture / ui-selection-controls / ui-ux-interaction-audit），复用 @components/ui/* 原语与语义 Token（同步补齐中英文 i18n），并使用无头 Chrome（headless Chromium）完成明暗双主题真实 DOM 渲染与截图验收（Console 0 报错）。',
   '流水线重叠验证与独立审查：编码并 npx oxfmt --write 格式化后，并行执行受影响域单测与独立只读代码审查（agy review / independent-code-review），清零 Critical 与 Important 问题并复验通过后再提交。',
-  '去重全量门禁一次过：开发期只跑受影响范围的格式、维护头（npm run check:headers -- --files）与相关单测；不在 git push 前重复手跑完整 npm run check，统一交由 .githooks/pre-push 在推送时执行唯一一次全量 npm run check -- --fail-fast + check:headers（严禁 --no-verify；仅排障或无钩子时手跑全量）。',
+  '分层门禁（子分支轻校验 + 合入 main 走 GitHub CI 全量）：子分支开发期只跑受影响范围的格式、维护头（npm run check:headers -- --files）与针对改动范围的单元测试；推送时由 .githooks/pre-push 执行秒级变更文件轻校验（oxfmt --check + oxlint + check:headers，严禁 --no-verify），全量 npm run check 与 npm test 统一在 PR 合入 main 时由 GitHub CI（dependency-checks.yml）执行。',
 ];
 
 export interface ParseBranchWaveImportOptions {
@@ -453,7 +453,7 @@ export function buildAiTaskSplitPrompt(
     '1. 使用 { "defaultParentBranch", "designDocPath", "devStandards", "waves": [...] } 顶层结构，每个波次 2–5 个并行任务。',
     '2. 同波次无依赖任务的 exclusivePaths 必须完全正交零重叠；i18n/barrel/路由注册等追加型文件写入 sharedAppendPaths。',
     '3. 分支名统一使用 3 段分组格式 <type>/<group>/<taskCode>-<slug>（如 fix/arch-w1/t01-xxx），方便按组追踪 Issue 与合并。',
-    '4. devStandards 必须包含：Stage 0 并行资源复用（优先 atelier-wave-bootstrap / 按 package-lock.json SHA-256 软链复用 node_modules，禁盲跑 npm ci 与 git add .）、严格 TDD、成熟方案优先与架构防膨胀边界（零 any/!、路径别名、0 循环依赖、400 行护栏、维护头、严禁越界）、UI 三层 Skill + 无头 Chrome 明暗双主题截图验收、测试与独立只读审查（agy review / independent-code-review）并行重叠、以及去重全量门禁（开发期跑受影响范围单测与维护头，唯一一次全量 npm run check -- --fail-fast 交由 .githooks/pre-push 执行）。',
+    '4. devStandards 必须包含：Stage 0 并行资源复用（优先 atelier-wave-bootstrap / 按 package-lock.json SHA-256 软链复用 node_modules，禁盲跑 npm ci 与 git add .）、严格 TDD、成熟方案优先与架构防膨胀边界（零 any/!、路径别名、0 循环依赖、400 行护栏、维护头、严禁越界）、UI 三层 Skill + 无头 Chrome 明暗双主题截图验收、测试与独立只读审查（agy review / independent-code-review）并行重叠、以及分层门禁（子分支仅针对改动范围跑单测与维护头，.githooks/pre-push 执行秒级变更文件轻校验，全量 npm run check 与 npm test 统一在 PR 合入 main 时由 GitHub CI 执行）。',
     '5. 不要输出自动启动字段，导入后强制保持草稿状态，由人工核对后手动启动。',
   ].join('\n');
 }
