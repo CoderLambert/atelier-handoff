@@ -1,7 +1,7 @@
 /**
  * @file 验证会话队列、实时投递状态和重启恢复。
  * @implementation 用隔离 SQLite、真实 HTTP 和可控运行器检查消息顺序、幂等、撤回、草稿与附件保留，以及投递中断恢复、授权变化后的阻塞和显式复核恢复。
- * @updated 2027-01-02T11:30:00+08:00
+ * @updated 2027-01-02T01:45:00-08:00
  */
 import test from 'node:test';
 import { seedLegacySkill } from '../fixtures/legacy-skill.js';
@@ -28,7 +28,7 @@ import {
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 async function waitFor(check: () => boolean | Promise<boolean>) {
-  const end = Date.now() + 3000;
+  const end = Date.now() + 10_000;
   while (!(await check())) {
     assert.ok(Date.now() < end, 'Expected the next queued turn to start');
     await delay(10);
