@@ -1,7 +1,7 @@
 /**
  * @file 在 Gemini 的临时控件引用上施加发送与输入前置检查。
- * @implementation 复核标签内输入引用、焦点和预期草稿，禁止误删与提交。
- * @updated 2027-01-02T02:45:04+08:00
+ * @implementation 复核标签内输入引用、焦点和预期草稿，按核对结果聚焦提及草稿。
+ * @updated 2027-01-02T14:30:00+08:00
  */
 import type { DesktopBrowserCall } from '#shared/desktop/browser.js';
 import type { CdpTabSession } from '#desktop/browser/cdp-driver/core.mjs';
@@ -93,4 +93,20 @@ export function guardGeminiControl(
       return session.send(method, params);
     },
   };
+}
+
+export async function focusMentionDraft(
+  args: Extract<DesktopBrowserCall, { name: 'browser_press_key' }>['args'],
+  send: CdpTabSession['send'],
+  getUrl: () => string,
+  assertOwned: () => void,
+) {
+  if (args.key !== 'Escape' || args.modifiers?.length || !args.geminiMentionDraft)
+    throw new Error('Gemini 提及菜单仅支持 Escape。');
+  assertOwned();
+  await readGeminiPage(
+    { send, getUrl, interaction: { focusMentionDraft: args.geminiMentionDraft } },
+    [],
+  );
+  assertOwned();
 }

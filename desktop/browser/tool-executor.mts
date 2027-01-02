@@ -1,7 +1,7 @@
 /**
  * @file 执行桌面原生浏览器的各类工具调用、CDP 挂载、弹窗竞态与导航稳定等待。
- * @implementation 临时挂载裁剪容器，按固定视口比例转换 CDP 鼠标坐标。
- * @updated 2027-01-02T13:55:57+08:00
+ * @implementation 临时挂载裁剪容器，按固定视口比例转换 CDP 鼠标坐标。聚焦已核对的提及草稿。
+ * @updated 2027-01-02T14:27:08+08:00
  */
 import type { BrowserWindow, View, WebContents, WebContentsView } from 'electron';
 import { isDesktopBrowserReadOnlyTool, type DesktopBrowserCall } from '#shared/desktop/browser.js';
@@ -24,7 +24,7 @@ import {
   type PendingBrowserDialog,
 } from './cdp-driver.mjs';
 import { settleAfterAction } from './cdp-driver/page-helpers.mjs';
-import { guardGeminiControl } from './gemini/control.mjs';
+import { guardGeminiControl, focusMentionDraft } from './gemini/control.mjs';
 import { assertGeminiOrigin, geminiDialogObservation } from './gemini/observation.mjs';
 import {
   geminiRestoreBudgetMs,
@@ -505,6 +505,8 @@ export async function executeBrowserTool(
         return `已批量填写 ${filledCount} 项表单字段。`;
       }
       if (request.name === 'browser_press_key') {
+        if (request.args.geminiMentionDraft !== undefined)
+          await focusMentionDraft(request.args, send, () => wc.getURL(), assertOwned);
         await executeCdpPressKey(cdpSession, request.args.key, request.args.modifiers);
         return `已按下按键 ${request.args.key}。`;
       }

@@ -1,7 +1,7 @@
 /**
  * @file 定义桌面浏览器 Agent 工具调用协议、参数校验与分操作时限。
- * @implementation 仅在桌面 IPC 接受 Gemini 预期草稿，通用工具参数维持原有边界。
- * @updated 2027-01-02T02:45:04+08:00
+ * @implementation 仅在桌面 IPC 接受 Gemini 预期草稿，通用工具参数维持原有边界。聚焦已核对的提及草稿。
+ * @updated 2027-01-02T14:27:08+08:00
  */
 import { z } from 'zod';
 import {
@@ -273,7 +273,9 @@ export const desktopBrowserCallSchema = z.discriminatedUnion('name', [
   z.strictObject({
     ...callHeader,
     name: z.literal('browser_press_key'),
-    args: desktopBrowserArgs.browser_press_key,
+    args: desktopBrowserArgs.browser_press_key.safeExtend({
+      geminiMentionDraft: z.string().min(1).max(32_000).optional(),
+    }),
   }),
   z.strictObject({
     ...callHeader,

@@ -1,7 +1,7 @@
 /**
  * @file 从 Gemini 顶层文档提取会话观测值和可操作控件。
- * @implementation 读取 Quill 纯文本、模式与模型，识别首页提及菜单遮挡。
- * @updated 2027-01-02T13:38:36+08:00
+ * @implementation 读取 Quill 纯文本、模式与模型，识别首页提及菜单遮挡。聚焦已核对的提及草稿。
+ * @updated 2027-01-02T14:27:08+08:00
  */
 import type { GeminiObservation } from '#shared/desktop/gemini-observation.js';
 
@@ -12,6 +12,7 @@ export function observeGeminiPage(
     readonly point?: { readonly x: number; readonly y: number };
     readonly focused?: boolean;
     readonly selectDraft?: string;
+    readonly focusMentionDraft?: string;
   },
 ) {
   if (window !== window.top || window.origin !== origin || location.origin !== origin) return null;
@@ -400,6 +401,18 @@ export function observeGeminiPage(
     (!interaction?.focused || document.activeElement === input)
       ? input
       : undefined;
+  if (interaction?.focusMentionDraft !== undefined) {
+    if (
+      !mentionsOpen ||
+      !canReplace ||
+      inputText !== interaction.focusMentionDraft ||
+      !(input instanceof HTMLElement)
+    )
+      return null;
+    // Restored drafts can show the picker while BODY still owns keyboard events.
+    input.focus({ preventScroll: true });
+    if (document.activeElement !== input) return null;
+  }
   if (interaction?.selectDraft !== undefined) {
     if (!inputRef || !canReplace || inputText !== interaction.selectDraft || !interaction.focused)
       return null;
