@@ -1,7 +1,7 @@
 /**
  * @file 验证流式正文更新与同一轮已有工具回执的渲染隔离。
  * @implementation 用真实对话组件记录回执访问，核对新正文、审批变化与失败回执均能独立更新。
- * @updated 2027-01-01T02:42:45+08:00
+ * @updated 2027-01-02T01:24:50-08:00
  */
 import { expect, test } from '#e2e/component-fixtures.js';
 import { mountComponentBundle } from '#e2e/drivers/component-bundle.js';
@@ -35,7 +35,7 @@ test('streaming message updates skip unchanged tool receipts without hiding appr
       window.renderStream = (text, approved = false, failed = false) => {
         window.reads = 0;
         const snapshot = {
-          session: { id: 'session', status: 'active' }, runs: [run],
+          session: { id: 'session', status: 'active', draft: {} }, runs: [run],
           tools: [failed ? { ...tool, status: 'failed', output: 'exited' } : tool],
           permissions: approved ? [{ ...ids, id: 'p', toolCallId: tool.id, status: 'allowed', decisionSource: 'automatic' }] : [],
           events: [], attachments: [], artifacts: [],

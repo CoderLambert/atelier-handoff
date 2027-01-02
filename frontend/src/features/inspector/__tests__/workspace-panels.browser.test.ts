@@ -1,7 +1,7 @@
 /**
  * @file 验证浏览器与终端面板的工作区交互。
  * @implementation 通过 Playwright component project 与原生桥替身检查共享宽度、全屏、收起后的路由与焦点，以及原生槽位的坐标去重、无关变化过滤和弹窗遮挡。
- * @updated 2027-01-01T18:00:00+08:00
+ * @updated 2027-01-02T01:24:50-08:00
  */
 import { readFileSync } from 'node:fs';
 import type { ServerResponse } from 'node:http';
@@ -293,6 +293,10 @@ test('right tools share collapse, expansion and dock width while preserving the 
       }
       if (url.pathname === '/api/schedules' && req.method === 'GET') {
         sendJsonResponse(res, 200, { items: [] });
+        return;
+      }
+      if (url.pathname === '/api/cloud-sessions/turns/status' && req.method === 'POST') {
+        sendJsonResponse(res, 200, { turns: [] });
         return;
       }
       unexpected.push(`${req.method ?? 'GET'} ${reqPath}`);
