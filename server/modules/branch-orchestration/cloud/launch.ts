@@ -1,9 +1,10 @@
 /**
  * @file 分支编排云端任务批量发射协调器。
- * @implementation 保留预检和逐项持久化，初始化同波草稿来源，批内按正文回读更新。预检后复核队列容量和版本。
- * @updated 2027-01-02T13:19:51+08:00
+ * @implementation 按预检版本和原标签校验恢复队列，优先绑定与页面草稿全文一致的待恢复任务。
+ * @updated 2027-01-02T14:12:15+08:00
  */
 import { randomUUID } from 'node:crypto';
+import { recoverablePrefillTab } from '#shared/branch-orchestration/index.js';
 import { AppError } from '#shared/errors.js';
 import type {
   BranchTaskCard,
@@ -248,11 +249,17 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
         versions.length !== targets.length ||
         occupied + targets.length > limit ||
         !['planning', 'active'].includes(deps.requireWave(projectId, waveId).status) ||
-        targets.some(
-          (task) =>
-            !LAUNCHABLE_CLOUD_TASK_STATUSES.has(task.status) ||
-            !versions.some((v) => v.id === task.id && v.updatedAt === task.updatedAt),
-        )
+        targets.some((task) => {
+          const version = versions.find((v) => v.id === task.id);
+          if (!version || version.updatedAt !== task.updatedAt) return true;
+          if (!version.restoreTabId) return !LAUNCHABLE_CLOUD_TASK_STATUSES.has(task.status);
+          return (
+            input.mode !== 'prefill' ||
+            input.providerId !== 'gemini-web' ||
+            input.sessionKind !== 'task' ||
+            recoverablePrefillTab(task) !== version.restoreTabId
+          );
+        })
       ) {
         throw new AppError(
           'BRANCH_LAUNCH_STATE_CHANGED',
@@ -262,6 +269,8 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
       }
     }
 
+    if (input.queue)
+      targets.sort((a, b) => Number(b.status === 'prefilled') - Number(a.status === 'prefilled'));
     const launchTasks: LaunchCloudSessionRequest[] = targets.map((task) => ({
       branchName: task.branchName,
       promptText: task.promptText,
@@ -351,7 +360,29 @@ export function createCloudLaunchOps(deps: CloudLaunchOpsDeps) {
           if (!reqTask) continue;
           let item: CloudSessionLaunchResultItem;
           try {
-            const launched = await launchCloudSession({ ...reqTask, wavePrefills }, driver);
+            const launched = await launchCloudSession(
+              {
+                ...reqTask,
+                wavePrefills,
+                selectRestoredPrefill(text) {
+                  if (!input.queue || input.mode !== 'prefill') return;
+                  // Gemini can restore the last draft, even when it is last in this batch.
+                  const index = launchTasks.findIndex(
+                    (candidate, j) =>
+                      j > i &&
+                      candidate.entryUrl === reqTask.entryUrl &&
+                      candidate.promptText === text &&
+                      taskByBranch.get(candidate.branchName)?.status === 'prefilled',
+                  );
+                  const match = launchTasks[index];
+                  if (!match) return;
+                  launchTasks[index] = reqTask;
+                  launchTasks[i] = match;
+                  return match.branchName;
+                },
+              },
+              driver,
+            );
             item = { ...launched };
           } catch (error) {
             if (signal?.aborted) throw error;

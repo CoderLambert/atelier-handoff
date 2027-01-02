@@ -1,14 +1,14 @@
 /**
  * @file 管理当前项目浏览器内的波次任务队列。
- * @implementation 固定模式和待发版本，按实时详情串行补位，停止与卸载取消后续调度。
- * @updated 2027-01-02T13:16:00+08:00
+ * @implementation 在预填模式优先恢复缺失的任务页面，保持并发上限及取消边界。
+ * @updated 2027-01-02T14:09:40+08:00
  */
 import { useEffect, useRef, useState } from 'react';
 import { useRefreshWaveDetail } from '@/use-query/branch-orchestration/use-branch-wave-detail';
 import type { DesktopBrowserBridge, DesktopBrowserState } from '@shared/desktop/browser';
 import type { BranchWaveState } from './use-branch-wave-state';
 
-import { planCloudQueue } from './cloud-queue';
+import { missingPrefills, planCloudQueue } from './cloud-queue';
 
 export interface UseWaveCloudActionsInput {
   projectId: string;
@@ -60,13 +60,20 @@ export function useCloudQueue({
     setProgress(null);
     onStatusChange?.(t('branchWaves.queueStopped'));
   }
+  const restore =
+    state?.projectId === projectId && detail
+      ? missingPrefills(detail.tasks, state.tabs, launchMode)
+      : [];
   async function start() {
     if (current.current || !detail || !state || launchCloud.isPending) return;
     const controller = new AbortController();
     current.current = controller;
     const { signal } = controller;
     const waveId = detail.wave.id;
-    let waiting = eligibleCloudTasks.map(({ id, updatedAt }) => ({ id, updatedAt }));
+    let waiting = [
+      ...restore,
+      ...eligibleCloudTasks.map(({ id, updatedAt }) => ({ id, updatedAt })),
+    ];
     const launched = new Map<string, string>();
     let dispatched = 0;
     const total = waiting.length;
@@ -170,5 +177,5 @@ export function useCloudQueue({
       }
     }
   }
-  return { limit, setLimit, start, stop, progress };
+  return { limit, setLimit, start, stop, progress, restoreCount: restore.length };
 }

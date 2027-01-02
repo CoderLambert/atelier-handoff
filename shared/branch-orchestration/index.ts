@@ -1,9 +1,10 @@
 /**
  * @file 聚合导出并行分支编排工作台的共享类型与 HTTP 契约。
- * @implementation 以显式命名导出供前端工作台与服务端路由统一引用。
- * @updated 2027-01-02T12:25:00+08:00
+ * @implementation 聚合导出编排契约与预填恢复条件。
+ * @updated 2027-01-02T14:09:40+08:00
  */
 export {
+  recoverablePrefillTab,
   executorKindSchema,
   branchTaskStatusSchema,
   orchestrationWaveStatusSchema,

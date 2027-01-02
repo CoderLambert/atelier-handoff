@@ -1,7 +1,7 @@
 /**
  * @file 验证 BranchOrchestrationService 与 HTTP 路由的波次创建、冲突拦截、Preflight 门禁、云端批量发射回写及跨项目隔离。
- * @implementation 验证波次持久化、项目隔离、同批草稿恢复与模型选择失败后的后续预填。覆盖排队版本和并发冲突。
- * @updated 2027-01-02T13:19:51+08:00
+ * @implementation 验证波次持久化、项目隔离、同批草稿恢复与模型选择失败后的后续预填。覆盖排队版本和并发冲突。核验旧标签恢复。
+ * @updated 2027-01-02T14:10:50+08:00
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -1023,4 +1023,58 @@ test('Gemini wave prefill replaces only restored sibling drafts and verifies eac
     ['fallback_clipboard', 'prefilled'],
   );
   assert.equal([...pages.values()].at(-1)?.draft, prompts[2]);
+  const source = repo.getTask(wave.id, 'task-2');
+  assert.ok(source?.cloudBinding?.tabId);
+  const restoreTabId = source.cloudBinding.tabId;
+  pages.delete(restoreTabId);
+  restoreOverride = source.promptText;
+  const restore = (mode: 'prefill' | 'auto-send', oldId: string) =>
+    service.launchCloudTasks('p', wave.id, {
+      mode,
+      sessionKind: 'task',
+      providerId: 'gemini-web',
+      staggerMs: 0,
+      taskIds: [source.id],
+      queue: {
+        limit: 8,
+        versions: [{ id: source.id, updatedAt: source.updatedAt, restoreTabId: oldId }],
+      },
+    });
+  const count = pages.size;
+  await assert.rejects(restore('auto-send', restoreTabId), { code: 'BRANCH_LAUNCH_STATE_CHANGED' });
+  await assert.rejects(restore('prefill', randomUUID()), { code: 'BRANCH_LAUNCH_STATE_CHANGED' });
+  assert.equal(pages.size, count);
+  const rebound = await restore('prefill', restoreTabId);
+  assert.equal(rebound.results[0]?.status, 'prefilled');
+  assert.notEqual(rebound.results[0]?.tabId, restoreTabId);
+  assert.equal((await retry()).results[0]?.status, 'prefilled');
+  assert.equal([...pages.values()].at(-1)?.draft, prompts[4]);
+
+  // On the next restart Gemini restores the last draft, ahead of its queue position.
+  const versions = ['task-2', 'task-4'].map((id) => {
+    const row = repo.getTask(wave.id, id);
+    assert.ok(row?.cloudBinding?.tabId);
+    pages.delete(row.cloudBinding.tabId);
+    return { id, updatedAt: row.updatedAt, restoreTabId: row.cloudBinding.tabId };
+  });
+  restoreOverride = prompts[4];
+  const restored = await service.launchCloudTasks('p', wave.id, {
+    mode: 'prefill',
+    sessionKind: 'task',
+    providerId: 'gemini-web',
+    staggerMs: 0,
+    taskIds: versions.map((v) => v.id),
+    queue: { limit: 8, versions },
+  });
+  assert.deepEqual(
+    restored.results.map((item) => item.promptText),
+    [prompts[4], prompts[2]],
+  );
+  for (const item of restored.results) {
+    assert.equal(item.status, 'prefilled');
+    assert.ok(item.tabId);
+    const row = restored.detail.tasks.find((t) => t.branchName === item.branchName);
+    assert.equal(row?.cloudBinding?.tabId, item.tabId);
+    assert.equal(pages.get(item.tabId)?.draft, row?.promptText);
+  }
 });

@@ -1,7 +1,7 @@
 /**
  * @file 定义并行分支编排工作台的共享领域契约与校验模式。
- * @implementation 使用 Zod 统一约束波次、分支任务卡、15 态状态机、语义审批指纹、路径冲突与 Git Preflight 结果，并复用桌面浏览器 HTTP(S) URL 安全校验。
- * @updated 2027-01-01T22:00:00+08:00
+ * @implementation 定义编排领域契约，并限制可恢复的未发送 Gemini 预填任务。
+ * @updated 2027-01-02T14:09:40+08:00
  */
 import { z } from 'zod';
 import { desktopBrowserUrlSchema } from '../desktop/browser.js';
@@ -124,6 +124,24 @@ export const branchTaskCardSchema = z.strictObject({
   updatedAt: z.string().min(1),
 });
 export type BranchTaskCard = z.infer<typeof branchTaskCardSchema>;
+
+export function recoverablePrefillTab(
+  task: Pick<BranchTaskCard, 'status' | 'executor' | 'cloudBinding' | 'pendingApproval'>,
+) {
+  const b = task.cloudBinding;
+  if (
+    task.status === 'prefilled' &&
+    task.executor === 'cloud-web' &&
+    !task.pendingApproval &&
+    b?.providerId === 'gemini-web' &&
+    b.launchMode === 'prefill' &&
+    b.sessionKind === 'task' &&
+    !b.sessionUrl &&
+    !b.submissionUnconfirmed &&
+    b.turnCount === 0
+  )
+    return b.tabId;
+}
 
 export const pathConflictSchema = z.strictObject({
   taskAId: z.string().min(1),

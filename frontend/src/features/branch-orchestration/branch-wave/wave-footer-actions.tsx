@@ -1,7 +1,7 @@
 /**
  * @file 渲染波次详情底部的合并确认条、启动模式切换器及合并/云端启动主操作栏。
- * @implementation 承接波次级合入父分支二次确认、prefill/auto-send 模式切换与批量启动云端任务按钮。提供并发上限与停止排队入口。
- * @updated 2027-01-02T13:19:51+08:00
+ * @implementation 渲染波次合入、云端启动模式、并发上限与预填恢复入口。
+ * @updated 2027-01-02T14:09:40+08:00
  */
 import { GitMerge } from 'lucide-react';
 import { Input } from '@components/ui/input';
@@ -199,7 +199,7 @@ export function WaveFooterActions({
               launchCloud.isPending ||
               isGitActionPending ||
               conflicts.length > 0 ||
-              eligibleCloudTasks.length === 0
+              (eligibleCloudTasks.length === 0 && queue.restoreCount === 0)
             }
             onClick={() => void queue.start()}
           >
