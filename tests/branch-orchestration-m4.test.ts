@@ -1,7 +1,7 @@
 /**
  * @file 验证 M4 CloudSessionWatcher 低频判停、语义审批指纹冒泡、追问回灌与缩略图采集。
  * @implementation 使用可控时钟、模拟 CDP 驱动与临时真实 Git 仓库覆盖静默判停、串行依赖门禁、单任务故障隔离发射、审批提取与服务层闭环。
- * @updated 2027-01-01T22:00:00+08:00
+ * @updated 2027-01-02T11:15:47+08:00
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -14,7 +14,10 @@ import { AppError } from '#shared/errors.js';
 import type { BranchTaskCard, OrchestrationWave } from '#shared/branch-orchestration/index.js';
 import type { BranchOrchestrationRepository } from '#server/db/repositories/branch-orchestration.js';
 import { createCloudSessionWatcher } from '#server/modules/branch-orchestration/cloud/watcher.js';
-import { sendCloudFollowUpPrompt } from '#server/modules/branch-orchestration/cloud/remote-actions.js';
+import {
+  remoteApproveLowRiskCloudAction,
+  sendCloudFollowUpPrompt,
+} from '#server/modules/branch-orchestration/cloud/remote-actions.js';
 import {
   extractApprovalRequestFromSnapshot,
   normalizeSnapshotForDigest,
@@ -225,6 +228,80 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
     assert.equal(lowReq.actions[0]?.kind, 'approve');
   });
 
+  test('Gemini sensitive approval keeps merge commands out of remote approval and hides command text', async () => {
+    const card = [
+      'url: https://gemini.google.com/app/demo',
+      '- text "npm test gh pr merge $PR_URL --merge"',
+      '- text "Cwd: /working_dir/private-path"',
+      '- text "请审核你认为可能敏感的操作和信息。"',
+      '- link "了解相关风险"',
+      '- button "不允许" [ref=r1-3]',
+      '- button "允许" [ref=r1-4]',
+      '- text "正在等待你输入"',
+      '- textbox "接着提问" [editable]',
+    ].join('\n');
+    const request = extractApprovalRequestFromSnapshot(card, 'now');
+    assert.ok(request);
+    assert.equal(request.riskLevel, 'high');
+    assert.match(request.summary, /gh pr merge/);
+    assert.doesNotMatch(request.summary, /private-path|PR_URL/);
+    assert.deepEqual(
+      request.actions.map((a) => a.kind),
+      ['reject', 'approve'],
+    );
+    const parse = (text: string) => extractApprovalRequestFromSnapshot(text, 'now');
+    assert.equal(
+      parse('- text "npm test gh pr merge --merge"\n- button "Allow"')?.riskLevel,
+      'high',
+    );
+    assert.equal(parse(card.replace('gh pr merge', 'lint'))?.riskLevel, 'high');
+    assert.equal(
+      parse(
+        card.replace('gh pr merge', 'lint').replace('请审核你认为可能敏感的操作和信息。', 'test'),
+      )?.riskLevel,
+      'high',
+    );
+    assert.equal(parse(card.replace('[ref=r1-4]', '[disabled]')), null);
+    assert.equal(parse('- text "正在等待你输入"\n- textbox "接着提问" [editable]'), null);
+    assert.equal(
+      parse('- text "npm test"\n- button "Cancel"\n- text "gh pr merge"\n- button "Allow"')
+        ?.riskLevel,
+      'high',
+    );
+    assert.equal(
+      parse('- text "gh pr merge"\n' + '- text "npm test"\n'.repeat(7) + '- button "Allow"')
+        ?.riskLevel,
+      'high',
+    );
+    assert.equal(
+      parse('- text "npm test"\n- button "Don’t allow"\n- button "Allow"')?.riskLevel,
+      'high',
+    );
+    const old = parse('- text "npm test"\n- button "允许"');
+    assert.ok(old);
+    const calls: string[] = [];
+    for (const pendingApproval of [request, old]) {
+      await assert.rejects(
+        remoteApproveLowRiskCloudAction({
+          pendingApproval,
+          provider: geminiWebProvider,
+          tabId: 'tab',
+          driver: {
+            async invoke(call) {
+              calls.push(call.name);
+              return { text: card };
+            },
+          },
+        }),
+        (e: unknown) =>
+          e instanceof AppError &&
+          e.code ===
+            (pendingApproval === old ? 'APPROVAL_DRIFT_DETECTED' : 'APPROVAL_RISK_TOO_HIGH'),
+      );
+    }
+    assert.deepEqual(calls, ['browser_snapshot']);
+  });
+
   test('enforces conservative 3-signal >=10s settle window and transitions to ready_for_verify on new remote commit', async () => {
     const fixture = await setupRemoteGitFixture();
     let currentTime = 1_000_000;
@@ -409,6 +486,49 @@ describe('M4 CloudSessionWatcher (3-signal >=10s settling, approval bubbling, fo
     assert.equal(approvalRes.status, 'needs_approval');
     assert.ok(approvalRes.pendingApproval);
     assert.equal(approvalRes.pendingApproval.actions[0]?.kind, 'approve');
+
+    // Long Gemini threads hide the latest card past the desktop snapshot limit.
+    const url = 'url: https://gemini.google.com/app/s999\n';
+    const truncated =
+      url +
+      '- text "npm test"\n(truncated: showing 250 of 319 nodes; use find to locate a control or rootRef to inspect a subtree)';
+    let visible = true;
+    let revision = 0;
+    const longThread: CloudSessionBrowserDriver = {
+      async invoke(call) {
+        assert.equal(call.name, 'browser_snapshot');
+        assert.equal(call.tabId, tabId);
+        if (!call.args.find) return { text: truncated };
+        if (visible && JSON.stringify(call.args.find).includes('允许')) {
+          revision++;
+          return {
+            text:
+              url +
+              'matches: 2\n- button "不允许" [ref=r' +
+              revision +
+              '-1]\n- button "允许" [ref=r' +
+              revision +
+              '-2]',
+          };
+        }
+        return { text: url + '(no matching elements)' };
+      },
+    };
+    const sample = () =>
+      watcher.pollTask({ task, provider: geminiWebProvider, driver: longThread });
+    const first = await sample();
+    assert.equal(first.status, 'needs_approval');
+    assert.equal(first.settled, false);
+    assert.ok(first.pendingApproval);
+    assert.notEqual(first.pendingApproval.riskLevel, 'low');
+    assert.equal((await sample()).pendingApproval?.id, first.pendingApproval.id);
+    visible = false;
+    assert.equal((await sample()).status, 'running');
+    const partial = extractApprovalRequestFromSnapshot(
+      truncated.replace('(truncated:', '- button "Allow"\n(truncated:'),
+      'now',
+    );
+    assert.notEqual(partial?.riskLevel, 'low');
   });
 
   test('sendCloudFollowUpPrompt uses clear:false on empty box, clear:true on stale draft, increments turnCount, and enforces maxTurns', async () => {

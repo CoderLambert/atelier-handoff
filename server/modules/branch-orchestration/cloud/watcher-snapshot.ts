@@ -1,7 +1,7 @@
 /**
  * @file 云端会话快照归一化、审批指纹提取、停止按钮/可编辑输入框检测与轮询错误分类辅助模块。
  * @implementation 从 cloud-watcher.ts 拆出的纯函数集合，保持零状态、可独立单测，避免单文件超过架构行数基线。
- * @updated 2026-12-26T15:50:00+08:00
+ * @updated 2027-01-02T11:15:47+08:00
  */
 import { createHash } from 'node:crypto';
 import type {
@@ -32,10 +32,19 @@ const APPROVE_LABEL_PATTERNS = [
 const REJECT_LABEL_PATTERNS = [
   /^reject$/i,
   /^deny$/i,
+  /^don['’]t allow$/i,
   /^decline$/i,
   /^cancel$/i,
   /^(?:拒绝|取消|驳回|不允许)$/,
 ];
+
+const PR_MERGE_PATTERN = /\bgh\s+pr\s+merge\b/i;
+const SENSITIVE_REVIEW_PATTERN =
+  /请审核你认为可能敏感的操作和信息|review (?:any )?potentially sensitive (?:actions|operations)/i;
+
+export function isTruncatedSnapshot(text: string): boolean {
+  return /^\(truncated: showing \d+ of \d+ nodes\b/m.test(text);
+}
 
 const HIGH_RISK_CONTEXT_PATTERN =
   /\b(push\s+--force|force\s+push|rm\s+-rf|rm\b|delete|drop\s+table|drop\s+|reset\s+--hard|deploy|production|publish|sudo|npm\s+install|git\s+push|curl|wget|chmod|chown|eval|secret|token|password|overwrite)\b|\.env\b|\|\s*(?:ba)?sh\b|强制推送|删除|生产环境|清空/i;
@@ -62,8 +71,12 @@ function classifyApprovalActionKind(name: string): CloudApprovalAction['kind'] |
   return null;
 }
 
-function classifyApprovalRisk(context: string): CloudApprovalRequest['riskLevel'] {
+function classifyApprovalRisk(
+  context: string,
+  incomplete: boolean,
+): CloudApprovalRequest['riskLevel'] {
   if (HIGH_RISK_CONTEXT_PATTERN.test(context)) return 'high';
+  if (incomplete) return 'unknown';
   if (LOW_RISK_CONTEXT_PATTERN.test(context)) return 'low';
   return 'unknown';
 }
@@ -71,6 +84,7 @@ function classifyApprovalRisk(context: string): CloudApprovalRequest['riskLevel'
 export function extractApprovalRequestFromSnapshot(
   snapshotText: string,
   detectedAt: string,
+  controlsOnly = false,
 ): CloudApprovalRequest | null {
   const lines = snapshotText.split('\n');
   const actions: CloudApprovalAction[] = [];
@@ -108,15 +122,35 @@ export function extractApprovalRequestFromSnapshot(
     .filter((entry) => entry.idx < firstApprovalIdx)
     .slice(-6)
     .map((entry) => entry.text);
-  const summarySource =
-    (nearbyContext.length > 0 ? nearbyContext : contextEntries.slice(-4).map((e) => e.text))
-      .join(' | ')
-      .slice(0, 500) || actions.map((a) => a.name).join(' / ');
+  // 风险信号可能在六行摘要外，或位于无关的取消按钮之后。
+  const context = (
+    nearbyContext.length > 0 ? nearbyContext : contextEntries.slice(-4).map((e) => e.text)
+  ).join(' | ');
+  const labels = actions.map((a) => a.name).join(' / ');
+  const incomplete = controlsOnly || isTruncatedSnapshot(snapshotText);
+  const merge = contextEntries.some((entry) => PR_MERGE_PATTERN.test(entry.text));
+  const allowPair =
+    (actions.some((a) => a.name === '允许') && actions.some((a) => a.name === '不允许')) ||
+    (actions.some((a) => /^allow$/i.test(a.name)) &&
+      actions.some((a) => /^don['’]t allow$/i.test(a.name)));
+  const sensitive =
+    merge ||
+    contextEntries.some((entry) => SENSITIVE_REVIEW_PATTERN.test(entry.text)) ||
+    allowPair ||
+    /- (?:text|status) "(?:正在等待你输入|waiting for your input)"/i.test(snapshotText);
+  const riskLevel = sensitive ? 'high' : classifyApprovalRisk(context + ' ' + labels, incomplete);
+  // 敏感卡片只展示操作和按钮名，避免脚本参数、路径进入通知。
+  const summarySource = merge
+    ? 'gh pr merge · ' + labels
+    : sensitive || incomplete
+      ? labels
+      : (context || labels).slice(0, 500);
   const fingerprint = createHash('sha256')
     .update(
       JSON.stringify({
         actions: actions.map((a) => ({ role: a.role, name: a.name, kind: a.kind })),
-        summarySource,
+        context,
+        riskLevel,
       }),
     )
     .digest('hex')
@@ -126,7 +160,7 @@ export function extractApprovalRequestFromSnapshot(
     id: `apr-${fingerprint}`,
     detectedAt,
     summary: summarySource.slice(0, 2_000),
-    riskLevel: classifyApprovalRisk(`${summarySource} ${actions.map((a) => a.name).join(' ')}`),
+    riskLevel,
     actions: actions.slice(0, 12),
   };
 }
