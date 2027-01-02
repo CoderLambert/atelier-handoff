@@ -26,7 +26,8 @@ const migrationFilePattern = /^server\/db\/migrations\/[\w-]+\.ts$/;
 
 const MIGRATION_TESTS: Readonly<Record<string, string>> = {
   'server/db/migrations/apply-ast-rule-preferences.ts': 'tests/ast-rule-preferences.test.ts',
-  'server/db/migrations/apply-bootstrap-v1-v5.ts': 'tests/server-layer-and-migrations.test.ts',
+  'server/db/migrations/apply-bootstrap-v1-v5.ts':
+    'tests/workbench-infra/server-layer-and-migrations.test.ts',
   'server/db/migrations/apply-branch-orchestration-v22.ts':
     'tests/branch-orchestration-v22-coordination.test.ts',
   'server/db/migrations/apply-branch-orchestration.ts': 'tests/branch-orchestration-core.test.ts',
@@ -41,17 +42,21 @@ const MIGRATION_TESTS: Readonly<Record<string, string>> = {
   'server/db/migrations/apply-memory-experience.ts': 'tests/memory-experience-storage.test.ts',
   'server/db/migrations/apply-memory-skills.ts': 'tests/memory-skills-storage.test.ts',
   'server/db/migrations/apply-interop.ts': 'tests/interop/binding.test.ts',
-  'server/db/migrations/apply-live-plan-reviews.ts': 'tests/server-layer-and-migrations.test.ts',
+  'server/db/migrations/apply-live-plan-reviews.ts':
+    'tests/workbench-infra/server-layer-and-migrations.test.ts',
   'server/db/migrations/apply-project-session-refs.ts': 'tests/project-session-refs.test.ts',
-  'server/db/migrations/apply-project-tickets.ts': 'tests/tickets-repository.test.ts',
-  'server/db/migrations/apply-runtime-hotpath-indexes.ts': 'tests/runtime-orm-queries.test.ts',
-  'server/db/migrations/apply-schedule-execution-preference.ts': 'tests/schedules.test.ts',
-  'server/db/migrations/apply-schedule-model-effort.ts': 'tests/schedules.test.ts',
+  'server/db/migrations/apply-project-tickets.ts':
+    'tests/workbench-infra/tickets-repository.test.ts',
+  'server/db/migrations/apply-runtime-hotpath-indexes.ts':
+    'tests/workbench-infra/runtime-orm-queries.test.ts',
+  'server/db/migrations/apply-schedule-execution-preference.ts':
+    'tests/workbench-infra/schedules.test.ts',
+  'server/db/migrations/apply-schedule-model-effort.ts': 'tests/workbench-infra/schedules.test.ts',
   'server/db/migrations/apply-schedule-script-executor.ts':
-    'tests/schedule-script-executor.test.ts',
-  'server/db/migrations/apply-schedule-telegram-chat.ts': 'tests/schedules.test.ts',
-  'server/db/migrations/apply-schedule-triggers.ts': 'tests/schedules.test.ts',
-  'server/db/migrations/apply-scheduled-tasks.ts': 'tests/schedules.test.ts',
+    'tests/workbench-infra/schedule-script-executor.test.ts',
+  'server/db/migrations/apply-schedule-telegram-chat.ts': 'tests/workbench-infra/schedules.test.ts',
+  'server/db/migrations/apply-schedule-triggers.ts': 'tests/workbench-infra/schedules.test.ts',
+  'server/db/migrations/apply-scheduled-tasks.ts': 'tests/workbench-infra/schedules.test.ts',
   'server/db/migrations/apply-session-consumer-cutover.ts':
     'tests/session-consumer-cutover-migration.test.ts',
   'server/db/migrations/apply-session-deletion.ts': 'tests/session-deletion.test.ts',
